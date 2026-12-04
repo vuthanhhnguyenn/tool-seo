@@ -9,7 +9,7 @@ Người làm marketing nhập 1 đến 5 từ khóa gốc và chọn một nhó
 ## 2. Mục tiêu và ngoài phạm vi
 
 **Mục tiêu**
-- Chạy được bước 1 đến 4 trên giao diện web, thử trước với nhóm Màng PE (10 sản phẩm).
+- Chạy được bước 1 đến 4 trên giao diện web, thử trước với nhóm Hộp carton (87 sản phẩm, gồm mọi nhóm con).
 - Mọi quyết định của AI có lý do, độ chắc chắn và sửa được.
 - Không tốn lượt tìm kiếm khi người dùng chưa đồng ý.
 
@@ -44,10 +44,26 @@ Người dùng chọn cách 1 vì phần A cần người xem lại kết quả 
 
 ## 5. Luồng
 
+API tìm kiếm là Geekflare `POST https://api.geekflare.com/search`, header `x-api-key`, key trong `GEEKFLARE_API_KEY`. Gọi từ BE, viết sau một lớp adapter để đổi nhà cung cấp.
+
 ### Bước 1. Dữ liệu nền (không dùng AI)
 - Nút "Đồng bộ website": đọc bài, trang, sản phẩm, nhóm sản phẩm. Chạy lại thì cập nhật theo id.
 - Catalog gồm: tên, link, nhóm, thuộc tính, mô tả dạng chữ thuần. Ô không đọc được để trống. Không lấy giá.
 - Cấu hình nhập tay: tên thương hiệu, hotline hoặc Zalo, khu vực giao hàng, danh sách đối thủ.
+
+### Nhóm thử: Hộp carton
+
+| Nhóm con | Sản phẩm |
+|---|---|
+| Hộp carton sóng thông dụng (gồm hộp đựng quần áo, thùng chuyển nhà, thùng hàng gia dụng) | 19 |
+| Hộp ship COD sẵn (gồm hộp nắp đối, hộp nắp gài) | 36 |
+| Sản xuất hộp carton theo yêu cầu (gồm thùng đựng nông sản) | 28 |
+
+Số lấy từ danh mục WooCommerce ngày 2026-12-04, nhóm cha có 87 sản phẩm. "Hộp carton cứng cao cấp" (58 sản phẩm, hộp quà) là nhóm gốc khác, chưa nằm trong đợt thử.
+
+- Chọn nhóm cha thì gồm mọi nhóm con.
+- Mỗi từ khóa được gắn nhóm con cụ thể nhất (FI-02). Bảng từ khóa và danh sách cụm lọc được theo nhóm con.
+- Trần lượt tra được chia đều cho các nhóm con có từ, để không nhóm nào chiếm hết.
 
 ### Bước 2. Thu thập
 - Đầu vào: 1 đến 5 từ gốc, một nhóm sản phẩm.
