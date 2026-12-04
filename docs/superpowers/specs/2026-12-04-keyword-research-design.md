@@ -1,6 +1,6 @@
 # Thiết kế: Nghiên cứu từ khóa (giai đoạn A, bước 1 đến 4)
 
-Ngày 2026-12-04. Trạng thái: chờ duyệt.
+Ngày 2026-12-04. Trạng thái: đã duyệt 2026-12-04.
 
 ## 1. Mục đích
 
@@ -67,7 +67,7 @@ Số lấy từ danh mục WooCommerce ngày 2026-12-04, nhóm cha có 87 sản 
 
 ### Bước 2. Thu thập
 - Đầu vào: 1 đến 5 từ gốc, một nhóm sản phẩm.
-- Nguồn từ: từ gốc (`seed`), AI sinh từ catalog (`ai`, tối đa 50 mỗi từ gốc). Với từ gốc, thử một lượt `serp: true` để lấy "Mọi người cũng hỏi" và tìm kiếm liên quan (`paa`, `related`). Lỗi thì bỏ qua và ghi chú.
+- Nguồn từ: từ gốc (`seed`), AI sinh từ catalog (`ai`, tối đa 50 mỗi từ gốc). Với từ gốc, sau khi người dùng duyệt ở cổng hạn mức thì thử một lượt `serp: true` để lấy "Mọi người cũng hỏi" và tìm kiếm liên quan (`paa`, `related`). Lỗi thì bỏ qua và ghi chú.
 - Chưa có khu vực giao hàng thì không sinh biến thể theo địa danh.
 
 ### Bước 3. Lọc
