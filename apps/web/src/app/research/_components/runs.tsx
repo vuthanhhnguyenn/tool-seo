@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
-import { button, Card, field, Problem } from "../../_components/ui";
+import { Card, field, Problem, primary } from "../../_components/ui";
 import { RUN_STATUS } from "./labels";
 
 const Groups = ProductGroupSchema.array();
@@ -71,7 +71,7 @@ export function Runs() {
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
             Chạy một mạch (AI tự quyết cả từ chưa chắc; vẫn hỏi trước khi tốn lượt tra)
           </label>
-          <button type="submit" className={`${button} self-start`} disabled={state.busy || !groups.data?.length}>
+          <button type="submit" className={`${primary} self-start`} disabled={state.busy || !groups.data?.length}>
             Bắt đầu
           </button>
           {state.error && <Problem message={state.error} />}

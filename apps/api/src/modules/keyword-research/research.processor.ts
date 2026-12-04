@@ -33,7 +33,10 @@ export class ResearchProcessor extends WorkerHost {
       } else if (data.step === 'filter') {
         await this.filterer.filter(data.runId);
       } else {
-        if (data.step === 'search') {
+        if (
+          data.step === 'search' &&
+          !this.searcher.alreadySearched(data.runId)
+        ) {
           await this.searcher.search(data.runId, data.lookups);
           await job.updateProgress(50);
         }

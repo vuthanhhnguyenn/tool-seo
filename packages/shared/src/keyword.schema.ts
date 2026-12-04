@@ -136,6 +136,6 @@ export const RunStartedSchema = z.object({
   runId: z.number(),
 });
 
-/** The CSV as base64. The default JSON body limit keeps it near 70 KB. */
+/** The CSV as base64; the API accepts JSON bodies up to 4 MB. */
 export const VolumeUploadSchema = z.object({ file: z.string().min(1) });
 export const VolumeResultSchema = z.object({ matched: z.number() });

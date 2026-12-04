@@ -21,6 +21,9 @@ export class SearchError extends Error {
   }
 }
 
+/** Some answers carry Google redirect paths ("/goto?url=...") instead of a page. */
+export const isPage = (url: string) => /^https?:\/\//i.test(url);
+
 const organic = z.array(
   z.object({
     url: z.string().default(''),
@@ -98,7 +101,7 @@ export class GeekflareClient {
       { query, location: 'vn', limit: 20 },
       ATTEMPTS,
     );
-    const results = organic.parse(data).filter((r) => r.url);
+    const results = organic.parse(data).filter((r) => isPage(r.url));
     return { results, creditsLeft };
   }
 

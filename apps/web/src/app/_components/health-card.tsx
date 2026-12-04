@@ -29,20 +29,20 @@ export function HealthCard() {
   }, []);
 
   return (
-    <section className="rounded border p-4">
+    <section className="card">
       <h2 className="font-semibold">Trạng thái BE</h2>
       {state.health ? (
         <p>
           BE: OK · DB: {state.health.db ? "OK" : "Lỗi"} · Redis: {state.health.redis ? "OK" : "Lỗi"}
         </p>
       ) : state.error ? (
-        <p role="alert" className="text-red-600">
+        <p role="alert" className="text-danger">
           {state.error}
         </p>
       ) : (
         <p>Đang kiểm tra...</p>
       )}
-      <button type="button" onClick={retry} className="mt-2 rounded border px-3 py-1 text-sm">
+      <button type="button" onClick={retry} className="btn mt-2">
         Thử lại
       </button>
     </section>

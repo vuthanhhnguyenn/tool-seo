@@ -32,7 +32,7 @@ function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
 
   return (
     <label className="flex flex-col gap-1 text-sm">
-      File Keyword Planner (tùy chọn, CSV dưới 70 KB)
+      File Keyword Planner (tùy chọn, CSV dưới 2 MB)
       <input type="file" accept=".csv" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       {message && <span>{message}</span>}
     </label>

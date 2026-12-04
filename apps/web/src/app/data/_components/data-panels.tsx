@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
-import { button, Card, field, Problem } from "../../_components/ui";
+import { Card, field, Problem, primary } from "../../_components/ui";
 
 const Groups = ProductGroupSchema.array();
 const Products = ProductSchema.array();
@@ -77,7 +77,7 @@ function SyncPanel({ done }: { done: () => void }) {
   return (
     <Card title="Website công ty">
       <p className="text-sm">Chỉ cần đồng bộ lại khi website đổi sản phẩm hoặc bài viết. Không tốn lượt tìm kiếm.</p>
-      <button type="button" className={`${button} self-start`} onClick={sync} disabled={state.busy}>
+      <button type="button" className={`${primary} self-start`} onClick={sync} disabled={state.busy}>
         Đồng bộ website
       </button>
       {state.message && <p className="text-sm">{state.message}</p>}
@@ -137,7 +137,7 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
         Tên công ty đối thủ cần loại khỏi từ khóa (tùy chọn)
         <textarea className={field} rows={4} value={rivals} onChange={(e) => setRivals(e.target.value)} />
       </label>
-      <button type="submit" className={`${button} justify-self-start`}>
+      <button type="submit" className={`${primary} justify-self-start`}>
         Lưu
       </button>
       {message && <p className="text-sm">{message}</p>}

@@ -14,11 +14,13 @@ import {
 } from './rules/cluster.rules';
 import type { SerpResult } from '../../core/search/geekflare.client';
 import { SerpService } from '../../core/search/serp.service';
+import { normalizeUrl } from '../../core/search/url';
 import { clusterKeywords, type Item, ownPosition } from './cluster';
 import type { CatalogReaderPort } from './collect.service';
 import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
 
 const OWN_DOMAIN = 'hupuna.com';
+const PARALLEL = 4;
 const pairAnswer = z.object({ merge: z.boolean(), reason: z.string() });
 const nameAnswer = z.object({
   name: z.string(),
@@ -31,7 +33,8 @@ const cfg = loadRuleConfig();
 const listing = (results: SerpResult[]) =>
   results
     .slice(0, 10)
-    .map((r) => `${r.position}. ${r.title} | ${r.url}`)
+    // Tracking queries make URLs very long and cut the answer off.
+    .map((r) => `${r.position}. ${r.title} | ${normalizeUrl(r.url)}`)
     .join('\n');
 
 @Injectable()
@@ -72,14 +75,24 @@ export class ClusterService {
       ),
     );
 
-    this.repo.clearClusters(runId);
-    for (const c of clusters) {
-      const head = results.get(c.headId) ?? [];
-      const named = await this.name(
-        c.headId,
-        c.memberIds.map((id) => rows.get(id) as KeywordRow),
-        head,
+    const names: Awaited<ReturnType<ClusterService['name']>>[] = [];
+    for (let i = 0; i < clusters.length; i += PARALLEL)
+      names.push(
+        ...(await Promise.all(
+          clusters.slice(i, i + PARALLEL).map((c) =>
+            this.name(
+              c.headId,
+              c.memberIds.map((id) => rows.get(id) as KeywordRow),
+              results.get(c.headId) ?? [],
+            ),
+          ),
+        )),
       );
+
+    this.repo.clearClusters(runId);
+    for (const [i, c] of clusters.entries()) {
+      const head = results.get(c.headId) ?? [];
+      const named = names[i];
       if (!named)
         this.repo.note(runId, `Cụm "${text(c.headId)}" cần đặt tên tay`);
       const id = this.repo.addCluster(runId, {
@@ -177,7 +190,7 @@ export class ClusterService {
         },
         schema: nameAnswer,
         temperature: 0.2,
-        maxOutputTokens: 800,
+        maxOutputTokens: 2500,
       });
       return {
         ...out,

@@ -86,7 +86,9 @@ export function KeywordTable({ detail, groups, send }: { detail: RunDetailDto; g
                     </td>
                     <td className="p-1">
                       <select aria-label={`Nhóm ${k.text}`} className={`${field} max-w-48`} value={effective(k.groupId) ?? ""} onChange={(e) => edit(k.id, { groupId: e.target.value ? Number(e.target.value) : null })}>
-                        <option value="">Chưa gắn</option>
+                        <option value="" disabled={k.groupId.ai !== null}>
+                          Chưa gắn
+                        </option>
                         {options.map((g) => (
                           <option key={g.id} value={g.id}>
                             {g.name}

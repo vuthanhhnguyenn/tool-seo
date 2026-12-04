@@ -70,6 +70,11 @@ export class SerpStepService {
     this.repo.setStatus(runId, 'awaiting_budget');
   }
 
+  /** True when a job picked up again after a restart only has clustering left. */
+  alreadySearched(runId: number): boolean {
+    return this.mustRun(runId).status === 'clustering';
+  }
+
   async search(runId: number, lookups: number): Promise<void> {
     // A queued job arrives already approved.
     if (this.mustRun(runId).status !== 'searching')

@@ -3,7 +3,7 @@
 import { QuoteSchema } from "@seo/shared";
 import { useState } from "react";
 import { useLoad } from "@/lib/use-load";
-import { button, Card, field, Problem } from "../../../_components/ui";
+import { Card, field, primary, Problem } from "../../../_components/ui";
 import type { Send } from "./run-view";
 
 export function BudgetGate({ runId, send }: { runId: number; send: Send }) {
@@ -39,7 +39,7 @@ export function BudgetGate({ runId, send }: { runId: number; send: Send }) {
           </label>
           <button
             type="button"
-            className={`${button} self-start`}
+            className={`${primary} self-start`}
             disabled={busy}
             onClick={async () => {
               setBusy(true);

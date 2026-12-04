@@ -17,5 +17,7 @@ Trả "verdicts", mỗi id đầu vào đúng một mục:
 - "keep": true nếu người tìm từ này có thể là khách mua sản phẩm trong danh sách, hoặc cần thông tin để chọn mua.
 - "dropReason": null nếu giữ. Nếu loại thì chọn một trong: khac_nganh, ten_doi_thu, khong_ban_san_pham_nay, trung_bien_the, y_dinh_khong_phuc_vu.
 - "groupId": nếu giữ, id nhóm sản phẩm cụ thể nhất khớp với từ; nếu loại thì null.
+- Loại với lý do trung_bien_the khi hai từ cùng một nhu cầu và chỉ khác chữ đệm; giữ từ ngắn và tự nhiên nhất.
+- Loại với lý do y_dinh_khong_phuc_vu khi từ dài, gượng, khó có người thật gõ.
 - "confidence": 0 đến 1, mức bạn chắc chắn. Không rõ công ty có bán hay không thì để thấp.
 - "reason": tối đa 2 câu, nêu sản phẩm hoặc chi tiết cụ thể làm căn cứ. Cấm trả lời chung chung như "vì phù hợp".

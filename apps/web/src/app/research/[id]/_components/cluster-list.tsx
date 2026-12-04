@@ -47,7 +47,7 @@ function Cluster({ cluster: c, detail, send }: { cluster: ClusterDto; detail: Ru
           ))}
         </select>
         <span>{c.ownPosition === null ? "hupuna.com không trong top 20" : `hupuna.com ở vị trí ${c.ownPosition}`}</span>
-        {c.flagged && <span className="text-red-600">Cần đặt tên tay</span>}
+        {c.flagged && <span className="text-danger">Cần đặt tên tay</span>}
         {edited && (
           <span>
             đã sửa{" "}

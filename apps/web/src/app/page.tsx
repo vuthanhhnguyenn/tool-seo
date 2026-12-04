@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { isAuthEnabled } from "@/lib/auth-config";
 import { getSession } from "@/lib/get-session";
@@ -14,7 +13,7 @@ async function UserMenu() {
   return (
     <form action="/api/auth/logout" method="post" className="flex items-center gap-3 text-sm">
       <span>{session?.email}</span>
-      <button type="submit" className="rounded border px-3 py-1">
+      <button type="submit" className="btn">
         Đăng xuất
       </button>
     </form>
@@ -30,11 +29,6 @@ export default function HomePage() {
           <UserMenu />
         </Suspense>
       </header>
-      <nav className="flex gap-4 underline">
-        <Link href="/data">Dữ liệu</Link>
-        <Link href="/research">Nghiên cứu từ khóa</Link>
-        <Link href="/competitors">Nghiên cứu đối thủ</Link>
-      </nav>
       <HealthCard />
       <DemoJob />
     </main>

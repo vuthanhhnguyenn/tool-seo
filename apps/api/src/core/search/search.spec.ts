@@ -40,7 +40,11 @@ function make(...replies: Response[]) {
 describe('GeekflareClient', () => {
   it('asks for 20 Vietnamese results and drops results without url', async () => {
     const { client, fetchImpl } = make(
-      ok([row(1), { title: 'x', position: 2 }]),
+      ok([
+        row(1),
+        { title: 'x', position: 2 },
+        { url: '/goto?url=abc', position: 3 },
+      ]),
     );
     const r = await client.search('thùng carton');
     expect(r.results).toEqual([row(1)]);

@@ -59,9 +59,9 @@ export function DemoJob() {
   const result = status?.result as { runId?: number } | undefined;
 
   return (
-    <section className="rounded border p-4">
+    <section className="card">
       <h2 className="font-semibold">Job demo</h2>
-      <button type="button" onClick={start} disabled={running} className="mt-2 rounded border px-3 py-1 text-sm disabled:opacity-50">
+      <button type="button" onClick={start} disabled={running} className="btn mt-2">
         {running ? "Đang chạy..." : "Chạy job demo"}
       </button>
       {jobId && (
@@ -71,9 +71,9 @@ export function DemoJob() {
         </div>
       )}
       {status?.state === "completed" && <p>Hoàn thành, mã lượt chạy: {result?.runId}</p>}
-      {status?.state === "failed" && <p className="text-red-600">Job lỗi: {status.error}</p>}
+      {status?.state === "failed" && <p className="text-danger">Job lỗi: {status.error}</p>}
       {error && (
-        <p role="alert" className="text-red-600">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}

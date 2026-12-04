@@ -1,4 +1,8 @@
-import type { GeekflareClient, SerpResult } from './geekflare.client';
+import {
+  type GeekflareClient,
+  isPage,
+  type SerpResult,
+} from './geekflare.client';
 
 const FRESH_MS = 30 * 86_400_000;
 
@@ -24,9 +28,9 @@ export class SerpService {
 
   private fresh(query: string): SerpEntry | undefined {
     const hit = this.store.read(cacheKey(query));
-    return hit && this.now() - Date.parse(hit.fetchedAt) <= FRESH_MS
-      ? hit
-      : undefined;
+    if (!hit || this.now() - Date.parse(hit.fetchedAt) > FRESH_MS)
+      return undefined;
+    return { ...hit, results: hit.results.filter((r) => isPage(r.url)) };
   }
 
   isFresh(query: string): boolean {

@@ -12,9 +12,13 @@ Khu vực giao hàng:
 Lỗi của lần sinh trước, nếu có:
 {{loi}}
 
-Hãy đưa tối đa 30 từ khóa mà người mua hàng thật sự có thể gõ vào Google, xoay quanh từ gốc: giá, nơi mua, so sánh loại, kích thước, quy cách, công dụng, cách chọn.
+Hãy đưa tối đa 20 từ khóa mà người mua hàng thật sự có thể gõ vào Google. Ít mà đúng tốt hơn nhiều mà gượng.
 
 Luật:
+- Mỗi từ phải giữ đúng nhu cầu của từ gốc. Từ gốc nói về một loại hàng thì không chuyển sang loại hàng khác trong danh sách sản phẩm.
+- Từ ngắn như người thật gõ, tối đa 8 từ. Không ghép tên sản phẩm dài thành từ khóa.
+- Không nhân khuôn: các kiểu "giá …", "nơi mua …", "cách chọn …", "so sánh …", "… cho <món hàng>" mỗi kiểu tối đa 2 từ trong cả danh sách.
+- Không chêm tiếng Anh khi có từ tiếng Việt.
 - Mỗi mục gồm "text" (từ khóa, chữ thường, tiếng Việt có dấu) và "basedOn" (một cụm chép NGUYÊN VĂN từ phần sản phẩm hoặc khu vực giao hàng mà từ khóa dựa vào).
 - Không tự nghĩ thuộc tính, kích thước, chất liệu không có trong sản phẩm.
 - Không ghi con số giá, không ghi khuyến mãi, không ghi tên công ty khác.

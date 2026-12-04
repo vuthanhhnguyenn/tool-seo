@@ -405,3 +405,13 @@ describe('hand-over to competitor research', () => {
     });
   });
 });
+
+describe('restarted search job', () => {
+  it('does not search again once searching is finished', () => {
+    const w = world(good());
+    w.repo.setStatus(w.run, 'clustering');
+    expect(w.step.alreadySearched(w.run)).toBe(true);
+    w.repo.setStatus(w.run, 'searching');
+    expect(w.step.alreadySearched(w.run)).toBe(false);
+  });
+});
