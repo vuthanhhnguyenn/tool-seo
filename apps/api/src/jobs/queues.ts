@@ -1,9 +1,11 @@
 import type { Job } from 'bullmq';
 
-export const QUEUE_NAMES = ['demo'] as const;
+export const QUEUE_NAMES = ['demo', 'catalog', 'research'] as const;
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
 export const DEMO_QUEUE: QueueName = 'demo';
+export const CATALOG_QUEUE: QueueName = 'catalog';
+export const RESEARCH_QUEUE: QueueName = 'research';
 
 export const JOB_QUEUES = 'JOB_QUEUES';
 

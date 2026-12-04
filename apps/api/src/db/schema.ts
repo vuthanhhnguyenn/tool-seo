@@ -20,3 +20,35 @@ export const aiCalls = sqliteTable('ai_calls', {
   error: text('error'),
   createdAt: text('created_at').notNull(),
 });
+
+export const products = sqliteTable('products', {
+  id: integer('id').primaryKey(),
+  name: text('name').notNull(),
+  url: text('url').notNull(),
+  groupIds: text('group_ids', { mode: 'json' }).$type<number[]>().notNull(),
+  attributes: text('attributes', { mode: 'json' })
+    .$type<{ name: string; values: string[] }[]>()
+    .notNull(),
+  description: text('description').notNull(),
+  syncedAt: text('synced_at').notNull(),
+});
+
+export const productGroups = sqliteTable('product_groups', {
+  id: integer('id').primaryKey(),
+  parentId: integer('parent_id').notNull(),
+  name: text('name').notNull(),
+  count: integer('count').notNull(),
+});
+
+export const sitePosts = sqliteTable('site_posts', {
+  id: integer('id').primaryKey(),
+  type: text('type').$type<'post' | 'page'>().notNull(),
+  title: text('title').notNull(),
+  url: text('url').notNull(),
+  syncedAt: text('synced_at').notNull(),
+});
+
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value', { mode: 'json' }).$type<unknown>().notNull(),
+});

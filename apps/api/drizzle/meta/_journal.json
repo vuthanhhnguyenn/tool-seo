@@ -15,6 +15,13 @@
       "when": 1796351021201,
       "tag": "0001_steep_oracle",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796356230731,
+      "tag": "0002_eminent_meggan",
+      "breakpoints": true
     }
   ]
 }

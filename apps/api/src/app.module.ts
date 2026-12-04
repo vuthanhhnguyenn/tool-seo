@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ApiKeyGuard } from './auth/api-key.guard';
 import { ENV, loadEnv } from './config/env';
+import { CatalogModule } from './catalog/catalog.module';
 import { DbModule } from './db/db.module';
 import { HealthModule } from './health/health.module';
 import { JobsModule } from './jobs/jobs.module';
@@ -25,6 +26,7 @@ class EnvModule {}
     JobsModule,
     LlmModule,
     RulesModule,
+    CatalogModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }],
 })

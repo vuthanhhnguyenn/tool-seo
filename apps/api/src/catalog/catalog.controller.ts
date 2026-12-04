@@ -1,0 +1,46 @@
+import { InjectQueue } from '@nestjs/bullmq';
+import { Body, Controller, Get, Post, Put, Query } from '@nestjs/common';
+import { CompanyInfoSchema, type CreateJobResponse } from '@seo/shared';
+import type { Queue } from 'bullmq';
+import { randomUUID } from 'node:crypto';
+import { parse } from '../common/parse';
+import { CATALOG_QUEUE, DEFAULT_JOB_OPTIONS } from '../jobs/queues';
+import { CatalogService } from './catalog.service';
+
+@Controller()
+export class CatalogController {
+  constructor(
+    private readonly catalog: CatalogService,
+    @InjectQueue(CATALOG_QUEUE) private readonly queue: Queue,
+  ) {}
+
+  @Post('catalog/sync')
+  async sync(): Promise<CreateJobResponse> {
+    const jobId = randomUUID();
+    await this.queue.add(CATALOG_QUEUE, {}, { jobId, ...DEFAULT_JOB_OPTIONS });
+    return { jobId };
+  }
+
+  @Get('catalog/groups')
+  groups() {
+    return this.catalog.groups();
+  }
+
+  @Get('catalog/products')
+  products(@Query('groupId') groupId?: string) {
+    const id = Number(groupId);
+    return this.catalog.products(
+      groupId && Number.isInteger(id) ? id : undefined,
+    );
+  }
+
+  @Get('settings/company')
+  company() {
+    return this.catalog.company();
+  }
+
+  @Put('settings/company')
+  saveCompany(@Body() body: unknown) {
+    return this.catalog.saveCompany(parse(CompanyInfoSchema, body));
+  }
+}

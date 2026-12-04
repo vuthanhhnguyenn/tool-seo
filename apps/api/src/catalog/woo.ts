@@ -1,0 +1,114 @@
+// Reads the public WordPress / WooCommerce endpoints of the company website. Read only.
+import { z } from 'zod';
+import { toPlainText } from './html';
+
+export type CatalogProduct = {
+  id: number;
+  name: string;
+  url: string;
+  groupIds: number[];
+  attributes: { name: string; values: string[] }[];
+  description: string;
+};
+export type ProductGroup = {
+  id: number;
+  parentId: number;
+  name: string;
+  count: number;
+};
+export type SitePost = { id: number; title: string; url: string };
+
+const text = z.string().default('');
+// Prices are deliberately not in the schema, so they are never stored.
+const rawProduct = z.object({
+  id: z.number(),
+  name: text,
+  permalink: text,
+  categories: z.array(z.object({ id: z.number() })).default([]),
+  attributes: z
+    .array(
+      z.object({
+        name: text,
+        terms: z.array(z.object({ name: text })).default([]),
+      }),
+    )
+    .default([]),
+  description: text,
+});
+const rawGroup = z.object({
+  id: z.number(),
+  parent: z.number().default(0),
+  name: text,
+  count: z.number().default(0),
+});
+const rawPost = z.object({
+  id: z.number(),
+  link: text,
+  title: z.object({ rendered: text }),
+});
+
+export function parseProduct(raw: unknown): CatalogProduct {
+  const p = rawProduct.parse(raw);
+  return {
+    id: p.id,
+    name: toPlainText(p.name),
+    url: p.permalink,
+    groupIds: p.categories.map((c) => c.id),
+    attributes: p.attributes.map((a) => ({
+      name: toPlainText(a.name),
+      values: a.terms.map((t) => toPlainText(t.name)).filter(Boolean),
+    })),
+    description: toPlainText(p.description),
+  };
+}
+
+export function parseGroup(raw: unknown): ProductGroup {
+  const g = rawGroup.parse(raw);
+  return {
+    id: g.id,
+    parentId: g.parent,
+    name: toPlainText(g.name),
+    count: g.count,
+  };
+}
+
+export function parsePost(raw: unknown): SitePost {
+  const p = rawPost.parse(raw);
+  return { id: p.id, title: toPlainText(p.title.rendered), url: p.link };
+}
+
+export async function fetchAll<T>(
+  baseUrl: string,
+  path: string,
+  parse: (raw: unknown) => T,
+  fetchImpl: typeof fetch = fetch,
+): Promise<T[]> {
+  const out: T[] = [];
+  let pages = 1;
+  for (let page = 1; page <= pages; page++) {
+    const url = new URL(path, baseUrl);
+    url.searchParams.set('per_page', '100');
+    url.searchParams.set('page', String(page));
+    const res = await fetchImpl(url.toString(), {
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) throw new Error(`Website trả HTTP ${res.status} cho ${path}`);
+    pages = Number(res.headers.get('x-wp-totalpages') ?? '1') || 1;
+    out.push(
+      ...z
+        .array(z.unknown())
+        .parse(await res.json())
+        .map(parse),
+    );
+  }
+  return out;
+}
+
+/** The group itself and every group below it. */
+export function descendants(groups: ProductGroup[], id: number): number[] {
+  const out = [id];
+  for (let i = 0; i < out.length; i++)
+    for (const g of groups)
+      if (g.parentId === out[i] && !out.includes(g.id)) out.push(g.id);
+  return out;
+}

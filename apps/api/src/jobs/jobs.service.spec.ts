@@ -47,7 +47,11 @@ const queue = (job: FakeJob | undefined): FakeQueue => ({
 });
 
 const svc = (queues: Record<string, FakeQueue>) =>
-  new JobsService(queues as never);
+  new JobsService({
+    catalog: queue(undefined),
+    research: queue(undefined),
+    ...queues,
+  } as never);
 
 describe('JobsService', () => {
   it('returns null for unknown id', async () =>

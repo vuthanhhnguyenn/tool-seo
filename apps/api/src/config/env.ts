@@ -6,6 +6,8 @@ const envSchema = z.object({
   DATABASE_PATH: z.string().default('./data/app.db'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
+  SITE_URL: z.string().default('https://hupuna.com'),
+  GEEKFLARE_API_KEY: z.string().default(''),
   CLAUDE_API: z.string().default(''),
   CLAUDE_BASE_URL: z.string().default('https://hhtechapi.com'),
   CLAUDE_MODEL_WRITE: z.string().default('claude-haiku-5-5'),

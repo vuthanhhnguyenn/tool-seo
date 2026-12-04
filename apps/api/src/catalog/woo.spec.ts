@@ -1,0 +1,86 @@
+import { toPlainText } from './html';
+import { descendants, fetchAll, parseProduct } from './woo';
+
+describe('toPlainText', () => {
+  it('drops tags and scripts and decodes entities', () => {
+    expect(
+      toPlainText('<p>Khổ&nbsp;40cm &#8211; dai</p><script>x()</script>'),
+    ).toBe('Khổ 40cm – dai');
+  });
+});
+
+describe('parseProduct', () => {
+  it('keeps names as plain text and leaves missing data empty', () => {
+    expect(
+      parseProduct({
+        id: 1,
+        name: 'Hộp &#8211; A',
+        permalink: 'u',
+        categories: [{ id: 36 }],
+        attributes: [],
+        description: '',
+        prices: { price: '1000' },
+      }),
+    ).toEqual({
+      id: 1,
+      name: 'Hộp – A',
+      url: 'u',
+      groupIds: [36],
+      attributes: [],
+      description: '',
+    });
+  });
+  it('reads attribute values from terms', () => {
+    const p = parseProduct({
+      id: 2,
+      name: 'B',
+      permalink: 'u',
+      attributes: [{ name: 'Màu sắc', terms: [{ name: 'Nâu' }] }],
+    });
+    expect(p.attributes).toEqual([{ name: 'Màu sắc', values: ['Nâu'] }]);
+  });
+});
+
+describe('descendants', () => {
+  it('includes the group and every level below it', () => {
+    const g = (id: number, parentId: number) => ({
+      id,
+      parentId,
+      name: '',
+      count: 0,
+    });
+    const groups = [g(36, 0), g(314, 36), g(70, 314), g(9, 0)];
+    expect(descendants(groups, 36).sort((a, b) => a - b)).toEqual([
+      36, 70, 314,
+    ]);
+  });
+});
+
+describe('fetchAll', () => {
+  const page = (items: unknown, status = 200) =>
+    new Response(JSON.stringify(items), {
+      status,
+      headers: { 'x-wp-totalpages': '2' },
+    });
+
+  it('follows every page', async () => {
+    const urls: string[] = [];
+    const fake = ((u: string) => {
+      urls.push(u);
+      return Promise.resolve(page([urls.length]));
+    }) as unknown as typeof fetch;
+    await expect(
+      fetchAll('https://x.test', '/wp-json/a', (n) => n as number, fake),
+    ).resolves.toEqual([1, 2]);
+    expect(urls[1]).toContain('page=2');
+    expect(urls[0]).toContain('per_page=100');
+  });
+
+  it('rejects on an HTTP error', async () => {
+    const fake = (() =>
+      Promise.resolve(page({}, 500))) as unknown as typeof fetch;
+    await expect(
+      fetchAll('https://x.test', '/a', (n) => n, fake),
+    ).rejects.toThrow('500');
+  });
+});

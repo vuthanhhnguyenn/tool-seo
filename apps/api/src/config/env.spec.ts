@@ -9,6 +9,8 @@ describe('loadEnv', () => {
       API_KEY: key,
       DATABASE_PATH: './data/app.db',
       REDIS_URL: 'redis://localhost:6379',
+      SITE_URL: 'https://hupuna.com',
+      GEEKFLARE_API_KEY: '',
       CLAUDE_API: '',
       CLAUDE_BASE_URL: 'https://hhtechapi.com',
       CLAUDE_MODEL_WRITE: 'claude-haiku-5-5',
