@@ -21,7 +21,7 @@ docker compose up -d
 npm run dev
 ```
 
-Mở http://localhost:3000 và bấm "Chạy job demo".
+Mở http://localhost:3000.
 
 ## 2. Bật đăng nhập (đang tắt)
 

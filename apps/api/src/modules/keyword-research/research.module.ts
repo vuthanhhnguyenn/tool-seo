@@ -2,7 +2,20 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../../core/catalog/catalog.module';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
-import { SearchModule } from '../../core/search/search.module';
+import {
+  IDEAS_SOURCE,
+  SearchModule,
+  VOLUME_SOURCE,
+  VOLUME_STORE,
+} from '../../core/search/search.module';
+import type {
+  IdeasSource,
+  VolumeSource,
+  VolumeStore,
+} from '../../core/search/volume';
+import { CatalogService } from '../../core/catalog/catalog.service';
+import { AiCallService } from '../../core/llm/ai-call.service';
+import { VolumeService } from './volume.service';
 import { ClusterService } from './cluster.service';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
@@ -22,11 +35,33 @@ import { SerpStepService } from './serp-step.service';
   providers: [
     ResearchRepo,
     ResearchService,
-    CollectService,
+    {
+      provide: CollectService,
+      inject: [
+        ResearchRepo,
+        CatalogService,
+        AiCallService,
+        IDEAS_SOURCE,
+        VOLUME_STORE,
+      ],
+      useFactory: (
+        r: ResearchRepo,
+        catalog: CatalogService,
+        ai: AiCallService,
+        ideas: IdeasSource,
+        store: VolumeStore,
+      ) => new CollectService(r, catalog, ai, ideas, store),
+    },
     FilterService,
     SerpStepService,
     ClusterService,
     ResearchProcessor,
+    {
+      provide: VolumeService,
+      inject: [ResearchRepo, VOLUME_SOURCE, VOLUME_STORE],
+      useFactory: (r: ResearchRepo, source: VolumeSource, store: VolumeStore) =>
+        new VolumeService(r, source, store),
+    },
   ],
 })
 export class ResearchModule {}

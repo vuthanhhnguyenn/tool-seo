@@ -129,3 +129,62 @@ describe('CollectService', () => {
     await expect(service.collect(run)).rejects.toThrow('PF-01');
   });
 });
+
+describe('CollectService with Google Ads ideas', () => {
+  const setup = (ideas: jest.Mock) => {
+    const repo = memoryRepo();
+    const call = jest.fn().mockResolvedValue({ variants: [] });
+    const saved = new Map<string, unknown>();
+    const store = {
+      read: () => undefined,
+      write: (k: string, v: unknown) => void saved.set(k, v),
+    };
+    const service = new CollectService(
+      repo,
+      fakeCatalog(),
+      { call } as never,
+      { ideas },
+      store,
+    );
+    const run = repo.createRun(['thùng carton'], 36, false, 'dev');
+    return { repo, service, run, call, saved };
+  };
+
+  it('takes real searches with volume instead of AI guesses', async () => {
+    const ideas = jest.fn().mockResolvedValue({
+      cost: 0.09,
+      ideas: [
+        { keyword: 'thùng carton', volume: 2400 },
+        { keyword: 'thùng carton chuyển nhà', volume: 1900 },
+        { keyword: 'thùng carton hiếm', volume: 5 },
+        { keyword: 'không ai tìm', volume: null },
+      ],
+    });
+    const { repo, service, run, call, saved } = setup(ideas);
+    await service.collect(run);
+    expect(ideas).toHaveBeenCalledWith(['thùng carton']);
+    expect(call).not.toHaveBeenCalled();
+    expect(repo.keywords(run).map((k) => [k.text, k.source, k.volume])).toEqual(
+      [
+        ['thùng carton', 'seed', 2400],
+        ['thùng carton chuyển nhà', 'ads', 1900],
+      ],
+    );
+    expect(saved.get('thùng carton chuyển nhà')).toMatchObject({
+      volume: 1900,
+    });
+    expect(repo.run(run)?.notes.join(' ')).toContain('0.09');
+  });
+
+  it('falls back to AI variants when the ideas call fails', async () => {
+    const ideas = jest
+      .fn()
+      .mockRejectedValue(new Error('Chưa có DATAFORSEO_LOGIN'));
+    const { repo, service, run, call } = setup(ideas);
+    await service.collect(run);
+    expect(call).toHaveBeenCalled();
+    expect(repo.run(run)?.notes.join(' ')).toContain(
+      'Chưa có DATAFORSEO_LOGIN',
+    );
+  });
+});

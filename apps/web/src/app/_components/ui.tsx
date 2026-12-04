@@ -4,7 +4,7 @@ export const field = "field";
 
 export function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-6">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-6">
       <h1 className="text-xl font-semibold">{title}</h1>
       {children}
     </main>

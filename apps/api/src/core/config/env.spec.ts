@@ -11,6 +11,8 @@ describe('loadEnv', () => {
       REDIS_URL: 'redis://localhost:6379',
       SITE_URL: 'https://hupuna.com',
       GEEKFLARE_API_KEY: '',
+      DATAFORSEO_LOGIN: '',
+      DATAFORSEO_PASSWORD: '',
       CLAUDE_API: '',
       CLAUDE_BASE_URL: 'https://hhtechapi.com',
       CLAUDE_MODEL_WRITE: 'claude-haiku-5-5',

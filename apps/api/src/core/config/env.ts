@@ -8,6 +8,8 @@ const envSchema = z.object({
   // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
   SITE_URL: z.string().default('https://hupuna.com'),
   GEEKFLARE_API_KEY: z.string().default(''),
+  DATAFORSEO_LOGIN: z.string().default(''),
+  DATAFORSEO_PASSWORD: z.string().default(''),
   CLAUDE_API: z.string().default(''),
   CLAUDE_BASE_URL: z.string().default('https://hhtechapi.com'),
   CLAUDE_MODEL_WRITE: z.string().default('claude-haiku-5-5'),

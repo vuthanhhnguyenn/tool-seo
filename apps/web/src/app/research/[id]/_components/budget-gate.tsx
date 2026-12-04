@@ -15,18 +15,18 @@ export function BudgetGate({ runId, send }: { runId: number; send: Send }) {
   const lookups = chosen ?? most;
 
   return (
-    <Card title="Duyệt hạn mức tra Google">
+    <Card title="Duyệt lượt tra Google">
       {quote.error && <Problem message={quote.error} retry={quote.reload} />}
       {!q && !quote.error && <p>Đang tính...</p>}
       {q && (
         <>
-          <p className="text-sm">
-            Cần {q.need} lượt tra, đã có sẵn {q.cached} từ. Trần mỗi đợt là {q.cap} lượt
-            {q.waiting > 0 && `, ${q.waiting} từ sẽ phải chờ đợt sau`}.
-            {q.creditsLeft !== null && ` Còn ${q.creditsLeft} điểm.`}
+          <p className="text-sm text-muted">
+            Cần {q.need} lượt · có sẵn {q.cached} · tối đa {q.cap}
+            {q.waiting > 0 && ` · ${q.waiting} từ chờ đợt sau`}
+            {q.creditsLeft !== null && ` · còn ${q.creditsLeft} điểm`}
           </p>
           <label className="flex items-center gap-2 text-sm">
-            Số lượt cho phép
+            Số lượt
             <input
               type="number"
               className={`${field} w-20`}
@@ -35,7 +35,7 @@ export function BudgetGate({ runId, send }: { runId: number; send: Send }) {
               value={lookups}
               onChange={(e) => setChosen(Math.max(0, Math.min(most, Number(e.target.value))))}
             />
-            <span>tốn tối đa {lookups * 2} điểm</span>
+            <span>= {lookups * 2} điểm</span>
           </label>
           <button
             type="button"
@@ -47,7 +47,7 @@ export function BudgetGate({ runId, send }: { runId: number; send: Send }) {
               setBusy(false);
             }}
           >
-            Đồng ý và phân cụm
+            Tra và phân cụm
           </button>
         </>
       )}

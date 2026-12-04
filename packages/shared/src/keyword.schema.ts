@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { IntentSchema } from "./handoff.schema";
 
-export const KeywordSourceSchema = z.enum(["seed", "ai", "paa", "related"]);
+export const KeywordSourceSchema = z.enum(["seed", "ads", "ai", "paa", "related"]);
 export type KeywordSource = z.infer<typeof KeywordSourceSchema>;
 
 export const KeywordStatusSchema = z.enum(["new", "keep", "drop", "review"]);
@@ -139,3 +139,11 @@ export const RunStartedSchema = z.object({
 /** The CSV as base64; the API accepts JSON bodies up to 4 MB. */
 export const VolumeUploadSchema = z.object({ file: z.string().min(1) });
 export const VolumeResultSchema = z.object({ matched: z.number() });
+
+export const VolumeFetchSchema = z.object({
+  matched: z.number(),
+  asked: z.number(),
+  skipped: z.number(),
+  cost: z.number(),
+});
+export type VolumeFetch = z.infer<typeof VolumeFetchSchema>;

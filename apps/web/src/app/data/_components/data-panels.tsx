@@ -76,7 +76,7 @@ function SyncPanel({ done }: { done: () => void }) {
 
   return (
     <Card title="Website công ty">
-      <p className="text-sm">Chỉ cần đồng bộ lại khi website đổi sản phẩm hoặc bài viết. Không tốn lượt tìm kiếm.</p>
+      <p className="text-sm">Đồng bộ lại khi website đổi. Không tốn điểm.</p>
       <button type="button" className={`${primary} self-start`} onClick={sync} disabled={state.busy}>
         Đồng bộ website
       </button>
@@ -134,7 +134,7 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
         <textarea className={field} rows={4} value={areas} onChange={(e) => setAreas(e.target.value)} />
       </label>
       <label className={label}>
-        Tên công ty đối thủ cần loại khỏi từ khóa (tùy chọn)
+        Đối thủ cần loại (tùy chọn)
         <textarea className={field} rows={4} value={rivals} onChange={(e) => setRivals(e.target.value)} />
       </label>
       <button type="submit" className={`${primary} justify-self-start`}>
@@ -151,15 +151,33 @@ function ProductList({ groupId }: { groupId: number }) {
   if (!data) return <p>Đang tải...</p>;
   if (data.length === 0) return <p>Nhóm này chưa có sản phẩm.</p>;
   return (
-    <ul className="flex flex-col gap-1 text-sm">
-      {data.map((p) => (
-        <li key={p.id}>
-          <a href={p.url} target="_blank" rel="noreferrer" className="underline">
-            {p.name}
-          </a>
-          {p.attributes.length === 0 && <span className="opacity-60"> · thiếu thuộc tính</span>}
-        </li>
-      ))}
-    </ul>
+    <div className="overflow-x-auto">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Sản phẩm</th>
+            <th>Thuộc tính</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((p) => (
+            <tr key={p.id}>
+              <td>
+                <a href={p.url} target="_blank" rel="noreferrer" className="underline">
+                  {p.name}
+                </a>
+              </td>
+              <td>
+                {p.attributes.length === 0 ? (
+                  <span className="badge badge-orange">Thiếu thuộc tính</span>
+                ) : (
+                  <span className="text-muted">{p.attributes.map((a) => `${a.name}: ${a.values.join(", ")}`).join(" · ")}</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

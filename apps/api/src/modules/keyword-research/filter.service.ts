@@ -12,7 +12,11 @@ import {
   filterRules,
   type Verdict,
 } from './rules/filter.rules';
-import { type CatalogReaderPort, productFacts } from './collect.service';
+import {
+  type CatalogReaderPort,
+  MIN_VOLUME,
+  productFacts,
+} from './collect.service';
 import { normKey } from './keyword';
 import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
 
@@ -54,7 +58,17 @@ export class FilterService {
       const rival = competitors.find((c) =>
         ` ${normKey(k.text)} `.includes(` ${normKey(c)} `),
       );
-      if (rival)
+      const low =
+        k.source !== 'seed' && k.volume !== null && k.volume < MIN_VOLUME;
+      if (low && !rival) {
+        const why = `Chỉ ${k.volume} lượt tìm/tháng`;
+        this.repo.updateKeyword(k.id, {
+          status: aiValue('drop', why),
+          dropReason: 'luot_tim_thap',
+          reason: why,
+          confidence: 1,
+        });
+      } else if (rival)
         this.repo.updateKeyword(k.id, {
           status: aiValue('drop', `Chứa tên đối thủ "${rival}"`),
           dropReason: 'ten_doi_thu',

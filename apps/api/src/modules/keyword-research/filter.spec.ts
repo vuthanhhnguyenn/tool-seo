@@ -103,6 +103,21 @@ describe('FilterService', () => {
     expect(m.repo.run(m.run)?.status).toBe('awaiting_budget');
   });
 
+  it('drops known low volume by code, except seeds and unknown volume', async () => {
+    const call = answerAll();
+    const m = make(call, ['ít người tìm', 'chưa có số', 'nhiều người tìm']);
+    const [low, , high] = m.repo.keywords(m.run);
+    m.repo.updateKeyword(low.id, { volume: 0 });
+    m.repo.updateKeyword(high.id, { volume: 500 });
+    await m.service.filter(m.run);
+    const [first] = m.repo.keywords(m.run);
+    expect([first.status.ai, first.dropReason]).toEqual([
+      'drop',
+      'luot_tim_thap',
+    ]);
+    expect(idsOf(call.mock.calls[0][0])).not.toContain(low.id);
+  });
+
   it('works in batches of 30', async () => {
     const call = answerAll();
     const m = make(

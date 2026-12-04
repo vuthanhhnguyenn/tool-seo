@@ -1,8 +1,6 @@
 import { Suspense } from "react";
 import { isAuthEnabled } from "@/lib/auth-config";
 import { getSession } from "@/lib/get-session";
-import { DemoJob } from "./_components/demo-job";
-import { HealthCard } from "./_components/health-card";
 
 // AUTH_ENABLED is read per request, not frozen at build time.
 export const dynamic = "force-dynamic";
@@ -29,8 +27,6 @@ export default function HomePage() {
           <UserMenu />
         </Suspense>
       </header>
-      <HealthCard />
-      <DemoJob />
     </main>
   );
 }

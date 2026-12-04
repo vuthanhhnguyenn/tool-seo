@@ -7,6 +7,7 @@ export const normKey = (s: string): string =>
 
 const STRENGTH: Record<KeywordSource, number> = {
   seed: 3,
+  ads: 2,
   paa: 2,
   related: 1,
   ai: 0,
