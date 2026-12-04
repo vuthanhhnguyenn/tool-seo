@@ -29,6 +29,20 @@
       "when": 1796356418158,
       "tag": "0003_short_ogun",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796356555284,
+      "tag": "0004_freezing_maggott",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796356740145,
+      "tag": "0005_slow_loa",
+      "breakpoints": true
     }
   ]
 }

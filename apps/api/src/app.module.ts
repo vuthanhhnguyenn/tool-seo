@@ -8,6 +8,7 @@ import { HealthModule } from './health/health.module';
 import { JobsModule } from './jobs/jobs.module';
 import { LlmModule } from './llm/llm.module';
 import { RedisModule } from './redis/redis.module';
+import { ResearchModule } from './research/research.module';
 import { RulesModule } from './rules/rules.module';
 
 @Global()
@@ -27,6 +28,7 @@ class EnvModule {}
     LlmModule,
     RulesModule,
     CatalogModule,
+    ResearchModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }],
 })

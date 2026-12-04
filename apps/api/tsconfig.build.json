@@ -6,6 +6,6 @@
     "dist",
     "**/*spec.ts",
     "drizzle.config.ts",
-    "scripts"
+    "scripts", "src/research/testing.ts"
   ]
 }
