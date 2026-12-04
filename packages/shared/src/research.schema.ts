@@ -109,3 +109,71 @@ export const QuoteSchema = z.object({
   creditsLeft: z.number().nullable(),
 });
 export type Quote = z.infer<typeof QuoteSchema>;
+
+const editable = <T extends z.ZodType>(value: T) =>
+  z.object({
+    ai: value,
+    aiReason: z.string().optional(),
+    edited: value.nullable(),
+    editedBy: z.string().nullable(),
+    editedAt: z.string().nullable(),
+  });
+
+export const RunSchema = z.object({
+  id: z.number(),
+  seeds: z.array(z.string()),
+  groupId: z.number(),
+  status: RunStatusSchema,
+  budget: z.number(),
+  auto: z.boolean(),
+  notes: z.array(z.string()),
+  error: z.string().nullable(),
+  startedBy: z.string(),
+  createdAt: z.string(),
+});
+export type RunDto = z.infer<typeof RunSchema>;
+
+export const KeywordSchema = z.object({
+  id: z.number(),
+  text: z.string(),
+  source: KeywordSourceSchema,
+  status: editable(KeywordStatusSchema),
+  groupId: editable(z.number().nullable()),
+  clusterId: editable(z.number().nullable()),
+  dropReason: z.string().nullable(),
+  confidence: z.number().nullable(),
+  reason: z.string().nullable(),
+  volume: z.number().nullable(),
+  serpState: SerpStateSchema,
+});
+export type KeywordDto = z.infer<typeof KeywordSchema>;
+
+export const ClusterSchema = z.object({
+  id: z.number(),
+  name: editable(z.string()),
+  headKeywordId: editable(z.number()),
+  intent: editable(IntentSchema.nullable()),
+  reason: z.string(),
+  evidence: z.array(z.string()),
+  ownPosition: z.number().nullable(),
+  flagged: z.boolean(),
+});
+export type ClusterDto = z.infer<typeof ClusterSchema>;
+
+export const RunDetailSchema = z.object({
+  run: RunSchema,
+  keywords: z.array(KeywordSchema),
+  clusters: z.array(ClusterSchema),
+});
+export type RunDetailDto = z.infer<typeof RunDetailSchema>;
+
+export const RunStartedSchema = z.object({
+  jobId: z.string(),
+  runId: z.number(),
+});
+
+export const SyncResultSchema = z.object({
+  products: z.number(),
+  groups: z.number(),
+  posts: z.number(),
+});

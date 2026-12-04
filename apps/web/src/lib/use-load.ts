@@ -1,0 +1,52 @@
+"use client"; // loads BE data in the browser with loading, error and reload
+
+import { useCallback, useEffect, useState } from "react";
+import { callBe, errorMessage } from "./be-client";
+
+type Schema<T> = { parse(data: unknown): T };
+
+/** `pollMs` keeps reloading while `poll(data)` is true. */
+export function useLoad<T>(schema: Schema<T>, path: string, poll?: (data: T) => boolean, pollMs = 2000) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      let again = true;
+      try {
+        const next = await callBe(schema, path);
+        if (!active) return;
+        setData(next);
+        setError(null);
+        again = poll?.(next) ?? false;
+      } catch (cause) {
+        if (!active) return;
+        setError(errorMessage(cause));
+        again = poll !== undefined;
+      }
+      if (again) timer = setTimeout(load, pollMs);
+    }
+    load();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // `schema` and `poll` are module level constants in every caller.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, tick, pollMs]);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  return { data, error, reload };
+}
+
+export const jsonBody = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+/** For calls whose answer the page does not need. */
+export const anything = { parse: (data: unknown) => data };

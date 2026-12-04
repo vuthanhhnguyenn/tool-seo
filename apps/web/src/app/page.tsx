@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { isAuthEnabled } from "@/lib/auth-config";
 import { getSession } from "@/lib/get-session";
@@ -29,6 +30,10 @@ export default function HomePage() {
           <UserMenu />
         </Suspense>
       </header>
+      <nav className="flex gap-4 underline">
+        <Link href="/data">Dữ liệu</Link>
+        <Link href="/research">Nghiên cứu từ khóa</Link>
+      </nav>
       <HealthCard />
       <DemoJob />
     </main>
