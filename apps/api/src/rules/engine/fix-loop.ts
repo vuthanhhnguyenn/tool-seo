@@ -16,39 +16,57 @@ export type FixLoopOptions<I> = {
 
 const blocks = (f: Finding) => f.level === 'H' || f.level === 'B';
 
-/** Code checks first, judge only when they pass; up to maxFixes AI fix rounds; a round that adds findings is discarded (WR-52). */
+/** True when some rule blocks more often after the fix than before. */
+function addsFindings(before: Finding[], after: Finding[]): boolean {
+  const count = (list: Finding[], id: string) =>
+    list.filter((f) => f.ruleId === id && blocks(f)).length;
+  return after.some(
+    (f) => blocks(f) && count(after, f.ruleId) > count(before, f.ruleId),
+  );
+}
+
+/** Code checks first, judge only when they pass; up to maxFixes AI fix rounds; a fix that brings a new finding is discarded (WR-52). */
 export async function runWithFixes<I>(
   o: FixLoopOptions<I>,
 ): Promise<{ output: I; report: RuleReport; rounds: number }> {
   const maxFixes = o.maxFixes ?? 2;
   const version = ruleSetVersion(o.rules as Rule<unknown>[], o.cfg);
 
-  const evaluate = async (input: I): Promise<RuleReport> => {
+  const evaluate = async (input: I) => {
     const code = await runRules(o.rules, input, o.cfg);
-    if (!code.passed || o.judgeIds.length === 0) return code;
-    const judged = await o.judgeFn(o.judgeIds, o.textOf(input));
-    const findings = [...code.findings, ...judged];
-    return {
+    const judged =
+      code.passed && o.judgeIds.length
+        ? await o.judgeFn(o.judgeIds, o.textOf(input))
+        : null;
+    const findings = [...code.findings, ...(judged ?? [])];
+    const report: RuleReport = {
       ruleSetVersion: version,
       passed: !findings.some(blocks),
       findings,
     };
+    return { report, code: code.findings, judged };
   };
 
   let output = o.input;
-  let report = await evaluate(output);
+  let current = await evaluate(output);
   let rounds = 0;
-  while (!report.passed && rounds < maxFixes) {
+  while (!current.report.passed && rounds < maxFixes) {
     rounds++;
-    const candidate = await o.fix(output, report.findings.filter(blocks));
+    const candidate = await o.fix(
+      output,
+      current.report.findings.filter(blocks),
+    );
     const next = await evaluate(candidate);
+    // Judge results are comparable only when the judge ran both times.
     if (
-      next.findings.filter(blocks).length >
-      report.findings.filter(blocks).length
+      addsFindings(current.code, next.code) ||
+      (current.judged &&
+        next.judged &&
+        addsFindings(current.judged, next.judged))
     )
       continue;
     output = candidate;
-    report = next;
+    current = next;
   }
-  return { output, report, rounds };
+  return { output, report: current.report, rounds };
 }

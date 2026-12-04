@@ -114,3 +114,40 @@ describe('runWithFixes', () => {
     expect([r.output, r.report.passed]).toEqual(['x', false]);
   });
 });
+
+describe('WR-52', () => {
+  const mark = (id: string, ch: string): Rule<string> => ({
+    id,
+    level: 'B',
+    enforce: ['C'],
+    check: (s) =>
+      s.includes(ch) ? [{ ruleId: id, level: 'B', message: 'x' }] : [],
+  });
+  it('rejects a fix that trades two problems for a different one', async () => {
+    const r = await runWithFixes({
+      input: 'ab',
+      rules: [mark('A', 'a'), mark('B', 'b'), mark('C', 'c')],
+      judgeIds: [],
+      cfg,
+      textOf: (s) => s,
+      fix: async () => 'c',
+      judgeFn: judgeNone,
+    });
+    expect(r.output).toBe('ab');
+  });
+  it('keeps a fix that clears code errors even if the first judge run finds some', async () => {
+    const r = await runWithFixes({
+      input: 'a',
+      rules: [mark('A', 'a')],
+      judgeIds: ['WR-42'],
+      cfg,
+      textOf: (s) => s,
+      fix: async () => 'ok',
+      judgeFn: async () => [
+        { ruleId: 'WR-42', level: 'B', message: '1' },
+        { ruleId: 'WR-42', level: 'B', message: '2' },
+      ],
+    });
+    expect(r.output).toBe('ok');
+  });
+});

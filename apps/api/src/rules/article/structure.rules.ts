@@ -2,7 +2,7 @@
 import type { Finding, Level, Rule } from '../engine/types';
 import type { Outline, SourceRecord } from '../outline/outline.type';
 import { nfc, normalizeNumbers, sentences, words } from '../text/normalize';
-import type { ArticleDraft } from './article.type';
+import { type ArticleDraft, parts } from './article.type';
 
 export type ArticleCheckInput = {
   draft: ArticleDraft;
@@ -50,12 +50,9 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
     ];
   }),
   rule('WR-02', 'H', ({ draft, outline, sources }) =>
-    draft.sections.flatMap((s) => {
-      const planned = outline.sections.find(
-        (o) => norm(o.heading) === norm(s.heading),
-      );
+    parts(draft, outline).flatMap((s) => {
       const allowed = new Set(
-        (planned?.sourceIds ?? []).flatMap((id) =>
+        s.sourceIds.flatMap((id) =>
           normalizeNumbers(sources.find((x) => x.id === id)?.text ?? ''),
         ),
       );
@@ -88,7 +85,7 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
   ),
   rule('WR-18', 'H', ({ draft, competitorTexts }) => {
     const theirs = new Set(competitorTexts.flatMap((t) => [...shingles(t)]));
-    for (const s of draft.sections)
+    for (const s of [{ text: draft.intro }, ...draft.sections])
       for (const sh of shingles(s.text))
         if (theirs.has(sh))
           return [

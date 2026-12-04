@@ -32,6 +32,9 @@ export const ArticleDraftSchema = z.object({
   secondary: z.record(z.string(), z.array(z.string())).default({}),
   intro: z.string().default(""),
   sections: z.array(SectionSchema).min(1),
+  claims: z
+    .array(z.object({ sentence: z.string(), sourceId: z.string() }))
+    .default([]),
 });
 
 const OutlineSectionSchema = z.object({
@@ -41,6 +44,8 @@ const OutlineSectionSchema = z.object({
   secondary: z.array(z.string()),
   sourceIds: z.array(z.string()),
   targetWords: z.number().int().positive(),
+  covers: z.array(z.string()).optional(),
+  differentiator: z.boolean().optional(),
 });
 
 export const OutlineSchema = z.object({
@@ -52,10 +57,46 @@ export const OutlineSchema = z.object({
   faq: z.array(z.string()),
 });
 
+const SourceSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  internal: z.boolean().optional(),
+  confidential: z.boolean().optional(),
+});
+
+export const OutlineBriefSchema = z.object({
+  intent: z.enum([
+    "informational",
+    "commercial",
+    "transactional",
+    "navigational",
+  ]),
+  pageType: z.enum(["blog", "product"]),
+  requiredIdeas: z
+    .array(z.object({ id: z.string(), text: z.string() }))
+    .default([]),
+  paa: z.array(z.string()).default([]),
+  secondaryKeywords: z.array(z.string()).default([]),
+  competitorWordCounts: z.array(z.number().positive()).default([]),
+  usedFocusKeywords: z
+    .array(z.object({ keyword: z.string(), url: z.string() }))
+    .default([]),
+  lockedHeadings: z.array(z.string()).default([]),
+  hasContactChannel: z.boolean().default(false),
+});
+
+export const OutlineCheckRequestSchema = z.object({
+  outline: OutlineSchema,
+  brief: OutlineBriefSchema,
+  sources: z.array(SourceSchema).default([]),
+  useJudge: z.boolean().default(false),
+});
+
 export const ArticleCheckRequestSchema = z.object({
   draft: ArticleDraftSchema,
   outline: OutlineSchema.optional(),
-  sources: z.array(z.object({ id: z.string(), text: z.string() })).default([]),
+  sources: z.array(SourceSchema).default([]),
+  voiceSample: z.string().optional(),
   competitorTexts: z.array(z.string()).default([]),
   useJudge: z.boolean().default(false),
 });

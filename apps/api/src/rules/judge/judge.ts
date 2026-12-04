@@ -5,6 +5,58 @@ import { nfc } from '../text/normalize';
 
 /** Rules a separate AI pass checks (spec §8). Text copied from the spec tables. */
 export const JUDGE_RULES: Record<string, { level: Level; text: string }> = {
+  'WR-07': {
+    level: 'B',
+    text: 'Gạch đầu dòng chỉ khi có từ 3 ý song song thật. Bảng chỉ khi so sánh thông số.',
+  },
+  'WR-23': {
+    level: 'B',
+    text: 'Không lặp ý giữa các mục: một ý đã nói ở mục này không được nói lại ở mục khác, kể cả diễn đạt khác.',
+  },
+  'WR-32': {
+    level: 'B',
+    text: 'Câu đầu của mục không được lặp lại heading của mục, kể cả đổi vài chữ.',
+  },
+  'WR-38': {
+    level: 'B',
+    text: 'Không khoảng giả: "từ A đến Z", "từ … cho đến …" khi hai đầu không phải một khoảng thật.',
+  },
+  'WR-51': {
+    level: 'B',
+    text: 'Giọng văn gần với bài mẫu trong nguồn: độ dài câu, cách xưng hô, mức trang trọng. Chỉ so giọng, không lấy dữ kiện từ bài mẫu.',
+  },
+  'OL-02': {
+    level: 'B',
+    text: 'Title không giật tít, không gây tò mò rỗng, không hứa điều dàn ý không có.',
+  },
+  'OL-05': {
+    level: 'B',
+    text: 'Thứ tự H2 theo intent. Informational: định nghĩa, rồi phân loại và đặc điểm, rồi cách dùng và cách chọn. Commercial: tiêu chí chọn, rồi so sánh, rồi gợi ý theo nhu cầu. Transactional: thông số, rồi quy cách đóng gói, rồi cách đặt hàng.',
+  },
+  'OL-06': {
+    level: 'B',
+    text: 'Mục đầu trả lời thẳng câu hỏi chính của từ khóa, trong 40 đến 60 từ đầu của mục (với dàn ý: mục tiêu của mục đầu là trả lời thẳng câu hỏi đó).',
+  },
+  'OL-09': {
+    level: 'B',
+    text: 'Không có hai mục trùng ý.',
+  },
+  'OL-11': {
+    level: 'B',
+    text: 'Không có mục kết luận chung chung. Mục cuối phải có giá trị riêng, ví dụ checklist chọn mua.',
+  },
+  'OL-12': {
+    level: 'B',
+    text: 'Heading cụ thể, đọc heading là biết mục nói gì. Heading chung chung kiểu "Thông tin thêm", "Một số lưu ý" là vi phạm.',
+  },
+  'OL-18': {
+    level: 'B',
+    text: 'Không dùng heading mồi gây tò mò, trừ khi mục đó thật sự là danh sách có nguồn.',
+  },
+  'OL-22': {
+    level: 'B',
+    text: 'Khung bài đúng kiểu bài: trang sản phẩm không thành bài blog dài, blog không thành trang bán hàng.',
+  },
   'WR-10': {
     level: 'B',
     text: '"Không chỉ… mà còn", "không phải X mà là Y" chỉ được dùng khi vế phủ định sửa một hiểu lầm có nguồn.',
@@ -79,6 +131,18 @@ export const JUDGE_RULES: Record<string, { level: Level; text: string }> = {
     text: 'Tên sản phẩm và thuật ngữ phải khớp catalog, không đổi tên (màng co khác màng PE quấn).',
   },
 };
+
+/** Judge rules run on a written article. WR-51 runs separately, only with a voice sample. */
+export const ARTICLE_JUDGE_IDS = [
+  ...Object.keys(JUDGE_RULES).filter(
+    (id) => id.startsWith('WR') && id !== 'WR-51',
+  ),
+  'OL-06',
+  'G-17',
+];
+export const OUTLINE_JUDGE_IDS = Object.keys(JUDGE_RULES).filter((id) =>
+  id.startsWith('OL'),
+);
 
 const MAX_QUOTE_WORDS = 20;
 const judgeSchema = z.object({

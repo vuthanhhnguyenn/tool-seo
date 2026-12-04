@@ -21,6 +21,17 @@ const fileSchema = z.object({
   inflation: list,
   selfReference: list,
   competitors: list,
+  commitments: list,
+  safetyClaims: list,
+  storyClaims: list,
+  estimates: list,
+  competitorComparisons: list,
+  closingLines: list,
+  englishWords: list,
+  internalTerms: list,
+  baitHeadings: list,
+  genericEndings: list,
+  callToAction: list,
 });
 
 export type RuleConfig = z.infer<typeof fileSchema> & {

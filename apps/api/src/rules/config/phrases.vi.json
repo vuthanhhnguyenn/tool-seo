@@ -68,7 +68,10 @@
     "đỉnh cao",
     "đẳng cấp"
   ],
-  "openingOnly": ["ngày nay", "hiện nay"],
+  "openingOnly": [
+    "ngày nay",
+    "hiện nay"
+  ],
   "chatbot": [
     "chắc chắn rồi",
     "tất nhiên rồi",
@@ -142,7 +145,12 @@
     "mang đến cho bạn",
     "từ a đến z"
   ],
-  "contrasts": ["không chỉ", "không những", "không phải là", "chứ không phải"],
+  "contrasts": [
+    "không chỉ",
+    "không những",
+    "không phải là",
+    "chứ không phải"
+  ],
   "philosophy": [
     "suy cho cùng",
     "cốt lõi của vấn đề",
@@ -163,5 +171,107 @@
     "mục lục",
     "lời mở đầu"
   ],
-  "competitors": []
+  "competitors": [],
+  "commitments": [
+    "bảo hành",
+    "đổi trả",
+    "hoàn tiền",
+    "miễn phí vận chuyển",
+    "freeship",
+    "giao hàng trong",
+    "giao trong ngày",
+    "cam kết",
+    "giá chỉ",
+    "chứng nhận",
+    "đạt chuẩn",
+    "ISO",
+    "FDA",
+    "HACCP"
+  ],
+  "safetyClaims": [
+    "an toàn cho sức khỏe",
+    "an toàn thực phẩm",
+    "tiếp xúc thực phẩm",
+    "không độc hại",
+    "không chứa chất độc",
+    "thân thiện môi trường",
+    "thân thiện với môi trường",
+    "phân hủy sinh học",
+    "tự phân hủy",
+    "kháng khuẩn",
+    "đạt chuẩn y tế"
+  ],
+  "storyClaims": [
+    "khách hàng của chúng tôi",
+    "nhiều khách hàng",
+    "khách của hupuna",
+    "chúng tôi đã thử",
+    "hupuna đã thử",
+    "qua thử nghiệm",
+    "theo kinh nghiệm của chúng tôi",
+    "một khách hàng"
+  ],
+  "estimates": [
+    "thường khoảng",
+    "có thể lên tới",
+    "có thể lên đến",
+    "ước tính",
+    "trung bình khoảng",
+    "dao động khoảng"
+  ],
+  "competitorComparisons": [
+    "hàng trôi nổi",
+    "đơn vị khác",
+    "các bên khác",
+    "nơi khác",
+    "hơn hẳn các"
+  ],
+  "closingLines": [
+    "đó chính là",
+    "điều này rất quan trọng",
+    "và đó là lý do",
+    "đó là lý do vì sao",
+    "đây chính là"
+  ],
+  "englishWords": [
+    "packaging",
+    "shipping",
+    "order",
+    "sale",
+    "size",
+    "feedback",
+    "deal",
+    "review",
+    "quality",
+    "stock",
+    "shop owner"
+  ],
+  "internalTerms": [
+    "giá nhập",
+    "giá vốn",
+    "chiết khấu",
+    "tài liệu nội bộ",
+    "lưu hành nội bộ"
+  ],
+  "baitHeadings": [
+    "bí quyết",
+    "bật mí",
+    "bạn nên biết",
+    "bạn cần biết",
+    "không thể bỏ qua",
+    "sự thật về"
+  ],
+  "genericEndings": [
+    "kết luận",
+    "lời kết",
+    "tổng kết",
+    "tóm lại",
+    "lời cuối"
+  ],
+  "callToAction": [
+    "liên hệ ngay",
+    "đặt hàng ngay",
+    "mua ngay",
+    "gọi ngay"
+  ]
 }
