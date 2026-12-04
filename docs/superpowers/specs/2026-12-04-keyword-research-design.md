@@ -76,7 +76,7 @@ Số lấy từ danh mục WooCommerce ngày 2026-12-04, nhóm cha có 87 sản 
 - Độ chắc chắn dưới 0.7 vào danh sách "cần xem". Từ bị loại vẫn lưu và khôi phục được.
 
 ### Cổng hạn mức
-Trước bước 4, tool hiện số từ cần tra, số đã có trong bộ nhớ đệm, số điểm sẽ tốn và số điểm còn lại. Mỗi lượt chạy có trần, mặc định 40 lượt tra. Người dùng đồng ý mới tra. Thứ tự tra: từ gốc, rồi lượt tìm (nếu có), rồi độ chắc chắn. Từ ngoài trần ở trạng thái "chờ tra". Cổng này có ở cả chế độ chạy một mạch.
+Trước bước 4, tool hiện số từ cần tra, số đã có trong bộ nhớ đệm, số điểm sẽ tốn và số điểm còn lại. Mỗi lượt chạy có trần, mặc định 20 lượt tra. Người dùng đồng ý mới tra. Thứ tự tra: từ gốc, rồi lượt tìm (nếu có), rồi độ chắc chắn. Từ ngoài trần ở trạng thái "chờ tra". Cổng này có ở cả chế độ chạy một mạch.
 
 ### Bước 4. Phân cụm
 - Tra mỗi từ ở chế độ thường, lấy 20 kết quả, lưu kèm ngày. Dùng lại nếu chưa quá 30 ngày.
@@ -130,7 +130,7 @@ Test cho phần logic thuần: chuẩn hóa URL, đếm trùng, phân cụm, ch�
 ## 12. Do Claude tự quyết, người dùng kiểm lại
 
 - Nhóm sản phẩm lấy theo danh mục WooCommerce của website.
-- Trần mặc định 40 lượt tra mỗi lượt chạy.
+- Trần mặc định 20 lượt tra mỗi lượt chạy.
 - Ngưỡng độ chắc chắn 0.7, bộ nhớ đệm 30 ngày.
 - Thử `serp: true` chỉ cho từ gốc.
 - File Keyword Planner làm sau cùng.

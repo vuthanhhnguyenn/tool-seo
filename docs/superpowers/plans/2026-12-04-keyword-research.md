@@ -14,7 +14,7 @@
 
 - No new npm dependency.
 - Search only through `POST https://api.geekflare.com/search`, header `x-api-key`, env `GEEKFLARE_API_KEY`; never scrape Google.
-- 2 credits per lookup, at most 1 request per second, default cap 40 lookups per run, SERP cache valid 30 days.
+- 2 credits per lookup, at most 1 request per second, default cap 20 lookups per run, SERP cache valid 30 days.
 - No lookup is spent before the user approves it, also in run-through mode; the `serp: true` try for seeds is part of the approved count.
 - Tests never call a real external API; they use fakes and saved samples.
 - Confidence threshold 0.7. AI temperature at most 0.3 for decisions, 0.7 for variant generation.
@@ -151,7 +151,7 @@ Collect service with fake AI and fake search: seeds always saved; failing varian
 `clusterKeywords`, with `u(...n)` making URL lists: 7 shared joins without calling `decide`; 3 shared opens a new cluster without calling `decide`; 5 shared calls `decide` and follows it; B shares 7 with A, C shares 7 with B but 3 with head A gives C its own cluster; with two matching heads the larger overlap wins; items processed by `rank`.
 `pickHead`: highest volume wins; without volume the member with the largest total overlap wins only if every member shares at least 4 with it, else `first`.
 Rules: pass and fail per CL-01..CL-06 (CL-02 reason must contain the shared count; CL-04 name over 6 words or intent outside the four fails; CL-05 fewer than 3 evidence URLs among the head top 10 fails).
-SERP step: nothing searched when `lookups` is 0 or the run is not `awaiting_budget`; `lookups` above cap 40 rejected with 400; cached keywords do not consume lookups; the seed `related()` tries count toward `lookups` and add `paa`/`related` keywords marked `review`; one `FAILED` marks that keyword `failed` and the next is still searched; fewer than 5 usable results marks `failed`; `NO_CREDIT` stops searching, keeps results, adds note; keywords beyond the budget stay `pending`.
+SERP step: nothing searched when `lookups` is 0 or the run is not `awaiting_budget`; `lookups` above cap 20 rejected with 400; cached keywords do not consume lookups; the seed `related()` tries count toward `lookups` and add `paa`/`related` keywords marked `review`; one `FAILED` marks that keyword `failed` and the next is still searched; fewer than 5 usable results marks `failed`; `NO_CREDIT` stops searching, keeps results, adds note; keywords beyond the budget stay `pending`.
 Cluster service: failed/pending keywords are not clustered; AI pair decision that fails rules twice means no merge and a queued note; naming that fails rules twice keeps the head keyword as name, intent empty, flagged; `ownPosition` finds `hupuna.com` with `www` and query; rerun with edits and no confirm returns the count.
 
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS, `db:generate`, typecheck. Commit `feat(research): search budget gate and SERP-overlap clustering`.
