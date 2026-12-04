@@ -10,6 +10,7 @@ import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
 const CREDITS_PER_LOOKUP = 2;
 const MIN_RESULTS = 5;
 const ASKED = 'Đã thử hỏi câu liên quan cho từ gốc';
+const usable = (count: number) => (count >= MIN_RESULTS ? 'done' : 'failed');
 
 @Injectable()
 export class SerpStepService {
@@ -55,14 +56,32 @@ export class SerpStepService {
       throw new BadRequestException(`Số lượt tra phải từ 0 đến ${run.budget}`);
   }
 
-  async search(runId: number, lookups: number): Promise<void> {
+  /** Takes the user's approval: the run leaves the gate at once, so it cannot be spent twice. */
+  approve(runId: number, lookups: number): void {
     this.check(runId, lookups);
     this.repo.setStatus(runId, 'searching');
+  }
+
+  /** Back to the gate for keywords that are still waiting. */
+  reopen(runId: number): void {
+    const { status } = this.mustRun(runId);
+    if (!['done', 'failed', 'awaiting_budget'].includes(status))
+      throw new BadRequestException('Lượt chạy đang bận');
+    this.repo.setStatus(runId, 'awaiting_budget');
+  }
+
+  async search(runId: number, lookups: number): Promise<void> {
+    // A queued job arrives already approved.
+    if (this.mustRun(runId).status !== 'searching')
+      this.approve(runId, lookups);
     let left = await this.askSeeds(runId, lookups);
 
     const wanted = this.wanted(runId);
     const fresh = wanted.filter((k) => this.serp.isFresh(k.text));
-    for (const k of fresh) this.repo.updateKeyword(k.id, { serpState: 'done' });
+    for (const k of fresh)
+      this.repo.updateKeyword(k.id, {
+        serpState: usable(this.serp.peek(k.text)?.length ?? 0),
+      });
 
     const rest = wanted.filter((k) => !fresh.includes(k));
     // Seeds first, then volume, then how sure the filter was.
@@ -87,7 +106,7 @@ export class SerpStepService {
         const r = await this.serp.get(k.text);
         left--;
         this.repo.updateKeyword(k.id, {
-          serpState: r.results.length >= MIN_RESULTS ? 'done' : 'failed',
+          serpState: usable(r.results.length),
         });
       } catch (error) {
         if (error instanceof SearchError && error.code !== 'FAILED') {

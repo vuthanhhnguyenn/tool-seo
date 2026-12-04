@@ -73,10 +73,15 @@ export class ResearchController {
   }
 
   @Post('runs/:id/search')
-  search(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+  async search(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
     const { lookups } = parse(SearchRequestSchema, body);
-    this.searcher.check(id, lookups);
-    return this.enqueue({ runId: id, step: 'search', lookups });
+    this.searcher.approve(id, lookups);
+    try {
+      return await this.enqueue({ runId: id, step: 'search', lookups });
+    } catch (error) {
+      this.repo.setStatus(id, 'awaiting_budget');
+      throw error;
+    }
   }
 
   @Post('runs/:id/rerun')
@@ -108,8 +113,7 @@ export class ResearchController {
   /** Another search round for keywords still waiting. */
   @Post('runs/:id/reopen')
   reopen(@Param('id', ParseIntPipe) id: number) {
-    const { run } = this.research.detail(id);
-    if (run.status === 'done') this.repo.setStatus(id, 'awaiting_budget');
+    this.searcher.reopen(id);
     return this.research.detail(id).run;
   }
 }

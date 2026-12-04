@@ -1,6 +1,6 @@
 "use client"; // polls one run and lets the user review and edit it
 
-import { ProductGroupSchema, RunDetailSchema, VolumeResultSchema, type RunDetailDto } from "@seo/shared";
+import { effective, ProductGroupSchema, RunDetailSchema, VolumeResultSchema, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
@@ -71,7 +71,8 @@ export function RunView({ runId }: { runId: number }) {
 
   const d = detail.data;
   if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : <p>Đang tải...</p>;
-  const waiting = d.keywords.some((k) => k.serpState === "pending" || k.serpState === "failed");
+  const waiting = d.keywords.some((k) => effective(k.status) === "keep" && k.serpState !== "done");
+  const searched = d.keywords.some((k) => k.serpState === "done");
 
   return (
     <>
@@ -96,10 +97,12 @@ export function RunView({ runId }: { runId: number }) {
             <button type="button" className={button} onClick={() => rerun("filter")}>
               Lọc lại
             </button>
-            <button type="button" className={button} onClick={() => rerun("cluster")}>
-              Phân cụm lại
-            </button>
-            {d.run.status === "done" && waiting && (
+            {searched && (
+              <button type="button" className={button} onClick={() => rerun("cluster")}>
+                Phân cụm lại
+              </button>
+            )}
+            {(d.run.status === "done" || d.run.status === "failed") && waiting && (
               <button type="button" className={button} onClick={() => send(`research/runs/${runId}/reopen`, "POST")}>
                 Tra tiếp các từ còn chờ
               </button>

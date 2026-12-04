@@ -347,3 +347,35 @@ describe('ClusterService', () => {
     expect(research.lostEdits(w.run, 'cluster')).toBe(0);
   });
 });
+
+describe('search approval edge cases', () => {
+  it('keeps a thin cached result queued instead of clustering it', async () => {
+    const search = jest.fn().mockResolvedValue(found([1, 2]));
+    const w = world(search);
+    await w.serp.get('a');
+    w.add('a');
+    await w.step.search(w.run, 1);
+    expect(w.states()).toEqual(['failed']);
+  });
+
+  it('cannot be approved twice', async () => {
+    const w = world(good());
+    w.add('a');
+    w.step.approve(w.run, 2);
+    expect(() => w.step.approve(w.run, 2)).toThrow();
+    await w.step.search(w.run, 2);
+    expect(w.states()).toEqual(['done']);
+  });
+
+  it('can return to the budget gate after a finished or failed run', () => {
+    const w = world(good());
+    w.add('a');
+    for (const status of ['done', 'failed'] as const) {
+      w.repo.setStatus(w.run, status);
+      w.step.reopen(w.run);
+      expect(w.repo.run(w.run)?.status).toBe('awaiting_budget');
+    }
+    w.repo.setStatus(w.run, 'searching');
+    expect(() => w.step.reopen(w.run)).toThrow();
+  });
+});
