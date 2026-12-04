@@ -1,6 +1,6 @@
 "use client"; // polls one run and lets the user review and edit it
 
-import { ProductGroupSchema, RunDetailSchema, type RunDetailDto } from "@seo/shared";
+import { ProductGroupSchema, RunDetailSchema, VolumeResultSchema, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
@@ -14,6 +14,30 @@ const Groups = ProductGroupSchema.array();
 const isBusy = (d: RunDetailDto) => BUSY.includes(d.run.status);
 
 export type Send = (path: string, method: string, body?: unknown) => Promise<void>;
+
+function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
+  const [message, setMessage] = useState("");
+
+  async function upload(file: File) {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const base64 = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+      const { matched } = await callBe(VolumeResultSchema, `research/runs/${runId}/volume`, jsonBody("POST", { file: base64 }));
+      setMessage(`Đã gắn lượt tìm cho ${matched} từ`);
+      done();
+    } catch (cause) {
+      setMessage(errorMessage(cause));
+    }
+  }
+
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      File Keyword Planner (tùy chọn, CSV dưới 70 KB)
+      <input type="file" accept=".csv" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+      {message && <span>{message}</span>}
+    </label>
+  );
+}
 
 export function RunView({ runId }: { runId: number }) {
   const [version, setVersion] = useState(0);
@@ -66,6 +90,7 @@ export function RunView({ runId }: { runId: number }) {
             </ul>
           </details>
         )}
+        {!isBusy(d) && <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />}
         {!isBusy(d) && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className={button} onClick={() => rerun("filter")}>

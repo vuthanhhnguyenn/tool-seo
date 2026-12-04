@@ -1,10 +1,13 @@
 // User edits on AI results, and what a rerun would throw away.
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { ClusterEdit, Editable, KeywordEdit } from '@seo/shared';
+import { normKey } from './keyword';
+import { parsePlannerCsv } from './planner-csv';
 import { aiValue, ResearchRepo } from './research.repo';
 
 export type Step = 'filter' | 'cluster';
@@ -64,6 +67,29 @@ export class ResearchService {
       intent: apply(c.intent, edit.intent, reset, user),
     });
     return this.repo.cluster(id);
+  }
+
+  /** Puts the volume of a Keyword Planner export onto matching keywords. */
+  addVolume(runId: number, file: Buffer): { matched: number } {
+    this.detail(runId);
+    let rows: ReturnType<typeof parsePlannerCsv>;
+    try {
+      rows = parsePlannerCsv(file);
+    } catch (error) {
+      throw new BadRequestException({
+        code: 'BAD_FILE',
+        message: (error as Error).message,
+      });
+    }
+    const volumes = new Map(rows.map((r) => [normKey(r.keyword), r.volume]));
+    let matched = 0;
+    for (const k of this.repo.keywords(runId)) {
+      const volume = volumes.get(normKey(k.text));
+      if (volume === undefined || volume === null) continue;
+      this.repo.updateKeyword(k.id, { volume });
+      matched++;
+    }
+    return { matched };
   }
 
   lostEdits(runId: number, step: Step): number {

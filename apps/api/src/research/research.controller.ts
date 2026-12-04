@@ -14,6 +14,7 @@ import {
   KeywordEditSchema,
   RerunSchema,
   SearchRequestSchema,
+  VolumeUploadSchema,
 } from '@seo/shared';
 import type { Queue } from 'bullmq';
 import { randomUUID } from 'node:crypto';
@@ -63,6 +64,12 @@ export class ResearchController {
   @Get('runs/:id/quote')
   quote(@Param('id', ParseIntPipe) id: number) {
     return this.searcher.quote(id);
+  }
+
+  @Post('runs/:id/volume')
+  volume(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const { file } = parse(VolumeUploadSchema, body);
+    return this.research.addVolume(id, Buffer.from(file, 'base64'));
   }
 
   @Post('runs/:id/search')

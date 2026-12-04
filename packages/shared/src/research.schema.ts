@@ -177,3 +177,7 @@ export const SyncResultSchema = z.object({
   groups: z.number(),
   posts: z.number(),
 });
+
+/** The CSV as base64. The default JSON body limit keeps it near 70 KB. */
+export const VolumeUploadSchema = z.object({ file: z.string().min(1) });
+export const VolumeResultSchema = z.object({ matched: z.number() });
