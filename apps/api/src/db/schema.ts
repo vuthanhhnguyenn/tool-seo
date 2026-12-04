@@ -52,3 +52,14 @@ export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).$type<unknown>().notNull(),
 });
+
+/** Search results per keyword, kept 30 days so a keyword is paid for once. */
+export const serpCache = sqliteTable('serp_cache', {
+  key: text('key').primaryKey(),
+  results: text('results', { mode: 'json' })
+    .$type<
+      { url: string; title: string; snippet: string; position: number }[]
+    >()
+    .notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+});
