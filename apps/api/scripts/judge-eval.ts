@@ -2,17 +2,17 @@
 // Usage: npm run judge:eval -w @seo/api -- [WR-43 ...]   (exits 1 if any rule is under 90%)
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { runMigrations } from '../src/core/db/migrate';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { loadEnv } from '../src/config/env';
-import * as schema from '../src/db/schema';
-import { AiCallService } from '../src/llm/ai-call.service';
-import { createChain } from '../src/llm/create-provider';
-import { judge } from '../src/rules/judge/judge';
+import { loadEnv } from '../src/core/config/env';
+import * as schema from '../src/core/db/schema';
+import { AiCallService } from '../src/core/llm/ai-call.service';
+import { createChain } from '../src/core/llm/create-provider';
+import { judge } from '../src/core/rules/judge/judge';
 
 if (existsSync('.env')) process.loadEnvFile();
-const GOLDEN = resolve(__dirname, '../src/rules/judge/golden');
+const GOLDEN = resolve(__dirname, '../src/core/rules/judge/golden');
 type Golden = {
   ruleId: string;
   samples: { violates: boolean; text: string }[];
@@ -20,7 +20,7 @@ type Golden = {
 
 async function main() {
   const db = drizzle(new Database(':memory:'), { schema });
-  migrate(db, { migrationsFolder: resolve(__dirname, '../drizzle') });
+  runMigrations(db as never);
   const ai = new AiCallService(createChain(loadEnv(process.env)), db);
   let failed = false;
   const only = process.argv.slice(2);

@@ -10,6 +10,7 @@ export function Shell({ title, children }: { title: string; children: React.Reac
         <Link href="/">Trang chính</Link>
         <Link href="/data">Dữ liệu</Link>
         <Link href="/research">Nghiên cứu từ khóa</Link>
+        <Link href="/competitors">Nghiên cứu đối thủ</Link>
       </nav>
       <h1 className="text-xl font-semibold">{title}</h1>
       {children}

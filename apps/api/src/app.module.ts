@@ -1,15 +1,16 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ApiKeyGuard } from './auth/api-key.guard';
-import { ENV, loadEnv } from './config/env';
-import { CatalogModule } from './catalog/catalog.module';
-import { DbModule } from './db/db.module';
-import { HealthModule } from './health/health.module';
-import { JobsModule } from './jobs/jobs.module';
-import { LlmModule } from './llm/llm.module';
-import { RedisModule } from './redis/redis.module';
-import { ResearchModule } from './research/research.module';
-import { RulesModule } from './rules/rules.module';
+import { ApiKeyGuard } from './core/auth/api-key.guard';
+import { ENV, loadEnv } from './core/config/env';
+import { CatalogModule } from './core/catalog/catalog.module';
+import { DbModule } from './core/db/db.module';
+import { HealthModule } from './core/health/health.module';
+import { JobsModule } from './core/jobs/jobs.module';
+import { LlmModule } from './core/llm/llm.module';
+import { RedisModule } from './core/redis/redis.module';
+import { CompetitorResearchModule } from './modules/competitor-research/competitor-research.module';
+import { ResearchModule } from './modules/keyword-research/research.module';
+import { RulesModule } from './core/rules/rules.module';
 
 @Global()
 @Module({
@@ -29,6 +30,7 @@ class EnvModule {}
     RulesModule,
     CatalogModule,
     ResearchModule,
+    CompetitorResearchModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }],
 })

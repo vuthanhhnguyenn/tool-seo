@@ -2,10 +2,10 @@
 // Usage: npm run llm:smoke -w @seo/api
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
-import { loadEnv } from '../src/config/env';
-import { createProvider } from '../src/llm/create-provider';
-import { providersFromEnv } from '../src/llm/providers.config';
-import { toStrictSchema } from '../src/llm/strict-schema';
+import { loadEnv } from '../src/core/config/env';
+import { createProvider } from '../src/core/llm/create-provider';
+import { providersFromEnv } from '../src/core/llm/providers.config';
+import { toStrictSchema } from '../src/core/llm/strict-schema';
 
 if (existsSync('.env')) process.loadEnvFile();
 const schema = z.object({ doan: z.string() });

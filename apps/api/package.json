@@ -20,7 +20,9 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "db:generate": "drizzle-kit generate",
+    "db:generate:core": "drizzle-kit generate",
+    "db:generate:keyword": "drizzle-kit generate --config drizzle.keyword.config.ts",
+    "db:generate:competitor": "drizzle-kit generate --config drizzle.competitor.config.ts",
     "llm:smoke": "ts-node --transpile-only scripts/llm-smoke.ts",
     "judge:eval": "ts-node --transpile-only scripts/judge-eval.ts"
   },

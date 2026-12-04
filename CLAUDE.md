@@ -84,8 +84,14 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Prompt để trong file riêng (ví dụ `prompts/`), không viết cứng rải rác trong code.
 - Dùng prompt caching / batch khi provider hỗ trợ để giảm chi phí.
 
-- Bộ máy RULE ở `apps/api/src/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/llm` (Claude kiểu Anthropic qua hhtechapi, dự phòng Groq rồi OpenRouter). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
+- Bộ máy RULE ở `apps/api/src/core/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/core/llm` (Claude kiểu Anthropic qua hhtechapi, dự phòng Groq rồi OpenRouter). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
 - Mọi bước có AI phải đi qua bộ RULE: `docs/superpowers/specs/2026-12-03-ai-rules-design.md` (bản nháp, chờ duyệt). Làm feature này sau base, trước giai đoạn C.
+
+## Cấu trúc code (2 người làm)
+
+- `apps/api/src/core`: phần dùng chung. `apps/api/src/modules/keyword-research` (bước 2–4) và `modules/competitor-research` (bước 8–9) không import code của nhau; trao đổi qua `ClusterHandoffSchema`.
+- Mỗi module có bảng, migration, prompt và schema shared riêng. Chi tiết: `docs/lam-viec-2-nguoi.md`.
+- SERP hiện dùng Geekflare (2 điểm mỗi lượt, lưu 30 ngày). Không tra khi người dùng chưa duyệt số lượt.
 
 ## Quy ước sửa kết quả AI
 

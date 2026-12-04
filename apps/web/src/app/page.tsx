@@ -33,6 +33,7 @@ export default function HomePage() {
       <nav className="flex gap-4 underline">
         <Link href="/data">Dữ liệu</Link>
         <Link href="/research">Nghiên cứu từ khóa</Link>
+        <Link href="/competitors">Nghiên cứu đối thủ</Link>
       </nav>
       <HealthCard />
       <DemoJob />
