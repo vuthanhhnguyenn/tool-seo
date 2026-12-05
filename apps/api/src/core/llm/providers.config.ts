@@ -44,7 +44,7 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
       rpd: 45,
       extraBody: {
         provider: { require_parameters: true },
-        reasoning: { effort: 'low' },
+        reasoning: { effort: 'none' },
       },
     },
   ];
