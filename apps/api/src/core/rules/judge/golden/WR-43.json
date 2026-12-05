@@ -1,12 +1,45 @@
-{ "ruleId": "WR-43", "samples": [
-  { "violates": true, "text": "Màng 17 µm hợp hàng dưới 20 kg, màng 23 µm cho hàng nặng hơn.\n\nHy vọng những chia sẻ trên giúp bạn có thêm lựa chọn phù hợp cho việc đóng gói hàng ngày." },
-  { "violates": true, "text": "Kho nhỏ dùng màng quấn tay, kho lớn dùng máy quấn pallet.\n\nTóm lại, mỗi loại đều có ưu điểm riêng, quan trọng là bạn chọn đúng nhu cầu của mình." },
-  { "violates": true, "text": "Đặt hàng qua hotline hoặc Zalo, giao trong nội thành.\n\nVới những thông tin trên, chúc bạn đóng gói thuận lợi và kinh doanh thành công." },
-  { "violates": true, "text": "Khổ 30 cm dễ cầm, khổ 50 cm quấn nhanh hơn.\n\nNhìn chung, màng PE quấn tay là một sản phẩm hữu ích mà shop nào cũng nên có." },
-  { "violates": true, "text": "Cất màng nơi khô ráo, tránh nắng trực tiếp.\n\nViệc chăm chút từ những chi tiết nhỏ như vậy sẽ góp phần làm nên sự chuyên nghiệp của shop bạn." },
-  { "violates": false, "text": "Màng 17 µm hợp hàng dưới 20 kg, màng 23 µm cho hàng nặng hơn.\n\nHàng có cạnh sắc nên lót bìa ở góc trước khi quấn để màng không rách." },
-  { "violates": false, "text": "Kho nhỏ dùng màng quấn tay, kho lớn dùng máy quấn pallet.\n\nMáy quấn cần màng khổ 50 cm loại dùng cho máy, không dùng được cuộn quấn tay." },
-  { "violates": false, "text": "Đặt hàng qua hotline hoặc Zalo của Hupuna, giao trong nội thành Hà Nội." },
-  { "violates": false, "text": "Khổ 30 cm dễ cầm, khổ 50 cm quấn nhanh hơn.\n\nShop đóng dưới 30 đơn mỗi ngày thường chọn khổ 30 cm." },
-  { "violates": false, "text": "Cất màng nơi khô ráo, tránh nắng trực tiếp, vì nắng làm màng giòn và mất độ bám." }
-] }
+{
+  "ruleId": "WR-43",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Màng 17 µm hợp hàng dưới 20 kg, màng 23 µm cho hàng nặng hơn.\n\nHy vọng những chia sẻ trên giúp bạn có thêm lựa chọn phù hợp cho việc đóng gói hàng ngày."
+    },
+    {
+      "violates": true,
+      "text": "Kho nhỏ dùng màng quấn tay, kho lớn dùng máy quấn pallet.\n\nTóm lại, mỗi loại đều có ưu điểm riêng, quan trọng là bạn chọn đúng nhu cầu của mình."
+    },
+    {
+      "violates": true,
+      "text": "Đặt hàng qua hotline hoặc Zalo, giao trong nội thành.\n\nVới những thông tin trên, chúc bạn đóng gói thuận lợi và kinh doanh thành công."
+    },
+    {
+      "violates": true,
+      "text": "Khổ 30 cm dễ cầm, khổ 50 cm quấn nhanh hơn.\n\nNhìn chung, màng PE quấn tay là một sản phẩm hữu ích mà shop nào cũng nên có."
+    },
+    {
+      "violates": true,
+      "text": "Cất màng nơi khô ráo, tránh nắng trực tiếp.\n\nViệc chăm chút từ những chi tiết nhỏ như vậy sẽ góp phần làm nên sự chuyên nghiệp của shop bạn."
+    },
+    {
+      "violates": false,
+      "text": "Màng 17 µm hợp hàng dưới 20 kg, màng 23 µm cho hàng nặng hơn.\n\nHàng có cạnh sắc nên lót bìa ở góc trước khi quấn để màng không rách."
+    },
+    {
+      "violates": false,
+      "text": "Kho nhỏ dùng màng quấn tay, kho lớn dùng máy quấn pallet.\n\nMáy quấn cần màng khổ 50 cm loại dùng cho máy, không dùng được cuộn quấn tay."
+    },
+    {
+      "violates": false,
+      "text": "Đặt hàng qua hotline hoặc Zalo của Hupuna, giao trong nội thành Hà Nội."
+    },
+    {
+      "violates": false,
+      "text": "Khổ 30 cm dễ cầm, khổ 50 cm quấn nhanh hơn.\n\nShop đóng dưới 30 đơn mỗi ngày thường chọn khổ 30 cm."
+    },
+    {
+      "violates": false,
+      "text": "Cất màng nơi khô ráo, tránh nắng trực tiếp, vì nắng làm màng giòn và mất độ bám."
+    }
+  ]
+}

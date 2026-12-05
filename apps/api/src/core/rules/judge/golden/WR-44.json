@@ -1,12 +1,45 @@
-{ "ruleId": "WR-44", "samples": [
-  { "violates": true, "text": "Màng bám vào lớp dưới mà không cần keo.\n\nĐó chính là điểm khác biệt." },
-  { "violates": true, "text": "Quấn chồng nửa vòng giúp kiện không bị lỏng. Điều này rất quan trọng." },
-  { "violates": true, "text": "Màng 23 µm chịu được kiện 30 kg. Và đó là lý do nhiều kho chọn loại này." },
-  { "violates": true, "text": "Lõi giấy dày giúp cuộn không bị móp khi vận chuyển. Một chi tiết nhỏ nhưng tạo nên khác biệt lớn." },
-  { "violates": true, "text": "Màng trong suốt nên đọc được nhãn. Rất tiện lợi." },
-  { "violates": false, "text": "Màng bám vào lớp dưới mà không cần keo, nên tháo ra cũng không để lại vết dính." },
-  { "violates": false, "text": "Quấn chồng nửa vòng giúp kiện không bị lỏng khi xe xóc." },
-  { "violates": false, "text": "Màng 23 µm chịu được kiện 30 kg, nặng hơn thì nên đóng pallet và quấn máy." },
-  { "violates": false, "text": "Lõi giấy dày 5 mm giúp cuộn không bị móp khi vận chuyển." },
-  { "violates": false, "text": "Màng trong suốt nên vẫn đọc được nhãn vận chuyển dán bên dưới." }
-] }
+{
+  "ruleId": "WR-44",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Màng bám vào lớp dưới mà không cần keo.\n\nĐó chính là điểm khác biệt."
+    },
+    {
+      "violates": true,
+      "text": "Quấn chồng nửa vòng giúp kiện không bị lỏng. Điều này rất quan trọng."
+    },
+    {
+      "violates": true,
+      "text": "Màng 23 µm chịu được kiện 30 kg. Và đó là lý do nhiều kho chọn loại này."
+    },
+    {
+      "violates": true,
+      "text": "Lõi giấy dày giúp cuộn không bị móp khi vận chuyển. Một chi tiết nhỏ nhưng tạo nên khác biệt lớn."
+    },
+    {
+      "violates": true,
+      "text": "Màng trong suốt nên đọc được nhãn. Rất tiện lợi."
+    },
+    {
+      "violates": false,
+      "text": "Màng bám vào lớp dưới mà không cần keo, nên tháo ra cũng không để lại vết dính."
+    },
+    {
+      "violates": false,
+      "text": "Quấn chồng nửa vòng giúp kiện không bị lỏng khi xe xóc."
+    },
+    {
+      "violates": false,
+      "text": "Màng 23 µm chịu được kiện 30 kg, nặng hơn thì nên đóng pallet và quấn máy."
+    },
+    {
+      "violates": false,
+      "text": "Lõi giấy dày 5 mm giúp cuộn không bị móp khi vận chuyển."
+    },
+    {
+      "violates": false,
+      "text": "Màng trong suốt nên vẫn đọc được nhãn vận chuyển dán bên dưới."
+    }
+  ]
+}

@@ -1,15 +1,45 @@
 {
   "ruleId": "OL-12",
   "samples": [
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton chuyển nhà\nH2: Giới thiệu chung\nMục tiêu: Giới thiệu nhu cầu dùng thùng carton khi chuyển nhà.\nH2: Một số lưu ý\nMục tiêu: Nhắc không xếp đồ quá nặng vào thùng 3 lớp và dán kín đáy bằng 2 đường băng keo." },
-    { "violates": true, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Thông tin thêm\nMục tiêu: Giải thích thêm về lõi giấy 500 g và trọng lượng tịnh của cuộn màng.\nH2: Chi tiết sản phẩm\nMục tiêu: Nêu khổ cuộn 30 cm và 50 cm." },
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Những điều cần biết\nMục tiêu: Trình bày thông số độ dày 50 mic và chiều dài 100 yard.\nH2: Kinh nghiệm hay\nMục tiêu: Chia sẻ cách kéo băng keo bằng dao cắt cầm tay cho thẳng đường." },
-    { "violates": true, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ bọc hàng\nH2: Khám phá ngay\nMục tiêu: Giới thiệu cấu tạo xốp nổ 2 lớp và hạt khí 10 mm.\nH2: Lưu ý khi dùng\nMục tiêu: Nhắc quay mặt hạt khí vào trong để tiếp xúc sản phẩm." },
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nhỏ\nH2: Tổng quan\nMục tiêu: Nêu các kích thước hộp 3 lớp sóng E phổ biến.\nH2: Ghi chú thêm\nMục tiêu: Giải thích cách bảo quản hộp phẳng ở nơi khô ráo." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton chuyển nhà\nH2: Chọn thùng carton 3 lớp hay 5 lớp khi đóng đồ chuyển nhà\nMục tiêu: Phân biệt thùng 3 lớp cho quần áo và thùng 5 lớp cho sách, bát đĩa.\nH2: Cách dán đáy thùng và phân bổ trọng lượng để không bị rách tay xách\nMục tiêu: Hướng dẫn dán chữ H ở đáy thùng và giới hạn mỗi thùng dưới 20 kg." },
-    { "violates": false, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Cách phân biệt trọng lượng tịnh màng PE và trọng lượng lõi giấy\nMục tiêu: Giải thích cách tính khối lượng nhựa thực tế khi cuộn nặng 2,4 kg có lõi 500 g.\nH2: Các khổ cuộn màng PE 30 cm và 50 cm dùng cho kiện hàng nào\nMục tiêu: So sánh phạm vi ứng dụng theo chiều cao thùng hàng." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Ý nghĩa thông số 48 mm, 50 mic và 100 yard trên cuộn băng keo\nMục tiêu: Giải thích bề rộng bản keo, độ dày màng keo và chiều dài cuộn.\nH2: Cách dùng dao cắt băng keo cầm tay để dán nhanh và không xoắn mép\nMục tiêu: Hướng dẫn giữ góc nghiêng 45 độ khi miết băng keo lên nắp thùng." },
-    { "violates": false, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ bọc hàng\nH2: Cấu tạo xốp nổ 2 lớp và đường kính hạt khí 10 mm\nMục tiêu: Mô tả hai lớp nhựa LDPE và tác dụng giảm chấn của hạt khí.\nH2: Nên quay mặt hạt khí vào trong hay ra ngoài khi bọc đồ gốm\nMục tiêu: Giải thích lý do quay mặt hạt khí vào trong để ôm sát bề mặt sản phẩm." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nhỏ\nH2: Bảng kích thước hộp carton nhỏ 3 lớp sóng E cho shop online\nMục tiêu: Liệt kê các cỡ từ 15x10x5 cm đến 30x20x10 cm.\nH2: Cách xếp hộp carton chưa gấp trong kho để tránh ẩm mốc\nMục tiêu: Hướng dẫn kê pallet cách mặt sàn ít nhất 10 cm và giữ độ ẩm kho ổn định." }
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton chuyển nhà\nH2: Giới thiệu chung\nMục tiêu: Giới thiệu nhu cầu dùng thùng carton khi chuyển nhà.\nH2: Một số lưu ý\nMục tiêu: Nhắc không xếp đồ quá nặng vào thùng 3 lớp và dán kín đáy bằng 2 đường băng keo."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Thông tin thêm\nMục tiêu: Giải thích thêm về lõi giấy 500 g và trọng lượng tịnh của cuộn màng.\nH2: Chi tiết sản phẩm\nMục tiêu: Nêu khổ cuộn 30 cm và 50 cm."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Những điều cần biết\nMục tiêu: Trình bày thông số độ dày 50 mic và chiều dài 100 yard.\nH2: Kinh nghiệm hay\nMục tiêu: Chia sẻ cách kéo băng keo bằng dao cắt cầm tay cho thẳng đường."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ bọc hàng\nH2: Khám phá ngay\nMục tiêu: Giới thiệu cấu tạo xốp nổ 2 lớp và hạt khí 10 mm.\nH2: Lưu ý khi dùng\nMục tiêu: Nhắc quay mặt hạt khí vào trong để tiếp xúc sản phẩm."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nhỏ\nH2: Tổng quan\nMục tiêu: Nêu các kích thước hộp 3 lớp sóng E phổ biến.\nH2: Ghi chú thêm\nMục tiêu: Giải thích cách bảo quản hộp phẳng ở nơi khô ráo."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton chuyển nhà\nH2: Chọn thùng carton 3 lớp hay 5 lớp khi đóng đồ chuyển nhà\nMục tiêu: Phân biệt thùng 3 lớp cho quần áo và thùng 5 lớp cho sách, bát đĩa.\nH2: Cách dán đáy thùng và phân bổ trọng lượng để không bị rách tay xách\nMục tiêu: Hướng dẫn dán chữ H ở đáy thùng và giới hạn mỗi thùng dưới 20 kg."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Cách phân biệt trọng lượng tịnh màng PE và trọng lượng lõi giấy\nMục tiêu: Giải thích cách tính khối lượng nhựa thực tế khi cuộn nặng 2,4 kg có lõi 500 g.\nH2: Các khổ cuộn màng PE 30 cm và 50 cm dùng cho kiện hàng nào\nMục tiêu: So sánh phạm vi ứng dụng theo chiều cao thùng hàng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Ý nghĩa thông số 48 mm, 50 mic và 100 yard trên cuộn băng keo\nMục tiêu: Giải thích bề rộng bản keo, độ dày màng keo và chiều dài cuộn.\nH2: Cách dùng dao cắt băng keo cầm tay để dán nhanh và không xoắn mép\nMục tiêu: Hướng dẫn giữ góc nghiêng 45 độ khi miết băng keo lên nắp thùng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ bọc hàng\nH2: Cấu tạo xốp nổ 2 lớp và đường kính hạt khí 10 mm\nMục tiêu: Mô tả hai lớp nhựa LDPE và tác dụng giảm chấn của hạt khí.\nH2: Nên quay mặt hạt khí vào trong hay ra ngoài khi bọc đồ gốm\nMục tiêu: Giải thích lý do quay mặt hạt khí vào trong để ôm sát bề mặt sản phẩm."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nhỏ\nH2: Bảng kích thước hộp carton nhỏ 3 lớp sóng E cho shop online\nMục tiêu: Liệt kê các cỡ từ 15x10x5 cm đến 30x20x10 cm.\nH2: Cách xếp hộp carton chưa gấp trong kho để tránh ẩm mốc\nMục tiêu: Hướng dẫn kê pallet cách mặt sàn ít nhất 10 cm và giữ độ ẩm kho ổn định."
+    }
   ]
 }

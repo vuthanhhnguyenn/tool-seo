@@ -105,9 +105,8 @@ export const JUDGE_RULES: Record<string, { level: Level; text: string }> = {
     level: 'B',
     text: 'Không câu rút bài học hay giải thích ý nghĩa ở cuối mục hoặc cuối bài.',
   },
-  // ME-02: judge scored 8/10 on golden samples (2026-12-04), warn only until it reaches 90%.
   'WR-43': {
-    level: 'W',
+    level: 'B',
     text: 'Không đoạn kết thừa: bỏ đoạn cuối mà không mất dữ kiện nào là vi phạm. Tóm lại, chúc, hy vọng, khen chung, lời khuyên chung hay lợi ích mơ hồ không phải dữ kiện. Dữ kiện là thông số, thao tác, điều kiện hoặc cách liên hệ cụ thể.',
   },
   'WR-44': {
@@ -144,7 +143,8 @@ export const OUTLINE_JUDGE_IDS = Object.keys(JUDGE_RULES).filter((id) =>
   id.startsWith('OL'),
 );
 
-const MAX_QUOTE_WORDS = 20;
+// The first 20 words of a quote, spacing untouched, so it can still be found in the text.
+const HEAD = /^(?:\S+\s+){19}\S+/;
 const judgeSchema = z.object({
   findings: z.array(
     z.object({
@@ -201,16 +201,18 @@ export async function judge(
       ruleSetVersion,
     });
     const haystack = nfc(text);
-    return out.findings
-      .filter((f) => f.violates && ruleIds.includes(f.ruleId))
-      .filter((f) => f.quote.trim() && haystack.includes(nfc(f.quote.trim())))
-      .filter((f) => f.quote.trim().split(/\s+/).length <= MAX_QUOTE_WORDS)
-      .map((f) => ({
-        ruleId: f.ruleId,
-        level: JUDGE_RULES[f.ruleId].level,
-        quote: f.quote.trim(),
-        message: f.message,
-      }));
+    return (
+      out.findings
+        .filter((f) => f.violates && ruleIds.includes(f.ruleId))
+        .filter((f) => f.quote.trim() && haystack.includes(nfc(f.quote.trim())))
+        // Models quote whole sentences: cut them down instead of losing the finding.
+        .map((f) => ({
+          ruleId: f.ruleId,
+          level: JUDGE_RULES[f.ruleId].level,
+          quote: HEAD.exec(f.quote.trim())?.[0] ?? f.quote.trim(),
+          message: f.message,
+        }))
+    );
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return ruleIds.map((id) => ({

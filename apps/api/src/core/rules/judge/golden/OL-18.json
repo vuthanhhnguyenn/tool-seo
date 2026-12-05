@@ -1,15 +1,45 @@
 {
   "ruleId": "OL-18",
   "samples": [
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton đóng hàng\nH2: Sai lầm chết người khiến chủ shop mất tiền oan khi mua thùng carton\nMục tiêu: Nêu lỗi chọn sai số lớp giấy và đo thiếu kích thước sản phẩm." },
-    { "violates": true, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Sự thật ít ai biết đằng sau lõi giấy của cuộn băng keo\nMục tiêu: Giải thích việc chọn lõi giấy mỏng hay dày ảnh hưởng đến tổng trọng lượng cuộn." },
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Bí mật giúp kho hàng giảm một nửa chi phí màng PE mỗi tháng\nMục tiêu: Hướng dẫn kéo giãn màng đúng lực và không quấn thừa quá 4 vòng." },
-    { "violates": true, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ gói hàng\nH2: Điều gì xảy ra nếu bạn bọc xốp nổ sai chiều hạt khí\nMục tiêu: Giải thích lớp hạt khí đặt ra ngoài dễ bị rách khi cọ vào vách thùng." },
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Lý do 90% shop mỹ phẩm chuyển sang dùng hộp carton nắp gài\nMục tiêu: Nêu ưu điểm mở nắp gọn, không cần nhiều băng keo và in logo dễ." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton đóng hàng\nH2: 3 lỗi thường gặp khi chọn số lớp và kích thước thùng carton\nMục tiêu: Chỉ ra lỗi chọn thùng quá rộng gây xô lệch, dùng 3 lớp cho hàng trên 10 kg và không trừ hao lớp chống sốc." },
-    { "violates": false, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Cách kiểm tra độ dày lõi giấy và chiều dài thực của cuộn băng keo\nMục tiêu: Hướng dẫn phân biệt trọng lượng màng keo với trọng lượng lõi giấy khi nhận hàng." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Cách quấn màng PE tiết kiệm vật tư mà vẫn giữ chắc kiện hàng\nMục tiêu: Hướng dẫn quấn 3 vòng ở đáy và kéo căng vừa lực thay vì quấn chồng 6–7 lớp." },
-    { "violates": false, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ gói hàng\nH2: Tác hại khi quay mặt hạt khí xốp nổ ra ngoài lúc đóng thùng\nMục tiêu: Giải thích hạt khí dễ bị vỡ do cọ xát với thành thùng carton." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Vì sao shop mỹ phẩm hay chọn hộp carton nắp gài 3 lớp sóng E\nMục tiêu: Nêu ưu điểm về độ phẳng bề mặt để in ấn, thao tác gấp không cần băng keo nhiều." }
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton đóng hàng\nH2: Sai lầm chết người khiến chủ shop mất tiền oan khi mua thùng carton\nMục tiêu: Nêu lỗi chọn sai số lớp giấy và đo thiếu kích thước sản phẩm."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Sự thật ít ai biết đằng sau lõi giấy của cuộn băng keo\nMục tiêu: Giải thích việc chọn lõi giấy mỏng hay dày ảnh hưởng đến tổng trọng lượng cuộn."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Bí mật giúp kho hàng giảm một nửa chi phí màng PE mỗi tháng\nMục tiêu: Hướng dẫn kéo giãn màng đúng lực và không quấn thừa quá 4 vòng."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ gói hàng\nH2: Điều gì xảy ra nếu bạn bọc xốp nổ sai chiều hạt khí\nMục tiêu: Giải thích lớp hạt khí đặt ra ngoài dễ bị rách khi cọ vào vách thùng."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Lý do 90% shop mỹ phẩm chuyển sang dùng hộp carton nắp gài\nMục tiêu: Nêu ưu điểm mở nắp gọn, không cần nhiều băng keo và in logo dễ."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton đóng hàng\nH2: 3 lỗi thường gặp khi chọn số lớp và kích thước thùng carton\nMục tiêu: Chỉ ra lỗi chọn thùng quá rộng gây xô lệch, dùng 3 lớp cho hàng trên 10 kg và không trừ hao lớp chống sốc."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: băng keo trong\nH2: Cách kiểm tra độ dày lõi giấy và chiều dài thực của cuộn băng keo\nMục tiêu: Hướng dẫn phân biệt trọng lượng màng keo với trọng lượng lõi giấy khi nhận hàng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: màng PE quấn hàng\nH2: Cách quấn màng PE tiết kiệm vật tư mà vẫn giữ chắc kiện hàng\nMục tiêu: Hướng dẫn quấn 3 vòng ở đáy và kéo căng vừa lực thay vì quấn chồng 6–7 lớp."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ gói hàng\nH2: Tác hại khi quay mặt hạt khí xốp nổ ra ngoài lúc đóng thùng\nMục tiêu: Giải thích hạt khí dễ bị vỡ do cọ xát với thành thùng carton."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Vì sao shop mỹ phẩm hay chọn hộp carton nắp gài 3 lớp sóng E\nMục tiêu: Nêu ưu điểm về độ phẳng bề mặt để in ấn, thao tác gấp không cần băng keo nhiều."
+    }
   ]
 }

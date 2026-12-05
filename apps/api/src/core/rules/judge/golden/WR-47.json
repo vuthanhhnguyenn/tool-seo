@@ -1,15 +1,45 @@
 {
   "ruleId": "WR-47",
   "samples": [
-    { "violates": true, "text": "## Thùng carton 5 lớp sóng BC chịu tải 15–30 kg\nThùng carton 5 lớp sóng BC có khả năng chịu được tải trọng từ 15 đến 30 kg.\n\n## Cách dán đáy thùng chịu lực\nNhư đã đề cập ở phần trên về khả năng chịu tải 15 đến 30 kg của thùng 5 lớp, bạn cần dán đáy thùng theo hình chữ H." },
-    { "violates": true, "text": "## Màng PE khổ 50 cm dùng cho kiện hàng cao\nMàng PE khổ 50 cm được thiết kế riêng cho các kiện hàng có chiều cao lớn.\n\n## Cách quấn màng PE quanh pallet\nSau khi đã chọn đúng khổ 50 cm cho kiện hàng cao như mục trước, bạn bắt đầu quấn 3 vòng ở chân pallet." },
-    { "violates": true, "text": "## Băng keo 50 mic bám chắc trên thùng nặng\nLoại băng keo 50 mic có độ bám dính cao để giữ miệng thùng nặng.\n\n## Cách bảo quản băng keo trong kho\nVì lớp keo 50 mic dùng để dán thùng nặng nên bạn cần cất cuộn băng keo ở nơi mát, tránh ánh nắng." },
-    { "violates": true, "text": "## Xốp nổ 2 lớp bọc đồ gốm sứ\nXốp nổ 2 lớp là vật liệu chuyên dùng để bọc lót các sản phẩm gốm sứ dễ vỡ.\n\n## Thao tác quấn xốp nổ đúng chiều\nKhi thực hiện bọc lót các sản phẩm gốm sứ dễ vỡ bằng xốp nổ 2 lớp, bạn quay mặt hạt khí vào trong." },
-    { "violates": true, "text": "## Hộp carton nắp gài kích thước 25x20x6 cm\nHộp carton nắp gài có kích thước tiêu chuẩn 25x20x6 cm.\n\n## Cách xếp hộp chưa gấp trong kho\nĐối với loại hộp nắp gài cỡ 25x20x6 cm kể trên, bạn xếp phẳng trên pallet cách mặt sàn 10 cm." },
-    { "violates": false, "text": "## Thùng carton 5 lớp sóng BC chịu tải 15–30 kg\nChiều cao sóng BC đạt khoảng 6,5 mm giúp thành thùng chống đâm thủng khi xếp chồng 4 tầng.\n\n## Cách dán đáy thùng chịu lực\nBạn dán băng keo dọc theo khe hở giữa đáy thùng, sau đó dán đè hai đường vuông góc ở hai mép tạo hình chữ H." },
-    { "violates": false, "text": "## Màng PE khổ 50 cm dùng cho kiện hàng cao\nMỗi cuộn nặng 2,4 kg (lõi giấy 500 g) với độ dày màng 17 µm.\n\n## Cách quấn màng PE quanh pallet\nBạn quấn 3 vòng cố định ở chân pallet rồi kéo căng lên thân kiện với độ chồng mép 50%." },
-    { "violates": false, "text": "## Băng keo 50 mic bám chắc trên thùng nặng\nCuộn băng keo rộng 48 mm, dài 100 yard và sử dụng lớp keo acrylic.\n\n## Cách bảo quản băng keo trong kho\nBạn xếp các cây băng keo nằm ngang trên kệ khô ráo, tránh đặt gần nguồn nhiệt trên 40°C." },
-    { "violates": false, "text": "## Xốp nổ 2 lớp bọc đồ gốm sứ\nCuộn xốp nổ dài 100 m, khổ 50 cm và có đường kính hạt khí 10 mm.\n\n## Thao tác quấn xốp nổ đúng chiều\nBạn quay mặt hạt khí vào trong để tiếp xúc trực tiếp với bề mặt sản phẩm, rồi quấn 2 đến 3 vòng." },
-    { "violates": false, "text": "## Hộp carton nắp gài kích thước 25x20x6 cm\nHộp dùng giấy carton 3 lớp sóng E và đóng gói theo bó 25 hộp.\n\n## Cách xếp hộp chưa gấp trong kho\nBạn đặt các bó hộp nằm phẳng trên pallet cách mặt sàn ít nhất 10 cm để tránh hút ẩm." }
+    {
+      "violates": true,
+      "text": "## Thùng carton 5 lớp sóng BC chịu tải 15–30 kg\nThùng carton 5 lớp sóng BC có khả năng chịu được tải trọng từ 15 đến 30 kg.\n\n## Cách dán đáy thùng chịu lực\nNhư đã đề cập ở phần trên về khả năng chịu tải 15 đến 30 kg của thùng 5 lớp, bạn cần dán đáy thùng theo hình chữ H."
+    },
+    {
+      "violates": true,
+      "text": "## Màng PE khổ 50 cm dùng cho kiện hàng cao\nMàng PE khổ 50 cm được thiết kế riêng cho các kiện hàng có chiều cao lớn.\n\n## Cách quấn màng PE quanh pallet\nSau khi đã chọn đúng khổ 50 cm cho kiện hàng cao như mục trước, bạn bắt đầu quấn 3 vòng ở chân pallet."
+    },
+    {
+      "violates": true,
+      "text": "## Băng keo 50 mic bám chắc trên thùng nặng\nLoại băng keo 50 mic có độ bám dính cao để giữ miệng thùng nặng.\n\n## Cách bảo quản băng keo trong kho\nVì lớp keo 50 mic dùng để dán thùng nặng nên bạn cần cất cuộn băng keo ở nơi mát, tránh ánh nắng."
+    },
+    {
+      "violates": true,
+      "text": "## Xốp nổ 2 lớp bọc đồ gốm sứ\nXốp nổ 2 lớp là vật liệu chuyên dùng để bọc lót các sản phẩm gốm sứ dễ vỡ.\n\n## Thao tác quấn xốp nổ đúng chiều\nKhi thực hiện bọc lót các sản phẩm gốm sứ dễ vỡ bằng xốp nổ 2 lớp, bạn quay mặt hạt khí vào trong."
+    },
+    {
+      "violates": true,
+      "text": "## Hộp carton nắp gài kích thước 25x20x6 cm\nHộp carton nắp gài có kích thước tiêu chuẩn 25x20x6 cm.\n\n## Cách xếp hộp chưa gấp trong kho\nĐối với loại hộp nắp gài cỡ 25x20x6 cm kể trên, bạn xếp phẳng trên pallet cách mặt sàn 10 cm."
+    },
+    {
+      "violates": false,
+      "text": "## Thùng carton 5 lớp sóng BC chịu tải 15–30 kg\nChiều cao sóng BC đạt khoảng 6,5 mm giúp thành thùng chống đâm thủng khi xếp chồng 4 tầng.\n\n## Cách dán đáy thùng chịu lực\nBạn dán băng keo dọc theo khe hở giữa đáy thùng, sau đó dán đè hai đường vuông góc ở hai mép tạo hình chữ H."
+    },
+    {
+      "violates": false,
+      "text": "## Màng PE khổ 50 cm dùng cho kiện hàng cao\nMỗi cuộn nặng 2,4 kg (lõi giấy 500 g) với độ dày màng 17 µm.\n\n## Cách quấn màng PE quanh pallet\nBạn quấn 3 vòng cố định ở chân pallet rồi kéo căng lên thân kiện với độ chồng mép 50%."
+    },
+    {
+      "violates": false,
+      "text": "## Băng keo 50 mic bám chắc trên thùng nặng\nCuộn băng keo rộng 48 mm, dài 100 yard và sử dụng lớp keo acrylic.\n\n## Cách bảo quản băng keo trong kho\nBạn xếp các cây băng keo nằm ngang trên kệ khô ráo, tránh đặt gần nguồn nhiệt trên 40°C."
+    },
+    {
+      "violates": false,
+      "text": "## Xốp nổ 2 lớp bọc đồ gốm sứ\nCuộn xốp nổ dài 100 m, khổ 50 cm và có đường kính hạt khí 10 mm.\n\n## Thao tác quấn xốp nổ đúng chiều\nBạn quay mặt hạt khí vào trong để tiếp xúc trực tiếp với bề mặt sản phẩm, rồi quấn 2 đến 3 vòng."
+    },
+    {
+      "violates": false,
+      "text": "## Hộp carton nắp gài kích thước 25x20x6 cm\nHộp dùng giấy carton 3 lớp sóng E và đóng gói theo bó 25 hộp.\n\n## Cách xếp hộp chưa gấp trong kho\nBạn đặt các bó hộp nằm phẳng trên pallet cách mặt sàn ít nhất 10 cm để tránh hút ẩm."
+    }
   ]
 }

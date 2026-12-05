@@ -1,15 +1,45 @@
 {
   "ruleId": "OL-09",
   "samples": [
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 3 lớp\nH2: Ưu điểm của thùng carton 3 lớp khi đóng hàng nhẹ\nMục tiêu: Nêu trọng lượng nhẹ, giá thành thấp và dễ gấp gọn của thùng 3 lớp.\nH2: Lợi ích khi sử dụng thùng carton 3 lớp cho shop online\nMục tiêu: Trình bày việc giảm chi phí bao bì và thao tác gấp nhanh nhờ thùng nhẹ." },
-    { "violates": true, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn tay\nH2: Cách chọn độ dày màng PE quấn tay phù hợp\nMục tiêu: Hướng dẫn chọn màng 17 µm cho thùng nhẹ và 23 µm cho kiện nặng.\nH2: Hướng dẫn lựa chọn độ dày màng PE theo từng loại hàng hóa\nMục tiêu: Gợi ý dùng 17 µm cho hàng dưới 15 kg và 20–23 µm cho hàng nặng hơn." },
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo in logo\nH2: Lưu ý khi thiết kế file in trên băng keo\nMục tiêu: Nêu yêu cầu dùng file vector, tối đa 3 màu và font chữ rõ nét.\nH2: Các yêu cầu kỹ thuật về file thiết kế băng keo in logo\nMục tiêu: Nhắc chuẩn bị file AI hoặc PDF vector và giới hạn số màu in trên nền băng." },
-    { "violates": true, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ 2 lớp\nH2: Ứng dụng của xốp nổ 2 lớp trong đóng gói đồ dễ vỡ\nMục tiêu: Liệt kê việc bọc ly thủy tinh, chén đĩa gốm và chai mỹ phẩm.\nH2: Những mặt hàng nên bọc bằng xốp nổ 2 lớp khi vận chuyển\nMục tiêu: Gợi ý dùng xốp nổ 2 lớp cho đồ gốm sứ, chai lọ và linh kiện điện tử." },
-    { "violates": true, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Kích thước hộp carton nắp gài thông dụng\nMục tiêu: Liệt kê các cỡ 20x15x5 cm, 25x20x6 cm và 30x20x8 cm.\nH2: Bảng quy cách chiều dài, rộng, cao hộp carton nắp gài\nMục tiêu: Trình bày thông số kích thước từ 20x15x5 cm đến 30x20x8 cm." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 3 lớp\nH2: Thông số kỹ thuật của thùng carton 3 lớp sóng B và sóng E\nMục tiêu: Trình bày chiều cao sóng, định lượng giấy và tải trọng tối đa của hai loại sóng.\nH2: Hướng dẫn chọn kích thước thùng carton 3 lớp theo mặt hàng\nMục tiêu: Gợi ý cỡ thùng cho mỹ phẩm, quần áo và phụ kiện điện thoại." },
-    { "violates": false, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn tay\nH2: Màng PE quấn tay là gì và thông số khổ 30 cm, 50 cm\nMục tiêu: Định nghĩa màng PE và liệt kê các khổ cuộn, độ dày phổ biến.\nH2: Cách quấn màng PE quanh thùng hàng để không bị bung mép\nMục tiêu: Hướng dẫn thao tác kéo căng 150% và miết mép cuối vào thân kiện." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo in logo\nH2: Yêu cầu kỹ thuật cho file thiết kế băng keo in logo\nMục tiêu: Nêu định dạng file vector, kích thước trục in và số màu mực hỗ trợ.\nH2: Số lượng đặt tối thiểu và thời gian làm trục đồng\nMục tiêu: Trình bày số cuộn tối thiểu mỗi đơn và chi phí làm trục lần đầu." },
-    { "violates": false, "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ 2 lớp\nH2: Cấu tạo xốp nổ 2 lớp và đường kính hạt khí 10 mm\nMục tiêu: Giải thích lớp màng phẳng kết hợp lớp bóng khí LDPE.\nH2: Cách bọc chai lọ thủy tinh bằng xốp nổ trước khi cho vào thùng\nMục tiêu: Hướng dẫn quay mặt hạt khí vào trong và dán cố định bằng băng keo." },
-    { "violates": false, "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Bảng kích thước hộp carton nắp gài cho shop thời trang và mỹ phẩm\nMục tiêu: Liệt kê các cỡ hộp sẵn có từ 20x15x5 cm đến 30x20x8 cm.\nH2: So sánh hộp carton nắp gài và hộp đối khẩu khi đóng 100 đơn/ngày\nMục tiêu: Đối chiếu tốc độ gấp hộp và chi phí băng keo dán miệng." }
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 3 lớp\nH2: Ưu điểm của thùng carton 3 lớp khi đóng hàng nhẹ\nMục tiêu: Nêu trọng lượng nhẹ, giá thành thấp và dễ gấp gọn của thùng 3 lớp.\nH2: Lợi ích khi sử dụng thùng carton 3 lớp cho shop online\nMục tiêu: Trình bày việc giảm chi phí bao bì và thao tác gấp nhanh nhờ thùng nhẹ."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn tay\nH2: Cách chọn độ dày màng PE quấn tay phù hợp\nMục tiêu: Hướng dẫn chọn màng 17 µm cho thùng nhẹ và 23 µm cho kiện nặng.\nH2: Hướng dẫn lựa chọn độ dày màng PE theo từng loại hàng hóa\nMục tiêu: Gợi ý dùng 17 µm cho hàng dưới 15 kg và 20–23 µm cho hàng nặng hơn."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo in logo\nH2: Lưu ý khi thiết kế file in trên băng keo\nMục tiêu: Nêu yêu cầu dùng file vector, tối đa 3 màu và font chữ rõ nét.\nH2: Các yêu cầu kỹ thuật về file thiết kế băng keo in logo\nMục tiêu: Nhắc chuẩn bị file AI hoặc PDF vector và giới hạn số màu in trên nền băng."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ 2 lớp\nH2: Ứng dụng của xốp nổ 2 lớp trong đóng gói đồ dễ vỡ\nMục tiêu: Liệt kê việc bọc ly thủy tinh, chén đĩa gốm và chai mỹ phẩm.\nH2: Những mặt hàng nên bọc bằng xốp nổ 2 lớp khi vận chuyển\nMục tiêu: Gợi ý dùng xốp nổ 2 lớp cho đồ gốm sứ, chai lọ và linh kiện điện tử."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Kích thước hộp carton nắp gài thông dụng\nMục tiêu: Liệt kê các cỡ 20x15x5 cm, 25x20x6 cm và 30x20x8 cm.\nH2: Bảng quy cách chiều dài, rộng, cao hộp carton nắp gài\nMục tiêu: Trình bày thông số kích thước từ 20x15x5 cm đến 30x20x8 cm."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 3 lớp\nH2: Thông số kỹ thuật của thùng carton 3 lớp sóng B và sóng E\nMục tiêu: Trình bày chiều cao sóng, định lượng giấy và tải trọng tối đa của hai loại sóng.\nH2: Hướng dẫn chọn kích thước thùng carton 3 lớp theo mặt hàng\nMục tiêu: Gợi ý cỡ thùng cho mỹ phẩm, quần áo và phụ kiện điện thoại."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn tay\nH2: Màng PE quấn tay là gì và thông số khổ 30 cm, 50 cm\nMục tiêu: Định nghĩa màng PE và liệt kê các khổ cuộn, độ dày phổ biến.\nH2: Cách quấn màng PE quanh thùng hàng để không bị bung mép\nMục tiêu: Hướng dẫn thao tác kéo căng 150% và miết mép cuối vào thân kiện."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo in logo\nH2: Yêu cầu kỹ thuật cho file thiết kế băng keo in logo\nMục tiêu: Nêu định dạng file vector, kích thước trục in và số màu mực hỗ trợ.\nH2: Số lượng đặt tối thiểu và thời gian làm trục đồng\nMục tiêu: Trình bày số cuộn tối thiểu mỗi đơn và chi phí làm trục lần đầu."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ 2 lớp\nH2: Cấu tạo xốp nổ 2 lớp và đường kính hạt khí 10 mm\nMục tiêu: Giải thích lớp màng phẳng kết hợp lớp bóng khí LDPE.\nH2: Cách bọc chai lọ thủy tinh bằng xốp nổ trước khi cho vào thùng\nMục tiêu: Hướng dẫn quay mặt hạt khí vào trong và dán cố định bằng băng keo."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton nắp gài\nH2: Bảng kích thước hộp carton nắp gài cho shop thời trang và mỹ phẩm\nMục tiêu: Liệt kê các cỡ hộp sẵn có từ 20x15x5 cm đến 30x20x8 cm.\nH2: So sánh hộp carton nắp gài và hộp đối khẩu khi đóng 100 đơn/ngày\nMục tiêu: Đối chiếu tốc độ gấp hộp và chi phí băng keo dán miệng."
+    }
   ]
 }

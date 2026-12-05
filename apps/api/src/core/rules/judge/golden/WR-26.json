@@ -5,70 +5,100 @@
       "violates": true,
       "text": "Một cuộn màng PE quấn tay 2,4 kg thường khoảng quấn được 50 đến 60 thùng carton cỡ vừa.",
       "sources": [
-        { "id": "SP-1", "text": "Màng PE quấn tay: khổ 50 cm, độ dày 17 µm, tổng trọng lượng 2,4 kg, lõi giấy 500 g." }
+        {
+          "id": "SP-1",
+          "text": "Màng PE quấn tay: khổ 50 cm, độ dày 17 µm, tổng trọng lượng 2,4 kg, lõi giấy 500 g."
+        }
       ]
     },
     {
       "violates": true,
       "text": "Thùng carton 5 lớp sóng BC có thể chịu tải ước tính lên tới 40 kg nếu xếp hàng đúng cách.",
       "sources": [
-        { "id": "SP-2", "text": "Thùng carton 5 lớp sóng BC: kích thước 60x40x40 cm, chất liệu giấy Kraft." }
+        {
+          "id": "SP-2",
+          "text": "Thùng carton 5 lớp sóng BC: kích thước 60x40x40 cm, chất liệu giấy Kraft."
+        }
       ]
     },
     {
       "violates": true,
       "text": "Một cuộn băng keo 100 yard có thể dán được khoảng 120 đến 150 thùng hàng tiêu chuẩn.",
       "sources": [
-        { "id": "SP-3", "text": "Băng keo OPP trong: bề rộng 48 mm, chiều dài 100 yard, độ dày 50 mic." }
+        {
+          "id": "SP-3",
+          "text": "Băng keo OPP trong: bề rộng 48 mm, chiều dài 100 yard, độ dày 50 mic."
+        }
       ]
     },
     {
       "violates": true,
       "text": "Xốp nổ 2 lớp có độ bền kéo khá cao, thường chịu được lực nén khoảng 30 kg trước khi xẹp hạt khí.",
       "sources": [
-        { "id": "SP-4", "text": "Xốp nổ 2 lớp: cuộn 50 cm x 100 m, hạt khí đường kính 10 mm, chất liệu LDPE." }
+        {
+          "id": "SP-4",
+          "text": "Xốp nổ 2 lớp: cuộn 50 cm x 100 m, hạt khí đường kính 10 mm, chất liệu LDPE."
+        }
       ]
     },
     {
       "violates": true,
       "text": "Hộp carton nắp gài sóng E thường có tuổi thọ lưu kho lên tới 3 đến 5 năm trong điều kiện bình thường.",
       "sources": [
-        { "id": "SP-5", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, đóng bó 25 hộp." }
+        {
+          "id": "SP-5",
+          "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, đóng bó 25 hộp."
+        }
       ]
     },
     {
       "violates": false,
       "text": "Cuộn màng PE quấn tay khổ 50 cm, độ dày 17 µm có tổng trọng lượng 2,4 kg, gồm lõi giấy nặng 500 g.",
       "sources": [
-        { "id": "SP-1", "text": "Màng PE quấn tay: khổ 50 cm, độ dày 17 µm, tổng trọng lượng 2,4 kg, lõi giấy 500 g." }
+        {
+          "id": "SP-1",
+          "text": "Màng PE quấn tay: khổ 50 cm, độ dày 17 µm, tổng trọng lượng 2,4 kg, lõi giấy 500 g."
+        }
       ]
     },
     {
       "violates": false,
       "text": "Thùng carton 5 lớp sóng BC kích thước 60x40x40 cm sử dụng chất liệu giấy Kraft.",
       "sources": [
-        { "id": "SP-2", "text": "Thùng carton 5 lớp sóng BC: kích thước 60x40x40 cm, chất liệu giấy Kraft." }
+        {
+          "id": "SP-2",
+          "text": "Thùng carton 5 lớp sóng BC: kích thước 60x40x40 cm, chất liệu giấy Kraft."
+        }
       ]
     },
     {
       "violates": false,
       "text": "Băng keo OPP trong có bề rộng 48 mm, chiều dài 100 yard và độ dày màng keo 50 mic.",
       "sources": [
-        { "id": "SP-3", "text": "Băng keo OPP trong: bề rộng 48 mm, chiều dài 100 yard, độ dày 50 mic." }
+        {
+          "id": "SP-3",
+          "text": "Băng keo OPP trong: bề rộng 48 mm, chiều dài 100 yard, độ dày 50 mic."
+        }
       ]
     },
     {
       "violates": false,
       "text": "Xốp nổ 2 lớp làm từ nhựa LDPE, quy cách cuộn 50 cm x 100 m với đường kính hạt khí 10 mm.",
       "sources": [
-        { "id": "SP-4", "text": "Xốp nổ 2 lớp: cuộn 50 cm x 100 m, hạt khí đường kính 10 mm, chất liệu LDPE." }
+        {
+          "id": "SP-4",
+          "text": "Xốp nổ 2 lớp: cuộn 50 cm x 100 m, hạt khí đường kính 10 mm, chất liệu LDPE."
+        }
       ]
     },
     {
       "violates": false,
       "text": "Hộp carton nắp gài 3 lớp sóng E kích thước 25x20x6 cm được đóng gói theo bó 25 hộp.",
       "sources": [
-        { "id": "SP-5", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, đóng bó 25 hộp." }
+        {
+          "id": "SP-5",
+          "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, đóng bó 25 hộp."
+        }
       ]
     }
   ]

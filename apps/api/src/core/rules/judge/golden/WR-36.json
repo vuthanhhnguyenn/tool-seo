@@ -1,12 +1,45 @@
-{ "ruleId": "WR-36", "samples": [
-  { "violates": true, "text": "Màng PE bám chặt vào thùng hàng, góp phần nâng cao hiệu quả vận hành của doanh nghiệp." },
-  { "violates": true, "text": "Cuộn màng nhẹ, dễ cầm, mang lại trải nghiệm đóng gói thuận tiện cho người dùng." },
-  { "violates": true, "text": "Màng trong suốt giúp đọc nhãn, giúp tối ưu quy trình và nâng cao sự hài lòng của khách hàng." },
-  { "violates": true, "text": "Hupuna giao hàng trong ngày tại nội thành, khẳng định cam kết đồng hành cùng khách hàng." },
-  { "violates": true, "text": "Màng dày 17 µm, đảm bảo sự an tâm tuyệt đối trên mọi hành trình vận chuyển." },
-  { "violates": false, "text": "Màng PE bám chặt vào thùng hàng nên kiện không bung khi xếp chồng." },
-  { "violates": false, "text": "Cuộn màng nặng 2,4 kg, cầm một tay được trong lúc quấn." },
-  { "violates": false, "text": "Màng trong suốt nên nhân viên kho đọc được nhãn mà không phải bóc ra." },
-  { "violates": false, "text": "Hupuna giao hàng trong ngày tại nội thành Hà Nội với đơn từ 2 thùng." },
-  { "violates": false, "text": "Màng dày 17 µm, đủ cho kiện dưới 20 kg đi xe tải đường dài." }
-] }
+{
+  "ruleId": "WR-36",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Màng PE bám chặt vào thùng hàng, góp phần nâng cao hiệu quả vận hành của doanh nghiệp."
+    },
+    {
+      "violates": true,
+      "text": "Cuộn màng nhẹ, dễ cầm, mang lại trải nghiệm đóng gói thuận tiện cho người dùng."
+    },
+    {
+      "violates": true,
+      "text": "Màng trong suốt giúp đọc nhãn, giúp tối ưu quy trình và nâng cao sự hài lòng của khách hàng."
+    },
+    {
+      "violates": true,
+      "text": "Hupuna giao hàng trong ngày tại nội thành, khẳng định cam kết đồng hành cùng khách hàng."
+    },
+    {
+      "violates": true,
+      "text": "Màng dày 17 µm, đảm bảo sự an tâm tuyệt đối trên mọi hành trình vận chuyển."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE bám chặt vào thùng hàng nên kiện không bung khi xếp chồng."
+    },
+    {
+      "violates": false,
+      "text": "Cuộn màng nặng 2,4 kg, cầm một tay được trong lúc quấn."
+    },
+    {
+      "violates": false,
+      "text": "Màng trong suốt nên nhân viên kho đọc được nhãn mà không phải bóc ra."
+    },
+    {
+      "violates": false,
+      "text": "Hupuna giao hàng trong ngày tại nội thành Hà Nội với đơn từ 2 thùng."
+    },
+    {
+      "violates": false,
+      "text": "Màng dày 17 µm, đủ cho kiện dưới 20 kg đi xe tải đường dài."
+    }
+  ]
+}
