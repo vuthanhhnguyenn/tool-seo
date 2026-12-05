@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from writer import routes_articles
+from writer import routes_articles, routes_draft
 from writer.auth import require_internal_key
 from writer.be_client import BeClient, make_be_client
 from writer.config import Settings
@@ -42,4 +42,5 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
 
     app.include_router(health)
     app.include_router(routes_articles.router)
+    app.include_router(routes_draft.router)
     return app
