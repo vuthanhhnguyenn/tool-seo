@@ -51,7 +51,7 @@ export function NewArticle() {
       notes,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Dữ liệu bài viết chưa hợp lệ");
+      setError("Cần nhập từ khóa chính, tối đa 30 từ khóa phụ và 10 câu hỏi");
       return;
     }
 
@@ -113,7 +113,8 @@ export function NewArticle() {
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Nhóm sản phẩm</span>
           <select value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} className={field}>
-            {(groups.data ?? [{ id: CARTON, name: "Thùng carton", count: 0 }]).map((g) => (
+            {!groups.data && <option value={CARTON}>Đang tải nhóm…</option>}
+            {groups.data?.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
               </option>
@@ -122,7 +123,7 @@ export function NewArticle() {
         </label>
 
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Intent</span>
+          <span className="font-medium">Ý định tìm kiếm</span>
           <select value={intent} onChange={(e) => setIntent(e.target.value as Intent)} className={field}>
             {(Object.keys(INTENT) as Intent[]).map((key) => (
               <option key={key} value={key}>
@@ -173,6 +174,12 @@ export function NewArticle() {
           />
         </label>
 
+        {groups.error && (
+          <div className="md:col-span-2">
+            <Problem message={groups.error} retry={groups.reload} />
+          </div>
+        )}
+
         {error && (
           <div className="md:col-span-2">
             <Problem message={error} />
@@ -180,7 +187,7 @@ export function NewArticle() {
         )}
 
         <div className="flex items-center gap-3 md:col-span-2">
-          <button type="submit" disabled={busy} className={primary}>
+          <button type="submit" disabled={busy || !groups.data?.length} className={primary}>
             {busy ? "Đang tạo…" : "Tạo bài viết"}
           </button>
         </div>

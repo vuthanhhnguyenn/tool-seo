@@ -63,10 +63,11 @@ export function useStream() {
       if (cause instanceof Error && cause.name === "AbortError") return;
       on("error", { message: cause instanceof Error ? cause.message : "Lỗi kết nối luồng dữ liệu" });
     } finally {
-      if (abortRef.current === controller) {
+      // A newer run may already be going: only the latest one ends the busy state.
+      if (abortRef.current === controller || abortRef.current === null) {
         abortRef.current = null;
+        setBusy(false);
       }
-      setBusy(false);
     }
   }, []);
 

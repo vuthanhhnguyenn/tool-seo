@@ -15,7 +15,11 @@ if (existsSync('.env')) process.loadEnvFile();
 const GOLDEN = resolve(__dirname, '../src/core/rules/judge/golden');
 type Golden = {
   ruleId: string;
-  samples: { violates: boolean; text: string }[];
+  samples: {
+    violates: boolean;
+    text: string;
+    sources?: { id: string; text: string }[];
+  }[];
 };
 
 async function main() {
@@ -33,7 +37,13 @@ async function main() {
       results.push(
         ...(await Promise.all(
           g.samples.slice(i, i + 5).map(async (s, j) => {
-            const findings = await judge(ai, [g.ruleId], s.text, [], 'eval');
+            const findings = await judge(
+              ai,
+              [g.ruleId],
+              s.text,
+              s.sources ?? [],
+              'eval',
+            );
             const error = findings.find((f) =>
               f.message.startsWith('CHECK_ERROR'),
             );

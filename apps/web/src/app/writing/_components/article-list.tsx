@@ -95,7 +95,9 @@ export function ArticleList() {
       {articles.error && <Problem message={articles.error} retry={articles.reload} />}
       {actionError && <Problem message={actionError} />}
 
-      {articles.data && articles.data.length === 0 ? (
+      {!articles.data && !articles.error ? (
+        <p className="text-sm text-muted">Đang tải…</p>
+      ) : articles.data && articles.data.length === 0 ? (
         <p className="hint">Chưa có bài viết nào.</p>
       ) : (
         <div className="overflow-x-auto">
@@ -113,7 +115,7 @@ export function ArticleList() {
               {(articles.data ?? []).map((item) => (
                 <tr key={item.id}>
                   <td className="font-medium">{item.focusKeyword}</td>
-                  <td>{item.title ?? <span className="hint">Chưa có tiêu đề</span>}</td>
+                  <td>{item.title ?? <span className="text-muted">Chưa có tiêu đề</span>}</td>
                   <td>
                     <span className={`badge ${STATUS_TONE[item.status]}`}>{STATUS_LABEL[item.status]}</span>
                   </td>
