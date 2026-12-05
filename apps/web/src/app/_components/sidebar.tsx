@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 // Each owner adds nothing here: both modules are already listed.
 const ITEMS = [
   { href: "/", label: "Trang chính", icon: "M3 11l9-8 9 8v10h-6v-6H9v6H3z" },
+  { href: "/writing", label: "Viết bài", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" },
   { href: "/data", label: "Dữ liệu", icon: "M4 20V10m6 10V4m6 16v-7m4 7H2" },
   { href: "/research", label: "Nghiên cứu từ khóa", icon: "M11 4a7 7 0 100 14 7 7 0 000-14zm5 12l5 5" },
   { href: "/competitors", label: "Nghiên cứu đối thủ", icon: "M3 17l6-6 4 4 8-9m0 0h-6m6 0v6" },
