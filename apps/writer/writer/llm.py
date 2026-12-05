@@ -1,0 +1,161 @@
+"""Calls to Claude: structured answers, streamed text, caching, retries and the call log.
+
+No sampling parameters and no forced tool choice: Sonnet 5.5 rejects both on the
+first-party API, so requests stay portable if the base URL changes.
+"""
+
+import json
+import re
+import time
+from collections.abc import Callable, Iterator
+
+import anthropic
+from pydantic import BaseModel, ValidationError
+
+from writer.config import Settings
+from writer.prompts import Prompt, load_prompt
+from writer.store import Store
+
+TOOL = "tra_ket_qua"
+ATTEMPTS = 3
+WAITS = (1, 3)
+# Sonnet 5.5 thinks before answering and that counts against max_tokens.
+THINKING_HEADROOM = 2000
+
+
+class LlmError(Exception):
+    pass
+
+
+class LlmIncomplete(LlmError):
+    """The answer stopped before it was finished."""
+
+
+class _Empty(Exception):
+    """The proxy answered 200 without a message."""
+
+
+def _retryable(error: Exception) -> bool:
+    if isinstance(error, anthropic.APIStatusError):
+        return error.status_code == 429 or error.status_code >= 500
+    if isinstance(error, (anthropic.APIConnectionError, _Empty)):
+        return True
+    # Transport errors raised while reading a stream are not wrapped by the SDK.
+    return type(error).__module__.startswith(("httpx", "httpcore"))
+
+
+def _parse_answer(content) -> object:
+    for block in content:
+        if block.type == "tool_use" and block.name == TOOL:
+            return block.input
+    text = "".join(b.text for b in content if b.type == "text").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    return json.loads(text)
+
+
+class Llm:
+    def __init__(self, store: Store, client, model: str, effort: str = "low", secret: str = "",
+                 sleep: Callable[[float], None] = time.sleep):
+        self.store, self.client, self.model = store, client, model
+        self.effort, self.secret, self.sleep = effort, secret, sleep
+
+    def _scrub(self, error: Exception) -> str:
+        text = str(error) or type(error).__name__
+        if self.secret:
+            text = text.replace(self.secret, "***")
+        return text[:300]
+
+    def _request(self, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
+        system = [{"type": "text", "text": t} for t in [prompt.text, *cached]]
+        # Everything up to here is the same from call to call, so it is cached.
+        system[-1]["cache_control"] = {"type": "ephemeral"}
+        request = {
+            "model": self.model,
+            "max_tokens": max_tokens + THINKING_HEADROOM,
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
+        }
+        if self.effort:
+            request["output_config"] = {"effort": self.effort}
+        return request
+
+    def _log(self, task: str, prompt: Prompt, usage, ok: bool, error: str | None) -> None:
+        self.store.log_call(
+            task, self.model, prompt.version,
+            getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
+            getattr(usage, "cache_read_input_tokens", None), getattr(usage, "cache_creation_input_tokens", None),
+            ok, error,
+        )
+
+    def _create(self, task: str, prompt: Prompt, request: dict):
+        for attempt in range(ATTEMPTS):
+            try:
+                answer = self.client.messages.create(**request)
+                if not getattr(answer, "content", None):
+                    raise _Empty("Claude không trả về nội dung")
+                return answer
+            except Exception as error:
+                if _retryable(error) and attempt < ATTEMPTS - 1:
+                    self.sleep(WAITS[attempt])
+                    continue
+                message = self._scrub(error)
+                self._log(task, prompt, None, False, message)
+                raise LlmError(f"Không gọi được Claude: {message}") from None
+
+    def json_call(self, task: str, prompt: Prompt, cached: list[str], user: str,
+                  schema: type[BaseModel], max_tokens: int) -> BaseModel:
+        tool = {"name": TOOL, "description": "Gửi kết quả", "input_schema": schema.model_json_schema(by_alias=True)}
+        question = f"{user}\n\n{load_prompt('tool-call').text}"
+        content, problem = question, ""
+        for _ in range(2):
+            request = self._request(prompt, cached, content, max_tokens)
+            request |= {"tools": [tool], "tool_choice": {"type": "auto"}}
+            answer = self._create(task, prompt, request)
+            try:
+                if answer.stop_reason == "max_tokens":
+                    raise ValueError("Câu trả lời bị cắt vì quá dài, hãy viết gọn hơn")
+                result = schema.model_validate(_parse_answer(answer.content))
+            except (ValidationError, ValueError) as error:
+                problem = str(error)[:600]
+                self._log(task, prompt, answer.usage, False, problem)
+                content = f"{question}\n\n{load_prompt('retry').text}\n<loi>{problem}</loi>"
+                continue
+            self._log(task, prompt, answer.usage, True, None)
+            return result
+        raise LlmError(f"Claude trả lời sai cấu trúc: {problem}")
+
+    def stream_text(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> Iterator[str]:
+        """Yields text as it arrives. Closing the generator closes the call to Claude."""
+        request = self._request(prompt, cached, user, max_tokens)
+        for attempt in range(ATTEMPTS):
+            started = False
+            try:
+                with self.client.messages.stream(**request) as stream:
+                    for chunk in stream.text_stream:
+                        started = True
+                        yield chunk
+                    final = stream.get_final_message()
+                if not started:
+                    raise _Empty("Claude không trả về nội dung")
+            except Exception as error:
+                if not started and _retryable(error) and attempt < ATTEMPTS - 1:
+                    self.sleep(WAITS[attempt])
+                    continue
+                message = self._scrub(error)
+                self._log(task, prompt, None, False, message)
+                kind = LlmIncomplete if started else LlmError
+                raise kind(f"Claude ngắt giữa chừng: {message}" if started else f"Không gọi được Claude: {message}") from None
+            finished = final.stop_reason == "end_turn"
+            self._log(task, prompt, final.usage, finished, None if finished else f"stop: {final.stop_reason}")
+            if not finished:
+                raise LlmIncomplete(f"Claude dừng trước khi viết xong ({final.stop_reason})")
+            return
+
+
+def make_llm(settings: Settings, store: Store) -> Llm:
+    client = anthropic.Anthropic(
+        auth_token=settings.claude_api, base_url=settings.claude_base_url,
+        # Retries are handled here, so the log shows what really happened.
+        max_retries=0, timeout=120.0,
+    )
+    return Llm(store, client, settings.writer_model, settings.writer_effort, settings.claude_api)
