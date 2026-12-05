@@ -15,6 +15,12 @@
 
 Module đối thủ, hàng đợi, trang web và menu đã được khai báo sẵn. Chỉ cần viết thêm trong thư mục của mình.
 
+## Viết bài (bước 7, 10–13): Vũ Thành Nguyên
+
+- Dịch vụ Python: `apps/writer/` (database và prompt riêng).
+- Web: `apps/web/src/app/writing/`. Kiểu dữ liệu: `packages/shared/src/writing.schema.ts`.
+- Phần thuộc `core` mà giai đoạn này thêm vào: đường chuyển tiếp `/writing` (`core/writer/`), `GET /catalog/posts`, tier AI `judge` và hai cờ `judged`, `forceJudge` của `/rules/check`.
+
 ## Phần dùng chung: sửa thì báo người kia
 
 - `apps/api/src/core/`: đọc website, tra Google, gọi AI, bộ chạy rule, database, hàng đợi, cấu hình.

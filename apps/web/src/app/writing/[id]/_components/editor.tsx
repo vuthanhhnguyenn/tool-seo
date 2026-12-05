@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { button, Problem } from "../../../_components/ui";
 import { DraftEditor } from "./draft-editor";
+import { ExportTab } from "./export-tab";
 import { OutlineEditor } from "./outline-editor";
 import { VersionsDrawer } from "./versions-drawer";
 
@@ -101,7 +102,7 @@ export function Editor({ articleId }: { articleId: number }) {
           <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} />
         </div>
       )}
-      {tab === "export" && <p className="card text-sm text-muted">Phần này đang được làm.</p>}
+      {tab === "export" && <ExportTab detail={detail} patch={patch} openDraft={() => setTab("draft")} />}
       {history && <VersionsDrawer articleId={detail.id} close={() => setHistory(false)} restored={replace} />}
     </>
   );

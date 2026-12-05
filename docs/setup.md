@@ -2,7 +2,7 @@
 
 ## 1. Chạy trên máy
 
-Cần: Node 24, Docker Desktop.
+Cần: Node 24, Docker Desktop, [uv](https://docs.astral.sh/uv/) (cho dịch vụ viết bài).
 
 ```bash
 npm install
@@ -22,6 +22,13 @@ npm run dev
 ```
 
 Mở http://localhost:3000.
+
+Phần Viết bài cần thêm dịch vụ Python:
+
+- Chép `apps/writer/.env.example` thành `apps/writer/.env`, điền `API_KEY` giống `apps/api/.env` và `CLAUDE_API`.
+- Ở cửa sổ khác: `npm run writer` (nghe ở `127.0.0.1:4100`, web gọi qua Nest).
+
+Chưa chạy thì trang Viết bài báo "Dịch vụ viết bài chưa chạy".
 
 ## 2. Bật đăng nhập (đang tắt)
 
@@ -63,7 +70,7 @@ vercel env add AUTH_USERS production
 Mỗi lần demo:
 
 1. Mở Docker Desktop, chạy `docker compose up -d`.
-2. Chạy BE: `npm run dev` (hoặc `npm run build` rồi `npm run start:prod -w @seo/api`).
+2. Chạy BE: `npm run dev` (hoặc `npm run build` rồi `npm run start:prod -w @seo/api`). Cần viết bài thì chạy thêm `npm run writer`.
 3. Ở cửa sổ khác: `npm run tunnel`. Script lấy URL tunnel mới, cập nhật `BE_URL` trên Vercel và deploy lại.
 
 Máy tắt hoặc đóng cửa sổ tunnel thì web trên Vercel không gọi được BE.

@@ -85,6 +85,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Dùng prompt caching / batch khi provider hỗ trợ để giảm chi phí.
 
 - Bộ máy RULE ở `apps/api/src/core/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/core/llm` (Claude kiểu Anthropic qua hhtechapi, dự phòng Groq rồi OpenRouter). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
+- Giai đoạn C nằm ở `apps/writer` (Python, FastAPI, Claude Sonnet 5.5, database riêng); Nest chuyển tiếp `/writing/*`. Phần chấm bằng code và AI (judge, Sonnet 5.5) vẫn ở Nest: writer gọi `/rules/check-outline` và `/rules/check`. Spec: `docs/superpowers/specs/2026-12-05-article-writer-design.md`.
 - Mọi bước có AI phải đi qua bộ RULE: `docs/superpowers/specs/2026-12-03-ai-rules-design.md` (bản nháp, chờ duyệt). Làm feature này sau base, trước giai đoạn C.
 
 ## Cấu trúc code (2 người làm)
