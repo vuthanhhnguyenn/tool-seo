@@ -1,0 +1,84 @@
+"use client"; // loads one article and switches between outline, article and export
+
+import { ArticleDetailSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { callBe, errorMessage } from "@/lib/be-client";
+import { Problem } from "../../../_components/ui";
+import { OutlineEditor } from "./outline-editor";
+
+type Tab = "outline" | "draft" | "export";
+
+const hasDraftTab = (d: ArticleDetail) => ["writing", "draft", "approved"].includes(d.status);
+
+export function Editor({ articleId }: { articleId: number }) {
+  const [detail, setDetail] = useState<ArticleDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("outline");
+  const [generation, setGeneration] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    callBe(ArticleDetailSchema, `writing/articles/${articleId}`)
+      .then((got) => {
+        if (!active) return;
+        setDetail(got);
+        setError(null);
+        if (got.draft) setTab("draft");
+      })
+      .catch((cause) => active && setError(errorMessage(cause)));
+    return () => {
+      active = false;
+    };
+  }, [articleId, attempt]);
+
+  // The article changed as a whole: the editors start again from it.
+  const replace = useCallback((next: ArticleDetail) => {
+    setDetail(next);
+    setGeneration((g) => g + 1);
+  }, []);
+
+  const saved = useCallback((outline: OutlineDoc, outlineReport: RuleReportDto, outlineVersionId: number) => {
+    setDetail((d) => d && { ...d, outline, outlineReport, outlineVersionId, approvedVersionId: null, status: d.draft ? "draft" : "outline_review" });
+  }, []);
+
+  const approved = useCallback(
+    (next: ArticleDetail) => {
+      replace(next);
+      setTab("draft");
+    },
+    [replace],
+  );
+
+  if (!detail) return error ? <Problem message={error} retry={() => setAttempt((a) => a + 1)} /> : <p>Đang tải...</p>;
+
+  const tabs: { id: Tab; label: string; enabled: boolean }[] = [
+    { id: "outline", label: "Dàn ý", enabled: true },
+    { id: "draft", label: "Bài viết", enabled: hasDraftTab(detail) },
+    { id: "export", label: "Duyệt và xuất", enabled: detail.draft !== null },
+  ];
+
+  return (
+    <>
+      <p className="text-sm text-muted">
+        <Link href="/writing" className="link">
+          Danh sách bài
+        </Link>
+        {" · "}Từ khóa chính: <strong>{detail.focusKeyword}</strong>
+      </p>
+      <div className="tabs">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" aria-pressed={tab === t.id} disabled={!t.enabled} className="disabled:opacity-40" onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {/* Kept mounted so unsaved typing survives switching tabs. */}
+      <div hidden={tab !== "outline"}>
+        <OutlineEditor key={generation} detail={detail} replace={replace} saved={saved} approved={approved} />
+      </div>
+      {tab !== "outline" && <p className="card text-sm text-muted">Phần này đang được làm.</p>}
+    </>
+  );
+}

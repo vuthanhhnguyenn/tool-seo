@@ -1,0 +1,62 @@
+// Pure edits of an outline. Each returns a new document; the input is never changed.
+import type { OutlineDoc } from "@seo/shared";
+
+type Section = OutlineDoc["outline"]["sections"][number];
+
+const withOutline = (doc: OutlineDoc, patch: Partial<OutlineDoc["outline"]>): OutlineDoc => ({ ...doc, outline: { ...doc.outline, ...patch } });
+
+/** The first section can only be an H2: an H3 needs a parent above it. */
+function withSections(doc: OutlineDoc, sections: Section[]): OutlineDoc {
+  const fixed = sections.map((s, i) => (i === 0 && s.level === 3 ? { ...s, level: 2 as const } : s));
+  return withOutline(doc, { sections: fixed });
+}
+
+const blank = (level: 2 | 3): Section => ({ heading: "Mục mới", level, goal: "", secondary: [], sourceIds: [], targetWords: 200 });
+
+/** Inserts after `afterIndex`; -1 puts the section first. */
+export function addSection(doc: OutlineDoc, afterIndex: number, level: 2 | 3): OutlineDoc {
+  return withSections(doc, doc.outline.sections.toSpliced(afterIndex + 1, 0, blank(level)));
+}
+
+export function removeSection(doc: OutlineDoc, index: number): OutlineDoc {
+  return withSections(doc, doc.outline.sections.toSpliced(index, 1));
+}
+
+export function duplicateSection(doc: OutlineDoc, index: number): OutlineDoc {
+  const copy = structuredClone(doc.outline.sections[index]);
+  return withSections(doc, doc.outline.sections.toSpliced(index + 1, 0, copy));
+}
+
+export function moveSection(doc: OutlineDoc, from: number, to: number): OutlineDoc {
+  const { sections } = doc.outline;
+  if (from === to || !sections[from] || !sections[to]) return doc;
+  return withSections(doc, sections.toSpliced(from, 1).toSpliced(to, 0, sections[from]));
+}
+
+export function updateSection(doc: OutlineDoc, index: number, patch: Partial<Section>): OutlineDoc {
+  return withSections(doc, doc.outline.sections.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+}
+
+export function setLevel(doc: OutlineDoc, index: number, level: 2 | 3): OutlineDoc {
+  return index === 0 && level === 3 ? doc : updateSection(doc, index, { level });
+}
+
+export function setTitle(doc: OutlineDoc, chosen: 0 | 1 | 2, text: string): OutlineDoc {
+  const titles: [string, string, string] = [...doc.outline.titles];
+  titles[chosen] = text;
+  return { ...withOutline(doc, { titles }), chosenTitle: chosen };
+}
+
+export const addFaq = (doc: OutlineDoc): OutlineDoc => withOutline(doc, { faq: [...doc.outline.faq, ""] });
+export const removeFaq = (doc: OutlineDoc, index: number): OutlineDoc => withOutline(doc, { faq: doc.outline.faq.toSpliced(index, 1) });
+export const updateFaq = (doc: OutlineDoc, index: number, text: string): OutlineDoc =>
+  withOutline(doc, { faq: doc.outline.faq.map((q, i) => (i === index ? text : q)) });
+
+/** The outline as plain lines, for showing what an AI proposal changes. */
+export function outlineText(doc: OutlineDoc): string {
+  const o = doc.outline;
+  const sections = o.sections.map((s) =>
+    [`H${s.level}: ${s.heading}`, `Mục tiêu: ${s.goal}`, `Từ khóa phụ: ${s.secondary.join("; ") || "(không)"}`, `Nguồn: ${s.sourceIds.join(", ") || "(không)"} · ${s.targetWords} từ`].join("\n"),
+  );
+  return [...o.titles.map((t, i) => `Tiêu đề ${i + 1}: ${t}`), `Meta: ${o.meta}`, `Slug: ${o.slug}`, ...sections, ...o.faq.map((q) => `Hỏi: ${q}`)].join("\n");
+}
