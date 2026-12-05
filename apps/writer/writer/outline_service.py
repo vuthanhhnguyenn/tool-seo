@@ -73,7 +73,7 @@ class OutlineService:
             sources, brief, cached = self._context(article, self._locked(article))
             data = request_data(article, brief)
             yield event("status", {"message": "AI đang lập dàn ý"})
-            answer = self.llm.json_call("outline", load_prompt("outline"), cached, data, Outline, MAX_TOKENS)
+            answer = self.llm.json_call("outline", load_prompt("planner", task="outline"), cached, data, Outline, MAX_TOKENS)
             doc = self._doc(article, answer, brief)
             yield event("status", {"message": "Đang chấm rule"})
             report = self._check(doc, sources, True)
@@ -85,7 +85,7 @@ class OutlineService:
                 question = "\n".join([
                     data, tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)), tagged("loi", findings_text(problems)),
                 ])
-                fixed = self.llm.json_call("outline-fix", load_prompt("outline-fix"), cached, question, Outline, MAX_TOKENS)
+                fixed = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"), cached, question, Outline, MAX_TOKENS)
                 candidate = self._doc(article, fixed, brief)
                 new_report = self._check(candidate, sources, True)
                 # A rewrite is kept only when it leaves fewer blocking findings.
@@ -129,7 +129,7 @@ class OutlineService:
             parts.append(tagged("du_lieu", "Các mục của bài:\n" + "\n".join(s["heading"] for s in sections)))
             parts.append(tagged("du_lieu", "Chỉ sửa mục này và trả lại đúng mục này:\n" + json.dumps(sections[index], ensure_ascii=False)))
         parts.append(tagged("yeu_cau", instruction))
-        prompt = load_prompt("outline-edit")
+        prompt = load_prompt("planner", task="outline-edit")
         if index is None:
             answer = self.llm.json_call("outline-edit", prompt, cached, "\n".join(parts), Outline, MAX_TOKENS)
             proposal = self._doc(article, answer, brief, doc["chosenTitle"])

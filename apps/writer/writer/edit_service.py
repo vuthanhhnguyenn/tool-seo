@@ -76,7 +76,7 @@ class EditService(DraftService):
             if action == "custom":
                 question += "\n" + tagged("yeu_cau", instruction or "")
             raw, shown = "", DisplayFilter()
-            for chunk in self.llm.stream_text("edit", load_prompt("edit"), cached, question, len(target.split()) * 6 + 400):
+            for chunk in self.llm.stream_text("edit", load_prompt("writer", task="edit"), cached, question, len(target.split()) * 6 + 400):
                 raw += chunk
                 if text := shown.feed(chunk):
                     yield event("delta", {"index": index, "text": text})

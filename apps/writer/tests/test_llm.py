@@ -150,3 +150,12 @@ def test_prompt_version_comes_from_the_file(tmp_path):
     (tmp_path / "x.md").write_text("nội dung", encoding="utf-8")
     p = load_prompt("x", tmp_path)
     assert (p.text, len(p.version)) == ("nội dung", 8)
+
+
+def test_the_task_instruction_follows_the_data_and_changes_the_version(store):
+    client = FakeClient(streams=[FakeStream(["a"])])
+    prompt = load_prompt("writer", task="section")
+    list(llm(store, client).stream_text("section", prompt, ["nguồn"], "dữ liệu", 100))
+    sent = client.sent[0]
+    assert sent["messages"][0]["content"] == f"dữ liệu\n\n{prompt.task}"
+    assert sent["system"][0]["text"] == prompt.text and prompt.version != load_prompt("writer", task="faq").version

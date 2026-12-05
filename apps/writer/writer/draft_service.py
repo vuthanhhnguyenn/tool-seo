@@ -87,7 +87,7 @@ class DraftService:
         target = 200 if index == INTRO else doc["outline"]["sections"][index]["targetWords"]
         raw, complete, failure, shown = "", True, None, DisplayFilter()
         try:
-            for chunk in self.llm.stream_text(task, load_prompt(task), cached, question, target * 3 + 200):
+            for chunk in self.llm.stream_text(task, load_prompt("writer", task=task), cached, question, target * 3 + 200):
                 raw += chunk
                 if text := shown.feed(chunk):
                     yield event("delta", {"index": index, "text": text})
@@ -106,7 +106,7 @@ class DraftService:
             return []
         data = tagged("du_lieu", "Câu hỏi:\n" + "\n".join(questions))
         try:
-            answers = self.llm.json_call("faq", load_prompt("faq"), cached, data, FaqAnswers, 1500).answers
+            answers = self.llm.json_call("faq", load_prompt("writer", task="faq"), cached, data, FaqAnswers, 1500).answers
         except LlmError:
             answers = []
         return [

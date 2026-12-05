@@ -67,6 +67,8 @@ class Llm:
 
     def _request(self, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
         system = [{"type": "text", "text": t} for t in [prompt.text, *cached]]
+        if prompt.task:
+            user = f"{user}\n\n{prompt.task}"
         # Everything up to here is the same from call to call, so it is cached.
         system[-1]["cache_control"] = {"type": "ephemeral"}
         request = {
