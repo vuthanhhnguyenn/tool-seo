@@ -12,6 +12,6 @@ Bài viết:
 {{bai_viet}}
 
 Cách trả lời:
-- Mỗi vi phạm là một mục trong "findings" gồm: "ruleId" (mã luật), "quote" (trích NGUYÊN VĂN đoạn vi phạm trong bài, tối đa 20 từ, không sửa một chữ nào), "message" (một câu tiếng Việt nói vì sao vi phạm).
+- Mỗi vi phạm là một mục trong "findings" gồm: "ruleId" (mã luật), "quote" (trích NGUYÊN VĂN đoạn vi phạm trong bài, tối đa 20 từ, không sửa một chữ nào), "message" (một câu tiếng Việt nói vì sao vi phạm), "violates" (true nếu đúng là vi phạm; false nếu xét xong thấy không vi phạm).
 - Chỉ báo vi phạm thật. Không chắc thì không báo.
 - Không vi phạm luật nào thì trả {"findings": []}.

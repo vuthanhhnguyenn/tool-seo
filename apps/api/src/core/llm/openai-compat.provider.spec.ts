@@ -10,6 +10,7 @@ const cfg: ProviderConfig = {
     write: 'openai/gpt-oss-120b',
     lite: 'openai/gpt-oss-20b',
     cluster: 'openai/gpt-oss-120b',
+    judge: 'm-judge',
   },
   rpm: 1000,
   tpm: 1_000_000,

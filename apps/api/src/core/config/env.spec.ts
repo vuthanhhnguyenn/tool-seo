@@ -18,6 +18,7 @@ describe('loadEnv', () => {
       CLAUDE_MODEL_WRITE: 'claude-haiku-5-5',
       CLAUDE_MODEL_LITE: 'claude-haiku-5-5',
       CLAUDE_MODEL_CLUSTER: 'claude-sonnet-5-5',
+      CLAUDE_MODEL_JUDGE: 'claude-sonnet-5-5',
       GROQ_API_KEY: '',
       OPENROUTER_API_KEY: '',
       GROQ_MODEL_WRITE: 'openai/gpt-oss-120b',

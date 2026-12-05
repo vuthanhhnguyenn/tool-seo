@@ -5,7 +5,12 @@ const cfg: ProviderConfig = {
   name: 'claude',
   baseUrl: 'https://example.test',
   apiKey: 'sk-secret',
-  models: { write: 'm-write', lite: 'm-lite', cluster: 'm-cluster' },
+  models: {
+    write: 'm-write',
+    lite: 'm-lite',
+    cluster: 'm-cluster',
+    judge: 'm-judge',
+  },
   rpm: 100,
 };
 const req: LlmRequest = {

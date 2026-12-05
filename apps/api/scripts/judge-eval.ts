@@ -25,7 +25,13 @@ type Golden = {
 async function main() {
   const db = drizzle(new Database(':memory:'), { schema });
   runMigrations(db as never);
-  const ai = new AiCallService(createChain(loadEnv(process.env)), db);
+  // No fallback here: a score from another model would be recorded as this one.
+  const env = {
+    ...loadEnv(process.env),
+    GROQ_API_KEY: '',
+    OPENROUTER_API_KEY: '',
+  };
+  const ai = new AiCallService(createChain(env), db);
   let failed = false;
   const only = process.argv.slice(2);
   for (const file of readdirSync(GOLDEN).filter((f) => f.endsWith('.json'))) {

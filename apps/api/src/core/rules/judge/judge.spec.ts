@@ -30,6 +30,7 @@ describe('judge', () => {
           ruleId: 'WR-42',
           quote: 'đây là giải pháp đóng gói rất đáng tiền',
           message: 'rút bài học',
+          violates: true,
         },
       ],
     });
@@ -42,6 +43,24 @@ describe('judge', () => {
         message: 'rút bài học',
       },
     ]);
+  });
+  it('asks the judge tier, which is a stronger model than lite', async () => {
+    const ai = fakeAi({ findings: [] });
+    await judge(ai, ['WR-42'], TEXT, [], 'v1');
+    expect(ai.calls[0].tier).toBe('judge');
+  });
+  it('drops a finding the judge itself concluded is not a violation', async () => {
+    const ai = fakeAi({
+      findings: [
+        {
+          ruleId: 'WR-42',
+          quote: 'Màng PE quấn tay',
+          message: 'nêu dữ kiện, không vi phạm',
+          violates: false,
+        },
+      ],
+    });
+    expect(await judge(ai, ['WR-42'], TEXT, [], 'v1')).toEqual([]);
   });
   it('drops a finding whose quote is not in the text', async () => {
     const ai = fakeAi({
@@ -82,11 +101,11 @@ describe('judge', () => {
       judge(fakeAi({ findings: [] }), ['XX-99'], TEXT, [], 'v1'),
     ).rejects.toThrow(/XX-99/);
   });
-  it('calls the lite tier at temperature 0 with rules, text and sources as data', async () => {
+  it('calls the judge tier at temperature 0 with rules, text and sources as data', async () => {
     const ai = fakeAi({ findings: [] });
     await judge(ai, ['WR-42'], TEXT, [{ id: 'c1', text: 'dày 17 µm' }], 'v1');
     expect(ai.calls[0]).toMatchObject({
-      tier: 'lite',
+      tier: 'judge',
       temperature: 0,
       promptFile: 'judge.md',
       ruleSetVersion: 'v1',
