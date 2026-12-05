@@ -13,6 +13,7 @@ import {
   parseProduct,
   type ProductGroup,
 } from './woo';
+import { matchPosts } from './match-posts';
 
 const COMPANY_KEY = 'company';
 
@@ -83,6 +84,14 @@ export class CatalogService {
     if (groupId === undefined) return all;
     const ids = new Set(descendants(this.groups(), groupId));
     return all.filter((p) => p.groupIds.some((id) => ids.has(id)));
+  }
+
+  posts(query: string): { title: string; url: string }[] {
+    const all = this.db
+      .select({ title: sitePosts.title, url: sitePosts.url })
+      .from(sitePosts)
+      .all();
+    return matchPosts(all, query);
   }
 
   company(): CompanyInfo {

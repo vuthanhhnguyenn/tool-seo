@@ -13,9 +13,12 @@ export type BeRequest = {
   body?: ArrayBuffer;
   contentType?: string | null;
   userEmail: string;
+  /** Fires when the browser goes away, so a running stream is not left writing. */
+  signal?: AbortSignal;
 };
 
-const TIMEOUT_MS = 15000;
+// Writing an article streams for minutes; everything else answers quickly.
+export const timeoutFor = (path: string[]) => (path[0] === "writing" ? 300_000 : 15_000);
 
 const unreachable = () => Response.json({ code: "BE_UNREACHABLE", message: "Không kết nối được BE" }, { status: 502 });
 
@@ -44,11 +47,14 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
       body: input.body,
       redirect: "manual",
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutFor(input.path)), ...(input.signal ? [input.signal] : [])]),
     });
     if (isGatewayError(response)) return unreachable();
 
     const contentType = response.headers.get("content-type");
+    if (contentType?.includes("text/event-stream")) {
+      return new Response(response.body, { status: response.status, headers: { "content-type": contentType, "cache-control": "no-cache" } });
+    }
     const body = [204, 304].includes(response.status) ? null : await response.arrayBuffer();
     return new Response(body, {
       status: response.status,

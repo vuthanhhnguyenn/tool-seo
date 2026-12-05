@@ -11,6 +11,7 @@ import { RedisModule } from './core/redis/redis.module';
 import { CompetitorResearchModule } from './modules/competitor-research/competitor-research.module';
 import { ResearchModule } from './modules/keyword-research/research.module';
 import { RulesModule } from './core/rules/rules.module';
+import { WriterModule } from './core/writer/writer.module';
 
 @Global()
 @Module({
@@ -29,6 +30,7 @@ class EnvModule {}
     LlmModule,
     RulesModule,
     CatalogModule,
+    WriterModule,
     ResearchModule,
     CompetitorResearchModule,
   ],

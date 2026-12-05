@@ -3,6 +3,9 @@ import { currentUserEmail } from "@/lib/auth-config";
 import { forwardToBe } from "@/lib/be-proxy";
 import { getSession } from "@/lib/get-session";
 
+/** Long enough for an article to be written while it streams. */
+export const maxDuration = 300;
+
 async function handle(request: NextRequest, context: RouteContext<"/api/be/[...path]">) {
   const userEmail = currentUserEmail(await getSession(), process.env);
   if (!userEmail) return Response.json({ code: "UNAUTHORIZED", message: "Bạn cần đăng nhập" }, { status: 401 });
@@ -21,6 +24,7 @@ async function handle(request: NextRequest, context: RouteContext<"/api/be/[...p
       body: hasBody ? await request.arrayBuffer() : undefined,
       contentType: request.headers.get("content-type"),
       userEmail,
+      signal: request.signal,
     },
     { BE_URL, BE_API_KEY, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET },
   );

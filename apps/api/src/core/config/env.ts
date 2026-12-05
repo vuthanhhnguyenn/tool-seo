@@ -7,6 +7,8 @@ const envSchema = z.object({
   REDIS_URL: z.string().default('redis://localhost:6379'),
   // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
   SITE_URL: z.string().default('https://hupuna.com'),
+  // Python service for stage C (outline and article writing).
+  WRITER_URL: z.string().default('http://127.0.0.1:4100'),
   GEEKFLARE_API_KEY: z.string().default(''),
   DATAFORSEO_LOGIN: z.string().default(''),
   DATAFORSEO_PASSWORD: z.string().default(''),

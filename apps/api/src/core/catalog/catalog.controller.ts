@@ -34,6 +34,11 @@ export class CatalogController {
     );
   }
 
+  @Get('catalog/posts')
+  posts(@Query('q') q?: string) {
+    return this.catalog.posts(typeof q === 'string' ? q : '');
+  }
+
   @Get('settings/company')
   company() {
     return this.catalog.company();
