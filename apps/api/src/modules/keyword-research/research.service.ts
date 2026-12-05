@@ -157,19 +157,23 @@ export class ResearchService {
         message: `Chạy lại sẽ mất ${lost} mục bạn đã sửa`,
         lostEdits: lost,
       });
+    // A cluster rerun starts from what is on screen, so unchecked words keep their place.
+    if (step === 'cluster') {
+      for (const k of this.repo.keywords(runId))
+        this.repo.updateKeyword(k.id, {
+          clusterId: aiValue(k.clusterId.ai),
+        });
+      return;
+    }
     this.repo.clearClusters(runId);
     for (const k of this.repo.keywords(runId))
       this.repo.updateKeyword(k.id, {
         clusterId: aiValue<number | null>(null),
-        ...(step === 'filter'
-          ? {
-              status: aiValue('new' as const),
-              groupId: aiValue<number | null>(null),
-              dropReason: null,
-              confidence: null,
-              reason: null,
-            }
-          : {}),
+        status: aiValue('new' as const),
+        groupId: aiValue<number | null>(null),
+        dropReason: null,
+        confidence: null,
+        reason: null,
       });
   }
 }

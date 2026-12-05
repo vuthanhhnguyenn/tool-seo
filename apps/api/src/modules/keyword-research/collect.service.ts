@@ -1,4 +1,5 @@
-// Step 2: seeds plus AI variants built only from catalog facts.
+// Step 2: seeds, real search suggestions and Google Ads ideas, then a few AI
+// additions that are checked against the suggestions.
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
@@ -9,7 +10,12 @@ import { runRules } from '../../core/rules/engine/runner';
 import { type ExpandInput, expandRules } from './rules/expand.rules';
 import { preflightRules } from './rules/preflight.rules';
 import { dedupe, normKey } from './keyword';
-import { ResearchRepo } from './research.repo';
+import { aiValue, ResearchRepo } from './research.repo';
+import { mapLimit } from '../../core/search/pool';
+import type {
+  SuggestClient,
+  SuggestSource,
+} from '../../core/search/suggest.client';
 import type { IdeasSource, VolumeStore } from '../../core/search/volume';
 
 const PROMPTS = ['keyword-research/kw-expand.md'];
@@ -18,9 +24,17 @@ const answer = z.object({
   variants: z.array(z.object({ text: z.string(), basedOn: z.string() })),
 });
 const cfg = loadRuleConfig();
-/** Fewer searches than this a month are not worth a page. */
-export const MIN_VOLUME = 10;
 const MAX_IDEAS = 50;
+/** Ideas with no searches reported get this many places of their own. */
+const MAX_QUIET_IDEAS = 50;
+const MAX_SUGGESTIONS = 150;
+const MAX_ADDITIONS = 20;
+const SUFFIXES = ['', ' giá', ' mua', ' loại'];
+const SOURCES = [
+  ['google', 'Google'],
+  ['ddg', 'DuckDuckGo'],
+] as const;
+export const NOT_SEEN = 'AI đề xuất, chưa thấy ai gõ';
 
 export type CatalogReaderPort = Pick<
   CatalogService,
@@ -45,14 +59,15 @@ export class CollectService {
     @Inject(AiCallService) private readonly ai: AiCallService,
     private readonly ideaSource: IdeasSource | null = null,
     private readonly volumeStore: VolumeStore | null = null,
+    private readonly suggest: Pick<SuggestClient, 'query'> | null = null,
   ) {}
 
-  /** Real searches from Google Ads; null when unavailable, so the AI guesses instead. */
+  /** Keyword ideas from Google Ads with their volume, low and unknown ones included. */
   private async fromAds(
     runId: number,
     seeds: string[],
-  ): Promise<Map<string, number | null> | null> {
-    if (!this.ideaSource) return null;
+  ): Promise<Map<string, number | null>> {
+    if (!this.ideaSource) return new Map();
     try {
       const { ideas, cost } = await this.ideaSource.ideas(seeds);
       const fetchedAt = new Date().toISOString();
@@ -61,20 +76,16 @@ export class CollectService {
           volume: i.volume,
           fetchedAt,
         });
-      const kept = ideas
-        .filter((i) => (i.volume ?? 0) >= MIN_VOLUME)
-        .slice(0, MAX_IDEAS);
+      const busy = ideas.filter((i) => (i.volume ?? 0) > 0);
+      const quiet = ideas.filter((i) => (i.volume ?? 0) === 0);
+      const kept = [
+        ...busy.slice(0, MAX_IDEAS),
+        ...quiet.slice(0, MAX_QUIET_IDEAS),
+      ];
       this.repo.note(
         runId,
-        `Google Ads gợi ý ${ideas.length} từ, giữ ${kept.length} từ có từ ${MIN_VOLUME} lượt tìm/tháng (phí $${cost})`,
+        `Google Ads gợi ý ${ideas.length} từ, giữ ${kept.length} từ (phí $${cost})`,
       );
-      if (kept.length === 0) {
-        this.repo.note(
-          runId,
-          'Google Ads không có từ nào đủ lượt tìm, dùng AI sinh từ. Hãy kiểm tra chính tả từ gốc.',
-        );
-        return null;
-      }
       const all = new Map(ideas.map((i) => [normKey(i.keyword), i.volume]));
       return new Map([
         ...kept.map((i) => [i.keyword, i.volume] as const),
@@ -82,11 +93,114 @@ export class CollectService {
       ]);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
+      this.repo.note(runId, `Không lấy được gợi ý Google Ads: ${reason}`);
+      return new Map();
+    }
+  }
+
+  /** What Google and DuckDuckGo suggest around each seed, taking turns between queries. */
+  private async fromSuggestions(runId: number, seeds: string[]) {
+    const client = this.suggest;
+    if (!client) return [];
+    const queries = seeds.flatMap((s) => SUFFIXES.map((x) => s + x));
+    // Two queries at a time, each asking both sources: four requests in flight.
+    const answers = await mapLimit(queries, 2, (q) => client.query(q));
+    for (const [source, name] of SOURCES)
+      if (answers.some((a) => a[source] === null))
+        this.repo.note(runId, `Gợi ý ${name} có lượt không trả lời`);
+    const found = new Map<string, { text: string; seen: Set<SuggestSource> }>();
+    for (let row = 0; row < 10; row++)
+      for (const answer of answers)
+        for (const [source] of SOURCES) {
+          const text = answer[source]?.[row];
+          if (!text) continue;
+          const key = normKey(text);
+          const held = found.get(key);
+          if (held) held.seen.add(source);
+          else if (found.size < MAX_SUGGESTIONS)
+            found.set(key, { text, seen: new Set([source]) });
+        }
+    return [...found.values()].map((f) => ({
+      text: f.text,
+      source: 'suggest' as const,
+      seenIn: [...f.seen],
+    }));
+  }
+
+  /** Sources whose suggestions contain this keyword or a longer form of it. */
+  private async seenIn(text: string): Promise<SuggestSource[]> {
+    if (!this.suggest) return [];
+    const answer = await this.suggest.query(text);
+    const key = `${normKey(text)} `;
+    return SOURCES.map(([source]) => source).filter((source) =>
+      answer[source]?.some((s) => `${normKey(s)} `.startsWith(key)),
+    );
+  }
+
+  /** One AI call for the whole run, asked only for what the real searches miss. */
+  private async fromAi(
+    runId: number,
+    seeds: string[],
+    known: string[],
+    products: ReturnType<CatalogReaderPort['products']>,
+  ): Promise<string[]> {
+    const company = this.catalog.company();
+    const base: ExpandInput = {
+      seed: seeds.join(', '),
+      variants: [],
+      productFacts: productFacts(products),
+      deliveryAreas: company.deliveryAreas,
+      competitors: company.competitors,
+    };
+    try {
+      const ask = async (errors: string) => {
+        const out = await this.ai.call({
+          task: 'kw-expand',
+          tier: 'cluster',
+          promptFile: 'keyword-research/kw-expand.md',
+          vars: {
+            tu_goc: seeds.join('\n'),
+            da_co: known.join('\n') || '(chưa có)',
+            san_pham: base.productFacts.join('\n'),
+            khu_vuc: company.deliveryAreas.join(', ') || NO_AREA,
+            loi: errors || '(không có)',
+          },
+          schema: answer,
+          temperature: 0.7,
+          timeoutMs: 60_000,
+        });
+        return {
+          ...base,
+          variants: out.variants.map((v) => ({ ...v, source: 'ai' as const })),
+        };
+      };
+      const { output, report } = await runWithFixes({
+        input: await ask(''),
+        rules: expandRules,
+        judgeIds: [],
+        cfg,
+        textOf: () => '',
+        judgeFn: () => Promise.resolve([]),
+        fix: (_i, findings) =>
+          ask(findings.map((f) => `${f.quote}: ${f.message}`).join('\n')),
+      });
+      const bad = new Set(report.findings.map((f) => f.quote));
       this.repo.note(
         runId,
-        `Không lấy được gợi ý Google Ads, dùng AI sinh từ: ${reason}`,
+        ...report.findings.map(
+          (f) => `Bỏ biến thể "${f.quote}" (${f.ruleId}: ${f.message})`,
+        ),
       );
-      return null;
+      const have = new Set(known.map(normKey));
+      return output.variants
+        .filter((v) => !bad.has(v.text))
+        .map((v) => v.text.trim())
+        .filter((t) => !have.has(normKey(t)))
+        .slice(0, MAX_ADDITIONS);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.repo.note(runId, `AI không đề xuất thêm được từ: ${reason}`);
+      return [];
     }
   }
 
@@ -110,96 +224,67 @@ export class CollectService {
       ...pre.findings.map((f) => `${f.ruleId}: ${f.message}`),
     );
 
-    const found = run.seeds.map((text) => ({ text, source: 'seed' as const }));
-    const ads = await this.fromAds(runId, run.seeds);
-    if (ads) {
-      const seedKeys = new Set(run.seeds.map(normKey));
-      const have = new Set(
-        this.repo.keywords(runId).map((k) => normKey(k.text)),
-      );
-      const items = dedupe([
-        ...found,
-        ...[...ads.keys()]
-          .filter((text) => !seedKeys.has(normKey(text)))
-          .map((text) => ({ text, source: 'ads' as const })),
-      ]).filter((k) => !have.has(normKey(k.text)));
-      this.repo.addKeywords(runId, items);
-      const volumeOf = new Map([...ads].map(([t, v]) => [normKey(t), v]));
-      for (const k of this.repo.keywords(runId)) {
-        const volume = volumeOf.get(normKey(k.text));
-        if (volume !== undefined && volume !== null)
-          this.repo.updateKeyword(k.id, { volume });
-      }
-      this.repo.setStatus(runId, 'filtering');
-      return;
-    }
-    const variants: { text: string; source: 'ai' }[] = [];
-    for (const seed of run.seeds) {
-      try {
-        const base: ExpandInput = {
-          seed,
-          variants: [],
-          productFacts: productFacts(products),
-          deliveryAreas: company.deliveryAreas,
-          competitors: company.competitors,
-        };
-        const ask = async (errors: string) => {
-          const out = await this.ai.call({
-            task: 'kw-expand',
-            tier: 'write',
-            promptFile: 'keyword-research/kw-expand.md',
-            vars: {
-              tu_goc: seed,
-              san_pham: base.productFacts.join('\n'),
-              khu_vuc: company.deliveryAreas.join(', ') || NO_AREA,
-              loi: errors || '(không có)',
-            },
-            schema: answer,
-            temperature: 0.7,
-          });
-          return {
-            ...base,
-            variants: out.variants.map((v) => ({
-              ...v,
-              source: 'ai' as const,
-            })),
-          };
-        };
-        const { output, report } = await runWithFixes({
-          input: await ask(''),
-          rules: expandRules,
-          judgeIds: [],
-          cfg,
-          textOf: () => '',
-          judgeFn: () => Promise.resolve([]),
-          fix: (_i, findings) =>
-            ask(findings.map((f) => `${f.quote}: ${f.message}`).join('\n')),
-        });
-        const bad = new Set(report.findings.map((f) => f.quote));
-        variants.push(
-          ...output.variants
-            .filter((v) => !bad.has(v.text))
-            .map((v) => ({ text: v.text.trim(), source: 'ai' as const })),
-        );
-        this.repo.note(
-          runId,
-          ...report.findings.map(
-            (f) => `Bỏ biến thể "${f.quote}" (${f.ruleId}: ${f.message})`,
-          ),
-        );
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.repo.note(
-          runId,
-          `Không sinh được biến thể cho "${seed}": ${reason}`,
-        );
-      }
-    }
+    this.repo.progress(runId, 2, 'Đang lấy gợi ý tìm kiếm');
+    const [suggested, ads] = await Promise.all([
+      this.fromSuggestions(runId, run.seeds),
+      this.fromAds(runId, run.seeds),
+    ]);
+    const seenByKey = new Map(
+      suggested.map((s) => [normKey(s.text), s.seenIn]),
+    );
+    const found = dedupe<{ text: string; source: 'seed' | 'ads' | 'suggest' }>([
+      ...run.seeds.map((text) => ({ text, source: 'seed' as const })),
+      ...[...ads.keys()].map((text) => ({ text, source: 'ads' as const })),
+      ...suggested,
+    ]).map((k) => ({
+      text: k.text,
+      source: k.source,
+      seenIn: seenByKey.get(normKey(k.text)) ?? [],
+    }));
     const have = new Set(this.repo.keywords(runId).map((k) => normKey(k.text)));
     this.repo.addKeywords(
       runId,
-      dedupe([...found, ...variants]).filter((k) => !have.has(normKey(k.text))),
+      found.filter((k) => !have.has(normKey(k.text))),
     );
+
+    this.repo.progress(runId, 15, 'AI đang đề xuất thêm từ');
+    const additions = await this.fromAi(
+      runId,
+      run.seeds,
+      found.map((k) => k.text),
+      products,
+    );
+    this.repo.progress(runId, 35, 'Đang kiểm tra từ AI đề xuất');
+    const checked = await mapLimit(additions, 2, async (text) => ({
+      text,
+      source: 'ai' as const,
+      seenIn: await this.seenIn(text),
+    }));
+    const known = new Set(
+      this.repo.keywords(runId).map((k) => normKey(k.text)),
+    );
+    const fresh = dedupe(checked).filter((k) => !known.has(normKey(k.text)));
+    this.repo.addKeywords(
+      runId,
+      fresh.filter((k) => k.seenIn.length > 0),
+    );
+    // Nobody was seen typing these, so only the user may keep them.
+    const unseen = fresh.filter((k) => k.seenIn.length === 0);
+    this.repo.addKeywords(runId, unseen, 'review');
+
+    const unseenKeys = new Set(unseen.map((k) => normKey(k.text)));
+    const volumeOf = new Map([...ads].map(([t, v]) => [normKey(t), v]));
+    for (const k of this.repo.keywords(runId)) {
+      const volume = volumeOf.get(normKey(k.text));
+      if (volume !== undefined && volume !== null)
+        this.repo.updateKeyword(k.id, { volume });
+      if (unseenKeys.has(normKey(k.text)))
+        this.repo.updateKeyword(k.id, {
+          status: aiValue('review', NOT_SEEN),
+          groupId: aiValue<number | null>(run.groupId),
+          reason: NOT_SEEN,
+        });
+    }
     this.repo.setStatus(runId, 'filtering');
   }
 }

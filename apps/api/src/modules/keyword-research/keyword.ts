@@ -9,6 +9,7 @@ const STRENGTH: Record<KeywordSource, number> = {
   seed: 3,
   ads: 2,
   paa: 2,
+  suggest: 2,
   related: 1,
   ai: 0,
 };

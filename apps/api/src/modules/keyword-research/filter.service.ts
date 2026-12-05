@@ -12,11 +12,9 @@ import {
   filterRules,
   type Verdict,
 } from './rules/filter.rules';
-import {
-  type CatalogReaderPort,
-  MIN_VOLUME,
-  productFacts,
-} from './collect.service';
+import { type CatalogReaderPort, productFacts } from './collect.service';
+import { GroupService } from './group.service';
+import { mapLimit } from '../../core/search/pool';
 import { normKey } from './keyword';
 import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
 
@@ -45,6 +43,7 @@ export class FilterService {
     private readonly repo: ResearchRepo,
     @Inject(CatalogService) private readonly catalog: CatalogReaderPort,
     @Inject(AiCallService) private readonly ai: AiCallService,
+    private readonly grouper?: GroupService,
   ) {}
 
   async filter(runId: number): Promise<void> {
@@ -58,17 +57,7 @@ export class FilterService {
       const rival = competitors.find((c) =>
         ` ${normKey(k.text)} `.includes(` ${normKey(c)} `),
       );
-      const low =
-        k.source !== 'seed' && k.volume !== null && k.volume < MIN_VOLUME;
-      if (low && !rival) {
-        const why = `Chỉ ${k.volume} lượt tìm/tháng`;
-        this.repo.updateKeyword(k.id, {
-          status: aiValue('drop', why),
-          dropReason: 'luot_tim_thap',
-          reason: why,
-          confidence: 1,
-        });
-      } else if (rival)
+      if (rival)
         this.repo.updateKeyword(k.id, {
           status: aiValue('drop', `Chứa tên đối thủ "${rival}"`),
           dropReason: 'ten_doi_thu',
@@ -85,15 +74,28 @@ export class FilterService {
       .slice(0, MAX_FACTS)
       .join('\n');
 
-    for (let i = 0; i < todo.length; i += BATCH) {
-      const batch = todo.slice(i, i + BATCH);
+    const batches = Array.from(
+      { length: Math.ceil(todo.length / BATCH) },
+      (_, i) => todo.slice(i * BATCH, (i + 1) * BATCH),
+    );
+    let finished = 0;
+    this.repo.progress(runId, 45, `AI đang lọc ${todo.length} từ`);
+    await mapLimit(batches, 4, async (batch) => {
       try {
         await this.judgeBatch(runId, run.auto, batch, groups, facts);
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
         this.hold(runId, batch, why);
       }
-    }
+      finished++;
+      this.repo.progress(
+        runId,
+        45 + (25 * finished) / batches.length,
+        `AI đang lọc, xong ${finished}/${batches.length} lô`,
+      );
+    });
+    await this.grouper?.group(runId);
+    this.repo.progress(runId, 100, 'Chờ bạn duyệt số lượt tra');
     this.repo.setStatus(runId, 'awaiting_budget');
   }
 
@@ -117,7 +119,6 @@ export class FilterService {
       inputIds: batch.map((k) => k.id),
       verdicts: [],
       groupIds: groups.map((g) => g.id),
-      hasVolume: batch.some((k) => k.volume !== null),
     };
     const ask = async (errors: string): Promise<FilterInput> => {
       const out = await this.ai.call({

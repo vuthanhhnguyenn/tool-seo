@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { IntentSchema } from "./handoff.schema";
 
-export const KeywordSourceSchema = z.enum(["seed", "ads", "ai", "paa", "related"]);
+export const KeywordSourceSchema = z.enum(["seed", "ads", "ai", "paa", "related", "suggest"]);
 export type KeywordSource = z.infer<typeof KeywordSourceSchema>;
 
 export const KeywordStatusSchema = z.enum(["new", "keep", "drop", "review"]);
@@ -94,6 +94,8 @@ export const RunSchema = z.object({
   error: z.string().nullable(),
   startedBy: z.string(),
   createdAt: z.string(),
+  progress: z.number(),
+  progressLabel: z.string().nullable(),
 });
 export type RunDto = z.infer<typeof RunSchema>;
 
@@ -109,6 +111,10 @@ export const KeywordSchema = z.object({
   reason: z.string().nullable(),
   volume: z.number().nullable(),
   serpState: SerpStateSchema,
+  /** Which suggestion sources showed this keyword. */
+  seenIn: z.array(z.enum(["google", "ddg"])),
+  /** The AI grouping was not sure, so it is checked on Google by itself. */
+  doubtful: z.boolean(),
 });
 export type KeywordDto = z.infer<typeof KeywordSchema>;
 

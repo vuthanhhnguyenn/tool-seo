@@ -240,7 +240,7 @@ describe('SerpStepService', () => {
     await w.step.search(w.run, 0);
     expect(search).not.toHaveBeenCalled();
     w.repo.setStatus(w.run, 'awaiting_budget');
-    await expect(w.step.search(w.run, 21)).rejects.toThrow('20');
+    await expect(w.step.search(w.run, 31)).rejects.toThrow('30');
   });
 
   it('only runs after the filter is waiting for approval', async () => {
@@ -248,32 +248,27 @@ describe('SerpStepService', () => {
     await expect(w.step.search(w.run, 1)).rejects.toThrow();
   });
 
-  it('skips the slow question lookup when Google Ads ideas are there', async () => {
+  it('looks up only group heads and doubtful words', async () => {
     const search = good();
-    const related = jest.fn();
-    const w = world(search, related);
-    w.repo.addKeywords(w.run, [{ text: 'từ google ads', source: 'ads' }]);
-    w.add('a');
-    await w.step.search(w.run, 2);
-    expect(related).not.toHaveBeenCalled();
-    expect(search).toHaveBeenCalledTimes(2);
-  });
-
-  it('counts the seed question try and leaves the rest pending', async () => {
-    const search = good();
-    const related = jest.fn().mockResolvedValue({
-      questions: ['thùng carton là gì'],
-      related: [],
-      creditsLeft: 90,
-    });
-    const w = world(search, related);
+    const w = world(search);
     w.add('a', 'b', 'c');
-    await w.step.search(w.run, 3);
-    expect(related).toHaveBeenCalledTimes(1);
+    const [a, b, c] = w.repo.keywords(w.run);
+    const group = w.repo.addCluster(w.run, {
+      name: aiValue('n'),
+      headKeywordId: aiValue(a.id),
+      intent: aiValue(null),
+      reason: 'r',
+      evidence: [],
+      ownPosition: null,
+      flagged: false,
+    });
+    for (const k of [a, b, c])
+      w.repo.updateKeyword(k.id, { clusterId: aiValue<number | null>(group) });
+    w.repo.updateKeyword(c.id, { doubtful: true });
+    expect(w.step.quote(w.run).need).toBe(2);
+    await w.step.search(w.run, 30);
     expect(search).toHaveBeenCalledTimes(2);
-    expect(w.states()).toEqual(['done', 'done', 'pending', 'none']);
-    expect(w.repo.keywords(w.run)[3]).toMatchObject({ source: 'paa' });
-    expect(w.repo.keywords(w.run)[3].status.ai).toBe('review');
+    expect(w.states()).toEqual(['done', 'none', 'done']);
   });
 
   it('does not charge lookups for cached keywords', async () => {
@@ -282,8 +277,7 @@ describe('SerpStepService', () => {
     await w.serp.get('a');
     search.mockClear();
     w.add('a', 'b');
-    // need = keyword b plus the question try for the one seed
-    expect(w.step.quote(w.run)).toMatchObject({ need: 2, cached: 1 });
+    expect(w.step.quote(w.run)).toMatchObject({ need: 1, cached: 1 });
     await w.step.search(w.run, 2);
     expect(search).toHaveBeenCalledTimes(1);
     expect(w.states()).toEqual(['done', 'done']);

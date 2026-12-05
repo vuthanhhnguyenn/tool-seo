@@ -9,6 +9,8 @@ export type LlmRequest = {
   jsonSchema: object;
   temperature: number;
   maxOutputTokens: number;
+  /** For calls that write a long answer. */
+  timeoutMs?: number;
 };
 
 export type LlmResponse = {

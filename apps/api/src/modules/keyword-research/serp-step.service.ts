@@ -4,12 +4,10 @@ import { effective, type Quote } from '@seo/shared';
 import { allocate } from '../../core/search/budget';
 import { SearchError } from '../../core/search/geekflare.client';
 import { SerpService } from '../../core/search/serp.service';
-import { normKey } from './keyword';
-import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
+import { type KeywordRow, ResearchRepo } from './research.repo';
 
 const CREDITS_PER_LOOKUP = 2;
 const MIN_RESULTS = 5;
-const ASKED = 'Đã thử hỏi câu liên quan cho từ gốc';
 const usable = (count: number) => (count >= MIN_RESULTS ? 'done' : 'failed');
 /** Requests in flight; the client still starts at most one per second. */
 const PARALLEL = 4;
@@ -21,10 +19,38 @@ export class SerpStepService {
     private readonly serp: SerpService,
   ) {}
 
-  private wanted(runId: number): KeywordRow[] {
+  private waiting(runId: number): KeywordRow[] {
     return this.repo
       .keywords(runId)
       .filter((k) => effective(k.status) === 'keep' && k.serpState !== 'done');
+  }
+
+  /**
+   * What must be checked on Google: the head of each group, doubtful words and words
+   * outside any group. Once those are done, asking again checks the remaining guesses.
+   */
+  private wanted(runId: number): KeywordRow[] {
+    const waiting = this.waiting(runId);
+    const kept = this.repo
+      .keywords(runId)
+      .filter((k) => effective(k.status) === 'keep');
+    const heads = new Set<number>();
+    const clusters = new Set<number>();
+    for (const c of this.repo.clusters(runId)) {
+      const members = kept.filter((k) => effective(k.clusterId) === c.id);
+      if (members.length === 0) continue;
+      clusters.add(c.id);
+      const head =
+        members.find((m) => m.id === effective(c.headKeywordId)) ?? members[0];
+      heads.add(head.id);
+    }
+    const targets = waiting.filter(
+      (k) =>
+        heads.has(k.id) ||
+        k.doubtful ||
+        !clusters.has(effective(k.clusterId) ?? -1),
+    );
+    return targets.length > 0 ? targets : waiting;
   }
 
   private mustRun(runId: number) {
@@ -37,10 +63,7 @@ export class SerpStepService {
     const run = this.mustRun(runId);
     const wanted = this.wanted(runId);
     const cached = wanted.filter((k) => this.serp.isFresh(k.text)).length;
-    const hasAds = this.repo.keywords(runId).some((k) => k.source === 'ads');
-    const seedTries =
-      run.notes.includes(ASKED) || hasAds ? 0 : run.seeds.length;
-    const need = wanted.length - cached + seedTries;
+    const need = wanted.length - cached;
     return {
       need,
       cached,
@@ -83,20 +106,21 @@ export class SerpStepService {
     // A queued job arrives already approved.
     if (this.mustRun(runId).status !== 'searching')
       this.approve(runId, lookups);
-    let left = await this.askSeeds(runId, lookups);
-
+    let left = lookups;
     const wanted = this.wanted(runId);
-    const fresh = wanted.filter((k) => this.serp.isFresh(k.text));
-    for (const k of fresh)
-      this.repo.updateKeyword(k.id, {
-        serpState: usable(this.serp.peek(k.text)?.length ?? 0),
-      });
+    // Anything already cached is checked for free, group member or not.
+    for (const k of this.waiting(runId))
+      if (this.serp.isFresh(k.text))
+        this.repo.updateKeyword(k.id, {
+          serpState: usable(this.serp.peek(k.text)?.length ?? 0),
+        });
 
-    const rest = wanted.filter((k) => !fresh.includes(k));
-    // Seeds first, then volume, then how sure the filter was.
+    const rest = wanted.filter((k) => !this.serp.isFresh(k.text));
+    // Seeds first, then group heads before doubtful words, then volume.
     const ordered = [...rest].sort(
       (a, b) =>
         Number(b.source === 'seed') - Number(a.source === 'seed') ||
+        Number(a.doubtful) - Number(b.doubtful) ||
         (b.volume ?? -1) - (a.volume ?? -1) ||
         (b.confidence ?? 0) - (a.confidence ?? 0) ||
         a.id - b.id,
@@ -109,6 +133,14 @@ export class SerpStepService {
       this.repo.updateKeyword(k.id, { serpState: 'pending' });
 
     let broke = false;
+    let done = 0;
+    const report = () =>
+      this.repo.progress(
+        runId,
+        picked.length ? (70 * done) / picked.length : 70,
+        `Tra Google ${done}/${picked.length}`,
+      );
+    report();
     const queue = [...picked];
     const worker = async () => {
       for (;;) {
@@ -118,6 +150,8 @@ export class SerpStepService {
         // Reserved before the call, so parallel workers never spend past the approval.
         left--;
         await lookup(k);
+        done++;
+        report();
       }
     };
     const lookup = async (k: KeywordRow) => {
@@ -143,43 +177,5 @@ export class SerpStepService {
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
     this.repo.setStatus(runId, 'clustering');
-  }
-
-  /** One try per seed for "people also ask"; the results wait for the user's review. */
-  private async askSeeds(runId: number, lookups: number): Promise<number> {
-    const run = this.mustRun(runId);
-    // Google Ads ideas already cover what people search; this slow lookup mostly fails anyway.
-    const hasAds = this.repo.keywords(runId).some((k) => k.source === 'ads');
-    if (run.notes.includes(ASKED) || lookups === 0 || hasAds) return lookups;
-    let left = lookups;
-    for (const seed of run.seeds) {
-      if (left <= 0) break;
-      left--;
-      try {
-        const r = await this.serp.related(seed);
-        const have = new Set(
-          this.repo.keywords(runId).map((k) => normKey(k.text)),
-        );
-        const found = [
-          ...r.questions.map((text) => ({ text, source: 'paa' as const })),
-          ...r.related.map((text) => ({ text, source: 'related' as const })),
-        ].filter((k) => {
-          const key = normKey(k.text);
-          if (have.has(key)) return false;
-          have.add(key);
-          return true;
-        });
-        this.repo.addKeywords(runId, found, 'review');
-        for (const k of this.repo.keywords(runId))
-          if (found.some((f) => f.text === k.text))
-            this.repo.updateKeyword(k.id, {
-              groupId: aiValue<number | null>(run.groupId),
-            });
-      } catch {
-        this.repo.note(runId, `Không lấy được câu hỏi liên quan cho "${seed}"`);
-      }
-    }
-    this.repo.note(runId, ASKED);
-    return left;
   }
 }

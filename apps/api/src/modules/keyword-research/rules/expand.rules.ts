@@ -1,6 +1,7 @@
 // Rules for AI keyword variants (spec rules §8, bước 2).
 import { KeywordSourceSchema, type KeywordSource } from '@seo/shared';
 import { normKey } from '../keyword';
+import { words } from '../../../core/rules/text/normalize';
 import type { Finding, Rule } from '../../../core/rules/engine/types';
 
 export type Variant = { text: string; basedOn: string; source: KeywordSource };
@@ -122,6 +123,10 @@ export const expandRules: Rule<ExpandInput>[] = [
         !i.deliveryAreas.some((a) => has(a, p)),
     );
     return place ? `Địa danh "${place}" ngoài khu vực giao hàng` : null;
+  }),
+  perVariant('KW-06', (v) => {
+    const length = words(v.text).length;
+    return length >= 2 && length <= 8 ? null : 'Từ khóa phải dài 2 đến 8 từ';
   }),
   {
     id: 'KW-05',

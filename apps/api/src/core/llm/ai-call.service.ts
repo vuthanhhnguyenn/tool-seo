@@ -21,6 +21,7 @@ export type AiCallOptions<T> = {
   schema: z.ZodType<T>;
   temperature: number;
   maxOutputTokens?: number;
+  timeoutMs?: number;
   ruleSetVersion?: string;
 };
 
@@ -85,6 +86,7 @@ export class AiCallService {
           jsonSchema,
           temperature: o.temperature,
           maxOutputTokens: o.maxOutputTokens ?? DEFAULT_MAX_OUTPUT,
+          timeoutMs: o.timeoutMs,
         });
         text = r.text;
         model = r.model;

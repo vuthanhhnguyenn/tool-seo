@@ -5,6 +5,7 @@ import { DB, type Db } from '../db/db.module';
 import { serpCache, settings } from '../db/schema';
 import { DataForSeoClient } from './dataforseo.client';
 import type { VolumeStore } from './volume';
+import { SuggestClient, type SuggestStore } from './suggest.client';
 import { GeekflareClient } from './geekflare.client';
 import { type SerpStore, SerpService } from './serp.service';
 
@@ -44,6 +45,21 @@ export function dbVolumeStore(db: Db): VolumeStore {
   };
 }
 
+/** Suggestions share the settings table, so they are not asked again for a week. */
+export function dbSuggestStore(db: Db): SuggestStore {
+  return {
+    read: (key) =>
+      db.select().from(settings).where(eq(settings.key, key)).get()
+        ?.value as ReturnType<SuggestStore['read']>,
+    write: (key, value) => {
+      db.insert(settings)
+        .values({ key, value })
+        .onConflictDoUpdate({ target: settings.key, set: { value } })
+        .run();
+    },
+  };
+}
+
 @Module({
   providers: [
     {
@@ -55,6 +71,11 @@ export function dbVolumeStore(db: Db): VolumeStore {
     { provide: VOLUME_STORE, inject: [DB], useFactory: dbVolumeStore },
     { provide: IDEAS_SOURCE, useExisting: VOLUME_SOURCE },
     {
+      provide: SuggestClient,
+      inject: [DB],
+      useFactory: (db: Db) => new SuggestClient(dbSuggestStore(db)),
+    },
+    {
       provide: SerpService,
       inject: [ENV, DB],
       useFactory: (env: Env, db: Db) =>
@@ -64,6 +85,12 @@ export function dbVolumeStore(db: Db): VolumeStore {
         ),
     },
   ],
-  exports: [SerpService, VOLUME_SOURCE, VOLUME_STORE, IDEAS_SOURCE],
+  exports: [
+    SuggestClient,
+    SerpService,
+    VOLUME_SOURCE,
+    VOLUME_STORE,
+    IDEAS_SOURCE,
+  ],
 })
 export class SearchModule {}

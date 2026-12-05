@@ -18,7 +18,6 @@ const input = (v: object[], extra: Partial<FilterInput> = {}): FilterInput => ({
   inputIds: [1],
   verdicts: v as FilterInput['verdicts'],
   groupIds: [36, 315],
-  hasVolume: false,
   ...extra,
 });
 const dropped = (dropReason: string | null) =>
@@ -30,7 +29,7 @@ const cases: [string, FilterInput, boolean][] = [
   ['FI-01', input([verdict(1, { dropReason: 'khac_nganh' })]), false],
   ['FI-02', input([verdict(1)]), true],
   ['FI-02', input([verdict(1, { groupId: 999 })]), false],
-  ['FI-03', input([dropped('luot_tim_thap')], { hasVolume: true }), true],
+  ['FI-03', input([dropped('khac_nganh')]), true],
   ['FI-03', input([dropped('luot_tim_thap')]), false],
   ['FI-05', input([verdict(1)]), true],
   ['FI-05', input([]), false],
@@ -103,19 +102,14 @@ describe('FilterService', () => {
     expect(m.repo.run(m.run)?.status).toBe('awaiting_budget');
   });
 
-  it('drops known low volume by code, except seeds and unknown volume', async () => {
+  it('keeps low volume words for the AI to judge', async () => {
     const call = answerAll();
-    const m = make(call, ['ít người tìm', 'chưa có số', 'nhiều người tìm']);
-    const [low, , high] = m.repo.keywords(m.run);
+    const m = make(call, ['ít người tìm', 'chưa có số']);
+    const [low] = m.repo.keywords(m.run);
     m.repo.updateKeyword(low.id, { volume: 0 });
-    m.repo.updateKeyword(high.id, { volume: 500 });
     await m.service.filter(m.run);
-    const [first] = m.repo.keywords(m.run);
-    expect([first.status.ai, first.dropReason]).toEqual([
-      'drop',
-      'luot_tim_thap',
-    ]);
-    expect(idsOf(call.mock.calls[0][0])).not.toContain(low.id);
+    expect(idsOf(call.mock.calls[0][0])).toContain(low.id);
+    expect(m.repo.keywords(m.run)[0].status.ai).toBe('keep');
   });
 
   it('works in batches of 30', async () => {

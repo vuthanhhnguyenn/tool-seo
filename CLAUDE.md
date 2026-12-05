@@ -33,7 +33,7 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 | Folder chung (chưa làm, spec riêng) | File, tài liệu nội bộ team đẩy vào để tool tham khảo | Đọc thư mục dùng chung |
 | LLM API (hiện dùng Claude Haiku 5.5 qua hhtechapi; adapter để đổi provider) | Lọc, phân cụm, phân tích đối thủ, dàn ý, viết, biên tập | API key qua env. Viết lớp adapter để đổi provider dễ |
 
-Không scrape Google trực tiếp (vi phạm ToS, bị chặn). Luôn đi qua SERP API.
+Không scrape trang kết quả Google trực tiếp (vi phạm ToS, bị chặn). Luôn đi qua SERP API. Ngoại lệ duy nhất (chốt 2026-12-05, chấp nhận rủi ro bị chặn): endpoint gợi ý tìm kiếm của Google và DuckDuckGo, gọi qua `apps/api/src/core/search/suggest.client.ts`.
 Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
 
 ## Luồng phase 1: 13 bước, 3 giai đoạn

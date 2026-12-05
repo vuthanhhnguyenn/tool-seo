@@ -70,7 +70,7 @@ export class AnthropicProvider implements LlmProvider {
       await this.limiter.acquire(0);
       const res = await this.post(
         body,
-        req.tier === 'judge' ? JUDGE_TIMEOUT_MS : TIMEOUT_MS,
+        req.timeoutMs ?? (req.tier === 'judge' ? JUDGE_TIMEOUT_MS : TIMEOUT_MS),
       );
 
       if (res.status === 429) {

@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { DB, type Db } from '../../core/db/db.module';
 import { clusters, keywords, researchRuns } from './db/schema';
 
-export const DEFAULT_BUDGET = 20;
+export const DEFAULT_BUDGET = 30;
 
 export type KeywordRow = typeof keywords.$inferSelect;
 export type ClusterRow = typeof clusters.$inferSelect;
@@ -64,6 +64,15 @@ export class ResearchRepo {
       .run();
   }
 
+  /** Percent of the current phase and one line saying what is happening. */
+  progress(id: number, percent: number, label: string): void {
+    this.db
+      .update(researchRuns)
+      .set({ progress: Math.round(percent), progressLabel: label })
+      .where(eq(researchRuns.id, id))
+      .run();
+  }
+
   note(id: number, ...lines: string[]): void {
     const run = this.run(id);
     if (!run || lines.length === 0) return;
@@ -88,7 +97,11 @@ export class ResearchRepo {
 
   addKeywords(
     runId: number,
-    items: { text: string; source: KeywordSource }[],
+    items: {
+      text: string;
+      source: KeywordSource;
+      seenIn?: ('google' | 'ddg')[];
+    }[],
     status: 'new' | 'review' = 'new',
   ): void {
     for (const item of items)
@@ -102,6 +115,7 @@ export class ResearchRepo {
           groupId: aiValue<number | null>(null),
           clusterId: aiValue<number | null>(null),
           serpState: 'none',
+          seenIn: item.seenIn ?? [],
         })
         .run();
   }

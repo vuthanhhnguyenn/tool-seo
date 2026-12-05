@@ -19,6 +19,8 @@ import { VolumeService } from './volume.service';
 import { ClusterService } from './cluster.service';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
+import { GroupService } from './group.service';
+import { SuggestClient } from '../../core/search/suggest.client';
 import { ResearchController } from './research.controller';
 import { ResearchProcessor } from './research.processor';
 import { ResearchRepo } from './research.repo';
@@ -43,6 +45,7 @@ import { SerpStepService } from './serp-step.service';
         AiCallService,
         IDEAS_SOURCE,
         VOLUME_STORE,
+        SuggestClient,
       ],
       useFactory: (
         r: ResearchRepo,
@@ -50,8 +53,10 @@ import { SerpStepService } from './serp-step.service';
         ai: AiCallService,
         ideas: IdeasSource,
         store: VolumeStore,
-      ) => new CollectService(r, catalog, ai, ideas, store),
+        suggest: SuggestClient,
+      ) => new CollectService(r, catalog, ai, ideas, store, suggest),
     },
+    GroupService,
     FilterService,
     SerpStepService,
     ClusterService,

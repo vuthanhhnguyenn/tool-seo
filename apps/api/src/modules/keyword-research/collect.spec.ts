@@ -150,38 +150,63 @@ describe('CollectService with Google Ads ideas', () => {
     return { repo, service, run, call, saved };
   };
 
-  it('takes real searches with volume instead of AI guesses', async () => {
+  it('keeps ideas with low or unknown volume', async () => {
     const ideas = jest.fn().mockResolvedValue({
       cost: 0.09,
       ideas: [
         { keyword: 'thùng carton', volume: 2400 },
-        { keyword: 'thùng carton chuyển nhà', volume: 1900 },
         { keyword: 'thùng carton hiếm', volume: 5 },
-        { keyword: 'không ai tìm', volume: null },
+        { keyword: 'không ai tìm', volume: 0 },
+        { keyword: 'chưa có số', volume: null },
       ],
     });
-    const { repo, service, run, call, saved } = setup(ideas);
+    const { repo, service, run, saved } = setup(ideas);
     await service.collect(run);
     expect(ideas).toHaveBeenCalledWith(['thùng carton']);
-    expect(call).not.toHaveBeenCalled();
     expect(repo.keywords(run).map((k) => [k.text, k.source, k.volume])).toEqual(
       [
         ['thùng carton', 'seed', 2400],
-        ['thùng carton chuyển nhà', 'ads', 1900],
+        ['thùng carton hiếm', 'ads', 5],
+        ['không ai tìm', 'ads', 0],
+        ['chưa có số', 'ads', null],
       ],
     );
-    expect(saved.get('thùng carton chuyển nhà')).toMatchObject({
-      volume: 1900,
-    });
+    expect(saved.get('thùng carton hiếm')).toMatchObject({ volume: 5 });
     expect(repo.run(run)?.notes.join(' ')).toContain('0.09');
   });
 
-  it('falls back to AI variants when Google Ads has nothing worth keeping', async () => {
-    const ideas = jest.fn().mockResolvedValue({ cost: 0.09, ideas: [] });
-    const { repo, service, run, call } = setup(ideas);
+  it('keeps AI words someone was seen typing and holds the others', async () => {
+    const repo = memoryRepo();
+    const call = jest.fn().mockResolvedValue({
+      variants: [
+        { text: 'thùng carton sóng B', basedOn: 'sóng B' },
+        { text: 'thùng carton nâu', basedOn: 'Nâu' },
+      ],
+    });
+    const query = jest.fn((q: string) =>
+      Promise.resolve({
+        google: q === 'thùng carton' ? ['thùng carton 3 lớp'] : [],
+        ddg: q.includes('sóng') ? ['thùng carton sóng b hà nội'] : [],
+      }),
+    );
+    const service = new CollectService(
+      repo,
+      fakeCatalog(),
+      { call } as never,
+      null,
+      null,
+      { query },
+    );
+    const run = repo.createRun(['thùng carton'], 36, false, 'dev');
     await service.collect(run);
-    expect(call).toHaveBeenCalled();
-    expect(repo.run(run)?.notes.join(' ')).toContain('kiểm tra chính tả');
+    expect(
+      repo.keywords(run).map((k) => [k.text, k.source, k.status.ai, k.seenIn]),
+    ).toEqual([
+      ['thùng carton', 'seed', 'new', []],
+      ['thùng carton 3 lớp', 'suggest', 'new', ['google']],
+      ['thùng carton sóng B', 'ai', 'new', ['ddg']],
+      ['thùng carton nâu', 'ai', 'review', []],
+    ]);
   });
 
   it('falls back to AI variants when the ideas call fails', async () => {

@@ -16,7 +16,6 @@ export type FilterInput = {
   inputIds: number[];
   verdicts: Verdict[];
   groupIds: number[];
-  hasVolume: boolean;
 };
 
 const EMPTY_REASONS = ['vi phu hop', 'vi lien quan', 'phu hop', 'lien quan'];
@@ -63,9 +62,9 @@ export const filterRules: Rule<FilterInput>[] = [
       ? 'Từ được giữ chưa gắn nhóm sản phẩm có trong catalog'
       : null,
   ),
-  each('FI-03', (v, i) =>
-    v.dropReason === 'luot_tim_thap' && !i.hasVolume
-      ? 'Không có dữ liệu lượt tìm nên không được loại vì lượt tìm thấp'
+  each('FI-03', (v) =>
+    v.dropReason === 'luot_tim_thap'
+      ? 'Từ lượt tìm thấp vẫn là từ tiềm năng, không được loại vì lý do này'
       : null,
   ),
   rule('FI-05', (i) => {

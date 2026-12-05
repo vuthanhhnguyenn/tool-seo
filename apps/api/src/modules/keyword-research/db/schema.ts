@@ -20,6 +20,8 @@ export const researchRuns = sqliteTable('research_runs', {
   error: text('error'),
   startedBy: text('started_by').notNull(),
   createdAt: text('created_at').notNull(),
+  progress: integer('progress').notNull().default(0),
+  progressLabel: text('progress_label'),
 });
 
 export const keywords = sqliteTable('keywords', {
@@ -41,6 +43,11 @@ export const keywords = sqliteTable('keywords', {
   reason: text('reason'),
   volume: integer('volume'),
   serpState: text('serp_state').$type<SerpState>().notNull(),
+  seenIn: text('seen_in', { mode: 'json' })
+    .$type<('google' | 'ddg')[]>()
+    .notNull()
+    .default([]),
+  doubtful: integer('doubtful', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const clusters = sqliteTable('clusters', {
