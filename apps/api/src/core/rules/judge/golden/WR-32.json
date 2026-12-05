@@ -1,0 +1,15 @@
+{
+  "ruleId": "WR-32",
+  "samples": [
+    { "violates": true, "text": "## Cách chọn thùng carton chuyển nhà\nDưới đây là cách chọn thùng carton chuyển nhà phù hợp cho gia đình bạn. Thùng 3 lớp dùng cho quần áo, còn thùng 5 lớp dùng cho sách vở." },
+    { "violates": true, "text": "## Phân loại màng PE quấn tay và quấn máy\nMàng PE được phân loại thành màng quấn tay và màng quấn máy. Cuộn quấn tay nặng 2,4 kg, còn cuộn quấn máy nặng 15 kg." },
+    { "violates": true, "text": "## Thông số kỹ thuật băng keo đục 48 mm\nThông số kỹ thuật của băng keo đục 48 mm bao gồm chiều dài 100 yard và độ dày 50 mic." },
+    { "violates": true, "text": "## Cách bọc hàng dễ vỡ bằng xốp nổ 2 lớp\nĐể bọc hàng dễ vỡ bằng xốp nổ 2 lớp, bạn cần thực hiện theo các bước sau. Quay mặt hạt khí vào trong và quấn 2 đến 3 vòng." },
+    { "violates": true, "text": "## Kích thước hộp carton nắp gài phổ biến\nCác kích thước hộp carton nắp gài phổ biến hiện nay gồm 20x15x5 cm và 25x20x6 cm." },
+    { "violates": false, "text": "## Cách chọn thùng carton chuyển nhà\nQuần áo và chăn màn chỉ cần thùng 3 lớp, trong khi bát đĩa và sách vở nặng nên dùng thùng 5 lớp sóng BC." },
+    { "violates": false, "text": "## Phân loại màng PE quấn tay và quấn máy\nCuộn quấn tay nặng 2,4 kg dùng cho kho nhỏ dưới 50 đơn mỗi ngày, còn cuộn quấn máy nặng 15 kg lắp trên bàn xoay." },
+    { "violates": false, "text": "## Thông số kỹ thuật băng keo đục 48 mm\nBề rộng bản keo 48 mm đi kèm chiều dài 100 yard và lớp keo acrylic dày 50 mic." },
+    { "violates": false, "text": "## Cách bọc hàng dễ vỡ bằng xốp nổ 2 lớp\nBạn quay mặt hạt khí 10 mm vào trong để tiếp xúc trực tiếp với bề mặt chai lọ, rồi quấn 2 đến 3 vòng." },
+    { "violates": false, "text": "## Kích thước hộp carton nắp gài phổ biến\nShop phụ kiện thường dùng cỡ 20x15x5 cm, còn shop áo thun chọn cỡ 25x20x6 cm." }
+  ]
+}

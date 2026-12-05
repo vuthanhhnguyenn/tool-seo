@@ -1,0 +1,15 @@
+{
+  "ruleId": "WR-28",
+  "samples": [
+    { "violates": true, "text": "Thùng carton 5 lớp của Hupuna có độ cứng cạnh cao hơn và ít bị móp hơn so với thùng của các xưởng gia công nhỏ lẻ ngoài thị trường." },
+    { "violates": true, "text": "Khác với nhiều loại băng keo giá rẻ trên thị trường hay bị đứt ngang, băng keo 50 mic của Hupuna giữ độ bám dính ổn định." },
+    { "violates": true, "text": "Màng PE quấn pallet tại Hupuna có tỷ lệ màng nhựa thực cao hơn hẳn các đơn vị bán cuộn lõi nặng." },
+    { "violates": true, "text": "So với xốp nổ của một số nhà cung cấp khác, cuộn xốp nổ 2 lớp tại Hupuna có hạt khí căng đều và khó xẹp hơn." },
+    { "violates": true, "text": "Hộp carton nắp gài Hupuna được cắt bế sắc nét hơn so với sản phẩm cùng loại của các bên khác." },
+    { "violates": false, "text": "Thùng carton 5 lớp sóng BC dày hơn và chịu tải tốt hơn thùng carton 3 lớp sóng B khi xếp chồng 4 tầng." },
+    { "violates": false, "text": "Băng keo 50 mic có lớp keo dày hơn băng keo 43 mic nên bám chắc hơn trên bề mặt thùng carton tái sử dụng." },
+    { "violates": false, "text": "Màng PE quấn tay khổ 50 cm phù hợp với kiện hàng cao, còn khổ 30 cm gọn hơn khi quấn hộp nhỏ." },
+    { "violates": false, "text": "Xốp nổ 3 lớp có hai mặt màng phẳng bọc bên ngoài hạt khí nên chống rách tốt hơn xốp nổ 2 lớp khi bọc đồ có góc nhọn." },
+    { "violates": false, "text": "Hộp carton nắp gài gấp nhanh bằng tay không cần băng keo dán đáy, trong khi hộp đối khẩu cần dán kín cả hai mặt." }
+  ]
+}

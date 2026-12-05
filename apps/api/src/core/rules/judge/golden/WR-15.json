@@ -1,0 +1,77 @@
+{
+  "ruleId": "WR-15",
+  "samples": [
+    {
+      "violates": true,
+      "text": "## Chọn thùng carton theo loại hàng\nThùng carton phù hợp giúp bảo vệ sản phẩm tốt hơn trong suốt quá trình vận chuyển. Bạn nên chọn thùng có kích thước vừa vặn và độ cứng đạt chuẩn để tránh hư hỏng hàng hóa.",
+      "sources": [
+        { "id": "SP-1", "text": "Thùng carton 3 lớp sóng B: kích thước 30x20x15 cm, chịu tải dưới 5 kg, phù hợp quần áo và phụ kiện." },
+        { "id": "SP-2", "text": "Thùng carton 5 lớp sóng BC: kích thước 60x40x40 cm, chịu tải 15–30 kg, phù hợp đồ gia dụng và sách." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "## Cách dùng màng PE quấn hàng\nMàng PE rất dễ sử dụng cho nhiều loại kiện hàng khác nhau. Bạn chỉ cần quấn đều tay quanh thùng hàng để giữ cho hàng hóa luôn gọn gàng và sạch sẽ khi giao đi.",
+      "sources": [
+        { "id": "SP-3", "text": "Màng PE quấn tay: khổ 50 cm, dày 17 µm, cuộn 2,4 kg lõi 500 g. Quấn 3 vòng ở đáy kiện hàng rồi kéo căng lên trên." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "## Đặc điểm băng keo dán thùng\nBăng keo là vật tư thiết yếu giúp đóng kín miệng thùng carton nhanh chóng. Loại băng keo tốt sẽ có độ dính ổn định và ít bị đứt ngang khi kéo mạnh.",
+      "sources": [
+        { "id": "SP-4", "text": "Băng keo OPP trong: bề rộng 48 mm, chiều dài 100 yard, độ dày 50 mic, đóng cây 6 cuộn." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "## Bảo vệ hàng dễ vỡ bằng xốp nổ\nKhi gửi hàng dễ vỡ qua bưu cục, việc bọc lót cẩn thận sẽ giảm đáng kể rủi ro bể vỡ. Xốp nổ tạo lớp đệm êm giúp hàng hóa an toàn hơn trên đường vận chuyển.",
+      "sources": [
+        { "id": "SP-5", "text": "Xốp nổ 2 lớp: cuộn 50 cm x 100 m, hạt khí 10 mm. Quay mặt hạt khí vào trong khi bọc chai thủy tinh, quấn 2–3 vòng." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "## Lưu ý khi bảo quản hộp carton\nHộp carton làm từ giấy nên cần được cất giữ ở nơi khô ráo và thoáng mát. Việc bảo quản đúng cách giúp thùng giữ nguyên độ cứng và hình dáng ban đầu.",
+      "sources": [
+        { "id": "SP-6", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm. Xếp hộp phẳng trên pallet cách sàn 10 cm để tránh hút ẩm." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "## Chọn thùng carton theo loại hàng\nHàng nhẹ dưới 5 kg như quần áo hoặc phụ kiện dùng thùng carton 3 lớp sóng B kích thước 30x20x15 cm là đủ. Với đồ gia dụng hoặc sách nặng 15–30 kg, bạn cần chuyển sang thùng 5 lớp sóng BC cỡ 60x40x40 cm.",
+      "sources": [
+        { "id": "SP-1", "text": "Thùng carton 3 lớp sóng B: kích thước 30x20x15 cm, chịu tải dưới 5 kg, phù hợp quần áo và phụ kiện." },
+        { "id": "SP-2", "text": "Thùng carton 5 lớp sóng BC: kích thước 60x40x40 cm, chịu tải 15–30 kg, phù hợp đồ gia dụng và sách." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "## Cách dùng màng PE quấn hàng\nCuộn màng PE quấn tay khổ 50 cm, dày 17 µm nặng 2,4 kg (gồm lõi 500 g). Khi thao tác, bạn quấn 3 vòng cố định ở đáy kiện hàng trước rồi mới kéo căng dần lên trên.",
+      "sources": [
+        { "id": "SP-3", "text": "Màng PE quấn tay: khổ 50 cm, dày 17 µm, cuộn 2,4 kg lõi 500 g. Quấn 3 vòng ở đáy kiện hàng rồi kéo căng lên trên." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "## Đặc điểm băng keo dán thùng\nBăng keo OPP trong có bề rộng 48 mm, chiều dài 100 yard và độ dày 50 mic. Sản phẩm được đóng thành từng cây 6 cuộn để tiện phát cho bàn đóng gói.",
+      "sources": [
+        { "id": "SP-4", "text": "Băng keo OPP trong: bề rộng 48 mm, chiều dài 100 yard, độ dày 50 mic, đóng cây 6 cuộn." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "## Bảo vệ hàng dễ vỡ bằng xốp nổ\nXốp nổ 2 lớp khổ 50 cm x 100 m có đường kính hạt khí 10 mm. Khi bọc chai thủy tinh, bạn quay mặt hạt khí vào trong và quấn 2–3 vòng quanh thân chai.",
+      "sources": [
+        { "id": "SP-5", "text": "Xốp nổ 2 lớp: cuộn 50 cm x 100 m, hạt khí 10 mm. Quay mặt hạt khí vào trong khi bọc chai thủy tinh, quấn 2–3 vòng." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "## Lưu ý khi bảo quản hộp carton\nHộp carton nắp gài 3 lớp sóng E (25x20x6 cm) khi chưa gấp nên xếp phẳng trên pallet cách mặt sàn 10 cm để giấy không hút ẩm từ nền kho.",
+      "sources": [
+        { "id": "SP-6", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm. Xếp hộp phẳng trên pallet cách sàn 10 cm để tránh hút ẩm." }
+      ]
+    }
+  ]
+}

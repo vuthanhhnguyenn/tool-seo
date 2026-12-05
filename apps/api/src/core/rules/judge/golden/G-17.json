@@ -1,0 +1,75 @@
+{
+  "ruleId": "G-17",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Hupuna cung cấp màng co quấn pallet khổ 50 cm dày 17 µm để cố định thùng hàng trên pallet.",
+      "sources": [
+        { "id": "SP-1", "text": "Màng PE quấn pallet: khổ 50 cm, độ dày 17 µm, lõi giấy 500 g, dùng quấn cố định hàng trên pallet không cần gia nhiệt." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Băng dính giấy văn phòng bản 48 mm tại Hupuna dùng để dán miệng thùng carton nặng 15 kg.",
+      "sources": [
+        { "id": "SP-2", "text": "Băng keo OPP trong 48 mm x 100 yard: màng BOPP phủ keo acrylic, dùng dán miệng thùng carton." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Thùng bìa cứng sóng A dày 3 lớp phù hợp đóng hàng điện tử nhẹ dưới 5 kg.",
+      "sources": [
+        { "id": "SP-3", "text": "Thùng carton 3 lớp sóng B: kích thước 30x20x15 cm, chịu tải dưới 5 kg." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Túi xốp khí 1 lớp hạt nhỏ 10 mm giúp bọc lót chai lọ thủy tinh khi gửi chuyển phát.",
+      "sources": [
+        { "id": "SP-4", "text": "Xốp nổ 2 lớp: đường kính hạt khí 10 mm, cuộn 1,2 m x 100 m, bọc chống sốc hàng dễ vỡ." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Hộp giấy carton 7 lớp sóng E thường được các shop thời trang dùng đựng quần áo giao nhanh.",
+      "sources": [
+        { "id": "SP-5", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, dùng đựng quần áo và phụ kiện." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn pallet khổ 50 cm, độ dày 17 µm dùng để quấn cố định hàng trên pallet mà không cần gia nhiệt.",
+      "sources": [
+        { "id": "SP-1", "text": "Màng PE quấn pallet: khổ 50 cm, độ dày 17 µm, lõi giấy 500 g, dùng quấn cố định hàng trên pallet không cần gia nhiệt." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Băng keo OPP trong 48 mm x 100 yard sử dụng màng BOPP phủ keo acrylic để dán miệng thùng carton.",
+      "sources": [
+        { "id": "SP-2", "text": "Băng keo OPP trong 48 mm x 100 yard: màng BOPP phủ keo acrylic, dùng dán miệng thùng carton." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 3 lớp sóng B kích thước 30x20x15 cm chịu tải dưới 5 kg.",
+      "sources": [
+        { "id": "SP-3", "text": "Thùng carton 3 lớp sóng B: kích thước 30x20x15 cm, chịu tải dưới 5 kg." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Xốp nổ 2 lớp có đường kính hạt khí 10 mm, quy cách cuộn 1,2 m x 100 m, dùng bọc chống sốc hàng dễ vỡ.",
+      "sources": [
+        { "id": "SP-4", "text": "Xốp nổ 2 lớp: đường kính hạt khí 10 mm, cuộn 1,2 m x 100 m, bọc chống sốc hàng dễ vỡ." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Hộp carton nắp gài 3 lớp sóng E kích thước 25x20x6 cm phù hợp đựng quần áo và phụ kiện.",
+      "sources": [
+        { "id": "SP-5", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, dùng đựng quần áo và phụ kiện." }
+      ]
+    }
+  ]
+}

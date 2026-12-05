@@ -1,0 +1,75 @@
+{
+  "ruleId": "WR-22",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Thùng carton 3 lớp sóng B của Hupuna chịu được trọng lượng lên đến 25 kg khi vận chuyển đường dài.",
+      "sources": [
+        { "id": "SP-1", "text": "Thùng carton 3 lớp sóng B: kích thước 30x20x15 cm, chịu tải tối đa 8 kg." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Cuộn màng PE quấn tay khổ 50 cm nặng 2,4 kg, trong đó phần lõi giấy chỉ nặng 200 g.",
+      "sources": [
+        { "id": "SP-2", "text": "Màng PE quấn tay: khổ 50 cm, độ dày 17 µm, tổng trọng lượng 2,4 kg, lõi giấy 500 g." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Băng keo OPP trong 48 mm có chiều dài 100 yard và sử dụng lớp keo cao su tổng hợp.",
+      "sources": [
+        { "id": "SP-3", "text": "Băng keo OPP trong: bề rộng 48 mm, dài 100 yard, độ dày 50 mic, keo acrylic." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Xốp nổ 2 lớp cuộn 1,2 m x 100 m có hạt khí đường kính 20 mm dùng bọc hàng điện tử.",
+      "sources": [
+        { "id": "SP-4", "text": "Xốp nổ 2 lớp: cuộn 1,2 m x 100 m, đường kính hạt khí 10 mm." }
+      ]
+    },
+    {
+      "violates": true,
+      "text": "Hộp carton nắp gài 3 lớp sóng E được đóng gói theo bó 50 hộp và có lớp màng chống thấm bên ngoài.",
+      "sources": [
+        { "id": "SP-5", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, đóng bó 25 hộp." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 3 lớp sóng B kích thước 30x20x15 cm chịu tải tối đa 8 kg.",
+      "sources": [
+        { "id": "SP-1", "text": "Thùng carton 3 lớp sóng B: kích thước 30x20x15 cm, chịu tải tối đa 8 kg." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Cuộn màng PE quấn tay khổ 50 cm, dày 17 µm có tổng trọng lượng 2,4 kg, gồm lõi giấy nặng 500 g.",
+      "sources": [
+        { "id": "SP-2", "text": "Màng PE quấn tay: khổ 50 cm, độ dày 17 µm, tổng trọng lượng 2,4 kg, lõi giấy 500 g." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Băng keo OPP trong bề rộng 48 mm, dài 100 yard dùng lớp keo acrylic với độ dày 50 mic.",
+      "sources": [
+        { "id": "SP-3", "text": "Băng keo OPP trong: bề rộng 48 mm, dài 100 yard, độ dày 50 mic, keo acrylic." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Xốp nổ 2 lớp quy cách cuộn 1,2 m x 100 m có đường kính hạt khí 10 mm.",
+      "sources": [
+        { "id": "SP-4", "text": "Xốp nổ 2 lớp: cuộn 1,2 m x 100 m, đường kính hạt khí 10 mm." }
+      ]
+    },
+    {
+      "violates": false,
+      "text": "Hộp carton nắp gài 3 lớp sóng E kích thước 25x20x6 cm được đóng gói theo bó 25 hộp.",
+      "sources": [
+        { "id": "SP-5", "text": "Hộp carton nắp gài 3 lớp sóng E: kích thước 25x20x6 cm, đóng bó 25 hộp." }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "ruleId": "G-04",
+  "samples": [
+    { "violates": true, "text": "Chọn thùng carton 5 lớp sóng BC cho đơn hàng này vì phù hợp với nhu cầu đóng gói." },
+    { "violates": true, "text": "Gắn từ khóa băng keo đục vào mục 2 vì đây là lựa chọn hợp lý nhất cho bài viết." },
+    { "violates": true, "text": "Nên dùng màng PE quấn tay khổ 50 cm cho kho hàng vì sản phẩm này rất tiện lợi và tối ưu." },
+    { "violates": true, "text": "Đề xuất viết bài mới cho cụm xốp nổ gói hàng vì chủ đề này mang lại hiệu quả tốt." },
+    { "violates": true, "text": "Ưu tiên sản xuất xốp nổ 2 lớp trước vì phương án này đáp ứng đúng định hướng của team." },
+    { "violates": false, "text": "Chọn thùng carton 5 lớp sóng BC vì hàng nặng 18 kg và cần xếp chồng 4 tầng trong kho." },
+    { "violates": false, "text": "Gắn từ khóa băng keo đục 48 mm vào mục quy cách vì mục này trình bày bảng bề rộng và độ dài cuộn." },
+    { "violates": false, "text": "Chọn màng PE quấn tay khổ 50 cm vì kiện hàng cao 65 cm và kho đóng khoảng 30 đơn mỗi ngày." },
+    { "violates": false, "text": "Đề xuất viết bài mới cho cụm xốp nổ gói đồ gốm vì website hiện chưa có bài nào chứa từ khóa này." },
+    { "violates": false, "text": "Ưu tiên từ khóa hộp carton 20x15x10 cm vì từ khóa đang đứng hạng 8 với 1.200 lượt tìm mỗi tháng." }
+  ]
+}

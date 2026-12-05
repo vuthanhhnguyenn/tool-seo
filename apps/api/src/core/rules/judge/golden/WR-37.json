@@ -1,0 +1,15 @@
+{
+  "ruleId": "WR-37",
+  "samples": [
+    { "violates": true, "text": "Hupuna cung cấp thùng carton chất lượng cao với mẫu mã đa dạng và giá tốt cho mọi doanh nghiệp." },
+    { "violates": true, "text": "Màng PE quấn pallet là giải pháp đóng gói hiệu quả giúp bảo vệ hàng hóa tối ưu." },
+    { "violates": true, "text": "Băng keo đục của đơn vị uy tín giúp chủ shop yên tâm hơn khi gửi hàng đi xa." },
+    { "violates": true, "text": "Xốp nổ 2 lớp mang lại hiệu quả chống sốc vượt trội và rất bền bỉ khi vận chuyển." },
+    { "violates": true, "text": "Hộp carton nắp gài có kích thước đa dạng cùng chất lượng ổn định cho các shop online." },
+    { "violates": false, "text": "Thùng carton 5 lớp sóng BC kích thước 60x40x40 cm chịu tải từ 15 đến 30 kg khi xếp chồng." },
+    { "violates": false, "text": "Màng PE quấn pallet khổ 50 cm dày 17 µm tự bám dính mà không cần dùng nhiệt." },
+    { "violates": false, "text": "Băng keo đục bề rộng 48 mm, dài 100 yard sử dụng lớp keo acrylic dày 50 mic." },
+    { "violates": false, "text": "Xốp nổ 2 lớp có đường kính hạt khí 10 mm, cuộn 50 cm x 100 m dùng bọc đồ gốm sứ." },
+    { "violates": false, "text": "Hộp carton nắp gài 3 lớp sóng E có sẵn các cỡ 20x15x5 cm, 25x20x6 cm và 30x20x8 cm." }
+  ]
+}
