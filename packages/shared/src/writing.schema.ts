@@ -102,6 +102,16 @@ export const OutlineAiEditSchema = z.object({
 });
 export type OutlineAiEdit = z.infer<typeof OutlineAiEditSchema>;
 
+/** Replacements for the title, the meta description or the sapo; the user picks one. */
+export const IdeasSchema = z.object({
+  options: z.array(z.object({ text: z.string(), claims: z.array(z.object({ sentence: z.string(), sourceId: z.string() })) })),
+});
+export type IdeaOption = z.infer<typeof IdeasSchema>["options"][number];
+export type IdeaField = "title" | "meta" | "sapo";
+
+/** A catalog product as far as the source picker needs it. */
+export const ProductNameSchema = z.object({ id: z.number(), name: z.string() });
+
 export const DraftAiEditSchema = z
   .object({
     sectionIndex: z.number().int().min(-1),
@@ -128,3 +138,7 @@ export type ExportPackage = z.infer<typeof ExportPackageSchema>;
 /** Names of the events the writer streams. */
 export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "done", "error"] as const;
 export type WritingEvent = (typeof WRITING_EVENTS)[number];
+
+export const OutlineSavedSchema = z.object({ versionId: z.number(), report: RuleReportSchema });
+export const OutlineProposalSchema = z.object({ proposal: OutlineDocSchema, report: RuleReportSchema });
+export type OutlineProposal = z.infer<typeof OutlineProposalSchema>;

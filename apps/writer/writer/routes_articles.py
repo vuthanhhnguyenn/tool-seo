@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
@@ -5,6 +7,7 @@ from writer import views
 from writer.auth import require_internal_key
 from writer.be_client import BeError
 from writer.errors import ApiError
+from writer.ideas_service import IdeasService
 from writer.llm import LlmError
 from writer.models import ArticleCreate, ArticleDetail, ArticleSummary, OutlineAiEdit, OutlineDoc, WritingStyle
 from writer.outline_service import OutlineService, dump
@@ -113,6 +116,22 @@ def edit_outline(request: Request, article_id: int, body: OutlineAiEdit, user: s
     def job():
         try:
             return _outlines(request).ai_edit(article_id, body.instruction, body.section_index)
+        except LlmError as error:
+            raise ApiError(502, "AI_ERROR", str(error)) from None
+
+    return _held(request, article_id, job)
+
+
+class IdeaRequest(BaseModel):
+    field: Literal["title", "meta", "sapo"]
+
+
+@router.post("/{article_id}/ideas")
+def ideas(request: Request, article_id: int, body: IdeaRequest, user: str = User) -> dict:
+    def job():
+        try:
+            s = request.app.state
+            return IdeasService(s.store, s.be, s.llm).ideas(article_id, body.field)
         except LlmError as error:
             raise ApiError(502, "AI_ERROR", str(error)) from None
 
