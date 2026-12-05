@@ -1,0 +1,64 @@
+{
+  "id": 1,
+  "focusKeyword": "thùng carton chuyển nhà",
+  "secondaryKeywords": ["thùng carton dọn nhà"],
+  "questions": ["thùng carton chuyển nhà giá bao nhiêu"],
+  "groupId": 36,
+  "intent": "commercial",
+  "pageType": "blog",
+  "notes": "",
+  "status": "draft",
+  "outline": {
+    "outline": {
+      "titles": ["Thùng carton chuyển nhà A", "Thùng carton chuyển nhà B", "Thùng carton chuyển nhà C"],
+      "meta": "mô tả",
+      "slug": "thung-carton-chuyen-nha",
+      "focusKeyword": "thùng carton chuyển nhà",
+      "sections": [
+        { "heading": "Chọn thùng", "level": 2, "goal": "giúp chọn", "secondary": ["thùng carton dọn nhà"], "sourceIds": ["SP-1"], "targetWords": 200 },
+        { "heading": "Kích thước", "level": 3, "goal": "nêu size", "secondary": [], "sourceIds": ["SP-1"], "targetWords": 120, "covers": ["Y1"], "differentiator": true }
+      ],
+      "faq": ["Dùng mấy lớp?"]
+    },
+    "chosenTitle": 0,
+    "brief": {
+      "intent": "commercial",
+      "pageType": "blog",
+      "requiredIdeas": [],
+      "paa": ["thùng carton chuyển nhà giá bao nhiêu"],
+      "secondaryKeywords": ["thùng carton dọn nhà"],
+      "competitorWordCounts": [],
+      "usedFocusKeywords": [{ "keyword": "hộp carton", "url": "https://hupuna.com/a" }],
+      "lockedHeadings": [],
+      "hasContactChannel": false
+    }
+  },
+  "outlineReport": { "ruleSetVersion": "v1", "passed": false, "findings": [{ "ruleId": "OL-01", "level": "B", "message": "Title dài" }] },
+  "outlineVersionId": 1,
+  "draft": {
+    "draft": {
+      "title": "Thùng carton chuyển nhà A",
+      "meta": "mô tả",
+      "slug": "thung-carton-chuyen-nha",
+      "focusKeyword": "thùng carton chuyển nhà",
+      "secondary": { "Chọn thùng": ["thùng carton dọn nhà"] },
+      "intro": "Mở bài.",
+      "sections": [
+        { "heading": "Chọn thùng", "level": 2, "text": "Thùng dày 3 lớp.", "sourceIds": ["SP-1"] },
+        { "heading": "Kích thước", "level": 3, "text": "Có 2 cỡ.", "sourceIds": ["SP-1"] }
+      ],
+      "claims": [
+        { "sentence": "Thùng dày 3 lớp.", "sourceId": "SP-1" },
+        { "sentence": "Có 2 cỡ.", "sourceId": "SP-1" }
+      ]
+    },
+    "faq": [{ "question": "Dùng mấy lớp?", "answer": "3 lớp." }],
+    "incomplete": []
+  },
+  "draftReport": { "ruleSetVersion": "v1", "passed": true, "findings": [{ "ruleId": "WR-22", "level": "W", "quote": "Có 2 cỡ.", "message": "kiểm tra" }] },
+  "draftVersionId": 2,
+  "approvedVersionId": null,
+  "skips": [{ "ruleId": "OL-05", "quote": null, "reason": "đã kiểm tay" }],
+  "images": [{ "shot": "Chồng thùng ở kho", "alt": "thùng carton chuyển nhà" }],
+  "similarTitles": [{ "title": "Thùng carton cũ", "url": "https://hupuna.com/b" }]
+}
