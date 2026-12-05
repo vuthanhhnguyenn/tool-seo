@@ -122,3 +122,39 @@ def test_restoring_a_version_makes_a_new_one_and_clears_approval(client, llm, st
     assert restored["draft"]["draft"]["intro"] == "Mở bài." and restored["approvedVersionId"] is None
     assert restored["draftVersionId"] != first
     assert client.get(f"/writing/articles/999/versions/{first}", headers=HEADERS).status_code == 404
+
+
+def retitle(client, article):
+    doc = read(client, article)["draft"]
+    doc["draft"] |= {"title": "Tiêu đề tôi đặt", "meta": "Meta tôi đặt", "slug": "cua-toi"}
+    client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
+
+
+def head(client, article):
+    d = read(client, article)["draft"]["draft"]
+    return d["title"], d["meta"], d["slug"]
+
+
+def test_rewriting_a_section_keeps_the_title_and_meta_the_user_set(client, llm, store, be):
+    article = written(client, llm, store, be)
+    retitle(client, article)
+    llm.streams = [["Mục mới."]]
+    events(post(client, article, "draft/sections/1/regenerate"))
+    assert read(client, article)["draft"]["draft"]["sections"][1]["text"] == "Mục mới."
+    assert head(client, article) == ("Tiêu đề tôi đặt", "Meta tôi đặt", "cua-toi")
+
+
+def test_fixing_a_finding_keeps_and_checks_the_title_the_user_set(client, llm, store, be):
+    article = written(client, llm, store, be)
+    retitle(client, article)
+    be.article_reports = [report("B", quote="Mục hai."), report()]
+    llm.streams = [["Mục đã sửa."]]
+    events(post(client, article, "draft/fix"))
+    assert be.article_calls[-1]["draft"]["title"] == "Tiêu đề tôi đặt"
+    assert head(client, article) == ("Tiêu đề tôi đặt", "Meta tôi đặt", "cua-toi")
+
+
+def test_the_article_sources_can_be_read(client, llm, store, be):
+    article = written(client, llm, store, be)
+    got = client.get(f"/writing/articles/{article}/sources", headers=HEADERS).json()
+    assert got[0]["id"] == "SP-1" and "Hộp carton" in got[0]["text"]

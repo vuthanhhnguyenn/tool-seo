@@ -109,6 +109,17 @@ export const IdeasSchema = z.object({
 export type IdeaOption = z.infer<typeof IdeasSchema>["options"][number];
 export type IdeaField = "title" | "meta" | "sapo";
 
+/** The facts an article may cite. */
+export const ArticleSourceSchema = z.object({ id: z.string(), text: z.string() });
+export type ArticleSource = z.infer<typeof ArticleSourceSchema>;
+
+export const VersionContentSchema = z.object({
+  id: z.number(),
+  kind: z.enum(["outline", "draft"]),
+  note: z.string(),
+  content: z.union([DraftDocSchema, OutlineDocSchema]),
+});
+
 /** A catalog product as far as the source picker needs it. */
 export const ProductNameSchema = z.object({ id: z.number(), name: z.string() });
 
@@ -139,6 +150,7 @@ export type ExportPackage = z.infer<typeof ExportPackageSchema>;
 export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "done", "error"] as const;
 export type WritingEvent = (typeof WRITING_EVENTS)[number];
 
+/** Saving the article answers the same way as saving the outline. */
 export const OutlineSavedSchema = z.object({ versionId: z.number(), report: RuleReportSchema });
 export const OutlineProposalSchema = z.object({ proposal: OutlineDocSchema, report: RuleReportSchema });
 export type OutlineProposal = z.infer<typeof OutlineProposalSchema>;

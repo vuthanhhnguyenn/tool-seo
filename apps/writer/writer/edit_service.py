@@ -129,13 +129,13 @@ class EditService(DraftService):
             parts = parts_of(draft_doc)
             fixed = parts
             if wanted:
-                fixed, report = yield from self.repair(article, outline, brief, sources, cached, parts, draft_doc["faq"], report, only=wanted)
+                fixed, report = yield from self.repair(article, outline, brief, sources, cached, parts, draft_doc["faq"], report, only=wanted, head=draft_doc["draft"])
             yield event("report", {"report": report})
             if fixed == parts:
                 self.store.set_report(version["id"], report)
                 yield event("status", {"message": "Không có đoạn nào được thay đổi"})
             else:
-                new_doc = assemble(outline, fixed, draft_doc["faq"])
+                new_doc = assemble(outline, fixed, draft_doc["faq"], draft_doc["draft"])
                 self._save(article_id, new_doc, report, "ai", "AI sửa lỗi rule", user)
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError) as error:

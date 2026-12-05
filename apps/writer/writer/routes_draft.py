@@ -3,6 +3,9 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from writer import views
+from writer.be_client import BeError
+from writer.context import article_context
+from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
 from writer.export_service import ExportService
@@ -91,6 +94,18 @@ def add_skip(request: Request, article_id: int, body: Skip, user: str = User) ->
 def remove_skip(request: Request, article_id: int, ruleId: str, quote: str | None = None, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _edits(request).remove_skip(article_id, ruleId, quote))
     return views.detail(request.app.state.store, article_id)
+
+
+@router.get("/sources")
+def sources(request: Request, article_id: int, user: str = User) -> list[dict]:
+    """The facts the AI may use for this article, so the user can check a sentence against them."""
+    s = request.app.state
+    article = views.require_article(s.store, article_id)
+    try:
+        found, _, _ = article_context(s.store, s.be, article, [])
+    except BeError as error:
+        raise ApiError(502, "BE_ERROR", str(error)) from None
+    return [{"id": x["id"], "text": x["text"]} for x in found]
 
 
 @router.get("/versions")

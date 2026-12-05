@@ -60,17 +60,21 @@ def allowed_ids(doc: dict, index: int) -> list[str]:
     return list(dict.fromkeys(i for s in chosen for i in s["sourceIds"]))
 
 
-def assemble(doc: dict, parts: list[Part], faq: list[dict]) -> dict:
-    """A DraftDoc; parts not written yet are empty and listed as incomplete."""
+def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = None) -> dict:
+    """A DraftDoc; parts not written yet are empty and listed as incomplete.
+
+    `head` is the current article: its title, meta and slug may have been changed by the user.
+    """
     outline = doc["outline"]
     by_index = {p.index: p for p in parts}
     indexes = [INTRO, *range(len(outline["sections"]))]
     text = {i: by_index[i].text if i in by_index else "" for i in indexes}
+    head = head or {"title": outline["titles"][doc["chosenTitle"]], "meta": outline["meta"], "slug": outline["slug"]}
     return {
         "draft": {
-            "title": outline["titles"][doc["chosenTitle"]],
-            "meta": outline["meta"],
-            "slug": outline["slug"],
+            "title": head["title"],
+            "meta": head["meta"],
+            "slug": head["slug"],
             "focusKeyword": outline["focusKeyword"],
             "secondary": {s["heading"]: s["secondary"] for s in outline["sections"]},
             "intro": text[INTRO],

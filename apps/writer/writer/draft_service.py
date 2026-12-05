@@ -156,7 +156,8 @@ class DraftService:
             rescue()
 
     def repair(self, article: dict, doc: dict, brief: dict, sources: list[dict], cached: list[str],
-               parts: list[Part], faq: list[dict], report: dict, only: list[dict] | None = None) -> Iterator[str]:
+               parts: list[Part], faq: list[dict], report: dict, only: list[dict] | None = None,
+               head: dict | None = None) -> Iterator[str]:
         """Rewrites only the parts that hold a finding. Returns (parts, report)."""
         for round_ in range(1, MAX_FIXES + 1):
             problems = fixable(report) if only is None else only
@@ -181,7 +182,7 @@ class DraftService:
                     candidate[index] = part
                 yield event("section_end", {"index": index, "complete": part.complete})
             rewritten = [candidate[p.index] for p in parts]
-            new_report = self.check(doc, assemble(doc, rewritten, faq), sources, True)
+            new_report = self.check(doc, assemble(doc, rewritten, faq, head), sources, True)
             if len(blocking(new_report)) >= len(blocking(report)):
                 yield event("status", {"message": "Bản sửa không tốt hơn, giữ bản cũ"})
                 break
@@ -202,7 +203,7 @@ class DraftService:
                 raise failure
             yield event("section_end", {"index": index, "complete": part.complete})
             parts[index + 1] = part
-            draft_doc = assemble(doc, parts, old["faq"])
+            draft_doc = assemble(doc, parts, old["faq"], old["draft"])
             report = self.check(doc, draft_doc, sources, False)
             yield event("report", {"report": report})
             self._save(article_id, draft_doc, report, "ai", f"AI viết lại: {heading_of(doc, index)}", user)

@@ -25,13 +25,14 @@ class IdeasService(EditService):
         _, brief, cached = self._facts(article, doc)
         # The sapo is part of the article text: written by the writer prompt, with source markers.
         sapo = field == "sapo"
-        draft = current_draft(self.store, article)["content"]["draft"] if sapo else None
+        version = current_draft(self.store, article) if sapo else views.version_of(self.store, article["draft_version_id"])
+        draft = version["content"]["draft"] if version else None
         title = draft["title"] if draft else outline["titles"][doc["chosenTitle"]]
         lines = [f"Tiêu đề đang chọn: {title}", "Các mục: " + " | ".join(s["heading"] for s in outline["sections"])]
         if field == "title":
             lines.append("Tiêu đề đang có: " + " | ".join(outline["titles"]))
         elif field == "meta":
-            lines.append(f"Meta đang có: {outline['meta']}")
+            lines.append(f"Meta đang có: {draft['meta'] if draft else outline['meta']}")
         else:
             lines.append(f"Id nguồn được phép: {', '.join(allowed_ids(doc, INTRO)) or '(không có)'}")
             lines.append("Sapo đang có:\n" + draft["intro"])
