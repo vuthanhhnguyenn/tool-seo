@@ -12,6 +12,7 @@ from writer.models import Outline, OutlineDoc, OutlineSection
 from writer.prompts import load_prompt
 from writer.sse import event
 from writer.store import Store
+from writer.style import shape_findings, style_of
 
 MAX_FIXES = 2
 MAX_TOKENS = 4000
@@ -53,8 +54,13 @@ class OutlineService:
         sources, brief, company = article_context(self.store, self.be, article, locked)
         return sources, brief, [render_sources(sources)]
 
-    def _check(self, doc: dict, sources: list[dict], judge: bool) -> dict:
-        return self.be.check_outline({"outline": doc["outline"], "brief": doc["brief"], "sources": sources, "useJudge": judge})
+    def _check(self, article: dict, doc: dict, sources: list[dict], judge: bool) -> dict:
+        report = self.be.check_outline({"outline": doc["outline"], "brief": doc["brief"], "sources": sources, "useJudge": judge})
+        # The shape the user chose is checked here: the core rules know nothing about it.
+        shape = shape_findings(doc["outline"], style_of(article["style"]))
+        if not shape:
+            return report
+        return report | {"passed": False, "findings": [*report["findings"], *shape]}
 
     def _doc(self, article: dict, outline: Outline, brief: dict, chosen: int = 0) -> dict:
         data = dump(outline) | {"focusKeyword": article["focus_keyword"]}
@@ -76,7 +82,7 @@ class OutlineService:
             answer = self.llm.json_call("outline", load_prompt("planner", task="outline"), cached, data, Outline, MAX_TOKENS)
             doc = self._doc(article, answer, brief)
             yield event("status", {"message": "Đang chấm rule"})
-            report = self._check(doc, sources, True)
+            report = self._check(article, doc, sources, True)
             for round_ in range(1, MAX_FIXES + 1):
                 problems = fixable(report)
                 if not problems:
@@ -87,7 +93,7 @@ class OutlineService:
                 ])
                 fixed = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"), cached, question, Outline, MAX_TOKENS)
                 candidate = self._doc(article, fixed, brief)
-                new_report = self._check(candidate, sources, True)
+                new_report = self._check(article, candidate, sources, True)
                 # A rewrite is kept only when it leaves fewer blocking findings.
                 if len(blocking(new_report)) < len(blocking(report)):
                     doc, report = candidate, new_report
@@ -110,7 +116,7 @@ class OutlineService:
         locked = [h for h in dict.fromkeys(locked) if h in headings]
         sources, brief, _ = self._context(article, locked)
         saved = {"outline": incoming["outline"] | {"focusKeyword": article["focus_keyword"]}, "chosenTitle": incoming["chosenTitle"], "brief": brief}
-        report = self._check(saved, sources, False)
+        report = self._check(article, saved, sources, False)
         version = self._save(article, saved, report, "user", "Người sửa dàn ý", user)
         return {"versionId": version, "report": report}
 
@@ -137,12 +143,12 @@ class OutlineService:
             answer = self.llm.json_call("outline-edit-section", prompt, cached, "\n".join(parts), OutlineSection, 1500)
             changed = sections[:index] + [dump(answer)] + sections[index + 1:]
             proposal = {"outline": doc["outline"] | {"sections": changed}, "chosenTitle": doc["chosenTitle"], "brief": brief}
-        return {"proposal": proposal, "report": self._check(proposal, sources, False)}
+        return {"proposal": proposal, "report": self._check(article, proposal, sources, False)}
 
     def check(self, article_id: int, judge: bool) -> dict:
         article = views.require_article(self.store, article_id)
         version = current_outline(self.store, article)
         sources, _, _ = self._context(article, version["content"]["brief"]["lockedHeadings"])
-        report = self._check(version["content"], sources, judge)
+        report = self._check(article, version["content"], sources, judge)
         self.store.set_report(version["id"], report)
         return report

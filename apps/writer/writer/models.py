@@ -143,6 +143,14 @@ class SimilarTitle(Camel):
     url: str
 
 
+class WritingStyle(Camel):
+    tone: Literal["tu_van", "chuyen_gia", "than_thien", "thuyet_phuc"] = "tu_van"
+    tone_note: str = Field(default="", max_length=300)
+    h2_count: int | None = Field(default=None, ge=4, le=8)
+    allow_h3: bool = True
+    target_words: int = Field(default=1200, ge=500, le=3000)
+
+
 class ArticleCreate(Camel):
     focus_keyword: str = Field(min_length=1)
     secondary_keywords: list[str] = Field(default=[], max_length=30)
@@ -151,6 +159,7 @@ class ArticleCreate(Camel):
     intent: Intent = "commercial"
     page_type: PageType = "blog"
     notes: str = ""
+    style: WritingStyle = WritingStyle()
 
 
 class ArticleSummary(Camel):
@@ -179,6 +188,7 @@ class ArticleDetail(Camel):
     intent: Intent
     page_type: PageType
     notes: str
+    style: WritingStyle
     status: ArticleStatus
     outline: OutlineDoc | None
     outline_report: RuleReport | None

@@ -7,6 +7,16 @@ export const PageTypeSchema = z.enum(["blog", "product"]);
 export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "draft", "approved"]);
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 
+/** Tone and outline shape chosen for one article. */
+export const WritingStyleSchema = z.object({
+  tone: z.enum(["tu_van", "chuyen_gia", "than_thien", "thuyet_phuc"]).default("tu_van"),
+  toneNote: z.string().max(300).default(""),
+  h2Count: z.number().int().min(4).max(8).nullable().default(null),
+  allowH3: z.boolean().default(true),
+  targetWords: z.number().int().min(500).max(3000).default(1200),
+});
+export type WritingStyle = z.infer<typeof WritingStyleSchema>;
+
 export const ArticleCreateSchema = z.object({
   focusKeyword: z.string().trim().min(1),
   secondaryKeywords: z.array(z.string()).max(30).default([]),
@@ -15,6 +25,7 @@ export const ArticleCreateSchema = z.object({
   intent: IntentSchema.default("commercial"),
   pageType: PageTypeSchema.default("blog"),
   notes: z.string().default(""),
+  style: WritingStyleSchema.prefault({}),
 });
 export type ArticleCreate = z.infer<typeof ArticleCreateSchema>;
 
@@ -70,6 +81,7 @@ export const ArticleDetailSchema = z.object({
   intent: IntentSchema,
   pageType: PageTypeSchema,
   notes: z.string(),
+  style: WritingStyleSchema,
   status: ArticleStatusSchema,
   outline: OutlineDocSchema.nullable(),
   outlineReport: RuleReportSchema.nullable(),

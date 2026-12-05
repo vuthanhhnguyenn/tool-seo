@@ -6,8 +6,8 @@ from writer.auth import require_internal_key
 from writer.be_client import BeError
 from writer.errors import ApiError
 from writer.llm import LlmError
-from writer.models import ArticleCreate, ArticleDetail, ArticleSummary, OutlineAiEdit, OutlineDoc
-from writer.outline_service import OutlineService
+from writer.models import ArticleCreate, ArticleDetail, ArticleSummary, OutlineAiEdit, OutlineDoc, WritingStyle
+from writer.outline_service import OutlineService, dump
 from writer.sse import acquire, locked_sse
 
 router = APIRouter(prefix="/writing/articles")
@@ -55,6 +55,7 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     article_id = store.create_article({
         "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
         "group_id": body.group_id, "intent": body.intent, "page_type": body.page_type, "notes": body.notes.strip(),
+        "style": dump(body.style),
     }, user)
     try:
         similar = be.site_posts(focus)
@@ -74,11 +75,19 @@ def delete(request: Request, article_id: int, user: str = User) -> Response:
     return Response(status_code=204)
 
 
+@router.put("/{article_id}/style")
+def save_style(request: Request, article_id: int, body: WritingStyle, user: str = User) -> ArticleDetail:
+    """Used by the next outline or section; what is already written stays."""
+    store = request.app.state.store
+    _held(request, article_id, lambda: store.update_article(article_id, style=dump(body)))
+    return views.detail(store, article_id)
+
+
 @router.post("/{article_id}/duplicate")
 def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     store = request.app.state.store
     a = views.require_article(store, article_id)
-    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes")
+    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes", "style")
     copy = store.create_article({k: a[k] for k in keys}, user)
     outline = views.version_of(store, a["outline_version_id"])
     if outline:

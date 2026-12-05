@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS articles (
   approved_version_id INTEGER,
   skips_json TEXT NOT NULL DEFAULT '[]',
   images_json TEXT NOT NULL DEFAULT '[]',
+  style_json TEXT NOT NULL DEFAULT '{}',
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -52,7 +53,7 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 """
 
 # Python name -> column name for the JSON columns.
-JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json"}
+JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json"}
 PLAIN_COLUMNS = {
     "focus_keyword", "group_id", "intent", "page_type", "notes", "status",
     "outline_version_id", "draft_version_id", "approved_version_id",
@@ -92,6 +93,9 @@ class Store:
         with self._db() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            # Databases made before writing options existed.
+            if "style_json" not in {r["name"] for r in db.execute("PRAGMA table_info(articles)")}:
+                db.execute("ALTER TABLE articles ADD COLUMN style_json TEXT NOT NULL DEFAULT '{}'")
 
     @contextmanager
     def _db(self):

@@ -4,6 +4,7 @@ import {
   ArticleCreateSchema,
   ArticleDetailSchema,
   ProductGroupSchema,
+  WritingStyleSchema,
   type ArticleCreate,
   type ArticleDetail,
   type Intent,
@@ -14,6 +15,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
 import { Card, field, Problem, primary } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
+import { StyleFields } from "./style-fields";
 
 const Groups = ProductGroupSchema.array();
 const CARTON = 36;
@@ -35,6 +37,7 @@ export function NewArticle() {
   const [secondaryText, setSecondaryText] = useState("");
   const [questionsText, setQuestionsText] = useState("");
   const [notes, setNotes] = useState("");
+  const [style, setStyle] = useState(() => WritingStyleSchema.parse({}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<ArticleDetail | null>(null);
@@ -49,9 +52,10 @@ export function NewArticle() {
       intent,
       pageType,
       notes,
+      style,
     });
     if (!parsed.success) {
-      setError("Cần nhập từ khóa chính, tối đa 30 từ khóa phụ và 10 câu hỏi");
+      setError("Cần nhập từ khóa chính, tối đa 30 từ khóa phụ, 10 câu hỏi và độ dài từ 500 đến 3000 từ");
       return;
     }
 
@@ -173,6 +177,8 @@ export function NewArticle() {
             className={field}
           />
         </label>
+
+        <StyleFields value={style} onChange={setStyle} />
 
         {groups.error && (
           <div className="md:col-span-2">

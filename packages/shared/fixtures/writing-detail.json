@@ -60,5 +60,6 @@
   "approvedVersionId": null,
   "skips": [{ "ruleId": "OL-05", "quote": null, "reason": "đã kiểm tay" }],
   "images": [{ "shot": "Chồng thùng ở kho", "alt": "thùng carton chuyển nhà" }],
+  "style": { "tone": "chuyen_gia", "toneNote": "gọn", "h2Count": 5, "allowH3": false, "targetWords": 800 },
   "similarTitles": [{ "title": "Thùng carton cũ", "url": "https://hupuna.com/b" }]
 }

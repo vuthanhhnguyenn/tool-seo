@@ -1,6 +1,7 @@
 from writer.errors import ApiError
 from writer.models import ArticleDetail, ArticleSummary
 from writer.store import Store
+from writer.style import style_of
 
 
 def require_article(store: Store, article_id: int) -> dict:
@@ -27,6 +28,7 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
         "intent": a["intent"],
         "pageType": a["page_type"],
         "notes": a["notes"],
+        "style": style_of(a["style"]),
         "status": a["status"],
         "outline": outline and outline["content"],
         "outlineReport": outline and outline["report"],

@@ -3,6 +3,7 @@
 from writer.be_client import BeClient
 from writer.sources import build_brief, build_sources
 from writer.store import Store
+from writer.style import style_lines, style_of
 
 
 def safe(text: str) -> str:
@@ -44,5 +45,6 @@ def request_data(article: dict, brief: dict) -> str:
         f"Ghi chú: {article['notes'] or '(không có)'}",
         f"Kênh liên hệ: {'có' if brief['hasContactChannel'] else 'chưa có'}",
         f"Heading bắt buộc giữ: {'; '.join(brief['lockedHeadings']) or '(không có)'}",
+        style_lines(style_of(article["style"])),
     ]
     return tagged("du_lieu", "\n".join(lines))

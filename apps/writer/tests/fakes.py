@@ -59,7 +59,7 @@ class FakeLlm:
 
 
 def section(heading, **extra):
-    return {"heading": heading, "level": 2, "goal": "nói rõ", "secondary": [], "sourceIds": ["SP-1"], "targetWords": 100} | extra
+    return {"heading": heading, "level": 2, "goal": "nói rõ", "secondary": [], "sourceIds": ["SP-1"], "targetWords": 600} | extra
 
 
 def outline(*headings):
