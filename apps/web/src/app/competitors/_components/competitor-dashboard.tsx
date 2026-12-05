@@ -28,6 +28,7 @@ import {
 } from "@seo/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
+import { FromResearch } from "./from-research";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
   CONSENSUS_LABELS,
@@ -154,15 +155,15 @@ function ErrorBanner({
   );
 }
 
-export function CompetitorDashboard() {
-  const [mode, setMode] = useState<"keyword" | "domain">("keyword");
+export function CompetitorDashboard({ initialRunId = null, initialJobId = null }: { initialRunId?: number | null; initialJobId?: string | null }) {
+  const [mode, setMode] = useState<"keyword" | "domain" | "research">("keyword");
   const [query, setQuery] = useState("");
-  const [runId, setRunId] = useState<number | null>(null);
+  const [runId, setRunId] = useState<number | null>(initialRunId);
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [jobState, setJobState] = useState<{
     id: string;
     label: string;
-  } | null>(null);
+  } | null>(initialJobId ? { id: initialJobId, label: "Lấy SERP & phân tích đối thủ" } : null);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -312,7 +313,7 @@ export function CompetitorDashboard() {
 
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <div className="flex rounded-lg border border-[#dfe2eb] bg-[#f7f8fc] p-1">
-              {(["keyword", "domain"] as const).map((value) => (
+              {(["research", "keyword", "domain"] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
@@ -324,39 +325,51 @@ export function CompetitorDashboard() {
                   }`}
                   onClick={() => setMode(value)}
                 >
-                  {value === "keyword" ? "Từ khóa (SERP)" : "Domain (DataForSEO)"}
+                  {value === "research" ? "Từ nghiên cứu từ khóa" : value === "keyword" ? "Từ khóa (SERP)" : "Domain (DataForSEO)"}
                 </button>
               ))}
             </div>
 
-            <div className="flex min-w-[260px] flex-1 gap-2">
-              <input
-                aria-label="Từ khóa hoặc domain"
-                className={`${fieldCls} min-w-0 flex-1`}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void startResearch();
+            {mode === "research" ? (
+              <FromResearch
+                onStarted={(id, jobId) => {
+                  setRunId(id);
+                  setActiveTab("overview");
+                  setProblem(null);
+                  setJobState({ id: jobId, label: "Lấy SERP & phân tích đối thủ" });
+                  refresh();
                 }}
-                placeholder={
-                  mode === "keyword"
-                    ? "Nhập từ khóa tiếng Việt (ví dụ: hộp carton đóng hàng)..."
-                    : "Nhập domain đối thủ (ví dụ: tiephongplastic.com)..."
-                }
               />
-              <button
-                type="button"
-                className={primaryBtn}
-                disabled={isSubmitting || jobState !== null}
-                onClick={() => void startResearch()}
-              >
-                {jobState
-                  ? "Đang xử lý..."
-                  : isSubmitting
-                    ? "Đang gửi..."
-                    : "Tìm & phân tích"}
-              </button>
-            </div>
+            ) : (
+              <div className="flex min-w-[260px] flex-1 gap-2">
+                <input
+                  aria-label="Từ khóa hoặc domain"
+                  className={`${fieldCls} min-w-0 flex-1`}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void startResearch();
+                  }}
+                  placeholder={
+                    mode === "keyword"
+                      ? "Nhập từ khóa tiếng Việt (ví dụ: hộp carton đóng hàng)..."
+                      : "Nhập domain đối thủ (ví dụ: tiephongplastic.com)..."
+                  }
+                />
+                <button
+                  type="button"
+                  className={primaryBtn}
+                  disabled={isSubmitting || jobState !== null}
+                  onClick={() => void startResearch()}
+                >
+                  {jobState
+                    ? "Đang xử lý..."
+                    : isSubmitting
+                      ? "Đang gửi..."
+                      : "Tìm & phân tích"}
+                </button>
+              </div>
+            )}
           </div>
 
           {mode === "domain" && (

@@ -1,7 +1,9 @@
 "use client"; // one table per cluster; tick keywords to move them, tick clusters to merge
 
-import { effective, isEdited, type ClusterDto, type RunDetailDto } from "@seo/shared";
+import { CompetitorRunsResponseSchema, effective, isEdited, type ClusterDto, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
+import { useLoad } from "@/lib/use-load";
+import { CompetitorButton } from "./competitor-button";
 import { button, field, primary } from "../../../_components/ui";
 import { INTENT } from "../../_components/labels";
 import { clusterRows, pickTarget, type ClusterRow, type Tier } from "../_utils/clusters";
@@ -28,6 +30,9 @@ export function ClusterList({ detail, send, sendMany }: { detail: RunDetailDto; 
   const [words, setWords] = useState<number[]>([]);
   const [tier, setTier] = useState<Tier | "all">("all");
   const [intent, setIntent] = useState("all");
+  const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=100&offset=0");
+  // Runs come newest first, so the first one found per cluster is the latest.
+  const competitorRun = (clusterId: number) => competitors.data?.items.find((r) => r.clusterId === clusterId)?.id;
   const all = clusterRows(detail);
   const rows = all.filter((r) => (tier === "all" || r.tier === tier) && (intent === "all" || effective(r.cluster.intent) === intent));
   // Only what is on screen can be merged or moved, so a filter never hides part of an edit.
@@ -123,6 +128,7 @@ export function ClusterList({ detail, send, sendMany }: { detail: RunDetailDto; 
                 <button type="button" className="underline" onClick={() => setOpen(c.id)}>
                   Sửa
                 </button>
+                <CompetitorButton clusterId={c.id} existing={competitorRun(c.id)} />
               </span>
             </header>
             <table className="table">
