@@ -5,7 +5,8 @@ from pydantic import BaseModel
 from writer import views
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
-from writer.models import ArticleDetail, DraftAiEdit, DraftDoc, Skip, VersionSummary
+from writer.export_service import ExportService
+from writer.models import ArticleDetail, DraftAiEdit, DraftDoc, ExportPackage, Skip, VersionSummary
 from writer.routes_articles import User, _held
 from writer.sse import locked_sse
 
@@ -108,4 +109,30 @@ def read_version(request: Request, article_id: int, version_id: int, user: str =
 @router.post("/versions/{version_id}/restore")
 def restore_version(request: Request, article_id: int, version_id: int, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _edits(request).restore(article_id, version_id, user))
+    return views.detail(request.app.state.store, article_id)
+
+
+class Approval(BaseModel):
+    draftVersionId: int
+
+
+def _exports(request: Request) -> ExportService:
+    s = request.app.state
+    return ExportService(s.store, s.be, s.llm)
+
+
+@router.post("/approve")
+def approve(request: Request, article_id: int, body: Approval, user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _exports(request).approve(article_id, body.draftVersionId))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.get("/export")
+def export(request: Request, article_id: int, user: str = User) -> ExportPackage:
+    return _exports(request).export(article_id)
+
+
+@router.post("/images")
+def images(request: Request, article_id: int, user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _exports(request).suggest_images(article_id))
     return views.detail(request.app.state.store, article_id)

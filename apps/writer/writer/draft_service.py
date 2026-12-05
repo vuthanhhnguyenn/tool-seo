@@ -59,8 +59,9 @@ class DraftService:
         # Identical for every part of the article, so Claude can cache it.
         return article, doc, sources, brief, [render_sources(sources)]
 
-    def check(self, doc: dict, draft_doc: dict, sources: list[dict], judge: bool) -> dict:
-        return self.be.check_article({"draft": draft_doc["draft"], "outline": doc["outline"], "sources": sources, "useJudge": judge})
+    def check(self, doc: dict, draft_doc: dict, sources: list[dict], judge: bool, force: bool = False) -> dict:
+        body = {"draft": draft_doc["draft"], "outline": doc["outline"], "sources": sources, "useJudge": judge, "forceJudge": force}
+        return self.be.check_article(body)
 
     def _question(self, article: dict, brief: dict, doc: dict, index: int, previous: str) -> list[str]:
         sections = doc["outline"]["sections"]

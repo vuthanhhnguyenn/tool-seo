@@ -25,7 +25,7 @@ def _kept(claims: list[dict], text: str) -> list[dict]:
     return [c for c in claims if c["sentence"] in present]
 
 
-def _same(finding: dict, rule_id: str, quote: str | None) -> bool:
+def same_finding(finding: dict, rule_id: str, quote: str | None) -> bool:
     return finding["ruleId"] == rule_id and (finding.get("quote") or "") == (quote or "")
 
 
@@ -122,10 +122,10 @@ class EditService(DraftService):
             stored = (version["report"] or {"findings": []})["findings"]
             if rule_id is None:
                 skipped = article["skips"]
-                wanted = [f for f in fixable(report) if not any(_same(f, s["ruleId"], s["quote"]) for s in skipped)]
+                wanted = [f for f in fixable(report) if not any(same_finding(f, s["ruleId"], s["quote"]) for s in skipped)]
             else:
-                wanted = [f for f in report["findings"] if _same(f, rule_id, quote)]
-                wanted = wanted or [f for f in stored if _same(f, rule_id, quote)]
+                wanted = [f for f in report["findings"] if same_finding(f, rule_id, quote)]
+                wanted = wanted or [f for f in stored if same_finding(f, rule_id, quote)]
             parts = parts_of(draft_doc)
             fixed = parts
             if wanted:
@@ -144,7 +144,7 @@ class EditService(DraftService):
     def add_skip(self, article_id: int, skip: Skip) -> None:
         article = views.require_article(self.store, article_id)
         report = current_draft(self.store, article)["report"] or {"findings": []}
-        found = [f for f in report["findings"] if _same(f, skip.rule_id, skip.quote)]
+        found = [f for f in report["findings"] if same_finding(f, skip.rule_id, skip.quote)]
         if not found or any(f["level"] == "H" for f in found):
             raise ApiError(400, "CANNOT_SKIP", "Chỉ bỏ qua được lỗi mức B hoặc W đang có trong báo cáo")
         others = [s for s in article["skips"] if not (s["ruleId"] == skip.rule_id and s["quote"] == skip.quote)]
@@ -153,6 +153,9 @@ class EditService(DraftService):
     def remove_skip(self, article_id: int, rule_id: str, quote: str | None) -> None:
         article = views.require_article(self.store, article_id)
         kept = [s for s in article["skips"] if not (s["ruleId"] == rule_id and (s["quote"] or "") == (quote or ""))]
+        # The finding counts again, so an approval given without it no longer holds.
+        if article["status"] == "approved":
+            self.store.update_article(article_id, status="draft", approved_version_id=None)
         self.store.update_article(article_id, skips=kept)
 
     def version(self, article_id: int, version_id: int) -> dict:

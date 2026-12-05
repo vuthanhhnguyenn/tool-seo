@@ -58,7 +58,9 @@ export class RulesController {
       const source = await runRules(articleSourceRules, input, cfg);
       findings.push(...source.findings);
     }
-    if (req.useJudge && !findings.some(blocks)) {
+    const judging =
+      req.useJudge && (req.forceJudge || !findings.some(blocks));
+    if (judging) {
       const article = fullText(req.draft);
       findings.push(
         ...(await this.judges.judge(
@@ -85,7 +87,9 @@ export class RulesController {
           message: 'Chưa chọn bài mẫu giọng văn',
         });
     }
-    return report(version, findings);
+    const judged =
+      judging && !findings.some((f) => f.message.startsWith('CHECK_ERROR'));
+    return { ...report(version, findings), judged };
   }
 
   @Post('check-outline')

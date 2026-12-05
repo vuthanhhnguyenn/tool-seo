@@ -37,9 +37,11 @@ class Finding(Camel):
 
 
 class RuleReport(Camel):
+    omit_when_none = ("judged",)
     rule_set_version: str
     passed: bool
     findings: list[Finding]
+    judged: bool | None = None
 
 
 class OutlineSection(Camel):
