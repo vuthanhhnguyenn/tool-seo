@@ -59,8 +59,9 @@ class DraftService:
         # Identical for every part of the article, so Claude can cache it.
         return article, doc, sources, brief, [render_sources(sources)]
 
-    def check(self, doc: dict, draft_doc: dict, sources: list[dict], judge: bool, force: bool = False) -> dict:
-        body = {"draft": draft_doc["draft"], "outline": doc["outline"], "sources": sources, "useJudge": judge, "forceJudge": force}
+    def check(self, doc: dict, draft_doc: dict, sources: list[dict], judge: bool) -> dict:
+        # Asked means asked: without forcing, code findings keep the judge away and its findings cannot be compared.
+        body = {"draft": draft_doc["draft"], "outline": doc["outline"], "sources": sources, "useJudge": judge, "forceJudge": judge}
         return self.be.check_article(body)
 
     def _question(self, article: dict, brief: dict, doc: dict, index: int, previous: str) -> list[str]:
@@ -99,7 +100,8 @@ class DraftService:
             failure = None if raw else error
         if text := shown.flush():
             yield event("delta", {"index": index, "text": text})
-        return make_part(index, raw, set(allowed_ids(doc, index)), complete), failure
+        others = {s["heading"].strip().casefold() for i, s in enumerate(doc["outline"]["sections"]) if i != index}
+        return make_part(index, raw, set(allowed_ids(doc, index)), complete, others), failure
 
     def _faq(self, article: dict, doc: dict, cached: list[str]) -> list[dict]:
         questions = doc["outline"]["faq"]
@@ -134,7 +136,9 @@ class DraftService:
 
         try:
             article, doc, sources, brief, cached = self._context(article_id)
-            for index in [INTRO, *range(len(doc["outline"]["sections"]))]:
+            order = [INTRO, *range(len(doc["outline"]["sections"]))]
+            for step, index in enumerate(order, 1):
+                yield event("status", {"message": f"AI đang viết {step}/{len(order)}: {heading_of(doc, index)}"})
                 question = "\n".join(self._question(article, brief, doc, index, parts[-1].text if parts else ""))
                 part, failure = yield from self._write("section", doc, index, cached, question)
                 if failure and not any(p.text for p in parts):
@@ -198,6 +202,7 @@ class DraftService:
                 raise ApiError(409, "OUTLINE_CHANGED", "Dàn ý đã đổi, hãy viết lại cả bài")
             previous = parts[index].text if index >= 0 else ""
             question = "\n".join(self._question(article, brief, doc, index, previous))
+            yield event("status", {"message": f"AI đang viết lại: {heading_of(doc, index)}"})
             part, failure = yield from self._write("section", doc, index, cached, question)
             if failure:
                 raise failure

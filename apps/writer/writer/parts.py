@@ -7,6 +7,7 @@ from writer.citations import parse_markers
 
 INTRO = -1
 _MARKER = re.compile(r"[ \t]*⟦[^⟦⟧]*⟧")
+_HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+([^\n]*)(?:\n+|\Z)", re.MULTILINE)
 
 
 class DisplayFilter:
@@ -43,9 +44,21 @@ class Part:
     complete: bool = True
 
 
-def make_part(index: int, raw: str, allowed: set[str], complete: bool) -> Part:
-    # The heading comes from the outline; one repeated by the model is dropped.
+def _without_headings(raw: str, others: set[str]) -> str:
+    """Headings come from the outline, so none written by the model stays.
+
+    Text under another section's heading is written in that section's own turn and is cut.
+    """
     raw = re.sub(r"\A\s*#{1,6}[^\n]*(\n+|\Z)", "", raw)
+    for found in _HEADING.finditer(raw):
+        if found.group(1).strip().casefold() in others:
+            raw = raw[: found.start()]
+            break
+    return _HEADING.sub("", raw)
+
+
+def make_part(index: int, raw: str, allowed: set[str], complete: bool, others: set[str] = frozenset()) -> Part:
+    raw = _without_headings(raw, others)
     text, claims = parse_markers(raw, allowed)
     return Part(index, text, claims, complete and bool(text))
 

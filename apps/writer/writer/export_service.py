@@ -51,7 +51,7 @@ class ExportService(EditService):
         if not (report and report.get("judged")):
             outline = current_outline(self.store, article)["content"]
             sources, _, _ = self._facts(article, outline)
-            report = self.check(outline, version["content"], sources, True, force=True)
+            report = self.check(outline, version["content"], sources, True)
             self.store.set_report(version["id"], report)
         if any(f["message"].startswith("CHECK_ERROR") for f in report["findings"]):
             raise ApiError(409, "JUDGE_FAILED", "AI chấm bài đang lỗi, hãy duyệt lại sau")

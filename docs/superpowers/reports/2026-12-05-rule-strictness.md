@@ -59,3 +59,46 @@
 - Phép đo chấm từng rule một. Khi chạy thật, một lần gọi chấm cả nhóm rule cùng lúc. Cần kiểm lại trên bài thật (Task 15).
 - WR-51 (giọng văn theo bài mẫu) chưa đo vì chưa chọn bài mẫu.
 - Sonnet đắt hơn Haiku cho mỗi lần chấm.
+
+## Chạy thật cả luồng (Task 15, 2026-12-05)
+
+Ba bài, gọi AI thật (Claude Sonnet 5.5 qua hhtechapi): "thùng carton chuyển nhà", "băng keo trong", "màng PE quấn pallet". Bài đầu đi qua giao diện web tới bước xuất HTML; hai bài sau chạy tới bản nháp qua proxy của web.
+
+### Thời gian và token
+
+| Bước | Thời gian |
+|---|---|
+| Lập dàn ý (gồm 1–2 vòng AI sửa) | 23–59 giây |
+| Viết bài | 145–160 giây, trong đó vòng sửa chiếm khoảng 85–100 giây |
+| Gợi ý tiêu đề, meta, sapo | 3–7 giây |
+| AI sửa đoạn bôi đen | khoảng 7 giây |
+| Chữ đầu tiên hiện ra khi viết | 1–2 giây |
+
+Bài 2 và 3 cộng lại (dàn ý và viết, không tính các lần chấm AI ở Nest): 46 lượt gọi, 73.658 token vào, 42.677 token ra, 211.152 token đọc cache, 75.276 token ghi cache. Riêng sửa mục là 26 lượt, nhiều hơn viết mục (15 lượt).
+
+Cache: mọi lượt cùng bài gửi khối đầu giống nhau (bài 1: 22.432 token), nhưng số đọc lại dao động 71–89% giữa các lượt, phần còn lại bị ghi lại. Với một điểm cache duy nhất thì API gốc không cho kết quả như vậy, nên nhiều khả năng do cách hhtechapi định tuyến hoặc đếm. Chưa kiểm chứng được từ phía mình.
+
+### Lỗi tìm ra và đã sửa
+
+| Lỗi | Hậu quả | Cách sửa |
+|---|---|---|
+| Đọc số liệu: "12 hay" thành đơn vị "hay", "60x50x50 cm" thành "50cm" | WR-02 báo mức H sai hàng loạt, không duyệt được bài, AI sửa đi sửa lại | Chỉ nhận đơn vị trong danh sách; trong cỡ AxBxC bỏ đơn vị |
+| WR-14 bắt "món nặng nhất", "cỡ lớn nhất" | Mức H sai | Thêm cụm được phép |
+| Bài viết nhắc "Nguồn mô tả…", "Nguồn hiện chưa nêu…" | Người đọc thấy chuyện nội bộ | G-10 bắt các cụm này; prompt viết cấm nhắc nguồn và tự đếm số |
+| AI chèn heading mục con vào mục cha | Heading và nội dung bị lặp | Code bỏ heading; phần nằm dưới heading của mục khác bị cắt |
+| Khi còn lỗi code, AI chấm không chạy | Nút "Chấm kỹ (AI)" không gọi AI; sửa một lỗi do AI chấm thì bản sửa luôn bị bỏ | Writer yêu cầu chấm thì luôn chấm |
+| Khi viết, trạng thái đứng ở "Đang bắt đầu…" | Không biết đang viết tới đâu | Gửi trạng thái từng mục |
+
+Đóng tab giữa chừng (xảy ra thật trong lúc thử): bản "Viết dở" được lưu đủ chữ, nhưng không kèm các đoạn đang sửa dở.
+
+### Còn sót, chưa sửa
+
+- AI chấm bỏ lọt một câu sai thật ở bài màng PE: nói khổ 40cm "lớn hơn các khổ quấn hàng thông thường". Người duyệt vẫn phải đọc.
+- WR-17 tính mật độ theo âm tiết (từ khóa 5 chữ lặp 7 lần thành 2,5%, ngưỡng 0,5–1,5%), còn bảng SEO trên web tính theo số lần (0,6%). Hai chỗ lệch nhau, và WR-17 gần như bài nào cũng đỏ.
+- WR-23 coi cả bảng hoặc danh sách là một câu hoặc một đoạn quá dài.
+- WR-22 đòi mọi câu có số phải gắn nguồn; model hay quên dấu nguồn ở câu nhắc lại số.
+- Dàn ý: AI chấm chỉ chạy khi dàn ý không còn lỗi code.
+
+### Đề xuất tiếp theo
+
+Giảm vòng sửa tự động là chỗ tiết kiệm lớn nhất: chỉ tự sửa lỗi mức H, hoặc chỉ một vòng, còn mức B để người dùng bấm sửa. Cần chủ dự án quyết vì đổi lại bản nháp còn nhiều cảnh báo hơn. Thống nhất công thức mật độ từ khóa trước khi chỉnh ngưỡng WR-17.

@@ -58,8 +58,7 @@ export class RulesController {
       const source = await runRules(articleSourceRules, input, cfg);
       findings.push(...source.findings);
     }
-    const judging =
-      req.useJudge && (req.forceJudge || !findings.some(blocks));
+    const judging = req.useJudge && (req.forceJudge || !findings.some(blocks));
     if (judging) {
       const article = fullText(req.draft);
       findings.push(

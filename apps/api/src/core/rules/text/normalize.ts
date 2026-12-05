@@ -32,13 +32,17 @@ function canonicalUnit(unit: string): string {
 /** Every number (with its unit, if any) in canonical form: "0,5 mm" -> "0.5mm", "1.000" -> "1000". */
 export function normalizeNumbers(s: string): string[] {
   const out: string[] = [];
+  // Only listed units: any other short word after a number ("12 hay") is just a word.
   const re =
-    /(\d+(?:[.,]\d+)*)(?:\s*(micron|micromet|micrômet|µm|μm|[a-zA-Z%]{1,4})(?![\p{L}]))?/gu;
-  for (const m of nfc(s).matchAll(re)) {
+    /(\d+(?:[.,]\d+)*)(?:\s*(micron|micromet|micrômet|µm|μm|um|mic|mm|cm|dm|m2|km|m|kg|gr|mg|g|ml|l|%|k|w|v|h)(?![\p{L}]))?/giu;
+  const text = nfc(s);
+  for (const m of text.matchAll(re)) {
     let n = m[1];
     if (/^\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, '');
     else n = n.replace(',', '.');
-    out.push(m[2] ? n + canonicalUnit(m[2]) : n);
+    // In a size written AxBxC the unit belongs to the whole size, and is often left out.
+    const inSize = /\d\s*[x×*]\s*$/i.test(text.slice(0, m.index));
+    out.push(m[2] && !inSize ? n + canonicalUnit(m[2]) : n);
   }
   return out;
 }

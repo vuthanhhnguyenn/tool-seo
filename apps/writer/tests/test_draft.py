@@ -141,3 +141,37 @@ def test_display_filter_never_leaks_a_split_marker():
     out = [f.feed(c) for c in ["Dày ", "⟦", "SP-", "1⟧", " lắm ⟦SP-2⟧", ".", " Cuối ⟦dở"]] + [f.flush()]
     assert "".join(out) == "Dày lắm. Cuối"
     assert all("⟦" not in x and "⟧" not in x for x in out)
+
+
+def test_the_part_being_written_is_named_while_it_streams(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [list(p) for p in PARTS]
+    got = generate(client, article)
+    messages = [d["message"] for n, d in got if n == "status"]
+    assert messages[:3] == ["AI đang viết 1/3: Mở bài", "AI đang viết 2/3: Một", "AI đang viết 3/3: Hai"]
+    llm.streams = [["Mục một mới."]]
+    again = events(client.post(f"/writing/articles/{article}/draft/sections/0/regenerate", headers=HEADERS))
+    assert ("status", {"message": "AI đang viết lại: Một"}) in again
+
+
+def test_a_heading_written_inside_a_part_never_reaches_the_article(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [
+        ["Mở."],
+        ["Đoạn dẫn.\n\n### Hai\n\nViết lấn sang mục sau."],
+        ["Ý đầu.\n\n#### Ý nhỏ\n\nÝ sau."],
+    ]
+    draft = generate(client, article)[-1][1]["detail"]["draft"]["draft"]
+    assert [s["text"] for s in draft["sections"]] == ["Đoạn dẫn.", "Ý đầu.\n\nÝ sau."]
+
+
+def test_every_ai_judged_check_asks_the_judge_even_with_code_findings(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [list(p) for p in PARTS]
+    generate(client, article)
+    client.post(f"/writing/articles/{article}/draft/check", json={"useJudge": True}, headers=HEADERS)
+    events(client.post(f"/writing/articles/{article}/draft/fix", json={"ruleId": None, "quote": None}, headers=HEADERS))
+    judged = [c for c in be.article_calls if c["useJudge"]]
+    assert len(judged) >= 3
+    # Otherwise code findings keep the judge away, and a judge finding can never be fixed or compared.
+    assert all(c["forceJudge"] for c in judged)
