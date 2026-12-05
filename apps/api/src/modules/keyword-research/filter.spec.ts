@@ -113,6 +113,7 @@ describe('FilterService', () => {
     ]);
     expect(idsOf(call.mock.calls[0][0])).not.toContain(first.id);
     expect(m.repo.run(m.run)?.status).toBe('awaiting_budget');
+    expect(m.repo.run(m.run)?.notes.join(' ')).toMatch(/Thời gian: lọc \d+ giây/);
   });
 
   it('keeps low volume words for the AI to judge', async () => {
@@ -195,5 +196,27 @@ describe('FilterService', () => {
     expect(call).toHaveBeenCalledTimes(3);
     expect(call.mock.calls[0][0].vars.san_pham_moi).toBe('bật');
     expect(states(m)).toEqual(['review']);
+  });
+
+  it('filters an early source batch once while AI is still running', async () => {
+    let resolve!: (value: { verdicts: object[] }) => void;
+    const ai = jest.fn(
+      () =>
+        new Promise<{ verdicts: object[] }>((r) => {
+          resolve = r;
+        }),
+    );
+    const m = make(ai, []);
+    m.repo.addKeywords(m.run, [{ text: 'từ gợi ý', source: 'suggest' }]);
+    const pending = m.service.filterNew(m.run);
+    await Promise.resolve();
+    expect(ai).toHaveBeenCalledTimes(1);
+    resolve({
+      verdicts: [verdict(m.repo.keywords(m.run)[0].id)],
+    });
+    await pending;
+    await m.service.filter(m.run);
+    expect(ai).toHaveBeenCalledTimes(1);
+    expect(m.repo.keywords(m.run)[0].status.ai).toBe('keep');
   });
 });

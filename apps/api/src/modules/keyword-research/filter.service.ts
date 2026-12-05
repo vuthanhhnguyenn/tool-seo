@@ -44,6 +44,7 @@ const cfg = loadRuleConfig();
 
 @Injectable()
 export class FilterService {
+  private readonly pending = new Map<number, Promise<void>>();
   constructor(
     private readonly repo: ResearchRepo,
     @Inject(CatalogService) private readonly catalog: CatalogReaderPort,
@@ -51,10 +52,33 @@ export class FilterService {
     private readonly grouper?: GroupService,
   ) {}
 
+  async filterNew(runId: number): Promise<void> {
+    const previous = this.pending.get(runId) ?? Promise.resolve();
+    const current = previous.then(() => this.filterTodo(runId));
+    this.pending.set(runId, current);
+    try {
+      await current;
+    } finally {
+      if (this.pending.get(runId) === current) this.pending.delete(runId);
+    }
+  }
+
   async filter(runId: number): Promise<void> {
     const run = this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
     this.repo.setStatus(runId, 'filtering');
+    await this.pending.get(runId);
+    await this.filterTodo(runId);
+    await this.grouper?.group(runId);
+    this.repo.progress(runId, 100, 'Chờ bạn duyệt số lượt tra');
+    this.repo.setStatus(runId, 'awaiting_budget');
+    this.pending.delete(runId);
+  }
+
+  private async filterTodo(runId: number): Promise<void> {
+    const startedAt = Date.now();
+    const run = this.repo.run(runId);
+    if (!run) throw new Error(`Không có lượt chạy ${runId}`);
     const { competitors } = this.catalog.company();
     const todo: KeywordRow[] = [];
     for (const k of this.repo.keywords(runId)) {
@@ -99,9 +123,10 @@ export class FilterService {
         `AI đang lọc, xong ${finished}/${batches.length} lô`,
       );
     });
-    await this.grouper?.group(runId);
-    this.repo.progress(runId, 100, 'Chờ bạn duyệt số lượt tra');
-    this.repo.setStatus(runId, 'awaiting_budget');
+    this.repo.note(
+      runId,
+      `Thời gian: lọc ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+    );
   }
 
   private hold(runId: number, batch: KeywordRow[], why: string): void {

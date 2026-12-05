@@ -206,7 +206,11 @@ export class CollectService {
     }
   }
 
-  async collect(runId: number): Promise<void> {
+  async collect(
+    runId: number,
+    onKeywordsSaved?: () => Promise<void>,
+  ): Promise<void> {
+    const startedAt = Date.now();
     const run = this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
     const products = this.catalog.products(run.groupId);
@@ -227,9 +231,45 @@ export class CollectService {
     );
 
     this.repo.progress(runId, 2, 'Đang lấy gợi ý tìm kiếm');
-    const [suggested, ads] = await Promise.all([
-      this.fromSuggestions(runId, run.seeds),
-      this.fromAds(runId, run.seeds),
+    const save = (
+      items: {
+        text: string;
+        source: 'seed' | 'ads' | 'suggest';
+        seenIn?: ('google' | 'ddg')[];
+      }[],
+    ) => {
+      const known = new Set(
+        this.repo.keywords(runId).map((k) => normKey(k.text)),
+      );
+      this.repo.addKeywords(
+        runId,
+        items.filter((item) => !known.has(normKey(item.text))),
+      );
+    };
+    save(run.seeds.map((text) => ({ text, source: 'seed' as const })));
+    const suggestedPromise = this.fromSuggestions(runId, run.seeds).then(
+      async (items) => {
+        save(items);
+        await onKeywordsSaved?.();
+        return items;
+      },
+    );
+    const adsPromise = this.fromAds(runId, run.seeds).then(async (items) => {
+      save([...items.keys()].map((text) => ({ text, source: 'ads' as const })));
+      await onKeywordsSaved?.();
+      return items;
+    });
+    const aiPromise = this.fromAi(
+      runId,
+      run.seeds,
+      run.seeds,
+      products,
+      run.newProduct,
+    );
+    const [suggested, ads, additions] = await Promise.all([
+      suggestedPromise,
+      adsPromise,
+      aiPromise,
     ]);
     const seenByKey = new Map(
       suggested.map((s) => [normKey(s.text), s.seenIn]),
@@ -244,19 +284,7 @@ export class CollectService {
       seenIn: seenByKey.get(normKey(k.text)) ?? [],
     }));
     const have = new Set(this.repo.keywords(runId).map((k) => normKey(k.text)));
-    this.repo.addKeywords(
-      runId,
-      found.filter((k) => !have.has(normKey(k.text))),
-    );
-
-    this.repo.progress(runId, 15, 'AI đang đề xuất thêm từ');
-    const additions = await this.fromAi(
-      runId,
-      run.seeds,
-      found.map((k) => k.text),
-      products,
-      run.newProduct,
-    );
+    save(found.filter((k) => !have.has(normKey(k.text))));
     this.repo.progress(runId, 35, 'Đang kiểm tra từ AI đề xuất');
     const checked = await mapLimit(additions, 2, async (text) => ({
       text,
@@ -274,6 +302,7 @@ export class CollectService {
     // Nobody was seen typing these, so only the user may keep them.
     const unseen = fresh.filter((k) => k.seenIn.length === 0);
     this.repo.addKeywords(runId, unseen, 'review');
+    await onKeywordsSaved?.();
 
     const unseenKeys = new Set(unseen.map((k) => normKey(k.text)));
     const volumeOf = new Map([...ads].map(([t, v]) => [normKey(t), v]));
@@ -288,6 +317,10 @@ export class CollectService {
           reason: NOT_SEEN,
         });
     }
+    this.repo.note(
+      runId,
+      `Thời gian: thu thập ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+    );
     this.repo.setStatus(runId, 'filtering');
   }
 }

@@ -27,7 +27,9 @@ export class ResearchProcessor extends WorkerHost {
     const data = job.data;
     try {
       if (data.step === 'collect') {
-        await this.collector.collect(data.runId);
+        await this.collector.collect(data.runId, () =>
+          this.filterer.filterNew(data.runId),
+        );
         await job.updateProgress(50);
         await this.filterer.filter(data.runId);
       } else if (data.step === 'filter') {

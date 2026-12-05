@@ -79,6 +79,7 @@ export class ClusterService {
   ) {}
 
   async cluster(runId: number): Promise<void> {
+    const startedAt = Date.now();
     this.repo.setStatus(runId, 'clustering');
     this.repo.progress(runId, 70, 'Đang so kết quả Google');
     const rows = new Map<number, KeywordRow>();
@@ -211,6 +212,10 @@ export class ClusterService {
         });
     }
     this.repo.progress(runId, 100, 'Xong');
+    this.repo.note(
+      runId,
+      `Thời gian: phân cụm ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+    );
     this.repo.setStatus(runId, 'done');
   }
 

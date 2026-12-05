@@ -36,6 +36,7 @@ export class GroupService {
 
   /** On failure the run simply has no groups, and every kept keyword is looked up. */
   async group(runId: number): Promise<void> {
+    const startedAt = Date.now();
     this.repo.clearClusters(runId);
     const all = this.repo.keywords(runId);
     for (const k of all)
@@ -52,7 +53,13 @@ export class GroupService {
           a.id - b.id,
       )
       .slice(0, MAX_GROUPED);
-    if (kept.length === 0) return;
+    if (kept.length === 0) {
+      this.repo.note(
+        runId,
+        `Thời gian: nhóm trước ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+      );
+      return;
+    }
     this.repo.progress(runId, 70, `AI đang gộp nhóm ${kept.length} từ`);
 
     const ask = async (errors: string): Promise<GroupInput> => {
@@ -124,5 +131,9 @@ export class GroupService {
         });
       this.repo.note(runId, `AI không gộp thử được, sẽ tra mọi từ: ${why}`);
     }
+    this.repo.note(
+      runId,
+      `Thời gian: nhóm trước ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+    );
   }
 }

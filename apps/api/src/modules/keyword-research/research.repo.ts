@@ -20,6 +20,7 @@ export const aiValue = <T>(ai: T, aiReason?: string): Editable<T> => ({
 
 @Injectable()
 export class ResearchRepo {
+  private readonly progressValues = new Map<number, number>();
   constructor(@Inject(DB) private readonly db: Db) {}
 
   createRun(
@@ -68,9 +69,16 @@ export class ResearchRepo {
 
   /** Percent of the current phase and one line saying what is happening. */
   progress(id: number, percent: number, label: string): void {
+    const current = this.run(id)?.progress ?? 0;
+    const next = Math.max(
+      this.progressValues.get(id) ?? 0,
+      current,
+      Math.round(percent),
+    );
+    this.progressValues.set(id, next);
     this.db
       .update(researchRuns)
-      .set({ progress: Math.round(percent), progressLabel: label })
+      .set({ progress: next, progressLabel: label })
       .where(eq(researchRuns.id, id))
       .run();
   }

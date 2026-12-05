@@ -103,6 +103,7 @@ export class SerpStepService {
   }
 
   async search(runId: number, lookups: number): Promise<void> {
+    const startedAt = Date.now();
     // A queued job arrives already approved.
     if (this.mustRun(runId).status !== 'searching')
       this.approve(runId, lookups);
@@ -176,6 +177,10 @@ export class SerpStepService {
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
+    this.repo.note(
+      runId,
+      `Thời gian: tra Google ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+    );
     this.repo.setStatus(runId, 'clustering');
   }
 }

@@ -106,6 +106,7 @@ describe('CollectService', () => {
     ]);
     expect(call).toHaveBeenCalledTimes(3);
     expect(repo.run(run)?.notes.join(' ')).toContain('thùng gỗ');
+    expect(repo.run(run)?.notes.join(' ')).toMatch(/Thời gian: thu thập \d+ giây/);
   });
 
   it('forbids place names when no delivery area is set', async () => {
@@ -233,5 +234,58 @@ describe('CollectService with Google Ads ideas', () => {
     expect(repo.run(run)?.notes.join(' ')).toContain(
       'Chưa có DATAFORSEO_LOGIN',
     );
+  });
+
+  it('starts AI, suggestions and Ads together and gives AI only the seeds', async () => {
+    const repo = memoryRepo();
+    let releaseSuggestions!: () => void;
+    let releaseAds!: () => void;
+    let releaseAi!: () => void;
+    const suggestions = new Promise<void>((resolve) => {
+      releaseSuggestions = resolve;
+    });
+    const ads = new Promise<void>((resolve) => {
+      releaseAds = resolve;
+    });
+    const ai = new Promise<void>((resolve) => {
+      releaseAi = resolve;
+    });
+    const started: string[] = [];
+    const call = jest.fn((options: { vars: { da_co: string } }) => {
+      started.push('ai');
+      expect(options.vars.da_co).toBe('thùng carton');
+      return ai.then(() => ({ variants: [] }));
+    });
+    const service = new CollectService(
+      repo,
+      fakeCatalog(),
+      { call } as never,
+      {
+        ideas: jest.fn(async () => {
+          started.push('ads');
+          await ads;
+          return { cost: 0, ideas: [] };
+        }),
+      },
+      null,
+      {
+        query: jest.fn(async () => {
+          started.push('suggestions');
+          await suggestions;
+          return { google: [], ddg: [] };
+        }),
+      },
+    );
+    const run = repo.createRun(['thùng carton'], 36, false, 'dev');
+    const pending = service.collect(run);
+    for (let i = 0; i < 10 && started.length < 3; i++)
+      await new Promise((resolve) => setImmediate(resolve));
+    expect(started).toEqual(
+      expect.arrayContaining(['ai', 'ads', 'suggestions']),
+    );
+    releaseSuggestions();
+    releaseAds();
+    releaseAi();
+    await pending;
   });
 });
