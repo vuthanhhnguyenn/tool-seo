@@ -1,22 +1,45 @@
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
+from writer import routes_articles
 from writer.auth import require_internal_key
+from writer.be_client import BeClient, make_be_client
 from writer.config import Settings
+from writer.errors import ApiError
+from writer.llm import Llm, make_llm
 from writer.store import Store
 
 
-def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"code": code, "message": message}, status_code=status)
+
+
+def create_app(settings: Settings | None = None, store: Store | None = None,
+               be: BeClient | None = None, llm: Llm | None = None) -> FastAPI:
     """Run with `uvicorn --factory writer.main:create_app`."""
     settings = settings or Settings()
     app = FastAPI(title="SEO writer")
     app.state.settings = settings
     app.state.store = store or Store(settings.database_path)
+    app.state.be = be or make_be_client(settings)
+    app.state.llm = llm or make_llm(settings, app.state.store)
 
-    router = APIRouter(prefix="/writing", dependencies=[Depends(require_internal_key)])
+    @app.exception_handler(ApiError)
+    def api_error(request: Request, error: ApiError):
+        return _error(error.status, error.code, error.message)
 
-    @router.get("/health")
-    def health() -> dict:
+    @app.exception_handler(RequestValidationError)
+    def bad_request(request: Request, error: RequestValidationError):
+        details = "; ".join(f"{'.'.join(str(x) for x in e['loc'][1:])}: {e['msg']}" for e in error.errors())
+        return _error(422, "BAD_REQUEST", details)
+
+    health = APIRouter(prefix="/writing", dependencies=[Depends(require_internal_key)])
+
+    @health.get("/health")
+    def read_health() -> dict:
         return {"status": "ok"}
 
-    app.include_router(router)
+    app.include_router(health)
+    app.include_router(routes_articles.router)
     return app

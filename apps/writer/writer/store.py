@@ -160,6 +160,10 @@ class Store:
         data["report"] = None if report is None else json.loads(report)
         return data
 
+    def set_report(self, version_id: int, report: dict) -> None:
+        with self._db() as db:
+            db.execute("UPDATE versions SET report_json = ? WHERE id = ?", (json.dumps(report, ensure_ascii=False), version_id))
+
     def list_versions(self, article_id: int) -> list[dict]:
         with self._db() as db:
             rows = db.execute(

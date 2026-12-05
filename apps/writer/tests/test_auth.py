@@ -1,4 +1,4 @@
-from conftest import KEY
+from fakes import KEY
 
 
 def test_rejects_missing_or_wrong_key(client):

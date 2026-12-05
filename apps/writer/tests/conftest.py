@@ -1,11 +1,10 @@
 import pytest
+from fakes import KEY, FakeBe, FakeLlm
 from fastapi.testclient import TestClient
 
 from writer.config import Settings
 from writer.main import create_app
 from writer.store import Store
-
-KEY = "k" * 32
 
 
 @pytest.fixture
@@ -19,5 +18,15 @@ def store(settings):
 
 
 @pytest.fixture
-def client(settings, store):
-    return TestClient(create_app(settings, store))
+def be():
+    return FakeBe()
+
+
+@pytest.fixture
+def llm():
+    return FakeLlm()
+
+
+@pytest.fixture
+def client(settings, store, be, llm):
+    return TestClient(create_app(settings, store, be, llm))
