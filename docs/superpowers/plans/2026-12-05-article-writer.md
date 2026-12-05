@@ -417,3 +417,16 @@ def test_rejects_missing_or_wrong_key(client):
 - [ ] **Step 5: Run** the full suites: `uv run pytest -q` (writer), `npx jest` (api), `npm test` (repo root), `npm run typecheck`, `npm run lint`, `npm run build`. → Expected: all pass.
 - [ ] **Step 6:** Final whole-branch review per the executing skill; fix Critical/Important findings with a failing test first.
 - [ ] **Step 7: Commit** `docs: end-to-end run and rule audit of the writer`
+
+---
+
+### Task 8b: Writing options — tone and shape (spec §12; start after the user approves §12)
+
+**Files:** Modify `packages/shared/src/writing.schema.ts` (+ test), `packages/shared/fixtures/writing-detail.json`, `apps/writer/writer/models.py`, `writer/store.py` (column `style_json`, add it for existing databases), `writer/routes_articles.py`, `writer/views.py`, `writer/context.py`, `writer/outline_service.py`, `prompts/outline.md`, `prompts/section.md`, `apps/web/src/app/writing/_components/new-article.tsx`, `writing/[id]/_components/outline-editor.tsx`. Create `apps/writer/prompts/tones.md`, `apps/writer/writer/style.py`, `tests/test_style.py`.
+
+**Interfaces:**
+- `WritingStyle {tone: "tu_van"|"chuyen_gia"|"than_thien"|"ban_hang" = "tu_van", toneNote: str (≤300) = "", h2Count: int 4..8 | null = null, allowH3: bool = true, targetWords: int 500..3000 = 1200}`; `ArticleCreate.style` (default object), `ArticleDetail.style`; `PUT /writing/articles/{id}/style` → `ArticleDetail`.
+- `style.py`: `style_lines(style) -> str` (lines added to the request data; tone description read from `tones.md` sections `## <tone>`), `shape_findings(outline: dict, style: dict) -> list[dict]` with ruleIds `ST-01` (H2 count differs), `ST-02` (H3 present while off), `ST-03` (sum of section targetWords off by more than 15%), level `B`; OutlineService adds them to every report before the fix loop and when saving.
+- Tests: each ST rule passes and fails once; style defaults round-trip; tone note with `<` is escaped in the prompt data; changing style does not clear the saved outline.
+
+- [ ] Step 1: failing tests → Step 2: implement → Step 3: web controls (select tone, textarea note, H2 select, H3 checkbox, length select + custom number) → Step 4: all suites → Step 5: commit `feat(writer): tone and outline shape options`.
