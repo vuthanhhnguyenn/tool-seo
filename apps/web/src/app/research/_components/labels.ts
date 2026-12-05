@@ -26,10 +26,10 @@ export const SOURCE: Record<KeywordSource, string> = {
 };
 export const SERP: Record<SerpState, string> = { none: "", pending: "Chờ tra", done: "Đã tra", failed: "Tra lỗi" };
 export const INTENT: Record<Intent, string> = {
-  informational: "Thông tin",
-  commercial: "So sánh",
-  transactional: "Mua",
-  navigational: "Tìm trang",
+  informational: "Informational",
+  commercial: "Commercial",
+  transactional: "Transactional",
+  navigational: "Navigational",
 };
 export const DROP: Record<DropReason, string> = {
   khac_nganh: "Khác ngành",

@@ -14,13 +14,21 @@ import {
 } from './rules/cluster.rules';
 import type { SerpResult } from '../../core/search/geekflare.client';
 import { SerpService } from '../../core/search/serp.service';
-import { normalizeUrl } from '../../core/search/url';
-import { clusterKeywords, type Item, ownPosition } from './cluster';
+import { isMarketplaceOrSocial, normalizeUrl } from '../../core/search/url';
+import {
+  candidatePairs,
+  clusterKeywords,
+  type Item,
+  ownPosition,
+} from './cluster';
+import { overlap } from '../../core/search/url';
 import type { CatalogReaderPort } from './collect.service';
 import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
 
 const OWN_DOMAIN = 'hupuna.com';
 const PARALLEL = 4;
+/** Above this many uncertain pairs, asking them all up front costs more than it saves. */
+const MAX_PREFETCH = 40;
 const pairAnswer = z.object({ merge: z.boolean(), reason: z.string() });
 const nameAnswer = z.object({
   name: z.string(),
@@ -50,29 +58,53 @@ export class ClusterService {
     this.repo.setStatus(runId, 'clustering');
     const rows = new Map<number, KeywordRow>();
     const results = new Map<number, SerpResult[]>();
+    // Full lists, kept for the real position of the company site.
+    const raw = new Map<number, SerpResult[]>();
     const items: Item[] = [];
     for (const k of this.repo.keywords(runId)) {
       if (effective(k.status) !== 'keep' || k.serpState !== 'done') continue;
       const found = this.serp.peek(k.text);
       if (!found) continue;
       rows.set(k.id, k);
-      results.set(k.id, found);
+      raw.set(k.id, found);
+      const pages = found.filter((r) => !isMarketplaceOrSocial(r.url));
+      results.set(k.id, pages);
       items.push({
         id: k.id,
-        urls: found.map((r) => r.url),
+        urls: pages.map((r) => r.url),
         volume: k.volume,
         rank: (k.source === 'seed' ? 0 : 1_000_000) + k.id,
       });
     }
     const text = (id: number) => rows.get(id)?.text ?? '';
 
-    const clusters = await clusterKeywords(items, (item, head, shared) =>
-      this.decide(
-        runId,
-        { text: text(item.id), results: results.get(item.id) ?? [] },
-        { text: text(head.id), results: results.get(head.id) ?? [] },
-        shared,
-      ),
+    // Each answer is asked once; the order of the pair does not change it.
+    const answers = new Map<
+      string,
+      Promise<{ merge: boolean; reason: string }>
+    >();
+    const ask = (a: Item, b: Item) => {
+      const key = [a.id, b.id].sort((x, y) => x - y).join('-');
+      let answer = answers.get(key);
+      if (!answer) {
+        answer = this.decide(
+          runId,
+          { text: text(a.id), results: results.get(a.id) ?? [] },
+          { text: text(b.id), results: results.get(b.id) ?? [] },
+          overlap(a.urls, b.urls),
+        );
+        answers.set(key, answer);
+      }
+      return answer;
+    };
+    const pairs = candidatePairs(items);
+    if (pairs.length <= MAX_PREFETCH)
+      for (let i = 0; i < pairs.length; i += PARALLEL)
+        await Promise.all(
+          pairs.slice(i, i + PARALLEL).map(([a, b]) => ask(a, b)),
+        );
+    const clusters = await clusterKeywords(items, (item, head) =>
+      ask(item, head),
     );
 
     const names: Awaited<ReturnType<ClusterService['name']>>[] = [];
@@ -91,7 +123,7 @@ export class ClusterService {
 
     this.repo.clearClusters(runId);
     for (const [i, c] of clusters.entries()) {
-      const head = results.get(c.headId) ?? [];
+      const head = raw.get(c.headId) ?? [];
       const named = names[i];
       if (!named)
         this.repo.note(runId, `Cụm "${text(c.headId)}" cần đặt tên tay`);
@@ -128,7 +160,7 @@ export class ClusterService {
     const ask = async (errors: string): Promise<PairInput> => {
       const out = await this.ai.call({
         task: 'cl-pair',
-        tier: 'lite',
+        tier: 'cluster',
         promptFile: 'keyword-research/cl-pair.md',
         vars: {
           tu_a: head.text,
@@ -180,7 +212,7 @@ export class ClusterService {
     const ask = async (errors: string): Promise<NameInput> => {
       const out = await this.ai.call({
         task: 'cl-name',
-        tier: 'lite',
+        tier: 'cluster',
         promptFile: 'keyword-research/cl-name.md',
         vars: {
           tu_dai_dien: members.find((m) => m.id === headId)?.text ?? '',

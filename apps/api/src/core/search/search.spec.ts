@@ -160,3 +160,28 @@ describe('SerpService', () => {
     expect(s.isFresh('a')).toBe(false);
   });
 });
+
+describe('GeekflareClient pacing', () => {
+  it('keeps calls made at the same time one second apart', async () => {
+    const waits: number[] = [];
+    const ok = () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ apiStatus: 'success', data: [] })),
+      );
+    const client = new GeekflareClient(
+      'k',
+      jest.fn(ok),
+      () => 0,
+      (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
+    );
+    await Promise.all([
+      client.search('a'),
+      client.search('b'),
+      client.search('c'),
+    ]);
+    expect(waits).toEqual([1000, 2000]);
+  });
+});

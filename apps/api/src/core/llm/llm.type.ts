@@ -1,4 +1,5 @@
-export type ModelTier = 'write' | 'lite';
+/** cluster: a stronger model for grouping keywords and naming clusters. */
+export type ModelTier = 'write' | 'lite' | 'cluster';
 
 export type LlmRequest = {
   tier: ModelTier;

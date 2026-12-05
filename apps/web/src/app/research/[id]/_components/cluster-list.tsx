@@ -1,4 +1,4 @@
-"use client"; // clusters by opportunity, with their keywords; tick several to merge, click one to edit
+"use client"; // one table per cluster; tick keywords to move them, tick clusters to merge
 
 import { effective, isEdited, type ClusterDto, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
@@ -25,12 +25,14 @@ function readable(url: string) {
 export function ClusterList({ detail, send, sendMany }: { detail: RunDetailDto; send: Send; sendMany: SendMany }) {
   const [open, setOpen] = useState<number | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
+  const [words, setWords] = useState<number[]>([]);
   const [tier, setTier] = useState<Tier | "all">("all");
   const [intent, setIntent] = useState("all");
   const all = clusterRows(detail);
   const rows = all.filter((r) => (tier === "all" || r.tier === tier) && (intent === "all" || effective(r.cluster.intent) === intent));
-  // Only rows on screen can be merged, so a filter never hides part of a merge.
+  // Only what is on screen can be merged or moved, so a filter never hides part of an edit.
   const chosen = rows.filter((r) => picked.includes(r.cluster.id));
+  const moving = rows.flatMap((r) => r.members).filter((k) => words.includes(k.id));
   const selected = all.find((r) => r.cluster.id === open);
 
   if (all.length === 0)
@@ -39,12 +41,17 @@ export function ClusterList({ detail, send, sendMany }: { detail: RunDetailDto; 
   async function merge() {
     const target = pickTarget(chosen);
     if (!window.confirm(`Gộp ${chosen.length} cụm vào "${effective(target.cluster.name)}"?`)) return;
-    const moving = chosen.filter((r) => r !== target).flatMap((r) => r.members);
-    await sendMany(moving.map((k) => ({ path: `research/keywords/${k.id}`, body: { clusterId: target.cluster.id } })));
+    const members = chosen.filter((r) => r !== target).flatMap((r) => r.members);
+    await sendMany(members.map((k) => ({ path: `research/keywords/${k.id}`, body: { clusterId: target.cluster.id } })));
     setPicked([]);
   }
 
-  const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  async function move(clusterId: number) {
+    await sendMany(moving.map((k) => ({ path: `research/keywords/${k.id}`, body: { clusterId } })));
+    setWords([]);
+  }
+
+  const flip = (list: number[], id: number) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   return (
     <>
@@ -57,16 +64,31 @@ export function ClusterList({ detail, send, sendMany }: { detail: RunDetailDto; 
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="toolbar">
         <select aria-label="Lọc theo ý định" className={field} value={intent} onChange={(e) => setIntent(e.target.value)}>
-          <option value="all">Mọi ý định</option>
+          <option value="all">All intents</option>
           {Object.entries(INTENT).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
         </select>
-        {chosen.length > 0 ? (
+        {moving.length > 0 ? (
+          <>
+            <span className="text-sm">Đã chọn {moving.length} từ</span>
+            <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" onChange={(e) => e.target.value && move(Number(e.target.value))}>
+              <option value="">Chuyển sang cụm…</option>
+              {all.map(({ cluster: c }) => (
+                <option key={c.id} value={c.id}>
+                  {effective(c.name)}
+                </option>
+              ))}
+            </select>
+            <button type="button" className={button} onClick={() => setWords([])}>
+              Bỏ chọn
+            </button>
+          </>
+        ) : chosen.length > 0 ? (
           <>
             <button type="button" className={primary} disabled={chosen.length < 2} onClick={merge}>
               Gộp {chosen.length} cụm
@@ -76,66 +98,67 @@ export function ClusterList({ detail, send, sendMany }: { detail: RunDetailDto; 
             </button>
           </>
         ) : (
-          <span className="text-sm text-muted">Tick từ 2 cụm để gộp</span>
+          <span className="text-sm text-muted">Tick từ khóa để chuyển cụm · tick tên cụm để gộp</span>
         )}
       </div>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted">Không có cụm nào khớp bộ lọc.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th className="check" aria-label="Chọn" />
-                <th>Cụm và từ khóa</th>
-                <th>Ý định</th>
-                <th className="num">Lượt tìm</th>
-                <th className="num">Hạng</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const c = row.cluster;
-                const kind = effective(c.intent);
-                const head = effective(c.headKeywordId);
-                return (
-                  <tr key={c.id} className="row-link" onClick={() => setOpen(c.id)}>
-                    <td className="check" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" aria-label={`Chọn ${effective(c.name)}`} checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
+      {rows.length === 0 && <p className="text-sm text-muted">Không có cụm nào khớp bộ lọc.</p>}
+      {rows.map((row) => {
+        const c = row.cluster;
+        const kind = effective(c.intent);
+        const head = effective(c.headKeywordId);
+        return (
+          <section key={c.id} className="group-box">
+            <header>
+              <input type="checkbox" aria-label={`Chọn cụm ${effective(c.name)} để gộp`} checked={picked.includes(c.id)} onChange={() => setPicked((p) => flip(p, c.id))} />
+              <button type="button" className="text-left font-semibold" onClick={() => setOpen(c.id)} title="Sửa tên, ý định, xem lý do">
+                {effective(c.name)}
+              </button>
+              {row.tier === "chance" && <span className="badge badge-orange">Nên làm</span>}
+              {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}
+              {edited(row) && <span className="badge">Đã sửa</span>}
+              <span className="ml-auto flex flex-wrap items-center gap-3 text-sm text-muted">
+                {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
+                <span>{row.volume ?? "—"} lượt</span>
+                <span>Hạng {c.ownPosition ?? "—"}</span>
+                <button type="button" className="underline" onClick={() => setOpen(c.id)}>
+                  Sửa
+                </button>
+              </span>
+            </header>
+            <table className="table">
+              <tbody>
+                {row.members.map((k) => (
+                  <tr key={k.id}>
+                    <td className="check">
+                      <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={words.includes(k.id)} onChange={() => setWords((w) => flip(w, k.id))} />
                     </td>
                     <td>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button type="button" className="text-left font-medium" onClick={() => setOpen(c.id)}>
-                          {effective(c.name)}
-                        </button>
-                        {row.tier === "chance" && <span className="badge badge-orange">Nên làm</span>}
-                        {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}
-                        {edited(row) && <span className="badge">Đã sửa</span>}
-                      </div>
-                      <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                        {row.members.map((k) => (
-                          <li key={k.id} className={k.id === head ? "chip chip-head" : "chip"} title={k.id === head ? "Từ khóa chính" : undefined}>
-                            {k.text}
-                          </li>
-                        ))}
-                      </ul>
+                      {k.text}
+                      {isEdited(k.clusterId) && <span className="badge ml-2">Đã chuyển</span>}
                     </td>
-                    <td>{kind ? <span className="badge badge-blue">{INTENT[kind]}</span> : <span className="text-muted">—</span>}</td>
-                    <td className="num">{row.volume ?? <span className="text-muted">—</span>}</td>
-                    <td className="num">{c.ownPosition ?? <span className="text-muted" title="hupuna.com ngoài top 20">—</span>}</td>
+                    <td className="num">{k.volume ?? <span className="text-muted">—</span>}</td>
+                    <td className="action">
+                      {k.id === head ? (
+                        <span className="badge badge-accent">Chính</span>
+                      ) : (
+                        <button type="button" className="link" onClick={() => send(`research/clusters/${c.id}`, "PATCH", { headKeywordId: k.id })}>
+                          Đặt làm chính
+                        </button>
+                      )}
+                    </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {selected && <ClusterPanel key={selected.cluster.id} row={selected} others={all} send={send} close={() => setOpen(null)} />}
+                ))}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
+      {selected && <ClusterPanel key={selected.cluster.id} row={selected} send={send} close={() => setOpen(null)} />}
     </>
   );
 }
 
-function ClusterPanel({ row, others, send, close }: { row: ClusterRow; others: ClusterRow[]; send: Send; close: () => void }) {
+function ClusterPanel({ row, send, close }: { row: ClusterRow; send: Send; close: () => void }) {
   const c: ClusterDto = row.cluster;
   const [name, setName] = useState<string | null>(null);
   const edit = (body: unknown) => send(`research/clusters/${c.id}`, "PATCH", body);
@@ -172,37 +195,7 @@ function ClusterPanel({ row, others, send, close }: { row: ClusterRow; others: C
         </select>
       </label>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="font-semibold">Từ khóa ({row.members.length})</h3>
-        {row.members.map((k) => (
-          <div key={k.id} className="flex flex-col gap-2 rounded-lg border p-3">
-            <div className="flex items-start justify-between gap-2">
-              <span className="break-words">{k.text}</span>
-              {effective(c.headKeywordId) === k.id ? (
-                <span className="badge badge-accent">Chính</span>
-              ) : (
-                <button type="button" className={button} onClick={() => edit({ headKeywordId: k.id })}>
-                  Đặt làm chính
-                </button>
-              )}
-            </div>
-            {others.length > 1 && (
-              <select aria-label={`Chuyển ${k.text} sang cụm khác`} className={`${field} w-full`} value={c.id} onChange={(e) => send(`research/keywords/${k.id}`, "PATCH", { clusterId: Number(e.target.value) })}>
-                {others.map(({ cluster: other }) => (
-                  <option key={other.id} value={other.id}>
-                    {other.id === c.id ? "Chuyển sang cụm khác…" : effective(other.name)}
-                  </option>
-                ))}
-              </select>
-            )}
-            {isEdited(k.clusterId) && (
-              <button type="button" className="self-start underline" onClick={() => send(`research/keywords/${k.id}`, "PATCH", { reset: true })}>
-                Trả về cụm cũ
-              </button>
-            )}
-          </div>
-        ))}
-      </section>
+      <p className="text-muted">Chuyển từ khóa hoặc đổi từ chính ngay trong bảng của cụm.</p>
 
       {c.reason && (
         <section className="flex flex-col gap-1">

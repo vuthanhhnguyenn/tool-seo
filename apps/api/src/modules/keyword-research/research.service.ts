@@ -74,12 +74,29 @@ export class ResearchService {
     const k = this.repo.keyword(id);
     if (!k) throw new NotFoundException(`Không có từ khóa ${id}`);
     const reset = edit.reset ?? false;
+    const from = effective(k.clusterId);
     this.repo.updateKeyword(id, {
       status: apply(k.status, edit.status, reset, user),
       groupId: apply(k.groupId, edit.groupId, reset, user),
       clusterId: apply(k.clusterId, edit.clusterId, reset, user),
     });
+    if (from !== null && from !== effective(this.repo.keyword(id)!.clusterId))
+      this.replaceHead(from, id, user);
     return this.repo.keyword(id);
+  }
+
+  /** A cluster whose head moved away takes its most searched remaining keyword. */
+  private replaceHead(clusterId: number, movedId: number, user: string) {
+    const c = this.repo.cluster(clusterId);
+    if (!c || effective(c.headKeywordId) !== movedId) return;
+    const next = this.repo
+      .keywords(c.runId)
+      .filter((k) => effective(k.clusterId) === clusterId)
+      .sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1) || a.id - b.id)[0];
+    if (next)
+      this.repo.updateCluster(clusterId, {
+        headKeywordId: apply(c.headKeywordId, next.id, false, user),
+      });
   }
 
   editCluster(id: number, edit: ClusterEdit, user: string) {

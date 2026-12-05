@@ -8,14 +8,22 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
       name: 'claude',
       baseUrl: env.CLAUDE_BASE_URL,
       apiKey: env.CLAUDE_API,
-      models: { write: env.CLAUDE_MODEL_WRITE, lite: env.CLAUDE_MODEL_LITE },
+      models: {
+        write: env.CLAUDE_MODEL_WRITE,
+        lite: env.CLAUDE_MODEL_LITE,
+        cluster: env.CLAUDE_MODEL_CLUSTER,
+      },
       rpm: 30,
     },
     {
       name: 'groq',
       baseUrl: 'https://api.groq.com/openai/v1',
       apiKey: env.GROQ_API_KEY,
-      models: { write: env.GROQ_MODEL_WRITE, lite: env.GROQ_MODEL_LITE },
+      models: {
+        write: env.GROQ_MODEL_WRITE,
+        lite: env.GROQ_MODEL_LITE,
+        cluster: env.GROQ_MODEL_WRITE,
+      },
       rpm: 25,
       tpm: 7000,
       rpd: 950,
@@ -29,6 +37,7 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
       models: {
         write: env.OPENROUTER_MODEL_WRITE,
         lite: env.OPENROUTER_MODEL_LITE,
+        cluster: env.OPENROUTER_MODEL_WRITE,
       },
       rpm: 18,
       rpd: 45,

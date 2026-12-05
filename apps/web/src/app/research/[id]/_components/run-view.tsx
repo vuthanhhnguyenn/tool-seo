@@ -8,7 +8,7 @@ import { button, primary, Problem } from "../../../_components/ui";
 import { BUSY, RUN_STATUS } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
-import { STEPS, stepStates } from "../_utils/view";
+import { STEPS, stepStates, type StepState } from "../_utils/view";
 import { BudgetGate } from "./budget-gate";
 import { ClusterList } from "./cluster-list";
 import { KeywordTable } from "./keyword-table";
@@ -165,6 +165,8 @@ export function RunView({ runId }: { runId: number }) {
             </li>
           ))}
         </ol>
+        <p className="hint">{nextStep(d)}</p>
+        <Progress states={stepStates(d.run.status, searched)} busy={isBusy(d)} />
         {d.run.error && <Problem message={d.run.error} />}
         {detail.error && <Problem message={detail.error} />}
         {problem && <Problem message={problem} />}
@@ -193,6 +195,28 @@ export function RunView({ runId }: { runId: number }) {
       </section>
     </>
   );
+}
+
+/** Thin bar under the steps; it breathes while a step is running. */
+function Progress({ states, busy }: { states: StepState[]; busy: boolean }) {
+  const done = states.filter((s) => s === "done").length + (states.includes("active") ? 0.5 : 0);
+  const percent = Math.round((done / states.length) * 100);
+  return (
+    <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Tiến độ lượt chạy">
+      <div className={busy ? "progress-fill progress-busy" : "progress-fill"} style={{ width: `${percent}%` }} />
+    </div>
+  );
+}
+
+/** One plain sentence on what the user should do now. */
+function nextStep(d: RunDetailDto): string {
+  const review = d.keywords.filter((k) => effective(k.status) === "review").length;
+  const extra = review > 0 ? ` Có ${review} từ "Cần xem" ở tab Từ khóa, xem hay không tùy bạn.` : "";
+  if (isBusy(d)) return "Tool đang chạy, trang tự cập nhật. Bạn có thể đóng trang rồi quay lại sau.";
+  if (d.run.status === "awaiting_budget") return "Bước tiếp: chọn số lượt tra Google bên dưới rồi bấm \"Tra và phân cụm\"." + extra;
+  if (d.run.status === "failed") return "Lượt chạy bị lỗi. Đọc lỗi bên dưới rồi thử \"Chạy lại\".";
+  if (d.clusters.length === 0) return "Chưa có cụm nào. Giữ thêm từ ở tab Từ khóa rồi chọn \"Chạy lại → Tra tiếp từ còn chờ\".";
+  return "Xong. Xem các cụm \"Nên làm\", gộp hoặc chuyển từ cho đúng ý, rồi bấm \"Tải CSV\"." + extra;
 }
 
 function MenuItem({ title, hint, onClick }: { title: string; hint: string; onClick: () => void }) {

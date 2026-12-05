@@ -9,7 +9,13 @@ import {
 import { SearchError } from '../../core/search/geekflare.client';
 import { SerpService } from '../../core/search/serp.service';
 import { dbSerpStore } from '../../core/search/search.module';
-import { clusterKeywords, type Item, ownPosition, pickHead } from './cluster';
+import {
+  clusterKeywords,
+  type Item,
+  ownPosition,
+  pickHead,
+  candidatePairs,
+} from './cluster';
 import { ClusterService } from './cluster.service';
 import { aiValue, ResearchRepo } from './research.repo';
 import { ResearchService } from './research.service';
@@ -242,6 +248,17 @@ describe('SerpStepService', () => {
     await expect(w.step.search(w.run, 1)).rejects.toThrow();
   });
 
+  it('skips the slow question lookup when Google Ads ideas are there', async () => {
+    const search = good();
+    const related = jest.fn();
+    const w = world(search, related);
+    w.repo.addKeywords(w.run, [{ text: 'từ google ads', source: 'ads' }]);
+    w.add('a');
+    await w.step.search(w.run, 2);
+    expect(related).not.toHaveBeenCalled();
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
   it('counts the seed question try and leaves the rest pending', async () => {
     const search = good();
     const related = jest.fn().mockResolvedValue({
@@ -292,7 +309,8 @@ describe('SerpStepService', () => {
     const w = world(search);
     w.add('a', 'b', 'c');
     await w.step.search(w.run, 4);
-    expect(search).toHaveBeenCalledTimes(2);
+    // Lookups already in flight may also fail; failed lookups cost nothing.
+    expect(search.mock.calls.length).toBeLessThanOrEqual(3);
     expect(w.states()).toEqual(['done', 'pending', 'pending']);
     expect(w.repo.run(w.run)?.notes.join(' ')).toContain('hết điểm');
   });
@@ -333,6 +351,48 @@ describe('ClusterService', () => {
     ]);
     expect(w.repo.keywords(w.run)[2].clusterId.ai).toBeNull();
     expect(w.repo.run(w.run)?.status).toBe('done');
+  });
+
+  it('ignores marketplaces and social sites when comparing results', async () => {
+    const shops = [
+      'https://shopee.vn/a',
+      'https://shopee.vn/b',
+      'https://www.lazada.vn/c',
+      'https://tiki.vn/d',
+      'https://m.facebook.com/e',
+      'https://www.tiktok.com/f',
+      'https://www.youtube.com/g',
+      'https://sendo.vn/h',
+    ];
+    const page = (url: string, i: number) => ({
+      url,
+      title: 't',
+      snippet: '',
+      position: i + 1,
+    });
+    const search = jest.fn((q: string) =>
+      Promise.resolve({
+        results: [...shops, ...u(...(q === 'a' ? [1, 2] : [3, 4]))].map(page),
+        creditsLeft: 100,
+      }),
+    );
+    const w = world(search);
+    w.add('a', 'b');
+    for (const q of ['a', 'b']) await w.serp.get(q);
+    for (const k of w.repo.keywords(w.run))
+      w.repo.updateKeyword(k.id, { serpState: 'done' });
+    const call = jest.fn((o: { task: string }) =>
+      Promise.resolve(
+        o.task === 'cl-pair'
+          ? { merge: true, reason: 'giống' }
+          : { name: 'x', intent: 'commercial', reason: 'r', evidence: [] },
+      ),
+    );
+    await new ClusterService(w.repo, w.serp, fakeCatalog(), {
+      call,
+    } as never).cluster(w.run);
+    expect(w.repo.clusters(w.run)).toHaveLength(2);
+    expect(call.mock.calls.some(([o]) => o.task === 'cl-pair')).toBe(false);
   });
 
   it('reports lost edits before a rerun', async () => {
@@ -413,5 +473,26 @@ describe('restarted search job', () => {
     expect(w.step.alreadySearched(w.run)).toBe(true);
     w.repo.setStatus(w.run, 'searching');
     expect(w.step.alreadySearched(w.run)).toBe(false);
+  });
+});
+
+describe('candidatePairs', () => {
+  it('lists the pairs the AI may be asked about: 4 to 6 shared pages', () => {
+    const item = (id: number, pages: number[]) => ({
+      id,
+      urls: u(...pages),
+      volume: null,
+      rank: id,
+    });
+    const pairs = candidatePairs([
+      item(1, range(1, 10)),
+      item(2, range(5, 14)),
+      item(3, range(1, 10)),
+      item(4, range(50, 59)),
+    ]);
+    expect(pairs.map(([x, y]) => [x.id, y.id])).toEqual([
+      [1, 2],
+      [2, 3],
+    ]);
   });
 });

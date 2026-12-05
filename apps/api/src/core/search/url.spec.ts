@@ -1,5 +1,5 @@
 import { allocate } from './budget';
-import { normalizeUrl, overlap } from './url';
+import { isMarketplaceOrSocial, normalizeUrl, overlap } from './url';
 
 describe('normalizeUrl', () => {
   it('drops protocol, www, query, hash and trailing slash', () => {
@@ -41,5 +41,26 @@ describe('allocate', () => {
   });
   it('returns nothing for a cap of 0', () => {
     expect(allocate([item(1, 1)], 0)).toEqual([]);
+  });
+});
+
+describe('isMarketplaceOrSocial', () => {
+  it('flags marketplaces and social sites, including subdomains', () => {
+    for (const u of [
+      'https://shopee.vn/thung-carton-i.1.2',
+      'https://www.lazada.vn/products/x',
+      'https://m.facebook.com/groups/1',
+      'https://vt.tiktok.com/abc',
+      'https://www.youtube.com/watch?v=1',
+    ])
+      expect([u, isMarketplaceOrSocial(u)]).toEqual([u, true]);
+  });
+
+  it('keeps ordinary sites, even with a similar name', () => {
+    for (const u of [
+      'https://hupuna.com/thung-carton',
+      'https://baobishopee.vn/a',
+    ])
+      expect([u, isMarketplaceOrSocial(u)]).toEqual([u, false]);
   });
 });

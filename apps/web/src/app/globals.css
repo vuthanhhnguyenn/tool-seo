@@ -2,19 +2,22 @@
 
 /* Design tokens of the whole project. Source and usage: docs/design/README.md */
 :root {
-  --page: #171821;
-  --surface: #21222d;
-  --raised: #2b2b36;
-  --line: #34353f;
-  --text: #ffffff;
-  --muted: #a0a1a7;
-  --accent: #a9dfd8;
-  --on-accent: #171821;
-  --orange: #fcb859;
-  --blue: #28aeeb;
+  /* hupuna.com theme: --primary-color #06539f, navy #17335f, yellow #ffc107, red #ED2C4F */
+  --page: #f3f4f7;
+  --surface: #ffffff;
+  --raised: #f7f8fa;
+  --line: #e5e7eb;
+  --text: #333333;
+  --muted: #6b7280;
+  --accent: #06539f;
+  --on-accent: #ffffff;
+  --navy: #17335f;
+  --yellow: #ffc107;
+  --orange: #a16207;
+  --blue: #1d6fd1;
   --pink: #f2c8ed;
-  --danger: #ff8a8a;
-  color-scheme: dark;
+  --danger: #d61f42;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -25,6 +28,8 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
+  --color-navy: var(--navy);
+  --color-yellow: var(--yellow);
   --color-orange: var(--orange);
   --color-blue: var(--blue);
   --color-pink: var(--pink);
@@ -40,7 +45,7 @@
   body {
     background: var(--page);
     color: var(--text);
-    font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
   }
   th {
     color: var(--muted);
@@ -60,6 +65,7 @@
   .card {
     background: var(--surface);
     border: 1px solid var(--line);
+    box-shadow: 0 1px 3px rgb(23 51 95 / 0.06);
     border-radius: 0.75rem;
     padding: 1.25rem;
   }
@@ -89,7 +95,7 @@
     color: var(--on-accent);
   }
   .field {
-    background: var(--page);
+    background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 0.5rem;
     padding: 0.375rem 0.625rem;
@@ -273,6 +279,77 @@
     overflow-y: auto;
   }
   .panel::backdrop {
-    background: rgb(0 0 0 / 0.55);
+    background: rgb(23 51 95 / 0.35);
+  }
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    background: var(--surface);
+  }
+  .group-box {
+    border: 1px solid var(--line);
+    border-radius: 0.625rem;
+    overflow: hidden;
+  }
+  .group-box > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--raised);
+  }
+  .group-box .table td {
+    padding: 0.5rem 0.75rem;
+  }
+  .group-box .table tr:last-child td {
+    border-bottom: 0;
+  }
+  .table .action {
+    width: 1%;
+    white-space: nowrap;
+    text-align: right;
+  }
+  .link {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .link:hover {
+    color: var(--accent);
+  }
+  .progress {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 0.6s ease;
+  }
+  .progress-busy {
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  .hint {
+    border-left: 3px solid var(--yellow);
+    background: #fff8e1;
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
   }
 }

@@ -86,3 +86,30 @@ describe('providersFromEnv', () => {
       )[0].extraBody,
     ).toMatchObject({ provider: { require_parameters: true } }));
 });
+
+describe('ProviderChain cooldown', () => {
+  it('skips a failing provider for 5 minutes, then tries it again', async () => {
+    let now = 0;
+    const a = p(async () => {
+      throw new LlmError('HTTP', 'timeout');
+    });
+    const b = p(async () => 'ok');
+    const chain = new ProviderChain([a, b], () => now);
+    await chain.generate(req);
+    await chain.generate(req);
+    expect([a.n, b.n]).toEqual([1, 2]);
+    now = 5 * 60_000;
+    await chain.generate(req);
+    expect(a.n).toBe(2);
+  });
+
+  it('still tries a resting provider when every provider is resting', async () => {
+    const a = p(async () => {
+      throw new LlmError('HTTP', 'down');
+    });
+    const chain = new ProviderChain([a], () => 0);
+    await expect(chain.generate(req)).rejects.toThrow('down');
+    await expect(chain.generate(req)).rejects.toThrow('down');
+    expect(a.n).toBe(2);
+  });
+});

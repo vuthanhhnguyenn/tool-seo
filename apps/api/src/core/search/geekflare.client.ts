@@ -51,14 +51,17 @@ export class GeekflareClient {
   private async post(
     body: object,
     attempts: number,
+    timeoutMs = 90_000,
   ): Promise<{ data: unknown; creditsLeft: number | null }> {
     if (!this.apiKey.trim())
       throw new SearchError('NO_KEY', 'Chưa có GEEKFLARE_API_KEY');
     let reason = '';
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const wait = this.last + GAP_MS - this.now();
+      // The slot is taken before waiting, so calls made at the same time stay a second apart.
+      const start = Math.max(this.now(), this.last + GAP_MS);
+      this.last = start;
+      const wait = start - this.now();
       if (wait > 0) await this.sleep(wait);
-      this.last = this.now();
       let res: Response;
       try {
         res = await this.fetchImpl(URL_SEARCH, {
@@ -68,7 +71,7 @@ export class GeekflareClient {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(90_000),
+          signal: AbortSignal.timeout(timeoutMs),
         });
       } catch {
         reason = 'không kết nối được';
@@ -114,6 +117,7 @@ export class GeekflareClient {
     const { data, creditsLeft } = await this.post(
       { query, location: 'vn', serp: true },
       1,
+      15_000,
     );
     const d = serpData.parse(data);
     return {

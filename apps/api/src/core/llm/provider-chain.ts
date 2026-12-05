@@ -5,21 +5,37 @@ import {
   type LlmResponse,
 } from './llm.type';
 
+/** A provider that just failed is skipped this long, so each call does not wait on it again. */
+const REST_MS = 5 * 60_000;
+
 /** Tries providers in order; moves on only when a provider is out of quota or failing. */
 export class ProviderChain implements LlmProvider {
-  constructor(private readonly providers: LlmProvider[]) {}
+  private readonly restUntil = new Map<LlmProvider, number>();
+
+  constructor(
+    private readonly providers: LlmProvider[],
+    private readonly now: () => number = Date.now,
+  ) {}
 
   async generate(req: LlmRequest): Promise<LlmResponse> {
+    const awake = this.providers.filter(
+      (p) => (this.restUntil.get(p) ?? 0) <= this.now(),
+    );
+    // When every provider is resting, trying them is better than failing outright.
+    const order = awake.length > 0 ? awake : this.providers;
     let last: unknown = new LlmError('HTTP', 'Không có nhà cung cấp AI nào');
-    for (const p of this.providers) {
+    for (const p of order) {
       try {
-        return await p.generate(req);
+        const answer = await p.generate(req);
+        this.restUntil.delete(p);
+        return answer;
       } catch (error) {
         last = error;
         const movable =
           error instanceof LlmError &&
           (error.code === 'RATE_LIMITED' || error.code === 'HTTP');
         if (!movable) throw error;
+        this.restUntil.set(p, this.now() + REST_MS);
       }
     }
     throw last;

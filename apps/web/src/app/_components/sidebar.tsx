@@ -15,8 +15,10 @@ export function Sidebar() {
   const path = usePathname();
   if (path === "/login") return null;
   return (
-    <nav aria-label="Điều hướng chính" className="flex shrink-0 flex-col gap-2 border-r p-3 md:w-60 md:p-5">
-      <p className="mb-3 hidden text-lg font-semibold md:block">SEO Hupuna</p>
+    <nav aria-label="Điều hướng chính" className="flex shrink-0 flex-col gap-2 bg-navy p-3 text-white md:w-60 md:p-5">
+      <p className="mb-3 hidden text-lg font-semibold italic md:block">
+        Hupuna <span className="font-normal not-italic text-white/70">SEO</span>
+      </p>
       {ITEMS.map((item) => {
         const active = item.href === "/" ? path === "/" : path.startsWith(item.href);
         return (
@@ -27,7 +29,7 @@ export function Sidebar() {
             aria-label={item.label}
             title={item.label}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
-              active ? "bg-accent text-on-accent font-semibold" : "text-muted hover:bg-surface"
+              active ? "bg-yellow text-navy font-semibold" : "text-white/80 hover:bg-white/10"
             }`}
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

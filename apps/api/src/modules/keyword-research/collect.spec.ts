@@ -176,6 +176,14 @@ describe('CollectService with Google Ads ideas', () => {
     expect(repo.run(run)?.notes.join(' ')).toContain('0.09');
   });
 
+  it('falls back to AI variants when Google Ads has nothing worth keeping', async () => {
+    const ideas = jest.fn().mockResolvedValue({ cost: 0.09, ideas: [] });
+    const { repo, service, run, call } = setup(ideas);
+    await service.collect(run);
+    expect(call).toHaveBeenCalled();
+    expect(repo.run(run)?.notes.join(' ')).toContain('kiểm tra chính tả');
+  });
+
   it('falls back to AI variants when the ideas call fails', async () => {
     const ideas = jest
       .fn()

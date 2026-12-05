@@ -8,7 +8,8 @@ import {
 import { RateLimiter } from './rate-limiter';
 
 const MAX_429 = 3;
-const TIMEOUT_MS = 90_000;
+// A healthy answer takes a few seconds; waiting longer only delays the fallback.
+const TIMEOUT_MS = 30_000;
 
 type MessagesResponse = {
   content?: { type: string; input?: unknown }[];

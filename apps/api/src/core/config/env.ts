@@ -14,6 +14,7 @@ const envSchema = z.object({
   CLAUDE_BASE_URL: z.string().default('https://hhtechapi.com'),
   CLAUDE_MODEL_WRITE: z.string().default('claude-haiku-5-5'),
   CLAUDE_MODEL_LITE: z.string().default('claude-haiku-5-5'),
+  CLAUDE_MODEL_CLUSTER: z.string().default('claude-sonnet-5-5'),
   GROQ_API_KEY: z.string().default(''),
   OPENROUTER_API_KEY: z.string().default(''),
   GROQ_MODEL_WRITE: z.string().default('openai/gpt-oss-120b'),

@@ -68,6 +68,13 @@ export class CollectService {
         runId,
         `Google Ads gợi ý ${ideas.length} từ, giữ ${kept.length} từ có từ ${MIN_VOLUME} lượt tìm/tháng (phí $${cost})`,
       );
+      if (kept.length === 0) {
+        this.repo.note(
+          runId,
+          'Google Ads không có từ nào đủ lượt tìm, dùng AI sinh từ. Hãy kiểm tra chính tả từ gốc.',
+        );
+        return null;
+      }
       const all = new Map(ideas.map((i) => [normKey(i.keyword), i.volume]));
       return new Map([
         ...kept.map((i) => [i.keyword, i.volume] as const),

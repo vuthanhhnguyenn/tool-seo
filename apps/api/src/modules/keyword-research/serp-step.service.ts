@@ -11,6 +11,8 @@ const CREDITS_PER_LOOKUP = 2;
 const MIN_RESULTS = 5;
 const ASKED = 'Đã thử hỏi câu liên quan cho từ gốc';
 const usable = (count: number) => (count >= MIN_RESULTS ? 'done' : 'failed');
+/** Requests in flight; the client still starts at most one per second. */
+const PARALLEL = 4;
 
 @Injectable()
 export class SerpStepService {
@@ -35,7 +37,9 @@ export class SerpStepService {
     const run = this.mustRun(runId);
     const wanted = this.wanted(runId);
     const cached = wanted.filter((k) => this.serp.isFresh(k.text)).length;
-    const seedTries = run.notes.includes(ASKED) ? 0 : run.seeds.length;
+    const hasAds = this.repo.keywords(runId).some((k) => k.source === 'ads');
+    const seedTries =
+      run.notes.includes(ASKED) || hasAds ? 0 : run.seeds.length;
     const need = wanted.length - cached + seedTries;
     return {
       need,
@@ -105,11 +109,20 @@ export class SerpStepService {
       this.repo.updateKeyword(k.id, { serpState: 'pending' });
 
     let broke = false;
-    for (const k of picked) {
-      if (broke || left <= 0) break;
+    const queue = [...picked];
+    const worker = async () => {
+      for (;;) {
+        if (broke || left <= 0) return;
+        const k = queue.shift();
+        if (!k) return;
+        // Reserved before the call, so parallel workers never spend past the approval.
+        left--;
+        await lookup(k);
+      }
+    };
+    const lookup = async (k: KeywordRow) => {
       try {
         const r = await this.serp.get(k.text);
-        left--;
         this.repo.updateKeyword(k.id, {
           serpState: usable(r.results.length),
         });
@@ -123,19 +136,21 @@ export class SerpStepService {
               : `Dừng tra: ${error.message}`,
           );
         } else {
-          left--;
           this.repo.updateKeyword(k.id, { serpState: 'failed' });
           this.repo.note(runId, `Tra lỗi: "${k.text}"`);
         }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: PARALLEL }, worker));
     this.repo.setStatus(runId, 'clustering');
   }
 
   /** One try per seed for "people also ask"; the results wait for the user's review. */
   private async askSeeds(runId: number, lookups: number): Promise<number> {
     const run = this.mustRun(runId);
-    if (run.notes.includes(ASKED) || lookups === 0) return lookups;
+    // Google Ads ideas already cover what people search; this slow lookup mostly fails anyway.
+    const hasAds = this.repo.keywords(runId).some((k) => k.source === 'ads');
+    if (run.notes.includes(ASKED) || lookups === 0 || hasAds) return lookups;
     let left = lookups;
     for (const seed of run.seeds) {
       if (left <= 0) break;
