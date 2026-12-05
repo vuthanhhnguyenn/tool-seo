@@ -8,3 +8,6 @@ node_modules
 apps/api/data
 .superpowers
 context.txt
+
+# Python writer runs on the developer machine only
+apps/writer
