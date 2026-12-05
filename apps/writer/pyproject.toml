@@ -1,0 +1,22 @@
+[project]
+name = "seo-writer"
+version = "0.1.0"
+description = "Outline and article writer service"
+requires-python = ">=3.13"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "anthropic",
+  "pydantic",
+  "pydantic-settings",
+  "httpx",
+  "markdown-it-py",
+  "nh3",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

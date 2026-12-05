@@ -8,3 +8,7 @@ dist
 apps/api/data/
 coverage
 .superpowers
+apps/writer/data/
+apps/writer/.venv/
+__pycache__/
+.pytest_cache/
