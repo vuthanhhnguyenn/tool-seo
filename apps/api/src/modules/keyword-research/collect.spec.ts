@@ -106,7 +106,9 @@ describe('CollectService', () => {
     ]);
     expect(call).toHaveBeenCalledTimes(3);
     expect(repo.run(run)?.notes.join(' ')).toContain('thùng gỗ');
-    expect(repo.run(run)?.notes.join(' ')).toMatch(/Thời gian: thu thập \d+ giây/);
+    expect(repo.run(run)?.notes.join(' ')).toMatch(
+      /Thời gian: thu thập \d+ giây/,
+    );
   });
 
   it('forbids place names when no delivery area is set', async () => {

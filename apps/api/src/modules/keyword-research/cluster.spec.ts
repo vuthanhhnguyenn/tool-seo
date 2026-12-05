@@ -243,6 +243,15 @@ describe('SerpStepService', () => {
     await expect(w.step.search(w.run, 31)).rejects.toThrow('30');
   });
 
+  it('restarts progress when Google lookup begins after phase one', async () => {
+    const w = world(good());
+    w.add('a');
+    w.repo.progress(w.run, 100, 'Xong pha mot');
+    w.repo.setStatus(w.run, 'awaiting_budget');
+    await w.step.search(w.run, 0);
+    expect(w.repo.run(w.run)?.progress).toBeLessThan(100);
+  });
+
   it('only runs after the filter is waiting for approval', async () => {
     const w = world(good());
     await expect(w.step.search(w.run, 1)).rejects.toThrow();

@@ -157,6 +157,7 @@ export class ResearchService {
         message: `Chạy lại sẽ mất ${lost} mục bạn đã sửa`,
         lostEdits: lost,
       });
+    this.repo.resetProgress(runId);
     // A cluster rerun starts from what is on screen, so unchecked words keep their place.
     if (step === 'cluster') {
       for (const k of this.repo.keywords(runId))

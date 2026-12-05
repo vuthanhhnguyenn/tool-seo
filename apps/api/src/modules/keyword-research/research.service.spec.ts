@@ -32,6 +32,7 @@ function world() {
   repo.updateKeyword(other.id, { clusterId: aiValue(second) });
   return {
     repo,
+    run,
     service: new ResearchService(repo),
     head,
     high,
@@ -52,5 +53,16 @@ describe('ResearchService.editKeyword', () => {
     const w = world();
     w.service.editKeyword(w.low.id, { clusterId: w.second }, 'u');
     expect(effective(w.repo.cluster(w.first)!.headKeywordId)).toBe(w.head.id);
+  });
+});
+
+describe('ResearchService.prepareRerun', () => {
+  it('restarts progress before rerunning filter or cluster', () => {
+    for (const step of ['filter', 'cluster'] as const) {
+      const w = world();
+      w.repo.progress(w.run, 100, 'Xong pha truoc');
+      w.service.prepareRerun(w.run, step, true);
+      expect(w.repo.run(w.run)?.progress).toBe(0);
+    }
   });
 });

@@ -113,7 +113,9 @@ describe('FilterService', () => {
     ]);
     expect(idsOf(call.mock.calls[0][0])).not.toContain(first.id);
     expect(m.repo.run(m.run)?.status).toBe('awaiting_budget');
-    expect(m.repo.run(m.run)?.notes.join(' ')).toMatch(/Thời gian: lọc \d+ giây/);
+    expect(m.repo.run(m.run)?.notes.join(' ')).toMatch(
+      /Thời gian: lọc \d+ giây/,
+    );
   });
 
   it('keeps low volume words for the AI to judge', async () => {

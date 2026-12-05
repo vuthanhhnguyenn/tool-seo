@@ -107,6 +107,7 @@ export class SerpStepService {
     // A queued job arrives already approved.
     if (this.mustRun(runId).status !== 'searching')
       this.approve(runId, lookups);
+    this.repo.resetProgress(runId);
     let left = lookups;
     const wanted = this.wanted(runId);
     // Anything already cached is checked for free, group member or not.

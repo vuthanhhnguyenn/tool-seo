@@ -83,6 +83,15 @@ export class ResearchRepo {
       .run();
   }
 
+  resetProgress(id: number): void {
+    this.progressValues.delete(id);
+    this.db
+      .update(researchRuns)
+      .set({ progress: 0 })
+      .where(eq(researchRuns.id, id))
+      .run();
+  }
+
   note(id: number, ...lines: string[]): void {
     const run = this.run(id);
     if (!run || lines.length === 0) return;
