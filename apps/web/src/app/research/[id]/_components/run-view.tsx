@@ -9,7 +9,7 @@ import { BUSY, RUN_STATUS } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
-import type { View } from "../_utils/workspace";
+import { lostOnRecluster, type View } from "../_utils/workspace";
 import { BudgetGate } from "./budget-gate";
 import { Workspace } from "./workspace";
 
@@ -115,6 +115,11 @@ export function RunView({ runId }: { runId: number }) {
     }
   }
 
+  async function reopen(lost: number) {
+    if (lost > 0 && !window.confirm(`Phân cụm lại sau khi kiểm chứng sẽ mất ${lost} mục bạn đã sửa. Vẫn kiểm chứng thêm?`)) return;
+    await send(`research/runs/${runId}/reopen`, "POST");
+  }
+
   const d = detail.data;
   if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : <p>Đang tải...</p>;
   const waiting = d.keywords.some((k) => effective(k.status) === "keep" && k.serpState !== "done");
@@ -142,7 +147,7 @@ export function RunView({ runId }: { runId: number }) {
                 <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} />
                 {searched && <MenuItem title="Phân cụm lại" hint="Không tốn điểm" onClick={() => rerun("cluster")} />}
                 {(d.run.status === "done" || d.run.status === "failed") && waiting && (
-                  <MenuItem title="Kiểm chứng thêm" hint="Tra Google các từ còn chờ" onClick={() => send(`research/runs/${runId}/reopen`, "POST")} />
+                  <MenuItem title="Kiểm chứng thêm" hint="Tra Google các từ còn chờ" onClick={() => reopen(lostOnRecluster(d))} />
                 )}
                 <VolumeFetch runId={runId} missing={d.keywords.filter((k) => effective(k.status) !== "drop" && k.volume === null).length} done={() => setVersion((v) => v + 1)} />
                 <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />

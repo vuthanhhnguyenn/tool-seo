@@ -1,6 +1,6 @@
-import type { KeywordDto } from "@seo/shared";
+import type { ClusterDto, KeywordDto } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { proof, visible } from "./workspace";
+import { lostOnRecluster, proof, visible } from "./workspace";
 
 const value = <T,>(ai: T) => ({ ai, edited: null, editedBy: null, editedAt: null });
 const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): KeywordDto => ({
@@ -30,5 +30,11 @@ describe("keyword workspace", () => {
   it("filters quiet words and sorts unknown volume below zero", () => {
     expect(visible(list, 1, ["quiet"], "", { by: "volume", down: true }).map((k) => k.id)).toEqual([2, 3]);
     expect(visible(list, "drop", [], "", null).map((k) => k.id)).toEqual([4]);
+  });
+
+  it("counts the edits that grouping again would overwrite", () => {
+    const moved = word(5, "e", { clusterId: { ai: 1, edited: 2, editedBy: "u", editedAt: "t" } });
+    const renamed = { name: { ai: "x", edited: "y", editedBy: "u", editedAt: "t" }, intent: value(null), headKeywordId: value(1) } as unknown as ClusterDto;
+    expect(lostOnRecluster({ keywords: [...list, moved], clusters: [renamed] })).toBe(2);
   });
 });

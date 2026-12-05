@@ -1,5 +1,5 @@
 // What the keyword workspace shows: which words, in which order, and how sure each one is.
-import { effective, type KeywordDto } from "@seo/shared";
+import { effective, isEdited, type KeywordDto, type RunDetailDto } from "@seo/shared";
 
 /** A view is the whole list, one side list, or the id of a cluster. */
 export type View = "all" | "review" | "drop" | "notes" | number;
@@ -47,4 +47,11 @@ export function visible(keywords: KeywordDto[], view: View, chips: Chip[], searc
       : // A word without a number goes below zero, so it is never read as a measured zero.
         way * ((a.volume ?? -1) - (b.volume ?? -1)),
   );
+}
+
+/** Edits that grouping the words again would overwrite. */
+export function lostOnRecluster(d: Pick<RunDetailDto, "keywords" | "clusters">): number {
+  const moved = d.keywords.filter((k) => isEdited(k.clusterId)).length;
+  const changed = d.clusters.filter((c) => isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)).length;
+  return moved + changed;
 }

@@ -213,7 +213,8 @@ export function Workspace({ detail, groups, view, show, send, sendMany }: Props)
                 <button type="button" className={button} onClick={() => patch(() => ({ status: "drop" }))}>
                   Loại
                 </button>
-                {clusters.length > 0 && (
+                {/* Moves made before the run is done would be overwritten by the real grouping. */}
+                {detail.run.status === "done" && clusters.length > 0 && (
                   <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
                     <option value="">Chuyển sang cụm…</option>
                     {clusters.map(({ cluster: c }) => (
@@ -223,7 +224,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany }: Props)
                     ))}
                   </select>
                 )}
-                {current && chosen.length === 1 && (
+                {detail.run.status === "done" && current && chosen.length === 1 && (
                   <button type="button" className={button} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
                     Đặt làm từ chính
                   </button>
