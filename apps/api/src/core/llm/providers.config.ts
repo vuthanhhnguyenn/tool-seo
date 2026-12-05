@@ -1,8 +1,11 @@
 import type { Env } from '../config/env';
 import type { ProviderConfig } from './llm.type';
 
-/** Claude first, then Groq, then OpenRouter; a provider without key is skipped. */
+/** Claude first, then Gemini, Groq, OpenRouter; a provider without key is skipped. */
 export function providersFromEnv(env: Env): ProviderConfig[] {
+  const groqIsReasoning =
+    /gpt-oss/i.test(env.GROQ_MODEL_LITE) &&
+    /gpt-oss/i.test(env.GROQ_MODEL_WRITE);
   const all: ProviderConfig[] = [
     {
       name: 'claude',
@@ -17,6 +20,19 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
       rpm: 30,
     },
     {
+      name: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiKey: env.GEMINI_API_KEY,
+      models: {
+        write: env.GEMINI_MODEL_WRITE,
+        lite: env.GEMINI_MODEL_LITE,
+        cluster: env.GEMINI_MODEL_WRITE,
+        judge: env.GEMINI_MODEL_LITE,
+      },
+      rpm: 15,
+      rpd: 1400,
+    },
+    {
       name: 'groq',
       baseUrl: 'https://api.groq.com/openai/v1',
       apiKey: env.GROQ_API_KEY,
@@ -27,10 +43,9 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
         judge: env.GROQ_MODEL_LITE,
       },
       rpm: 25,
-      tpm: 7000,
+      tpm: 11000,
       rpd: 950,
-      // gpt-oss reasons before answering; low effort leaves room for the JSON answer.
-      extraBody: { reasoning_effort: 'low' },
+      ...(groqIsReasoning ? { extraBody: { reasoning_effort: 'low' } } : {}),
     },
     {
       name: 'openrouter',
@@ -53,7 +68,7 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
   const usable = all.filter((p) => p.apiKey.trim());
   if (usable.length === 0)
     throw new Error(
-      'Chưa có API key AI nào (CLAUDE_API, GROQ_API_KEY hoặc OPENROUTER_API_KEY)',
+      'Chưa có API key AI nào (CLAUDE_API, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY)',
     );
   return usable;
 }

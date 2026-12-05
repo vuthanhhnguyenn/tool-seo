@@ -34,7 +34,7 @@ export class LlmError extends Error {
 }
 
 export type ProviderConfig = {
-  name: 'claude' | 'groq' | 'openrouter';
+  name: 'claude' | 'gemini' | 'groq' | 'openrouter';
   baseUrl: string;
   apiKey: string;
   models: Record<ModelTier, string>;

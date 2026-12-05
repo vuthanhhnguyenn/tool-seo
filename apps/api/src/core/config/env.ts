@@ -18,10 +18,13 @@ const envSchema = z.object({
   CLAUDE_MODEL_LITE: z.string().default('claude-haiku-5-5'),
   CLAUDE_MODEL_CLUSTER: z.string().default('claude-sonnet-5-5'),
   CLAUDE_MODEL_JUDGE: z.string().default('claude-sonnet-5-5'),
+  GEMINI_API_KEY: z.string().default(''),
+  GEMINI_MODEL_WRITE: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL_LITE: z.string().default('gemini-2.5-flash'),
   GROQ_API_KEY: z.string().default(''),
   OPENROUTER_API_KEY: z.string().default(''),
   GROQ_MODEL_WRITE: z.string().default('openai/gpt-oss-120b'),
-  GROQ_MODEL_LITE: z.string().default('openai/gpt-oss-20b'),
+  GROQ_MODEL_LITE: z.string().default('openai/gpt-oss-120b'),
   OPENROUTER_MODEL_WRITE: z
     .string()
     .default('nvidia/nemotron-3.5-super-vl:free'),

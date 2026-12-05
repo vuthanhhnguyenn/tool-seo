@@ -98,11 +98,13 @@ export class OpenAiCompatProvider implements LlmProvider {
       )
         limiter.correct(remaining, reset);
 
-      if (res.status === 429) {
+      if (res.status === 429 || res.status === 502 || res.status === 503) {
         if (attempt + 1 >= MAX_429)
           throw new LlmError(
-            'RATE_LIMITED',
-            `${this.cfg.name}: hết hạn mức (429)`,
+            res.status === 429 ? 'RATE_LIMITED' : 'HTTP',
+            res.status === 429
+              ? `${this.cfg.name}: hết hạn mức (429)`
+              : `${this.cfg.name}: HTTP ${res.status}`,
           );
         const after = Number(res.headers.get('retry-after'));
         await this.sleep(

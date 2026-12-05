@@ -1,0 +1,1 @@
+ALTER TABLE `competitor_pages` ADD `meta_description` text;
