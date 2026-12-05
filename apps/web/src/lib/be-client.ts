@@ -2,13 +2,59 @@
 import { ErrorResponseSchema } from "@seo/shared";
 
 export async function callBe<T>(schema: { parse(data: unknown): T }, path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/be/${path}`, { cache: "no-store", ...init });
-  const data: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = ErrorResponseSchema.safeParse(data);
-    throw new Error(error.success ? error.data.message : `BE trả về lỗi ${response.status}`);
+  const method = (init?.method ?? "GET").toUpperCase();
+  const attempts = method === "GET" ? 3 : 1;
+  let lastNetworkError: unknown = null;
+
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const controller = new AbortController();
+    const timeout = globalThis.setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(`/api/be/${path}`, {
+        cache: "no-store",
+        ...init,
+        signal: controller.signal,
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = ErrorResponseSchema.safeParse(data);
+        const nestErrorMessage =
+          typeof data === "object" &&
+          data !== null &&
+          "message" in data &&
+          typeof data.message === "string"
+            ? data.message
+            : null;
+        throw new Error(
+          error.success
+            ? error.data.message
+            : nestErrorMessage ?? `BE trả về lỗi ${response.status}`,
+        );
+      }
+      return schema.parse(data);
+    } catch (cause) {
+      lastNetworkError = cause;
+      const networkFailure =
+        cause instanceof TypeError ||
+        (cause instanceof DOMException && cause.name === "AbortError");
+      if (networkFailure && attempt < attempts - 1) {
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 500 * (attempt + 1)));
+        continue;
+      }
+      if (networkFailure) {
+        throw new Error(
+          "Không kết nối được backend. Kiểm tra API đang chạy tại http://localhost:4000, Redis và cấu hình BE_API_KEY.",
+        );
+      }
+      throw cause;
+    } finally {
+      globalThis.clearTimeout(timeout);
+    }
   }
-  return schema.parse(data);
+
+  throw lastNetworkError instanceof Error
+    ? lastNetworkError
+    : new Error("Không kết nối được backend.");
 }
 
 export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : "Lỗi không xác định");

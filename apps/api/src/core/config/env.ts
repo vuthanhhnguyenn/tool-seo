@@ -8,14 +8,19 @@ const envSchema = z.object({
   // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
   SITE_URL: z.string().default('https://hupuna.com'),
   GEEKFLARE_API_KEY: z.string().default(''),
+  DATAFORSEO_LOGIN: z.string().default(''),
+  DATAFORSEO_PASSWORD: z.string().default(''),
   CLAUDE_API: z.string().default(''),
   CLAUDE_BASE_URL: z.string().default('https://hhtechapi.com'),
   CLAUDE_MODEL_WRITE: z.string().default('claude-haiku-5-5'),
   CLAUDE_MODEL_LITE: z.string().default('claude-haiku-5-5'),
+  GEMINI_API_KEY: z.string().default(''),
+  GEMINI_MODEL_WRITE: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL_LITE: z.string().default('gemini-2.5-flash'),
   GROQ_API_KEY: z.string().default(''),
   OPENROUTER_API_KEY: z.string().default(''),
   GROQ_MODEL_WRITE: z.string().default('openai/gpt-oss-120b'),
-  GROQ_MODEL_LITE: z.string().default('openai/gpt-oss-20b'),
+  GROQ_MODEL_LITE: z.string().default('openai/gpt-oss-120b'),
   OPENROUTER_MODEL_WRITE: z
     .string()
     .default('nvidia/nemotron-3.5-super-vl:free'),
