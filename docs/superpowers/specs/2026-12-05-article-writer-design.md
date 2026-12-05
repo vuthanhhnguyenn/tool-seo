@@ -125,19 +125,23 @@ Python ── SQLite riêng apps/writer/data/writer.db
 - Thời gian tối đa của hàm Vercel gói Hobby cho luồng chữ dần: đặt 300 giây, phải kiểm khi deploy.
 - Bài mẫu giọng văn (WR-51) chưa có: rule đó chỉ cảnh báo.
 
-## 12. Bổ sung: tùy chọn giọng văn và khung bài (2026-12-05, chờ duyệt)
+## 12. Bổ sung: tùy chọn giọng văn và khung bài (người dùng duyệt 2026-12-05)
 
 Người dùng muốn chỉnh sâu hơn trước khi AI lập dàn ý. Đã chọn: giọng văn mẫu sẵn kèm ô tự mô tả; số H2 và bật/tắt H3; độ dài bài.
 
 **Cách đã cân nhắc cho giọng văn:** mẫu sẵn + ô mô tả (chọn: rẻ token, đủ dùng); dán bài mẫu để AI bắt chước (sát giọng hơn, tốn token mỗi lần gọi); cả hai kèm lưu giọng riêng (thêm khoảng một task).
 
 **Tùy chọn của một bài** (`style`, lưu cùng bài, sửa được trước khi tạo lại dàn ý):
-- `tone`: `tu_van` (mặc định), `chuyen_gia`, `than_thien`, `ban_hang`. Mô tả từng giọng nằm trong `apps/writer/prompts/tones.md`.
+- `tone`: `tu_van` (mặc định), `chuyen_gia`, `than_thien`, `thuyet_phuc`. "Thuyết phục" nhấn lợi ích có số liệu từ catalog, không từ tuyệt đối, chỉ kêu gọi liên hệ khi đã có kênh liên hệ (thay cho "ngắn gọn bán hàng" vì giọng bán hàng dễ vi phạm rule). Mô tả từng giọng nằm trong `apps/writer/prompts/tones.md`.
 - `toneNote`: mô tả thêm, tối đa 300 ký tự, được coi là dữ liệu (G-12).
 - `h2Count`: 4 đến 8, hoặc để AI quyết (mặc định).
 - `allowH3`: mặc định bật.
 - `targetWords`: 800, 1200 (mặc định), 1800, hoặc tự nhập 500 đến 3000.
 
-**Ràng buộc:** xưng "Hupuna"/"bạn" không đổi; giọng nào cũng qua bộ rule và không được bịa số liệu.
+**Ràng buộc:** xưng "Hupuna"/"bạn" không đổi; giọng nào cũng qua bộ rule và không được bịa số liệu. Rule thắng ô tự mô tả; form ghi "Yêu cầu trái quy tắc sẽ bị bỏ qua".
+
+**Cảnh báo trên form:** khi `targetWords / h2Count` dưới 120 từ mỗi H2 (chỉ khi người dùng chọn số H2).
+
+**Độ dài:** độ dài người dùng chọn được ưu tiên; OL-16 (so với độ dài bài đối thủ) hạ xuống mức W.
 
 **Kiểm tra bằng code ở writer** (cộng vào danh sách lỗi của vòng sửa dàn ý): sai số H2 đã chọn; có H3 khi đã tắt; tổng `targetWords` các mục lệch quá 15% so với độ dài chọn. Mức B.
