@@ -1,0 +1,299 @@
+"use client"; // clusters on the left, the words of the chosen one on the right
+
+import { CompetitorRunsResponseSchema, effective, isEdited, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
+import { useState } from "react";
+import { useLoad } from "@/lib/use-load";
+import { button, field, primary } from "../../../_components/ui";
+import { INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
+import { clusterRows, type ClusterRow } from "../_utils/clusters";
+import { CHIPS, inView, proof, visible, type Chip, type Proof, type Sort, type View } from "../_utils/workspace";
+import { ClusterPanel } from "./cluster-panel";
+import { CompetitorButton } from "./competitor-button";
+import { KeywordPanel } from "./keyword-panel";
+import type { Send, SendMany } from "./run-view";
+
+const PROOF: Record<Proof, [string, string]> = {
+  google: ["badge badge-accent", "Google ✓"],
+  guess: ["badge badge-orange", "AI đoán"],
+  waiting: ["badge", "Chờ tra"],
+  failed: ["badge badge-danger", "Tra lỗi"],
+  none: ["", ""],
+};
+const SIDE: [View, string][] = [
+  ["all", "Tất cả từ"],
+  ["review", "Cần xem"],
+  ["drop", "Đã loại"],
+];
+
+/** The run group and every group below it. */
+function subGroups(groups: ProductGroupDto[], root: number) {
+  const ids = [root];
+  for (let i = 0; i < ids.length; i++)
+    for (const g of groups) if (g.parentId === ids[i] && !ids.includes(g.id)) ids.push(g.id);
+  return groups.filter((g) => ids.includes(g.id));
+}
+
+type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany };
+
+export function Workspace({ detail, groups, view, show, send, sendMany }: Props) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const [chips, setChips] = useState<Chip[]>([]);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [word, setWord] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=100&offset=0");
+
+  const clusters = clusterRows(detail);
+  // A cluster that disappeared (merged, rerun) falls back to the full list.
+  const current = typeof view === "number" ? clusters.find((r) => r.cluster.id === view) : undefined;
+  const shown: View = typeof view === "number" && !current ? "all" : view;
+  const rows = visible(detail.keywords, shown, chips, search, sort);
+  // Only rows on screen are changed, so a filter never hides part of a bulk edit.
+  const chosen = rows.filter((k) => picked.includes(k.id));
+  const count = (v: View) => detail.keywords.filter((k) => inView(k, v)).length;
+  const clusterName = (id: number | null) => {
+    const row = clusters.find((r) => r.cluster.id === id);
+    return row ? effective(row.cluster.name) : "";
+  };
+  const selectedWord = detail.keywords.find((k) => k.id === word);
+  const selectedCluster = detail.clusters.find((c) => c.id === editing);
+
+  const go = (v: View) => {
+    setPicked([]);
+    show(v);
+  };
+  const patch = async (body: (id: number) => unknown, ids = chosen.map((k) => k.id)) => {
+    await sendMany(ids.map((id) => ({ path: `research/keywords/${id}`, body: body(id) })));
+    setPicked([]);
+  };
+  const order = (by: Sort["by"]) => setSort((s) => (s?.by === by ? { by, down: !s.down } : { by, down: by === "volume" }));
+  const arrow = (by: Sort["by"]) => (sort?.by === by ? (sort.down ? " ▼" : " ▲") : "");
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <nav aria-label="Cụm từ khóa" className="card hidden max-h-[75vh] flex-col gap-1 overflow-y-auto lg:flex">
+        {SIDE.map(([id, label]) => (
+          <NavItem key={String(id)} label={label} count={count(id)} active={shown === id} onClick={() => go(id)} />
+        ))}
+        <p className="mt-3 px-2 text-xs font-semibold text-muted uppercase">Cụm ({clusters.length})</p>
+        {clusters.length === 0 && <p className="px-2 text-sm text-muted">Chưa có cụm.</p>}
+        {clusters.map((r) => (
+          <NavItem
+            key={r.cluster.id}
+            label={effective(r.cluster.name)}
+            count={r.members.length}
+            active={shown === r.cluster.id}
+            dot={r.members.some((k) => k.serpState === "done")}
+            flag={r.tier === "chance"}
+            onClick={() => go(r.cluster.id)}
+          />
+        ))}
+        <NavItem label="Ghi chú" count={detail.run.notes.length} active={shown === "notes"} onClick={() => go("notes")} />
+      </nav>
+
+      <section className="card flex min-w-0 flex-col gap-3">
+        <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={String(shown)} onChange={(e) => go(Number(e.target.value) || (e.target.value as View))}>
+          {SIDE.map(([id, label]) => (
+            <option key={String(id)} value={String(id)}>
+              {label} ({count(id)})
+            </option>
+          ))}
+          {clusters.map((r) => (
+            <option key={r.cluster.id} value={r.cluster.id}>
+              {effective(r.cluster.name)} ({r.members.length})
+            </option>
+          ))}
+          <option value="notes">Ghi chú ({detail.run.notes.length})</option>
+        </select>
+
+        {current && (
+          <ClusterHead
+            row={current}
+            done={detail.run.status === "done"}
+            others={clusters.filter((r) => r !== current)}
+            competitorRun={competitors.data?.items.find((r) => r.clusterId === current.cluster.id)?.id}
+            edit={() => setEditing(current.cluster.id)}
+            merge={async (target) => {
+              if (!window.confirm(`Gộp cụm này vào "${clusterName(target)}"?`)) return;
+              await patch(() => ({ clusterId: target }), current.members.map((k) => k.id));
+              show(target);
+            }}
+          />
+        )}
+
+        {shown === "notes" ? (
+          detail.run.notes.length === 0 ? (
+            <p className="text-sm text-muted">Lượt chạy này không có ghi chú.</p>
+          ) : (
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+              {detail.run.notes.map((n, i) => (
+                <li key={i}>{n.replace(/^[A-Z]{1,3}-\d+:\s*/, "")}</li>
+              ))}
+            </ul>
+          )
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="search" aria-label="Tìm từ khóa" placeholder="Tìm từ khóa" className={`${field} min-w-40 flex-1`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              {CHIPS.map(([id, label, hint]) => (
+                <button key={id} type="button" title={hint} aria-pressed={chips.includes(id)} className={button} onClick={() => setChips((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {rows.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted">{search || chips.length ? "Không có từ nào khớp bộ lọc." : "Không có từ nào."}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th className="check">
+                        <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => setPicked(e.target.checked ? rows.map((k) => k.id) : [])} />
+                      </th>
+                      <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
+                        <button type="button" onClick={() => order("text")}>Từ khóa{arrow("text")}</button>
+                      </th>
+                      <th className="num" aria-sort={sort?.by === "volume" ? (sort.down ? "descending" : "ascending") : "none"}>
+                        <button type="button" onClick={() => order("volume")}>Lượt tìm{arrow("volume")}</button>
+                      </th>
+                      <th>Kiểm chứng</th>
+                      {shown === "review" && <th>Quyết định</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((k) => {
+                      const status = effective(k.status);
+                      const [tone, text] = PROOF[proof(k)];
+                      const head = current && effective(current.cluster.headKeywordId) === k.id;
+                      return (
+                        <tr key={k.id} className="row-link" onClick={() => setWord(k.id)}>
+                          <td className="check" onClick={(e) => e.stopPropagation()}>
+                            <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
+                          </td>
+                          <td>
+                            <button type="button" className="text-left font-medium" onClick={() => setWord(k.id)}>
+                              {k.text}
+                            </button>
+                            {head && <span className="badge badge-blue ml-2">Từ chính</span>}
+                            {(isEdited(k.status) || isEdited(k.clusterId)) && <span className="badge ml-2">Đã sửa</span>}
+                            <div className="text-xs text-muted">
+                              {[SOURCE[k.source], status === "keep" ? "" : KEYWORD_STATUS[status], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}
+                              {status === "review" && k.reason ? ` · ${k.reason}` : ""}
+                            </div>
+                          </td>
+                          <td className="num">{k.volume ?? <span className="text-muted">chưa có số</span>}</td>
+                          <td>{tone && <span className={tone}>{text}</span>}</td>
+                          {shown === "review" && (
+                            <td onClick={(e) => e.stopPropagation()}>
+                              <span className="flex gap-1.5">
+                                <button type="button" className={button} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
+                                  Giữ
+                                </button>
+                                <button type="button" className={button} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
+                                  Loại
+                                </button>
+                              </span>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {chosen.length > 0 && (
+              <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface py-2 text-sm">
+                <span>Đã chọn {chosen.length}</span>
+                <button type="button" className={primary} onClick={() => patch(() => ({ status: "keep" }))}>
+                  Giữ
+                </button>
+                <button type="button" className={button} onClick={() => patch(() => ({ status: "drop" }))}>
+                  Loại
+                </button>
+                {clusters.length > 0 && (
+                  <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
+                    <option value="">Chuyển sang cụm…</option>
+                    {clusters.map(({ cluster: c }) => (
+                      <option key={c.id} value={c.id}>
+                        {effective(c.name)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {current && chosen.length === 1 && (
+                  <button type="button" className={button} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
+                    Đặt làm từ chính
+                  </button>
+                )}
+                <button type="button" className={button} onClick={() => setPicked([])}>
+                  Bỏ chọn
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      {selectedWord && <KeywordPanel keyword={selectedWord} groups={subGroups(groups, detail.run.groupId)} send={send} close={() => setWord(null)} />}
+      {selectedCluster && <ClusterPanel key={selectedCluster.id} cluster={selectedCluster} send={send} close={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+function NavItem({ label, count, active, dot, flag, onClick }: { label: string; count: number; active: boolean; dot?: boolean; flag?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-current={active ? "true" : undefined} onClick={onClick} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${active ? "bg-accent text-on-accent" : "hover:bg-raised"}`}>
+      {dot !== undefined && (
+        <span aria-label={dot ? "Đã kiểm chứng" : "Chưa kiểm chứng"} title={dot ? "Đã kiểm chứng trên Google" : "Chưa kiểm chứng"}>
+          {dot ? "●" : "○"}
+        </span>
+      )}
+      <span className="min-w-0 flex-1 break-words">{label}</span>
+      {flag && <span className="badge badge-orange">Nên làm</span>}
+      <span className={active ? "" : "text-muted"}>{count}</span>
+    </button>
+  );
+}
+
+type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competitorRun?: number; edit: () => void; merge: (target: number) => void };
+
+function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProps) {
+  const c = row.cluster;
+  const kind = effective(c.intent);
+  const checked = row.members.some((k) => k.serpState === "done");
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="text-base font-semibold break-words">{effective(c.name)}</h2>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
+          <span>Tổng lượt tìm: {row.volume ?? "chưa có số"}</span>
+          <span>Hạng Hupuna: {c.ownPosition ?? "—"}</span>
+          {!done ? <span className="badge">Cụm dự kiến</span> : !checked && <span className="badge badge-orange">Chưa kiểm chứng</span>}
+          {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}
+          {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
+        </p>
+      </div>
+      {done && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={button} onClick={edit}>
+            Sửa cụm
+          </button>
+          {others.length > 0 && (
+            <select aria-label="Gộp cụm này vào cụm khác" className={field} value="" onChange={(e) => e.target.value && merge(Number(e.target.value))}>
+              <option value="">Gộp vào…</option>
+              {others.map((r) => (
+                <option key={r.cluster.id} value={r.cluster.id}>
+                  {effective(r.cluster.name)}
+                </option>
+              ))}
+            </select>
+          )}
+          <CompetitorButton clusterId={c.id} existing={competitorRun} />
+        </div>
+      )}
+    </header>
+  );
+}

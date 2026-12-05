@@ -4,17 +4,16 @@ import { effective, ProductGroupSchema, RunDetailSchema, VolumeFetchSchema, Volu
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
-import { button, primary, Problem } from "../../../_components/ui";
+import { button, Problem } from "../../../_components/ui";
 import { BUSY, RUN_STATUS } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
-import { STEPS, stepStates, type StepState } from "../_utils/view";
+import { STEPS, stepStates } from "../_utils/view";
+import type { View } from "../_utils/workspace";
 import { BudgetGate } from "./budget-gate";
-import { ClusterList } from "./cluster-list";
-import { KeywordTable } from "./keyword-table";
+import { Workspace } from "./workspace";
 
 const Groups = ProductGroupSchema.array();
-type Tab = "clusters" | "keywords" | "notes";
 const isBusy = (d: RunDetailDto) => BUSY.includes(d.run.status);
 
 export type Send = (path: string, method: string, body?: unknown) => Promise<void>;
@@ -79,7 +78,7 @@ export function RunView({ runId }: { runId: number }) {
   const detail = useLoad(RunDetailSchema, `research/runs/${runId}?v=${version}`, isBusy);
   const groups = useLoad(Groups, "catalog/groups");
   const [problem, setProblem] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [view, setView] = useState<View | null>(null);
 
   const send: Send = async (path, method, body) => {
     setProblem(null);
@@ -120,14 +119,10 @@ export function RunView({ runId }: { runId: number }) {
   if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : <p>Đang tải...</p>;
   const waiting = d.keywords.some((k) => effective(k.status) === "keep" && k.serpState !== "done");
   const searched = d.keywords.some((k) => k.serpState === "done");
-
-  // Until the user picks one, show clusters when there are some, else the keywords to review.
-  const shown: Tab = tab ?? (d.clusters.length > 0 ? "clusters" : "keywords");
-  const tabs: [Tab, string][] = [
-    ["clusters", `Cụm (${clusterRows(d).length})`],
-    ["keywords", `Từ khóa (${d.keywords.length})`],
-    ["notes", `Ghi chú (${d.run.notes.length})`],
-  ];
+  const review = d.keywords.filter((k) => effective(k.status) === "review").length;
+  const first = clusterRows(d)[0];
+  // Until the user picks one, open the most promising cluster when there is one.
+  const shown: View = view ?? first?.cluster.id ?? "all";
 
   return (
     <>
@@ -135,26 +130,24 @@ export function RunView({ runId }: { runId: number }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
             <p className="text-base font-semibold break-words">{d.run.seeds.join(", ")}</p>
-            <p role="status" className="text-sm text-muted">{RUN_STATUS[d.run.status]}</p>
+            <p role="status" className="text-sm text-muted">
+              {RUN_STATUS[d.run.status]} · {d.keywords.length} từ · {d.clusters.length} cụm
+            </p>
           </div>
           {!isBusy(d) && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={primary} onClick={() => downloadCsv(d)}>
-                Tải CSV
-              </button>
-              <VolumeFetch runId={runId} missing={d.keywords.filter((k) => effective(k.status) !== "drop" && k.volume === null).length} done={() => setVersion((v) => v + 1)} />
-              <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />
-              <details className="menu">
-                <summary className={button}>Chạy lại ▾</summary>
-                <div onClick={(e) => e.currentTarget.parentElement?.removeAttribute("open")}>
-                  <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} />
-                  {searched && <MenuItem title="Phân cụm lại" hint="Không tốn điểm" onClick={() => rerun("cluster")} />}
-                  {(d.run.status === "done" || d.run.status === "failed") && waiting && (
-                    <MenuItem title="Tra tiếp từ còn chờ" hint="Duyệt số lượt trước" onClick={() => send(`research/runs/${runId}/reopen`, "POST")} />
-                  )}
-                </div>
-              </details>
-            </div>
+            <details className="menu">
+              <summary className={button}>Thao tác khác ▾</summary>
+              <div>
+                <MenuItem title="Tải CSV" hint="Toàn bộ cụm và từ khóa" onClick={() => downloadCsv(d)} />
+                <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} />
+                {searched && <MenuItem title="Phân cụm lại" hint="Không tốn điểm" onClick={() => rerun("cluster")} />}
+                {(d.run.status === "done" || d.run.status === "failed") && waiting && (
+                  <MenuItem title="Kiểm chứng thêm" hint="Tra Google các từ còn chờ" onClick={() => send(`research/runs/${runId}/reopen`, "POST")} />
+                )}
+                <VolumeFetch runId={runId} missing={d.keywords.filter((k) => effective(k.status) !== "drop" && k.volume === null).length} done={() => setVersion((v) => v + 1)} />
+                <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />
+              </div>
+            </details>
           )}
         </div>
         <ol className="steps">
@@ -165,63 +158,58 @@ export function RunView({ runId }: { runId: number }) {
             </li>
           ))}
         </ol>
+        {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? RUN_STATUS[d.run.status]} />}
         <p className="hint">{nextStep(d)}</p>
-        <Progress states={stepStates(d.run.status, searched)} busy={isBusy(d)} />
+        {review > 0 && !isBusy(d) && shown !== "review" && (
+          <p className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="badge badge-orange">{review} từ cần bạn xem</span>
+            <button type="button" className="link" onClick={() => setView("review")}>
+              Xem ngay
+            </button>
+          </p>
+        )}
         {d.run.error && <Problem message={d.run.error} />}
         {detail.error && <Problem message={detail.error} />}
         {problem && <Problem message={problem} />}
       </section>
       {d.run.status === "awaiting_budget" && <BudgetGate key={version} runId={runId} send={send} />}
-      <section className="card flex flex-col gap-4">
-        <div className="tabs">
-          {tabs.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={shown === id} onClick={() => setTab(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {shown === "clusters" && <ClusterList detail={d} send={send} sendMany={sendMany} />}
-        {shown === "keywords" && <KeywordTable detail={d} groups={groups.data ?? []} send={send} sendMany={sendMany} />}
-        {shown === "notes" &&
-          (d.run.notes.length === 0 ? (
-            <p className="text-sm text-muted">Lượt chạy này không có ghi chú.</p>
-          ) : (
-            <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-              {d.run.notes.map((n, i) => (
-                <li key={i}>{n.replace(/^[A-Z]{1,3}-\d+:\s*/, "")}</li>
-              ))}
-            </ul>
-          ))}
-      </section>
+      <Workspace detail={d} groups={groups.data ?? []} view={shown} show={setView} send={send} sendMany={sendMany} />
     </>
   );
 }
 
-/** Thin bar under the steps; it breathes while a step is running. */
-function Progress({ states, busy }: { states: StepState[]; busy: boolean }) {
-  const done = states.filter((s) => s === "done").length + (states.includes("active") ? 0.5 : 0);
-  const percent = Math.round((done / states.length) * 100);
+function Progress({ percent, label }: { percent: number; label: string }) {
   return (
-    <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Tiến độ lượt chạy">
-      <div className={busy ? "progress-fill progress-busy" : "progress-fill"} style={{ width: `${percent}%` }} />
+    <div className="flex flex-col gap-1">
+      <p className="flex justify-between gap-3 text-sm">
+        <span>{label}</span>
+        <span className="font-semibold tabular-nums">{percent}%</span>
+      </p>
+      <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+        <div className="progress-fill progress-busy" style={{ width: `${percent}%` }} />
+      </div>
     </div>
   );
 }
 
 /** One plain sentence on what the user should do now. */
 function nextStep(d: RunDetailDto): string {
-  const review = d.keywords.filter((k) => effective(k.status) === "review").length;
-  const extra = review > 0 ? ` Có ${review} từ "Cần xem" ở tab Từ khóa, xem hay không tùy bạn.` : "";
-  if (isBusy(d)) return "Tool đang chạy, trang tự cập nhật. Bạn có thể đóng trang rồi quay lại sau.";
-  if (d.run.status === "awaiting_budget") return "Bước tiếp: chọn số lượt tra Google bên dưới rồi bấm \"Tra và phân cụm\"." + extra;
-  if (d.run.status === "failed") return "Lượt chạy bị lỗi. Đọc lỗi bên dưới rồi thử \"Chạy lại\".";
-  if (d.clusters.length === 0) return "Chưa có cụm nào. Giữ thêm từ ở tab Từ khóa rồi chọn \"Chạy lại → Tra tiếp từ còn chờ\".";
-  return "Xong. Xem các cụm \"Nên làm\", gộp hoặc chuyển từ cho đúng ý, rồi bấm \"Tải CSV\"." + extra;
+  if (isBusy(d)) return d.clusters.length ? "Đang kiểm chứng. Cụm bên dưới là bản dự kiến." : "Tool đang chạy, trang tự cập nhật. Bạn có thể đóng trang rồi quay lại sau.";
+  if (d.run.status === "awaiting_budget") return "Bước tiếp: xem cụm dự kiến bên dưới, chọn số lượt tra rồi bấm \"Tra và phân cụm\".";
+  if (d.run.status === "failed") return "Lượt chạy bị lỗi. Đọc lỗi bên dưới rồi thử \"Thao tác khác\".";
+  if (d.clusters.length === 0) return "Chưa có cụm nào. Giữ thêm từ rồi chọn \"Thao tác khác → Kiểm chứng thêm\".";
+  return "Xong. Chọn một cụm ở cột trái, kiểm lại từ, rồi bấm \"Nghiên cứu đối thủ\".";
 }
 
 function MenuItem({ title, hint, onClick }: { title: string; hint: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick}>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.currentTarget.closest("details")?.removeAttribute("open");
+        onClick();
+      }}
+    >
       <span className="font-medium">{title}</span>
       <span className="text-muted">{hint}</span>
     </button>

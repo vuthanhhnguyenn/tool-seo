@@ -27,8 +27,3 @@ export function clusterRows({ clusters, keywords }: RunDetailDto): ClusterRow[] 
         (a.cluster.ownPosition ?? 99) - (b.cluster.ownPosition ?? 99),
     );
 }
-
-/** The cluster that stays: it carries the position shown, so the best ranked one wins. */
-export function pickTarget(rows: ClusterRow[]): ClusterRow {
-  return [...rows].sort((a, b) => (a.cluster.ownPosition ?? 99) - (b.cluster.ownPosition ?? 99) || b.members.length - a.members.length)[0];
-}

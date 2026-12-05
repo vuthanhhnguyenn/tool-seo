@@ -1,4 +1,4 @@
-import type { DropReason, Intent, KeywordSource, KeywordStatus, RunStatus, SerpState } from "@seo/shared";
+import type { DropReason, Intent, KeywordSource, KeywordStatus, RunStatus } from "@seo/shared";
 
 export const RUN_STATUS: Record<RunStatus, string> = {
   collecting: "Đang thu thập",
@@ -20,11 +20,11 @@ export const KEYWORD_STATUS: Record<KeywordStatus, string> = {
 export const SOURCE: Record<KeywordSource, string> = {
   seed: "Từ gốc",
   ads: "Google Ads",
-  ai: "AI sinh",
+  ai: "AI đề xuất",
+  suggest: "Gợi ý tìm kiếm",
   paa: "Người khác hỏi",
   related: "Tìm kiếm liên quan",
 };
-export const SERP: Record<SerpState, string> = { none: "", pending: "Chờ tra", done: "Đã tra", failed: "Tra lỗi" };
 export const INTENT: Record<Intent, string> = {
   informational: "Informational",
   commercial: "Commercial",

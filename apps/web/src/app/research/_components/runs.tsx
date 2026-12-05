@@ -55,7 +55,7 @@ export function Runs() {
         )}
         <form onSubmit={start} className="flex flex-col gap-3 text-sm">
           <label className="flex flex-col gap-1">
-            Từ khóa gốc (tối đa 5, mỗi dòng một từ · lấy gợi ý Google Ads, phí ~$0,09)
+            Từ khóa gốc (tối đa 5, mỗi dòng một từ · gợi ý Google và DuckDuckGo miễn phí, Google Ads phí ~$0,09)
             <textarea className={field} rows={3} placeholder={"hộp carton\nthùng carton chuyển nhà"} value={seeds} onChange={(e) => setSeeds(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1">
