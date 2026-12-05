@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { forwardToBe, timeoutFor } from "./be-proxy";
 
-const env = { BE_URL: "http://be", BE_API_KEY: "k" };
+const env = { BE_URL: "http://be", BE_API_KEY: "k", AUTH_ENABLED: "true", AUTH_SECRET: "s".repeat(32) };
 const req = { method: "GET", path: ["jobs", "1"], search: "?a=1", userEmail: "a@x.vn" };
 
 function spyFetch(response: Response) {
@@ -21,6 +21,7 @@ describe("forwardToBe", () => {
     expect(f.seen.url).toBe("http://be/jobs/1?a=1");
     expect(f.seen.headers.get("x-api-key")).toBe("k");
     expect(f.seen.headers.get("x-user-email")).toBe("a@x.vn");
+    expect(f.seen.headers.get("authorization")).toMatch(/^Bearer /);
     expect(f.seen.headers.get("cookie")).toBeNull();
     expect(f.seen.headers.get("cf-access-client-id")).toBeNull();
   });
@@ -34,6 +35,13 @@ describe("forwardToBe", () => {
     await forwardToBe(req, { ...env, CF_ACCESS_CLIENT_ID: "id", CF_ACCESS_CLIENT_SECRET: "sec" }, both);
     expect(both.seen.headers.get("cf-access-client-id")).toBe("id");
     expect(both.seen.headers.get("cf-access-client-secret")).toBe("sec");
+  });
+
+  it("keeps legacy headers without adding JWT when auth is disabled", async () => {
+    const f = spyFetch(new Response("{}"));
+    await forwardToBe(req, { ...env, AUTH_ENABLED: "false" }, f);
+    expect(f.seen.headers.get("authorization")).toBeNull();
+    expect(f.seen.headers.get("x-user-email")).toBe("a@x.vn");
   });
 
   it("passes through BE status and body", async () => {

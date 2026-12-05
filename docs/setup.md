@@ -40,6 +40,8 @@ AUTH_SECRET=<chuỗi ngẫu nhiên từ 32 ký tự>
 AUTH_USERS=email1:salt:hash,email2:salt:hash
 ```
 
+Khi API bật xác thực, đặt cùng `AUTH_ENABLED=true` và `AUTH_SECRET` trong `apps/api/.env`; proxy web gửi JWT Bearer ngắn hạn kèm API key.
+
 Tạo `salt:hash` cho một mật khẩu: `npm run hash-password -w @seo/web -- "mat-khau"`
 
 ## 3. Deploy lên Vercel và mở tunnel

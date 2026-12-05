@@ -11,9 +11,10 @@ describe("session", () => {
     expect(await verifySession(await signSession("a@x.vn", S, 0), S, (SESSION_TTL_SECONDS + 1) * 1000)).toBeNull());
 
   it("rejects tampered payload", async () => {
-    const [, sig] = (await signSession("a@x.vn", S, 0)).split(".");
-    const forged = Buffer.from(JSON.stringify({ email: "evil@x.vn", exp: 9e12 })).toString("base64url");
-    expect(await verifySession(`${forged}.${sig}`, S, 0)).toBeNull();
+    const [, payload, sig] = (await signSession("a@x.vn", S, 0)).split(".");
+    const forged = Buffer.from(JSON.stringify({ sub: "evil@x.vn", iat: 0, exp: 9e12, iss: "seo-tool" })).toString("base64url");
+    expect(await verifySession(`${(await signSession("a@x.vn", S, 0)).split(".")[0]}.${forged}.${sig}`, S, 0)).toBeNull();
+    expect(payload).toBeTruthy();
   });
 
   it("rejects wrong secret, garbage and undefined", async () => {

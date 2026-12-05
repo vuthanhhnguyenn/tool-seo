@@ -7,3 +7,4 @@ export * from "./handoff.schema";
 export * from "./keyword.schema";
 export * from "./competitor.schema";
 export * from "./writing.schema";
+export * from "./jwt";

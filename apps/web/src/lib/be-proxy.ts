@@ -1,7 +1,11 @@
+import { signJwt } from "@seo/shared";
+
 // Server-only: attaches the BE secrets. Never import from a client component.
 export type BeEnv = {
   BE_URL: string;
   BE_API_KEY: string;
+  AUTH_ENABLED?: string;
+  AUTH_SECRET?: string;
   CF_ACCESS_CLIENT_ID?: string;
   CF_ACCESS_CLIENT_SECRET?: string;
 };
@@ -33,6 +37,11 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
   }
 
   const headers = new Headers({ "x-api-key": env.BE_API_KEY, "x-user-email": input.userEmail });
+  if (env.AUTH_ENABLED === "true" && env.AUTH_SECRET) {
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = await signJwt({ sub: input.userEmail, iat: now, exp: now + 300, iss: "seo-tool" }, env.AUTH_SECRET);
+    headers.set("Authorization", `Bearer ${jwt}`);
+  }
   if (input.contentType) headers.set("content-type", input.contentType);
   if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
     headers.set("CF-Access-Client-Id", env.CF_ACCESS_CLIENT_ID);

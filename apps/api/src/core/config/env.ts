@@ -1,37 +1,58 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
-  PORT: z.coerce.number().int().default(4000),
-  API_KEY: z.string().min(32),
-  DATABASE_PATH: z.string().default('./data/app.db'),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
-  // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
-  SITE_URL: z.string().default('https://hupuna.com'),
-  // Python service for stage C (outline and article writing).
-  WRITER_URL: z.string().default('http://127.0.0.1:4100'),
-  GEEKFLARE_API_KEY: z.string().default(''),
-  DATAFORSEO_LOGIN: z.string().default(''),
-  DATAFORSEO_PASSWORD: z.string().default(''),
-  CLAUDE_API: z.string().default(''),
-  CLAUDE_BASE_URL: z.string().default('https://hhtechapi.com'),
-  CLAUDE_MODEL_WRITE: z.string().default('claude-haiku-5-5'),
-  CLAUDE_MODEL_LITE: z.string().default('claude-haiku-5-5'),
-  CLAUDE_MODEL_CLUSTER: z.string().default('claude-sonnet-5-5'),
-  CLAUDE_MODEL_JUDGE: z.string().default('claude-sonnet-5-5'),
-  GEMINI_API_KEY: z.string().default(''),
-  GEMINI_MODEL_WRITE: z.string().default('gemini-2.5-flash'),
-  GEMINI_MODEL_LITE: z.string().default('gemini-2.5-flash'),
-  GROQ_API_KEY: z.string().default(''),
-  OPENROUTER_API_KEY: z.string().default(''),
-  GROQ_MODEL_WRITE: z.string().default('openai/gpt-oss-120b'),
-  GROQ_MODEL_LITE: z.string().default('openai/gpt-oss-120b'),
-  OPENROUTER_MODEL_WRITE: z
-    .string()
-    .default('nvidia/nemotron-3.5-super-vl:free'),
-  OPENROUTER_MODEL_LITE: z
-    .string()
-    .default('nvidia/nemotron-3.5-super-vl:free'),
-});
+const envSchema = z
+  .object({
+    PORT: z.coerce.number().int().default(4000),
+    API_KEY: z.string().min(32),
+    AUTH_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    AUTH_SECRET: z
+      .string()
+      .default('')
+      .refine(
+        (value) => value === '' || value.length >= 32,
+        'AUTH_SECRET must be at least 32 characters',
+      ),
+    DATABASE_PATH: z.string().default('./data/app.db'),
+    REDIS_URL: z.string().default('redis://localhost:6379'),
+    // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
+    SITE_URL: z.string().default('https://hupuna.com'),
+    // Python service for stage C (outline and article writing).
+    WRITER_URL: z.string().default('http://127.0.0.1:4100'),
+    GEEKFLARE_API_KEY: z.string().default(''),
+    DATAFORSEO_LOGIN: z.string().default(''),
+    DATAFORSEO_PASSWORD: z.string().default(''),
+    CLAUDE_API: z.string().default(''),
+    CLAUDE_BASE_URL: z.string().default('https://hhtechapi.com'),
+    CLAUDE_MODEL_WRITE: z.string().default('claude-haiku-5-5'),
+    CLAUDE_MODEL_LITE: z.string().default('claude-haiku-5-5'),
+    CLAUDE_MODEL_CLUSTER: z.string().default('claude-sonnet-5-5'),
+    CLAUDE_MODEL_JUDGE: z.string().default('claude-sonnet-5-5'),
+    GEMINI_API_KEY: z.string().default(''),
+    GEMINI_MODEL_WRITE: z.string().default('gemini-2.5-flash'),
+    GEMINI_MODEL_LITE: z.string().default('gemini-2.5-flash'),
+    GROQ_API_KEY: z.string().default(''),
+    OPENROUTER_API_KEY: z.string().default(''),
+    GROQ_MODEL_WRITE: z.string().default('openai/gpt-oss-120b'),
+    GROQ_MODEL_LITE: z.string().default('openai/gpt-oss-120b'),
+    OPENROUTER_MODEL_WRITE: z
+      .string()
+      .default('nvidia/nemotron-3.5-super-vl:free'),
+    OPENROUTER_MODEL_LITE: z
+      .string()
+      .default('nvidia/nemotron-3.5-super-vl:free'),
+  })
+  .superRefine((value, context) => {
+    if (value.AUTH_ENABLED && value.AUTH_SECRET === '') {
+      context.addIssue({
+        code: 'custom',
+        path: ['AUTH_SECRET'],
+        message: 'AUTH_SECRET is required when AUTH_ENABLED=true',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

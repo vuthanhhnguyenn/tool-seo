@@ -10,7 +10,7 @@ async function handle(request: NextRequest, context: RouteContext<"/api/be/[...p
   const userEmail = currentUserEmail(await getSession(), process.env);
   if (!userEmail) return Response.json({ code: "UNAUTHORIZED", message: "Bạn cần đăng nhập" }, { status: 401 });
 
-  const { BE_URL, BE_API_KEY, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET } = process.env;
+  const { BE_URL, BE_API_KEY, AUTH_ENABLED, AUTH_SECRET, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET } = process.env;
   if (!BE_URL || !BE_API_KEY) {
     return Response.json({ code: "BE_NOT_CONFIGURED", message: "Thiếu BE_URL hoặc BE_API_KEY" }, { status: 500 });
   }
@@ -26,7 +26,7 @@ async function handle(request: NextRequest, context: RouteContext<"/api/be/[...p
       userEmail,
       signal: request.signal,
     },
-    { BE_URL, BE_API_KEY, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET },
+    { BE_URL, BE_API_KEY, AUTH_ENABLED, AUTH_SECRET, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET },
   );
 }
 

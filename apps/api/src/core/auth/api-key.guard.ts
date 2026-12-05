@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
+import { verifyJwt } from '@seo/shared';
 import { ENV, Env } from '../config/env';
 
 type RequestWithUser = {
@@ -17,7 +18,7 @@ type RequestWithUser = {
 export class ApiKeyGuard implements CanActivate {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<RequestWithUser>();
     const provided = req.headers['x-api-key'];
 
@@ -26,6 +27,18 @@ export class ApiKeyGuard implements CanActivate {
       !this.matches(provided, this.env.API_KEY)
     ) {
       throw new UnauthorizedException('Invalid API key');
+    }
+
+    if (this.env.AUTH_ENABLED) {
+      const authorization = req.headers.authorization;
+      const token =
+        typeof authorization === 'string' && authorization.startsWith('Bearer ')
+          ? authorization.slice(7)
+          : undefined;
+      const claims = await verifyJwt(token, this.env.AUTH_SECRET);
+      if (!claims) throw new UnauthorizedException('Invalid JWT');
+      req.userEmail = claims.sub;
+      return true;
     }
 
     const email = req.headers['x-user-email'];
