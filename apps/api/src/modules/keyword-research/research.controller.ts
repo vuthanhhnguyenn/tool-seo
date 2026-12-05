@@ -49,7 +49,13 @@ export class ResearchController {
   @Post('runs')
   create(@Body() body: unknown, @CurrentUser() user: string) {
     const r = parse(CreateRunSchema, body);
-    const runId = this.repo.createRun(r.seeds, r.groupId, r.auto, user);
+    const runId = this.repo.createRun(
+      r.seeds,
+      r.groupId,
+      r.auto,
+      user,
+      r.newProduct,
+    );
     return this.enqueue({ runId, step: 'collect' });
   }
 

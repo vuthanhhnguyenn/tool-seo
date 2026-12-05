@@ -16,6 +16,8 @@ export type FilterInput = {
   inputIds: number[];
   verdicts: Verdict[];
   groupIds: number[];
+  /** The run is looking for products the company does not sell yet. */
+  newProduct: boolean;
 };
 
 const EMPTY_REASONS = ['vi phu hop', 'vi lien quan', 'phu hop', 'lien quan'];
@@ -65,6 +67,11 @@ export const filterRules: Rule<FilterInput>[] = [
   each('FI-03', (v) =>
     v.dropReason === 'luot_tim_thap'
       ? 'Từ lượt tìm thấp vẫn là từ tiềm năng, không được loại vì lý do này'
+      : null,
+  ),
+  each('FI-04', (v, i) =>
+    i.newProduct && v.dropReason === 'khong_ban_san_pham_nay'
+      ? 'Lượt này tìm sản phẩm mới, không được loại vì công ty chưa bán sản phẩm đó'
       : null,
   ),
   rule('FI-05', (i) => {

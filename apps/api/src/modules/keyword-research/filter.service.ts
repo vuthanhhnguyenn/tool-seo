@@ -15,8 +15,13 @@ import {
 import { type CatalogReaderPort, productFacts } from './collect.service';
 import { GroupService } from './group.service';
 import { mapLimit } from '../../core/search/pool';
-import { normKey } from './keyword';
-import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
+import { newProductFlag, normKey } from './keyword';
+import {
+  aiValue,
+  type KeywordRow,
+  ResearchRepo,
+  type RunRow,
+} from './research.repo';
 
 export const CONFIDENCE_LIMIT = 0.7;
 const BATCH = 30;
@@ -82,7 +87,7 @@ export class FilterService {
     this.repo.progress(runId, 45, `AI đang lọc ${todo.length} từ`);
     await mapLimit(batches, 4, async (batch) => {
       try {
-        await this.judgeBatch(runId, run.auto, batch, groups, facts);
+        await this.judgeBatch(runId, run, batch, groups, facts);
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
         this.hold(runId, batch, why);
@@ -110,7 +115,7 @@ export class FilterService {
 
   private async judgeBatch(
     runId: number,
-    auto: boolean,
+    run: RunRow,
     batch: KeywordRow[],
     groups: { id: number; name: string }[],
     facts: string,
@@ -119,6 +124,7 @@ export class FilterService {
       inputIds: batch.map((k) => k.id),
       verdicts: [],
       groupIds: groups.map((g) => g.id),
+      newProduct: run.newProduct,
     };
     const ask = async (errors: string): Promise<FilterInput> => {
       const out = await this.ai.call({
@@ -129,6 +135,7 @@ export class FilterService {
           tu_khoa: batch.map((k) => `${k.id}: ${k.text}`).join('\n'),
           nhom: groups.map((g) => `${g.id}: ${g.name}`).join('\n'),
           san_pham: facts,
+          san_pham_moi: newProductFlag(run.newProduct),
           loi: errors || '(không có)',
         },
         schema: answer,
@@ -162,7 +169,7 @@ export class FilterService {
         this.hold(runId, [k], 'kết quả không đạt rule');
         continue;
       }
-      const unsure = !auto && v.confidence < CONFIDENCE_LIMIT;
+      const unsure = !run.auto && v.confidence < CONFIDENCE_LIMIT;
       // A seed was typed by the user, so only the user may drop it.
       const droppedSeed = k.source === 'seed' && !v.keep;
       const status =

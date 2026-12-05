@@ -18,6 +18,7 @@ const input = (v: object[], extra: Partial<FilterInput> = {}): FilterInput => ({
   inputIds: [1],
   verdicts: v as FilterInput['verdicts'],
   groupIds: [36, 315],
+  newProduct: false,
   ...extra,
 });
 const dropped = (dropReason: string | null) =>
@@ -31,6 +32,13 @@ const cases: [string, FilterInput, boolean][] = [
   ['FI-02', input([verdict(1, { groupId: 999 })]), false],
   ['FI-03', input([dropped('khac_nganh')]), true],
   ['FI-03', input([dropped('luot_tim_thap')]), false],
+  ['FI-04', input([dropped('khong_ban_san_pham_nay')]), true],
+  [
+    'FI-04',
+    input([dropped('khong_ban_san_pham_nay')], { newProduct: true }),
+    false,
+  ],
+  ['FI-04', input([dropped('khac_nganh')], { newProduct: true }), true],
   ['FI-05', input([verdict(1)]), true],
   ['FI-05', input([]), false],
   ['G-04', input([verdict(1)]), true],
@@ -55,7 +63,7 @@ describe('filter rules', () => {
 });
 
 describe('FilterService', () => {
-  type Opts = { vars: { tu_khoa: string } };
+  type Opts = { vars: { tu_khoa: string; san_pham_moi: string } };
   const idsOf = (o: Opts) =>
     o.vars.tu_khoa.split('\n').map((l) => Number(l.split(':')[0]));
   const answerAll = (extra: (id: number) => object = () => ({})) =>
@@ -65,13 +73,18 @@ describe('FilterService', () => {
       }),
     );
 
-  function make(call: jest.Mock, texts: string[], competitors: string[] = []) {
+  function make(
+    call: jest.Mock,
+    texts: string[],
+    competitors: string[] = [],
+    newProduct = false,
+  ) {
     const repo = memoryRepo();
     const catalog = {
       ...fakeCatalog(),
       company: () => ({ ...fakeCatalog().company(), competitors }),
     };
-    const run = repo.createRun(['hạt giống'], 36, false, 'dev');
+    const run = repo.createRun(['hạt giống'], 36, false, 'dev', newProduct);
     repo.addKeywords(
       run,
       texts.map((text) => ({ text, source: 'ai' as const })),
@@ -156,5 +169,31 @@ describe('FilterService', () => {
     expect(call).toHaveBeenCalledTimes(3);
     expect(states(m)).toEqual(['review', 'review']);
     expect(m.repo.run(m.run)?.notes.join(' ')).toContain('cần xem');
+  });
+
+  it('drops a word for a product the company does not sell', async () => {
+    const call = answerAll(() => ({
+      keep: false,
+      dropReason: 'khong_ban_san_pham_nay',
+      groupId: null,
+    }));
+    const m = make(call, ['hộp giấy kraft']);
+    await m.service.filter(m.run);
+    expect(states(m)).toEqual(['drop']);
+    expect(m.repo.keywords(m.run)[0].dropReason).toBe('khong_ban_san_pham_nay');
+    expect(call.mock.calls[0][0].vars.san_pham_moi).toBe('tắt');
+  });
+
+  it('will not accept that reason when the run looks for new products', async () => {
+    const call = answerAll(() => ({
+      keep: false,
+      dropReason: 'khong_ban_san_pham_nay',
+      groupId: null,
+    }));
+    const m = make(call, ['hộp giấy kraft'], [], true);
+    await m.service.filter(m.run);
+    expect(call).toHaveBeenCalledTimes(3);
+    expect(call.mock.calls[0][0].vars.san_pham_moi).toBe('bật');
+    expect(states(m)).toEqual(['review']);
   });
 });

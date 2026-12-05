@@ -12,6 +12,10 @@ Sản phẩm thật của công ty (nguồn duy nhất về thuộc tính):
 Khu vực giao hàng:
 {{khu_vuc}}
 
+Phát triển sản phẩm mới: {{san_pham_moi}}
+- "tắt": chỉ đề xuất từ cho sản phẩm có trong danh sách sản phẩm thật ở trên.
+- "bật": được đề xuất từ cho sản phẩm gần nhóm hàng hiện có mà công ty chưa bán. Vẫn phải dựa vào một cụm chép nguyên văn ở phần sản phẩm hoặc khu vực giao hàng; không tự nghĩ quy cách, chất liệu, giá của sản phẩm đó.
+
 Lỗi của lần sinh trước, nếu có:
 {{loi}}
 

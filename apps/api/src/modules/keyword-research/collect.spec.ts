@@ -128,6 +128,20 @@ describe('CollectService', () => {
     const { service, run } = make(jest.fn(), () => []);
     await expect(service.collect(run)).rejects.toThrow('PF-01');
   });
+
+  it('tells the AI about new products only when the run asks for them', async () => {
+    const repo = memoryRepo();
+    const call = jest.fn().mockResolvedValue({ variants: [] });
+    const service = new CollectService(repo, fakeCatalog(), { call } as never);
+    await service.collect(repo.createRun(['thùng carton'], 36, false, 'dev'));
+    await service.collect(
+      repo.createRun(['thùng carton'], 36, false, 'dev', true),
+    );
+    const flags = call.mock.calls.map(
+      (c) => (c[0] as { vars: { san_pham_moi: string } }).vars.san_pham_moi,
+    );
+    expect(flags).toEqual(['tắt', 'bật']);
+  });
 });
 
 describe('CollectService with Google Ads ideas', () => {

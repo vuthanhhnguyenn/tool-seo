@@ -27,6 +27,7 @@ export class ResearchRepo {
     groupId: number,
     auto: boolean,
     startedBy: string,
+    newProduct = false,
   ): number {
     return this.db
       .insert(researchRuns)
@@ -34,6 +35,7 @@ export class ResearchRepo {
         seeds,
         groupId,
         auto,
+        newProduct,
         startedBy,
         status: 'collecting',
         budget: DEFAULT_BUDGET,

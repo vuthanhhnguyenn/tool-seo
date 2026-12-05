@@ -9,7 +9,7 @@ import { runWithFixes } from '../../core/rules/engine/fix-loop';
 import { runRules } from '../../core/rules/engine/runner';
 import { type ExpandInput, expandRules } from './rules/expand.rules';
 import { preflightRules } from './rules/preflight.rules';
-import { dedupe, normKey } from './keyword';
+import { dedupe, newProductFlag, normKey } from './keyword';
 import { aiValue, ResearchRepo } from './research.repo';
 import { mapLimit } from '../../core/search/pool';
 import type {
@@ -143,6 +143,7 @@ export class CollectService {
     seeds: string[],
     known: string[],
     products: ReturnType<CatalogReaderPort['products']>,
+    newProduct: boolean,
   ): Promise<string[]> {
     const company = this.catalog.company();
     const base: ExpandInput = {
@@ -163,6 +164,7 @@ export class CollectService {
             da_co: known.join('\n') || '(chưa có)',
             san_pham: base.productFacts.join('\n'),
             khu_vuc: company.deliveryAreas.join(', ') || NO_AREA,
+            san_pham_moi: newProductFlag(newProduct),
             loi: errors || '(không có)',
           },
           schema: answer,
@@ -253,6 +255,7 @@ export class CollectService {
       run.seeds,
       found.map((k) => k.text),
       products,
+      run.newProduct,
     );
     this.repo.progress(runId, 35, 'Đang kiểm tra từ AI đề xuất');
     const checked = await mapLimit(additions, 2, async (text) => ({

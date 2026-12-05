@@ -26,6 +26,7 @@ export const CreateRunSchema = z.object({
   seeds: z.array(z.string().trim().min(1)).min(1).max(5),
   groupId: z.number().int(),
   auto: z.boolean().default(false),
+  newProduct: z.boolean().default(false),
 });
 export type CreateRun = z.infer<typeof CreateRunSchema>;
 
@@ -90,6 +91,7 @@ export const RunSchema = z.object({
   status: RunStatusSchema,
   budget: z.number(),
   auto: z.boolean(),
+  newProduct: z.boolean(),
   notes: z.array(z.string()),
   error: z.string().nullable(),
   startedBy: z.string(),

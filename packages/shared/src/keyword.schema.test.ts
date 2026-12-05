@@ -11,6 +11,12 @@ describe("CreateRunSchema", () => {
     expect(run(["a", "b", "c", "d", "e", "f"])).toBe(false);
   });
   it("rejects a blank seed", () => expect(run(["  "])).toBe(false));
+  it("defaults newProduct to false and takes true", () => {
+    const parse = (body: object) =>
+      CreateRunSchema.parse({ seeds: ["a"], groupId: 36, ...body });
+    expect(parse({}).newProduct).toBe(false);
+    expect(parse({ newProduct: true }).newProduct).toBe(true);
+  });
 });
 
 describe("CompanyInfoSchema", () => {

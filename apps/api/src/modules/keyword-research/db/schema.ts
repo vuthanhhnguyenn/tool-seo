@@ -16,6 +16,9 @@ export const researchRuns = sqliteTable('research_runs', {
   status: text('status').$type<RunStatus>().notNull(),
   budget: integer('budget').notNull(),
   auto: integer('auto', { mode: 'boolean' }).notNull(),
+  newProduct: integer('new_product', { mode: 'boolean' })
+    .notNull()
+    .default(false),
   notes: text('notes', { mode: 'json' }).$type<string[]>().notNull(),
   error: text('error'),
   startedBy: text('started_by').notNull(),

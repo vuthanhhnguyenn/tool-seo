@@ -138,6 +138,7 @@ export function RunView({ runId }: { runId: number }) {
             <p role="status" className="text-sm text-muted">
               {RUN_STATUS[d.run.status]} · {d.keywords.length} từ · {d.clusters.length} cụm
             </p>
+            {d.run.newProduct && <span className="badge badge-blue self-start">Phát triển sản phẩm mới</span>}
           </div>
           {!isBusy(d) && (
             <details className="menu">
