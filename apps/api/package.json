@@ -24,7 +24,8 @@
     "db:generate:keyword": "drizzle-kit generate --config drizzle.keyword.config.ts",
     "db:generate:competitor": "drizzle-kit generate --config drizzle.competitor.config.ts",
     "llm:smoke": "ts-node --transpile-only scripts/llm-smoke.ts",
-    "judge:eval": "ts-node --transpile-only scripts/judge-eval.ts"
+    "judge:eval": "ts-node --transpile-only scripts/judge-eval.ts",
+    "db:import-sqlite": "ts-node --transpile-only scripts/sqlite-to-mongo.ts"
   },
   "dependencies": {
     "@nestjs/bullmq": "^12.0.2",
@@ -32,7 +33,6 @@
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
     "@seo/shared": "*",
-    "better-sqlite3": "^13.2.0",
     "bullmq": "^6.7.11",
     "drizzle-orm": "^0.45.4",
     "ioredis": "^5.11.1",
@@ -52,6 +52,7 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
     "@types/supertest": "^7.0.0",
+    "better-sqlite3": "^13.2.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
