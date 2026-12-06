@@ -1,0 +1,2 @@
+Viết phần được nêu ở trên, bám độ dài dự kiến (±25%) và mục tiêu, đưa từ khóa phụ của mục vào tự nhiên (≤2 lần mỗi đoạn), từ khóa chính khoảng một lần mỗi 100–150 từ, mỗi mục có ít nhất một chi tiết cụ thể từ nguồn, không nhắc lại ý đoạn trước hay lặp heading.
+Mở bài (60–90 từ): trả lời ngay ý chính, có từ khóa chính. Mục đầu: 40–60 từ đầu trả lời thẳng câu hỏi của từ khóa. Mục cuối: có giá trị riêng (ví dụ checklist chọn mua), đoạn cuối có từ khóa chính.

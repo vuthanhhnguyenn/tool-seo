@@ -1,0 +1,57 @@
+from writer.errors import ApiError
+from writer.models import ArticleDetail, ArticleSummary
+from writer.store import Store
+from writer.style import style_of
+
+
+def require_article(store: Store, article_id: int) -> dict:
+    article = store.get_article(article_id)
+    if not article:
+        raise ApiError(404, "NOT_FOUND", f"Không có bài {article_id}")
+    return article
+
+
+def version_of(store: Store, version_id: int | None) -> dict | None:
+    return store.get_version(version_id) if version_id else None
+
+
+def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> ArticleDetail:
+    a = require_article(store, article_id)
+    outline = version_of(store, a["outline_version_id"])
+    draft = version_of(store, a["draft_version_id"])
+    return ArticleDetail.model_validate({
+        "id": a["id"],
+        "focusKeyword": a["focus_keyword"],
+        "secondaryKeywords": a["secondary"],
+        "questions": a["questions"],
+        "groupId": a["group_id"],
+        "intent": a["intent"],
+        "pageType": a["page_type"],
+        "notes": a["notes"],
+        "style": style_of(a["style"]),
+        "status": a["status"],
+        "outline": outline and outline["content"],
+        "outlineReport": outline and outline["report"],
+        "outlineVersionId": a["outline_version_id"],
+        "draft": draft and draft["content"],
+        "draftReport": draft and draft["report"],
+        "draftVersionId": a["draft_version_id"],
+        "approvedVersionId": a["approved_version_id"],
+        "skips": a["skips"],
+        "images": a["images"],
+        "similarTitles": similar or [],
+    })
+
+
+def summary(store: Store, article: dict) -> ArticleSummary:
+    title = None
+    draft = version_of(store, article["draft_version_id"])
+    outline = version_of(store, article["outline_version_id"])
+    if draft:
+        title = draft["content"]["draft"]["title"] or None
+    elif outline:
+        title = outline["content"]["outline"]["titles"][outline["content"]["chosenTitle"]]
+    return ArticleSummary(
+        id=article["id"], focus_keyword=article["focus_keyword"], status=article["status"],
+        title=title, updated_at=article["updated_at"],
+    )

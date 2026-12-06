@@ -30,6 +30,7 @@ describe('judge', () => {
           ruleId: 'WR-42',
           quote: 'đây là giải pháp đóng gói rất đáng tiền',
           message: 'rút bài học',
+          violates: true,
         },
       ],
     });
@@ -43,18 +44,43 @@ describe('judge', () => {
       },
     ]);
   });
+  it('blocks on WR-43 again: it passed the golden samples on 2026-12-05', () => {
+    expect(JUDGE_RULES['WR-43'].level).toBe('B');
+  });
+  it('asks the judge tier, which is a stronger model than lite', async () => {
+    const ai = fakeAi({ findings: [] });
+    await judge(ai, ['WR-42'], TEXT, [], 'v1');
+    expect(ai.calls[0].tier).toBe('judge');
+  });
+  it('drops a finding the judge itself concluded is not a violation', async () => {
+    const ai = fakeAi({
+      findings: [
+        {
+          ruleId: 'WR-42',
+          quote: 'Màng PE quấn tay',
+          message: 'nêu dữ kiện, không vi phạm',
+          violates: false,
+        },
+      ],
+    });
+    expect(await judge(ai, ['WR-42'], TEXT, [], 'v1')).toEqual([]);
+  });
   it('drops a finding whose quote is not in the text', async () => {
     const ai = fakeAi({
       findings: [{ ruleId: 'WR-42', quote: 'câu không hề có', message: 'x' }],
     });
     expect(await judge(ai, ['WR-42'], TEXT, [], 'v1')).toEqual([]);
   });
-  it('drops a quote longer than 20 words', async () => {
-    const long = Array.from({ length: 21 }, () => 'màng').join(' ');
+  it('cuts a long quote to its first 20 words instead of losing the finding', async () => {
+    const words = Array.from({ length: 25 }, (_, i) => `màng${i}`);
+    const long = words.join(' ');
     const ai = fakeAi({
-      findings: [{ ruleId: 'WR-42', quote: long, message: 'x' }],
+      findings: [
+        { ruleId: 'WR-42', quote: long, message: 'x', violates: true },
+      ],
     });
-    expect(await judge(ai, ['WR-42'], long, [], 'v1')).toEqual([]);
+    const f = await judge(ai, ['WR-42'], `Mở. ${long}.`, [], 'v1');
+    expect(f.map((x) => x.quote)).toEqual([words.slice(0, 20).join(' ')]);
   });
   it('drops a finding for a rule that was not asked', async () => {
     const ai = fakeAi({
@@ -82,11 +108,11 @@ describe('judge', () => {
       judge(fakeAi({ findings: [] }), ['XX-99'], TEXT, [], 'v1'),
     ).rejects.toThrow(/XX-99/);
   });
-  it('calls the lite tier at temperature 0 with rules, text and sources as data', async () => {
+  it('calls the judge tier at temperature 0 with rules, text and sources as data', async () => {
     const ai = fakeAi({ findings: [] });
     await judge(ai, ['WR-42'], TEXT, [{ id: 'c1', text: 'dày 17 µm' }], 'v1');
     expect(ai.calls[0]).toMatchObject({
-      tier: 'lite',
+      tier: 'judge',
       temperature: 0,
       promptFile: 'judge.md',
       ruleSetVersion: 'v1',

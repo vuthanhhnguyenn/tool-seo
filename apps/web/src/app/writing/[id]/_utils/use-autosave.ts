@@ -1,0 +1,69 @@
+"use client"; // saves the latest value a moment after the last change, one request at a time
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export type SaveState = "saved" | "waiting" | "saving" | "failed";
+
+export function useAutosave<T>(save: (value: T) => Promise<void>, delay = 1500) {
+  const [state, setState] = useState<SaveState>("saved");
+  const pending = useRef<{ value: T } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<boolean>>(Promise.resolve(true));
+  const saveRef = useRef(save);
+
+  useEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+
+  /** Saves now whatever is still waiting; false when it could not be saved. */
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    const next = pending.current;
+    if (!next) return chain.current;
+    pending.current = null;
+    chain.current = chain.current.then(async () => {
+      setState("saving");
+      try {
+        await saveRef.current(next.value);
+        setState(pending.current ? "waiting" : "saved");
+        return true;
+      } catch {
+        // Kept for the next try unless a newer value is already waiting.
+        pending.current ??= next;
+        setState("failed");
+        return false;
+      }
+    });
+    return chain.current;
+  }, []);
+
+  const schedule = useCallback(
+    (value: T) => {
+      pending.current = { value };
+      setState("waiting");
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(flush, delay);
+    },
+    [delay, flush],
+  );
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (pending.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      void flush();
+    };
+  }, [flush]);
+
+  return { state, schedule, flush };
+}
+
+export const SAVE_LABEL: Record<SaveState, string> = {
+  saved: "Đã lưu",
+  waiting: "Chưa lưu",
+  saving: "Đang lưu…",
+  failed: "Lưu lỗi, sửa tiếp để thử lại",
+};

@@ -1,12 +1,13 @@
 "use client"; // new run form and run list
 
-import { CreateRunSchema, ProductGroupSchema, RunSchema, RunStartedSchema, type RunStatus } from "@seo/shared";
+import { ProductGroupSchema, RunSchema, RunStartedSchema, type RunStatus } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
 import { Card, field, Problem, primary } from "../../_components/ui";
+import { readCreateRun } from "../_utils/create-run";
 import { RUN_STATUS } from "./labels";
 
 const Groups = ProductGroupSchema.array();
@@ -21,15 +22,12 @@ export function Runs() {
   const [seeds, setSeeds] = useState("");
   const [groupId, setGroupId] = useState(CARTON);
   const [auto, setAuto] = useState(false);
+  const [newProduct, setNewProduct] = useState(false);
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
 
   async function start(event: React.FormEvent) {
     event.preventDefault();
-    const parsed = CreateRunSchema.safeParse({
-      seeds: seeds.split("\n").filter((s) => s.trim()),
-      groupId,
-      auto,
-    });
+    const parsed = readCreateRun({ seeds, groupId, auto, newProduct });
     if (!parsed.success) return setState({ error: "Nhập từ 1 đến 5 từ khóa gốc, mỗi dòng một từ" });
     setState({ busy: true });
     try {
@@ -55,7 +53,7 @@ export function Runs() {
         )}
         <form onSubmit={start} className="flex flex-col gap-3 text-sm">
           <label className="flex flex-col gap-1">
-            Từ khóa gốc (tối đa 5, mỗi dòng một từ · lấy gợi ý Google Ads, phí ~$0,09)
+            Từ khóa gốc (tối đa 5, mỗi dòng một từ · gợi ý Google và DuckDuckGo miễn phí, Google Ads phí ~$0,09)
             <textarea className={field} rows={3} placeholder={"hộp carton\nthùng carton chuyển nhà"} value={seeds} onChange={(e) => setSeeds(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1">
@@ -71,6 +69,13 @@ export function Runs() {
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
             AI tự quyết cả từ chưa chắc
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="flex items-center gap-2">
+              <input type="checkbox" checked={newProduct} onChange={(e) => setNewProduct(e.target.checked)} />
+              Phát triển sản phẩm mới
+            </span>
+            <span className="text-muted">Giữ cả từ về sản phẩm công ty chưa bán, để xem có nên làm hàng mới. Không tự thêm thông số.</span>
           </label>
           <button type="submit" className={`${primary} self-start`} disabled={state.busy || !groups.data?.length}>
             Bắt đầu

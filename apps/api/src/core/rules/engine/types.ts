@@ -21,4 +21,6 @@ export type RuleReport = {
   ruleSetVersion: string;
   passed: boolean;
   findings: Finding[];
+  /** The AI judge read this exact text and answered. */
+  judged?: boolean;
 };

@@ -39,4 +39,25 @@ describe('RulesController', () => {
     });
     expect(judged).toHaveLength(0);
   });
+  it('says whether the judge read the draft, and can be made to', async () => {
+    judged.length = 0;
+    const body = { draft: draft('Hãy cùng tìm hiểu.'), useJudge: true };
+    expect((await controller.check(body)).judged).toBe(false);
+    const forced = await controller.check({ ...body, forceJudge: true });
+    expect(forced.judged).toBe(true);
+    expect(judged).toHaveLength(1);
+  });
+  it('does not count a judge that failed as having read the draft', async () => {
+    const failing = new RulesController({
+      judge: async () => [
+        { ruleId: 'WR-21', level: 'H', message: 'CHECK_ERROR: x' },
+      ],
+    } as never);
+    const r = await failing.check({
+      draft: draft('Dày 9 mm.'),
+      useJudge: true,
+      forceJudge: true,
+    });
+    expect(r.judged).toBe(false);
+  });
 });

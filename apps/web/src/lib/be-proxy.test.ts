@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { forwardToBe } from "./be-proxy";
+import { forwardToBe, timeoutFor } from "./be-proxy";
 
-const env = { BE_URL: "http://be", BE_API_KEY: "k" };
+const env = { BE_URL: "http://be", BE_API_KEY: "k", AUTH_ENABLED: "true", AUTH_SECRET: "s".repeat(32) };
 const req = { method: "GET", path: ["jobs", "1"], search: "?a=1", userEmail: "a@x.vn" };
 
 function spyFetch(response: Response) {
@@ -21,6 +21,7 @@ describe("forwardToBe", () => {
     expect(f.seen.url).toBe("http://be/jobs/1?a=1");
     expect(f.seen.headers.get("x-api-key")).toBe("k");
     expect(f.seen.headers.get("x-user-email")).toBe("a@x.vn");
+    expect(f.seen.headers.get("authorization")).toMatch(/^Bearer /);
     expect(f.seen.headers.get("cookie")).toBeNull();
     expect(f.seen.headers.get("cf-access-client-id")).toBeNull();
   });
@@ -34,6 +35,13 @@ describe("forwardToBe", () => {
     await forwardToBe(req, { ...env, CF_ACCESS_CLIENT_ID: "id", CF_ACCESS_CLIENT_SECRET: "sec" }, both);
     expect(both.seen.headers.get("cf-access-client-id")).toBe("id");
     expect(both.seen.headers.get("cf-access-client-secret")).toBe("sec");
+  });
+
+  it("keeps legacy headers without adding JWT when auth is disabled", async () => {
+    const f = spyFetch(new Response("{}"));
+    await forwardToBe(req, { ...env, AUTH_ENABLED: "false" }, f);
+    expect(f.seen.headers.get("authorization")).toBeNull();
+    expect(f.seen.headers.get("x-user-email")).toBe("a@x.vn");
   });
 
   it("passes through BE status and body", async () => {
@@ -54,6 +62,27 @@ describe("forwardToBe", () => {
     const r = await forwardToBe(req, env, spyFetch(new Response("<html>", { status: 530 })));
     expect(r.status).toBe(502);
     expect(await r.json()).toMatchObject({ code: "BE_UNREACHABLE" });
+  });
+
+  it("passes an event stream on without waiting for it to end", async () => {
+    let close = () => {};
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("event: status\n\n"));
+        close = () => c.close();
+      },
+    });
+    const upstream = new Response(stream, { headers: { "content-type": "text/event-stream; charset=utf-8" } });
+    const r = await forwardToBe({ ...req, path: ["writing", "x"] }, env, spyFetch(upstream));
+    expect(r.headers.get("cache-control")).toBe("no-cache");
+    const first = await r.body!.getReader().read();
+    expect(new TextDecoder().decode(first.value)).toBe("event: status\n\n");
+    close();
+  });
+
+  it("gives writing requests five minutes and everything else fifteen seconds", () => {
+    expect(timeoutFor(["writing", "articles"])).toBe(300_000);
+    expect(timeoutFor(["research"])).toBe(15_000);
   });
 
   it("refuses dot segments and encodes the others", async () => {

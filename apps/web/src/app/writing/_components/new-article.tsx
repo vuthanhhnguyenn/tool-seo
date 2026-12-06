@@ -1,0 +1,203 @@
+"use client";
+
+import {
+  ArticleCreateSchema,
+  ArticleDetailSchema,
+  ProductGroupSchema,
+  WritingStyleSchema,
+  type ArticleCreate,
+  type ArticleDetail,
+  type Intent,
+} from "@seo/shared";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { callBe, errorMessage } from "@/lib/be-client";
+import { jsonBody, useLoad } from "@/lib/use-load";
+import { Card, field, Problem, primary } from "../../_components/ui";
+import { INTENT } from "../../research/_components/labels";
+import { StyleFields } from "./style-fields";
+
+const Groups = ProductGroupSchema.array();
+const CARTON = 36;
+
+function parseLines(raw: string): string[] {
+  return raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function NewArticle() {
+  const groups = useLoad(Groups, "catalog/groups");
+  const router = useRouter();
+  const [focusKeyword, setFocusKeyword] = useState("");
+  const [groupId, setGroupId] = useState(CARTON);
+  const [intent, setIntent] = useState<Intent>("commercial");
+  const [pageType, setPageType] = useState<ArticleCreate["pageType"]>("blog");
+  const [secondaryText, setSecondaryText] = useState("");
+  const [questionsText, setQuestionsText] = useState("");
+  const [notes, setNotes] = useState("");
+  const [style, setStyle] = useState(() => WritingStyleSchema.parse({}));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<ArticleDetail | null>(null);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const parsed = ArticleCreateSchema.safeParse({
+      focusKeyword,
+      secondaryKeywords: parseLines(secondaryText),
+      questions: parseLines(questionsText),
+      groupId,
+      intent,
+      pageType,
+      notes,
+      style,
+    });
+    if (!parsed.success) {
+      setError("Cần nhập từ khóa chính, tối đa 30 từ khóa phụ, 10 câu hỏi và độ dài từ 500 đến 3000 từ");
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const detail = await callBe(ArticleDetailSchema, "writing/articles", jsonBody("POST", parsed.data));
+      if (detail.similarTitles.length > 0) {
+        setCreated(detail);
+        return;
+      }
+      router.push(`/writing/${detail.id}`);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (created) {
+    return (
+      <Card title="Cảnh báo bài viết tương tự">
+        <p className="text-sm text-orange">
+          Website đã có {created.similarTitles.length} bài viết với tiêu đề gần giống từ khóa &ldquo;{created.focusKeyword}&rdquo;:
+        </p>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {created.similarTitles.map((item) => (
+            <li key={item.url}>
+              <a href={item.url} target="_blank" rel="noreferrer" className="text-accent underline">
+                {item.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => router.push(`/writing/${created.id}`)} className={primary}>
+            Tiếp tục mở bài viết
+          </button>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card title="Tạo bài viết mới">
+      <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Từ khóa chính</span>
+          <input
+            type="text"
+            value={focusKeyword}
+            onChange={(e) => setFocusKeyword(e.target.value)}
+            placeholder="Ví dụ: thùng carton chuyển nhà"
+            className={field}
+            required
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Nhóm sản phẩm</span>
+          <select value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} className={field}>
+            {!groups.data && <option value={CARTON}>Đang tải nhóm…</option>}
+            {groups.data?.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Ý định tìm kiếm</span>
+          <select value={intent} onChange={(e) => setIntent(e.target.value as Intent)} className={field}>
+            {(Object.keys(INTENT) as Intent[]).map((key) => (
+              <option key={key} value={key}>
+                {INTENT[key]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Kiểu bài</span>
+          <select value={pageType} onChange={(e) => setPageType(e.target.value as ArticleCreate["pageType"])} className={field}>
+            <option value="blog">Bài blog</option>
+            <option value="product">Trang sản phẩm</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Từ khóa phụ (mỗi dòng một từ)</span>
+          <textarea
+            rows={4}
+            value={secondaryText}
+            onChange={(e) => setSecondaryText(e.target.value)}
+            placeholder="thùng carton dọn nhà&#10;mua thùng carton chuyển nhà"
+            className={field}
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Câu hỏi thường gặp (PAA, mỗi dòng một câu)</span>
+          <textarea
+            rows={4}
+            value={questionsText}
+            onChange={(e) => setQuestionsText(e.target.value)}
+            placeholder="Chuyển nhà nên dùng thùng carton mấy lớp?"
+            className={field}
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm md:col-span-2">
+          <span className="font-medium">Ghi chú thêm</span>
+          <textarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Yêu cầu riêng cho dàn ý hoặc bài viết (nếu có)"
+            className={field}
+          />
+        </label>
+
+        <StyleFields value={style} onChange={setStyle} />
+
+        {groups.error && (
+          <div className="md:col-span-2">
+            <Problem message={groups.error} retry={groups.reload} />
+          </div>
+        )}
+
+        {error && (
+          <div className="md:col-span-2">
+            <Problem message={error} />
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 md:col-span-2">
+          <button type="submit" disabled={busy || !groups.data?.length} className={primary}>
+            {busy ? "Đang tạo…" : "Tạo bài viết"}
+          </button>
+        </div>
+      </form>
+    </Card>
+  );
+}

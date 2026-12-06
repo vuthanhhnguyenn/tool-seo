@@ -1,12 +1,45 @@
-{ "ruleId": "WR-42", "samples": [
-  { "violates": true, "text": "Màng dày 17 µm chịu được thùng hàng 20 kg. Có thể thấy, chọn đúng độ dày là yếu tố then chốt khi đóng gói." },
-  { "violates": true, "text": "Khổ 50 cm hợp với kiện cao. Như vậy, việc lựa chọn khổ màng phù hợp sẽ giúp bạn tiết kiệm đáng kể." },
-  { "violates": true, "text": "Quấn ít nhất 3 vòng ở đáy kiện. Đây là bài học mà mọi chủ shop đều nên ghi nhớ." },
-  { "violates": true, "text": "Màng trong suốt giúp đọc được nhãn bên dưới. Điều đó cho thấy sự tiện lợi luôn là ưu tiên hàng đầu." },
-  { "violates": true, "text": "Cuộn 2,4 kg dùng được khoảng 40 thùng vừa. Tóm gọn lại, đầu tư vào màng tốt là đầu tư cho uy tín." },
-  { "violates": false, "text": "Màng dày 17 µm chịu được thùng hàng 20 kg. Hàng nặng hơn nên dùng loại 23 µm." },
-  { "violates": false, "text": "Khổ 50 cm hợp với kiện cao trên 40 cm. Kiện thấp hơn dùng khổ 30 cm cho dễ cầm." },
-  { "violates": false, "text": "Quấn ít nhất 3 vòng ở đáy kiện, sau đó quấn xoắn lên trên, mỗi vòng chồng nửa vòng trước." },
-  { "violates": false, "text": "Màng trong suốt nên vẫn đọc được nhãn vận chuyển dán bên dưới." },
-  { "violates": false, "text": "Cuộn 2,4 kg quấn được khoảng 40 thùng cỡ vừa nếu quấn 4 vòng mỗi thùng." }
-] }
+{
+  "ruleId": "WR-42",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Màng dày 17 µm chịu được thùng hàng 20 kg. Có thể thấy, chọn đúng độ dày là yếu tố then chốt khi đóng gói."
+    },
+    {
+      "violates": true,
+      "text": "Khổ 50 cm hợp với kiện cao. Như vậy, việc lựa chọn khổ màng phù hợp sẽ giúp bạn tiết kiệm đáng kể."
+    },
+    {
+      "violates": true,
+      "text": "Quấn ít nhất 3 vòng ở đáy kiện. Đây là bài học mà mọi chủ shop đều nên ghi nhớ."
+    },
+    {
+      "violates": true,
+      "text": "Màng trong suốt giúp đọc được nhãn bên dưới. Điều đó cho thấy sự tiện lợi luôn là ưu tiên hàng đầu."
+    },
+    {
+      "violates": true,
+      "text": "Cuộn 2,4 kg dùng được khoảng 40 thùng vừa. Tóm gọn lại, đầu tư vào màng tốt là đầu tư cho uy tín."
+    },
+    {
+      "violates": false,
+      "text": "Màng dày 17 µm chịu được thùng hàng 20 kg. Hàng nặng hơn nên dùng loại 23 µm."
+    },
+    {
+      "violates": false,
+      "text": "Khổ 50 cm hợp với kiện cao trên 40 cm. Kiện thấp hơn dùng khổ 30 cm cho dễ cầm."
+    },
+    {
+      "violates": false,
+      "text": "Quấn ít nhất 3 vòng ở đáy kiện, sau đó quấn xoắn lên trên, mỗi vòng chồng nửa vòng trước."
+    },
+    {
+      "violates": false,
+      "text": "Màng trong suốt nên vẫn đọc được nhãn vận chuyển dán bên dưới."
+    },
+    {
+      "violates": false,
+      "text": "Cuộn 2,4 kg quấn được khoảng 40 thùng cỡ vừa nếu quấn 4 vòng mỗi thùng."
+    }
+  ]
+}

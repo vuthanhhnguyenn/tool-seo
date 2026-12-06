@@ -27,7 +27,9 @@ export class ResearchProcessor extends WorkerHost {
     const data = job.data;
     try {
       if (data.step === 'collect') {
-        await this.collector.collect(data.runId);
+        await this.collector.collect(data.runId, () =>
+          this.filterer.filterNew(data.runId),
+        );
         await job.updateProgress(50);
         await this.filterer.filter(data.runId);
       } else if (data.step === 'filter') {
@@ -35,7 +37,7 @@ export class ResearchProcessor extends WorkerHost {
       } else {
         if (
           data.step === 'search' &&
-          !this.searcher.alreadySearched(data.runId)
+          !(await this.searcher.alreadySearched(data.runId))
         ) {
           await this.searcher.search(data.runId, data.lookups);
           await job.updateProgress(50);
@@ -44,7 +46,7 @@ export class ResearchProcessor extends WorkerHost {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.repo.setStatus(data.runId, 'failed', message);
+      await this.repo.setStatus(data.runId, 'failed', message);
       throw error;
     }
     await job.updateProgress(100);

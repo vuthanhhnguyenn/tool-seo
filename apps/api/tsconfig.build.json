@@ -5,9 +5,6 @@
     "test",
     "dist",
     "**/*spec.ts",
-    "drizzle.config.ts",
-    "drizzle.keyword.config.ts",
-    "drizzle.competitor.config.ts",
     "scripts", "src/modules/**/testing.ts"
   ]
 }

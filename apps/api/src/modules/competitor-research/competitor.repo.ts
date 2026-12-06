@@ -1,0 +1,935 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  CandidateDecision,
+  CandidateEvidence,
+  CandidateMetric,
+  CompetitorInsight,
+  Consensus,
+  ContentType,
+  Editable,
+  FitLevel,
+  Intent,
+  PageKind,
+  ReferenceOutlinePayload,
+  ReviewRoundDto,
+  ReviewRoundStatus,
+  ReviewVerdict,
+} from '@seo/shared';
+import type { ClientSession, Db, MongoClient } from 'mongodb';
+import { nextId } from '../../core/db/counters';
+import { fromDoc } from '../../core/db/ids';
+import { MONGO, MONGO_CLIENT } from '../../core/db/mongo.module';
+import {
+  COMPETITOR,
+  type CompetitorCandidateReviewDoc,
+  type CompetitorCandidateReviewRow,
+  type CompetitorComparisonDoc,
+  type CompetitorDomainKeywordDoc,
+  type CompetitorInsightDoc,
+  type CompetitorKeywordCandidateDoc,
+  type CompetitorPageClassificationDoc,
+  type CompetitorPageDoc,
+  type CompetitorPageSectionDoc,
+  type CompetitorReferenceOutlineDoc,
+  type CompetitorReviewCallDoc,
+  type CompetitorReviewRoundDoc,
+  type CompetitorRunDoc,
+} from './db/collections';
+
+export type { CompetitorRunRow } from './db/collections';
+import type { CompetitorRunRow } from './db/collections';
+
+export type CreateCompetitorRunRow = {
+  clusterId: number | null;
+  researchMode?: CompetitorRunRow['researchMode'];
+  clusterName: string;
+  intent: CompetitorRunRow['intent'];
+  focusKeyword: string;
+  secondaryKeywords: string[];
+  status: CompetitorRunRow['status'];
+  selectedUrls: string[];
+  startedBy: string;
+};
+
+@Injectable()
+export class CompetitorRepo {
+  constructor(
+    @Inject(MONGO) private readonly db: Db,
+    @Inject(MONGO_CLIENT) private readonly client: MongoClient,
+  ) {}
+
+  private async transaction(work: (session: ClientSession) => Promise<void>) {
+    const session = this.client.startSession();
+    try {
+      await session.withTransaction(work);
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async createRun(input: CreateCompetitorRunRow): Promise<CompetitorRunRow> {
+    const now = new Date().toISOString();
+    const doc: CompetitorRunDoc = {
+      _id: await nextId(this.db, COMPETITOR.runs),
+      ...input,
+      researchMode:
+        input.researchMode ??
+        (input.clusterId === null ? 'keyword' : 'cluster'),
+      notes: [],
+      error: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.db.collection<CompetitorRunDoc>(COMPETITOR.runs).insertOne(doc);
+    return fromDoc(doc);
+  }
+
+  async runs(): Promise<CompetitorRunRow[]> {
+    const docs = await this.db
+      .collection<CompetitorRunDoc>(COMPETITOR.runs)
+      .find()
+      .sort({ createdAt: -1, _id: -1 })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async runsPage(
+    limit: number,
+    offset: number,
+  ): Promise<{
+    items: CompetitorRunRow[];
+    total: number;
+  }> {
+    const all = await this.runs();
+    return {
+      items: all.slice(offset, offset + limit),
+      total: all.length,
+    };
+  }
+
+  async run(id: number): Promise<CompetitorRunRow | undefined> {
+    const doc = await this.db
+      .collection<CompetitorRunDoc>(COMPETITOR.runs)
+      .findOne({ _id: id });
+    return doc ? fromDoc(doc) : undefined;
+  }
+
+  async serpUrls(runId: number): Promise<string[]> {
+    const pages = await this.db
+      .collection<CompetitorPageDoc>(COMPETITOR.pages)
+      .find({ runId })
+      .sort({ _id: 1 })
+      .project<CompetitorPageDoc>({ url: 1 })
+      .toArray();
+    return pages.map((page) => page.url);
+  }
+
+  async setSelectedUrls(
+    id: number,
+    urls: string[],
+  ): Promise<CompetitorRunRow | undefined> {
+    await this.db.collection<CompetitorRunDoc>(COMPETITOR.runs).updateOne(
+      { _id: id },
+      {
+        $set: {
+          selectedUrls: urls,
+          status: 'queued',
+          error: null,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    );
+    return this.run(id);
+  }
+
+  async setStatus(
+    id: number,
+    status: CompetitorRunRow['status'],
+    error: string | null = null,
+  ): Promise<CompetitorRunRow | undefined> {
+    await this.db
+      .collection<CompetitorRunDoc>(COMPETITOR.runs)
+      .updateOne(
+        { _id: id },
+        { $set: { status, error, updatedAt: new Date().toISOString() } },
+      );
+    return this.run(id);
+  }
+
+  async comparisonPages(runId: number) {
+    const pages = await this.db
+      .collection<CompetitorPageDoc>(COMPETITOR.pages)
+      .find({ runId })
+      .toArray();
+    const result = [];
+    for (const page of pages.filter((item) => !item.crawlError)) {
+      const sections = await this.db
+        .collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections)
+        .find({ pageId: page._id })
+        .sort({ position: 1, _id: 1 })
+        .toArray();
+      result.push({ ...fromDoc(page), sections: sections.map(fromDoc) });
+    }
+    return result;
+  }
+
+  async saveComparison(
+    runId: number,
+    result: Record<string, unknown>,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorComparisonDoc>(COMPETITOR.comparisons)
+      .updateOne(
+        { runId },
+        {
+          $set: { result, method: 'rule-based', computedAt: now },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.comparisons),
+            runId,
+          },
+        },
+        { upsert: true },
+      );
+  }
+
+  async saveInsight(input: {
+    runId: number;
+    ai: Record<string, unknown>;
+    aiReason: string | null;
+    promptVersion: string;
+    model: string;
+  }): Promise<void> {
+    const now = new Date().toISOString();
+    const ai = input.ai as CompetitorInsight;
+    await this.db
+      .collection<CompetitorInsightDoc>(COMPETITOR.insights)
+      .updateOne(
+        { runId: input.runId },
+        {
+          $set: {
+            ai,
+            aiReason: input.aiReason,
+            promptVersion: input.promptVersion,
+            model: input.model,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.insights),
+            runId: input.runId,
+            edited: null,
+            editedBy: null,
+            editedAt: null,
+            createdAt: now,
+          },
+        },
+        { upsert: true },
+      );
+  }
+
+  async insight(runId: number) {
+    const doc = await this.db
+      .collection<CompetitorInsightDoc>(COMPETITOR.insights)
+      .findOne({ runId });
+    return doc ? fromDoc(doc) : undefined;
+  }
+
+  async comparison(runId: number) {
+    const doc = await this.db
+      .collection<CompetitorComparisonDoc>(COMPETITOR.comparisons)
+      .findOne({ runId });
+    return doc ? fromDoc(doc) : undefined;
+  }
+
+  async domainKeywords(runId: number) {
+    const docs = await this.db
+      .collection<CompetitorDomainKeywordDoc>(COMPETITOR.domainKeywords)
+      .find({ runId })
+      .sort({ rankGroup: 1, _id: 1 })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async replaceDomainKeywords(
+    runId: number,
+    rows: {
+      keyword: string;
+      rankGroup: number;
+      rankAbsolute: number | null;
+      searchVolume: number | null;
+      url: string;
+      title: string | null;
+      provider: 'dataforseo';
+      locationName: string;
+      languageName: string;
+      fetchedAt: string;
+    }[],
+  ): Promise<void> {
+    await this.transaction(async (session) => {
+      const collection = this.db.collection<CompetitorDomainKeywordDoc>(
+        COMPETITOR.domainKeywords,
+      );
+      await collection.deleteMany({ runId }, { session });
+      for (const row of rows) {
+        await collection.insertOne(
+          {
+            _id: await nextId(this.db, COMPETITOR.domainKeywords),
+            runId,
+            ...row,
+          },
+          { session },
+        );
+      }
+    });
+  }
+
+  async addNote(id: number, line: string): Promise<void> {
+    const run = await this.run(id);
+    if (!run) return;
+    await this.db.collection<CompetitorRunDoc>(COMPETITOR.runs).updateOne(
+      { _id: id },
+      {
+        $set: {
+          notes: [...run.notes, line],
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    );
+  }
+
+  async replaceSerpPages(
+    runId: number,
+    pages: {
+      url: string;
+      domain: string;
+      title: string | null;
+      snippet: string | null;
+      position: number | null;
+    }[],
+  ): Promise<void> {
+    await this.transaction(async (session) => {
+      const collection = this.db.collection<CompetitorPageDoc>(
+        COMPETITOR.pages,
+      );
+      await collection.deleteMany({ runId }, { session });
+      const now = new Date().toISOString();
+      for (const page of pages) {
+        await collection.insertOne(
+          {
+            _id: await nextId(this.db, COMPETITOR.pages),
+            runId,
+            url: page.url,
+            domain: page.domain,
+            title: page.title,
+            metaDescription: null,
+            snippet: page.snippet,
+            position: page.position,
+            pageType: 'unknown',
+            h1: null,
+            httpStatus: null,
+            wordCount: null,
+            contentExcerpt: null,
+            schemaTypes: null,
+            crawlError: null,
+            fetchedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          { session },
+        );
+      }
+    });
+  }
+
+  async page(runId: number, url: string) {
+    const doc = await this.db
+      .collection<CompetitorPageDoc>(COMPETITOR.pages)
+      .findOne({ runId, url });
+    return doc ? fromDoc(doc) : undefined;
+  }
+
+  async pages(runId: number) {
+    const docs = await this.db
+      .collection<CompetitorPageDoc>(COMPETITOR.pages)
+      .find({ runId })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async sections(runId: number) {
+    const pages = await this.pages(runId);
+    if (pages.length === 0) return [];
+    const pageIds = pages.map((page) => page.id);
+    const docs = await this.db
+      .collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections)
+      .find({ pageId: { $in: pageIds } })
+      .sort({ position: 1, _id: 1 })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async lostEditableData(runId: number): Promise<number> {
+    const insight = await this.insight(runId);
+    const editedClassifications = (await this.classifications(runId)).filter(
+      (c) => c.kind.edited !== null || c.intent.edited !== null,
+    ).length;
+    const editedCandidates = (await this.candidates(runId)).filter(
+      (c) =>
+        c.keyword.edited !== null ||
+        c.intent.edited !== null ||
+        c.contentType.edited !== null ||
+        c.decision.edited !== null,
+    ).length;
+    return (insight?.edited ? 1 : 0) + editedClassifications + editedCandidates;
+  }
+
+  async prepareRerun(runId: number): Promise<void> {
+    await this.transaction(async (session) => {
+      const pages = await this.db
+        .collection<CompetitorPageDoc>(COMPETITOR.pages)
+        .find({ runId }, { session })
+        .toArray();
+      if (pages.length > 0) {
+        await this.db
+          .collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections)
+          .deleteMany(
+            { pageId: { $in: pages.map((page) => page._id) } },
+            { session },
+          );
+      }
+      await this.db
+        .collection<CompetitorPageClassificationDoc>(
+          COMPETITOR.pageClassifications,
+        )
+        .deleteMany({ runId }, { session });
+      const candidates = await this.db
+        .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+        .find({ runId }, { session })
+        .toArray();
+      if (candidates.length > 0) {
+        await this.db.collection(COMPETITOR.candidateReviews).deleteMany(
+          {
+            candidateId: {
+              $in: candidates.map((candidate) => candidate._id),
+            },
+          },
+          { session },
+        );
+      }
+      await this.db
+        .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+        .deleteMany({ runId }, { session });
+      const rounds = await this.db
+        .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+        .find({ runId }, { session })
+        .toArray();
+      if (rounds.length > 0) {
+        await this.db
+          .collection(COMPETITOR.reviewCalls)
+          .deleteMany(
+            { roundId: { $in: rounds.map((round) => round._id) } },
+            { session },
+          );
+      }
+      await this.db
+        .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+        .deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.referenceOutlines)
+        .deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.pages)
+        .deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.comparisons)
+        .deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.domainKeywords)
+        .deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.insights)
+        .deleteMany({ runId }, { session });
+      await this.db.collection<CompetitorRunDoc>(COMPETITOR.runs).updateOne(
+        { _id: runId },
+        {
+          $set: {
+            status: 'awaiting_selection',
+            selectedUrls: [],
+            error: null,
+            notes: [],
+            updatedAt: new Date().toISOString(),
+          },
+        },
+        { session },
+      );
+    });
+  }
+
+  async saveCrawl(
+    runId: number,
+    url: string,
+    data: {
+      title: string | null;
+      metaDescription: string | null;
+      h1: string | null;
+      pageType:
+        'blog' | 'product' | 'category' | 'marketplace' | 'other' | 'unknown';
+      httpStatus: number | null;
+      wordCount: number | null;
+      contentExcerpt?: string | null;
+      schemaTypes?: string[];
+      crawlError: string | null;
+      fetchedAt: string | null;
+      sections: { tag: 'h1' | 'h2' | 'h3'; text: string; position: number }[];
+    },
+  ): Promise<void> {
+    await this.transaction(async (session) => {
+      const pages = this.db.collection<CompetitorPageDoc>(COMPETITOR.pages);
+      const page = await pages.findOne({ runId, url }, { session });
+      if (!page) return;
+
+      const now = new Date().toISOString();
+      await pages.updateOne(
+        { _id: page._id },
+        {
+          $set: {
+            title: data.title,
+            metaDescription: data.metaDescription,
+            h1: data.h1,
+            pageType: data.pageType,
+            httpStatus: data.httpStatus,
+            wordCount: data.wordCount,
+            contentExcerpt: data.contentExcerpt ?? null,
+            schemaTypes: data.schemaTypes ?? null,
+            crawlError: data.crawlError,
+            fetchedAt: data.fetchedAt,
+            updatedAt: now,
+          },
+        },
+        { session },
+      );
+
+      const sections = this.db.collection<CompetitorPageSectionDoc>(
+        COMPETITOR.pageSections,
+      );
+      await sections.deleteMany({ pageId: page._id }, { session });
+      for (const section of data.sections) {
+        await sections.insertOne(
+          {
+            _id: await nextId(this.db, COMPETITOR.pageSections),
+            pageId: page._id,
+            tag: section.tag,
+            text: section.text,
+            position: section.position,
+            createdAt: data.fetchedAt ?? now,
+          },
+          { session },
+        );
+      }
+    });
+  }
+
+  // --- Page classifications ---
+
+  async classifications(runId: number) {
+    const docs = await this.db
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
+      .find({ runId })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async classificationByPageId(pageId: number) {
+    const doc = await this.db
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
+      .findOne({ pageId });
+    return doc ? fromDoc(doc) : undefined;
+  }
+
+  async upsertClassification(input: {
+    runId: number;
+    pageId: number;
+    kind: Editable<PageKind>;
+    intent: Editable<Intent | null>;
+    confidence: number;
+    method: 'rule' | 'ai';
+    signals: string[];
+    ambiguous: boolean;
+  }) {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
+      .updateOne(
+        { pageId: input.pageId },
+        {
+          $set: { ...input, updatedAt: now },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.pageClassifications),
+          },
+        },
+        { upsert: true },
+      );
+    return (await this.classificationByPageId(input.pageId))!;
+  }
+
+  async updateClassification(
+    pageId: number,
+    patch: {
+      kind: Editable<PageKind>;
+      intent: Editable<Intent | null>;
+    },
+  ) {
+    await this.db
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
+      .updateOne(
+        { pageId },
+        {
+          $set: {
+            kind: patch.kind,
+            intent: patch.intent,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      );
+    return this.classificationByPageId(pageId);
+  }
+
+  // --- Keyword candidates ---
+
+  async candidates(runId: number) {
+    const docs = await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .find({ runId })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async candidateById(id: number) {
+    const doc = await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .findOne({ _id: id });
+    return doc ? fromDoc(doc) : undefined;
+  }
+
+  async upsertCandidate(input: {
+    runId: number;
+    normalizedKey: string;
+    keyword: Editable<string>;
+    variants: string[];
+    evidence: CandidateEvidence[];
+    metrics: CandidateMetric[];
+    intentHint: Intent | null;
+    intent: Editable<Intent | null>;
+    contentType: Editable<ContentType | null>;
+    decision: Editable<CandidateDecision>;
+  }) {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .updateOne(
+        { runId: input.runId, normalizedKey: input.normalizedKey },
+        {
+          $set: {
+            keyword: input.keyword,
+            variants: input.variants,
+            evidence: input.evidence,
+            metrics: input.metrics,
+            intentHint: input.intentHint,
+            intent: input.intent,
+            contentType: input.contentType,
+            decision: input.decision,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.keywordCandidates),
+            runId: input.runId,
+            normalizedKey: input.normalizedKey,
+            consensus: null,
+            createdAt: now,
+          },
+        },
+        { upsert: true },
+      );
+  }
+
+  async updateCandidate(
+    id: number,
+    patch: Partial<{
+      keyword: Editable<string>;
+      intent: Editable<Intent | null>;
+      contentType: Editable<ContentType | null>;
+      decision: Editable<CandidateDecision>;
+    }>,
+  ) {
+    await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .updateOne(
+        { _id: id },
+        { $set: { ...patch, updatedAt: new Date().toISOString() } },
+      );
+    return this.candidateById(id);
+  }
+
+  async updateCandidateConsensus(
+    id: number,
+    consensus: Consensus,
+    aiDefaults: {
+      intentAi: Intent | null;
+      contentTypeAi: ContentType | null;
+    },
+  ) {
+    const row = await this.candidateById(id);
+    if (!row) return;
+    await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .updateOne(
+        { _id: id },
+        {
+          $set: {
+            consensus,
+            intent: { ...row.intent, ai: aiDefaults.intentAi },
+            contentType: { ...row.contentType, ai: aiDefaults.contentTypeAi },
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      );
+  }
+
+  // --- Multi-AI review rounds, calls, and candidate reviews ---
+
+  async createReviewRound(input: {
+    runId: number;
+    providers: { name: string; model: string }[];
+    candidateCount: number;
+    plannedCalls: number;
+    startedBy: string;
+  }): Promise<ReviewRoundDto> {
+    const now = new Date().toISOString();
+    const doc: CompetitorReviewRoundDoc = {
+      _id: await nextId(this.db, COMPETITOR.reviewRounds),
+      runId: input.runId,
+      status: 'queued',
+      providers: input.providers,
+      candidateCount: input.candidateCount,
+      plannedCalls: input.plannedCalls,
+      error: null,
+      startedBy: input.startedBy,
+      createdAt: now,
+      finishedAt: null,
+    };
+    await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .insertOne(doc);
+    return { ...fromDoc(doc), calls: [] };
+  }
+
+  async reviewRound(roundId: number): Promise<ReviewRoundDto | null> {
+    const row = await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .findOne({ _id: roundId });
+    if (!row) return null;
+    const calls = await this.db
+      .collection<CompetitorReviewCallDoc>(COMPETITOR.reviewCalls)
+      .find({ roundId })
+      .toArray();
+    return { ...fromDoc(row), calls: calls.map(fromDoc) };
+  }
+
+  async latestReviewRound(runId: number): Promise<ReviewRoundDto | null> {
+    const row = await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .find({ runId })
+      .sort({ _id: -1 })
+      .limit(1)
+      .next();
+    if (!row) return null;
+    return this.reviewRound(row._id);
+  }
+
+  async activeReviewRound(runId: number): Promise<ReviewRoundDto | null> {
+    const latest = await this.latestReviewRound(runId);
+    if (!latest) return null;
+    return latest.status === 'queued' || latest.status === 'running'
+      ? latest
+      : null;
+  }
+
+  async setReviewRoundStatus(
+    roundId: number,
+    status: ReviewRoundStatus,
+  ): Promise<void> {
+    await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .updateOne({ _id: roundId }, { $set: { status } });
+  }
+
+  async finishReviewRound(
+    roundId: number,
+    status: ReviewRoundStatus,
+    error: string | null,
+  ): Promise<void> {
+    await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .updateOne(
+        { _id: roundId },
+        {
+          $set: {
+            status,
+            error,
+            finishedAt: new Date().toISOString(),
+          },
+        },
+      );
+  }
+
+  async addReviewCall(input: {
+    roundId: number;
+    provider: string;
+    model: string;
+    batch: number;
+    status: 'ok' | 'failed' | 'invalid';
+    validItems: number;
+    invalidItems: number;
+    error: string | null;
+    promptVersion: string;
+    startedAt: string;
+    finishedAt: string | null;
+  }) {
+    await this.db
+      .collection<CompetitorReviewCallDoc>(COMPETITOR.reviewCalls)
+      .insertOne({
+        _id: await nextId(this.db, COMPETITOR.reviewCalls),
+        ...input,
+      });
+  }
+
+  async upsertCandidateReview(input: {
+    candidateId: number;
+    roundId: number;
+    provider: string;
+    model: string;
+    verdict: ReviewVerdict;
+    productFit: FitLevel;
+    businessFit: FitLevel;
+    intent: Intent;
+    contentType: ContentType;
+    reason: string;
+    evidenceIds: string[];
+  }) {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorCandidateReviewDoc>(COMPETITOR.candidateReviews)
+      .updateOne(
+        {
+          candidateId: input.candidateId,
+          roundId: input.roundId,
+          provider: input.provider,
+        },
+        {
+          $set: {
+            model: input.model,
+            verdict: input.verdict,
+            productFit: input.productFit,
+            businessFit: input.businessFit,
+            intent: input.intent,
+            contentType: input.contentType,
+            reason: input.reason,
+            evidenceIds: input.evidenceIds,
+            createdAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.candidateReviews),
+            candidateId: input.candidateId,
+            roundId: input.roundId,
+            provider: input.provider,
+          },
+        },
+        { upsert: true },
+      );
+  }
+
+  async reviewsForRound(roundId: number) {
+    const rows = (
+      await this.db
+        .collection<CompetitorCandidateReviewDoc>(COMPETITOR.candidateReviews)
+        .find({ roundId })
+        .toArray()
+    ).map(fromDoc);
+    const byCandidate = new Map<number, CompetitorCandidateReviewRow[]>();
+    for (const row of rows) {
+      const list = byCandidate.get(row.candidateId) ?? [];
+      list.push(row);
+      byCandidate.set(row.candidateId, list);
+    }
+    return byCandidate;
+  }
+
+  async reviewsForCandidates(candidateIds: number[], roundId?: number) {
+    if (candidateIds.length === 0)
+      return new Map<number, CompetitorCandidateReviewRow[]>();
+    const rows = (
+      await this.db
+        .collection<CompetitorCandidateReviewDoc>(COMPETITOR.candidateReviews)
+        .find({
+          candidateId: { $in: candidateIds },
+          ...(roundId === undefined ? {} : { roundId }),
+        })
+        .toArray()
+    ).map(fromDoc);
+    const byCandidate = new Map<number, CompetitorCandidateReviewRow[]>();
+    for (const row of rows) {
+      const list = byCandidate.get(row.candidateId) ?? [];
+      list.push(row);
+      byCandidate.set(row.candidateId, list);
+    }
+    return byCandidate;
+  }
+
+  // --- Reference outline ---
+
+  async referenceOutline(runId: number) {
+    const doc = await this.db
+      .collection<CompetitorReferenceOutlineDoc>(COMPETITOR.referenceOutlines)
+      .findOne({ runId });
+    return doc ? fromDoc(doc) : null;
+  }
+
+  async saveReferenceOutline(input: {
+    runId: number;
+    roundId: number | null;
+    outline: ReferenceOutlinePayload;
+    model: string;
+    promptVersion: string;
+  }) {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorReferenceOutlineDoc>(COMPETITOR.referenceOutlines)
+      .updateOne(
+        { runId: input.runId },
+        {
+          $set: {
+            roundId: input.roundId,
+            outline: input.outline,
+            model: input.model,
+            promptVersion: input.promptVersion,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.referenceOutlines),
+            runId: input.runId,
+            createdAt: now,
+          },
+        },
+        { upsert: true },
+      );
+    return (await this.referenceOutline(input.runId))!;
+  }
+}

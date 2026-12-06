@@ -12,13 +12,16 @@ import {
   filterRules,
   type Verdict,
 } from './rules/filter.rules';
+import { type CatalogReaderPort, productFacts } from './collect.service';
+import { GroupService } from './group.service';
+import { mapLimit } from '../../core/search/pool';
+import { newProductFlag, normKey } from './keyword';
 import {
-  type CatalogReaderPort,
-  MIN_VOLUME,
-  productFacts,
-} from './collect.service';
-import { normKey } from './keyword';
-import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
+  aiValue,
+  type KeywordRow,
+  ResearchRepo,
+  type RunRow,
+} from './research.repo';
 
 export const CONFIDENCE_LIMIT = 0.7;
 const BATCH = 30;
@@ -41,35 +44,50 @@ const cfg = loadRuleConfig();
 
 @Injectable()
 export class FilterService {
+  private readonly pending = new Map<number, Promise<void>>();
   constructor(
     private readonly repo: ResearchRepo,
     @Inject(CatalogService) private readonly catalog: CatalogReaderPort,
     @Inject(AiCallService) private readonly ai: AiCallService,
+    private readonly grouper?: GroupService,
   ) {}
 
+  async filterNew(runId: number): Promise<void> {
+    const previous = this.pending.get(runId) ?? Promise.resolve();
+    const current = previous.then(() => this.filterTodo(runId));
+    this.pending.set(runId, current);
+    try {
+      await current;
+    } finally {
+      if (this.pending.get(runId) === current) this.pending.delete(runId);
+    }
+  }
+
   async filter(runId: number): Promise<void> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
-    this.repo.setStatus(runId, 'filtering');
+    await this.repo.setStatus(runId, 'filtering');
+    await this.pending.get(runId);
+    await this.filterTodo(runId);
+    await this.grouper?.group(runId);
+    await this.repo.progress(runId, 100, 'Chờ bạn duyệt số lượt tra');
+    await this.repo.setStatus(runId, 'awaiting_budget');
+    this.pending.delete(runId);
+  }
+
+  private async filterTodo(runId: number): Promise<void> {
+    const startedAt = Date.now();
+    const run = await this.repo.run(runId);
+    if (!run) throw new Error(`Không có lượt chạy ${runId}`);
     const { competitors } = this.catalog.company();
     const todo: KeywordRow[] = [];
-    for (const k of this.repo.keywords(runId)) {
+    for (const k of await this.repo.keywords(runId)) {
       if (k.status.edited !== null || k.status.ai !== 'new') continue;
       const rival = competitors.find((c) =>
         ` ${normKey(k.text)} `.includes(` ${normKey(c)} `),
       );
-      const low =
-        k.source !== 'seed' && k.volume !== null && k.volume < MIN_VOLUME;
-      if (low && !rival) {
-        const why = `Chỉ ${k.volume} lượt tìm/tháng`;
-        this.repo.updateKeyword(k.id, {
-          status: aiValue('drop', why),
-          dropReason: 'luot_tim_thap',
-          reason: why,
-          confidence: 1,
-        });
-      } else if (rival)
-        this.repo.updateKeyword(k.id, {
+      if (rival)
+        await this.repo.updateKeyword(k.id, {
           status: aiValue('drop', `Chứa tên đối thủ "${rival}"`),
           dropReason: 'ten_doi_thu',
           reason: `Chứa tên đối thủ "${rival}"`,
@@ -85,30 +103,48 @@ export class FilterService {
       .slice(0, MAX_FACTS)
       .join('\n');
 
-    for (let i = 0; i < todo.length; i += BATCH) {
-      const batch = todo.slice(i, i + BATCH);
+    const batches = Array.from(
+      { length: Math.ceil(todo.length / BATCH) },
+      (_, i) => todo.slice(i * BATCH, (i + 1) * BATCH),
+    );
+    let finished = 0;
+    await this.repo.progress(runId, 45, `AI đang lọc ${todo.length} từ`);
+    await mapLimit(batches, 4, async (batch) => {
       try {
-        await this.judgeBatch(runId, run.auto, batch, groups, facts);
+        await this.judgeBatch(runId, run, batch, groups, facts);
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
-        this.hold(runId, batch, why);
+        await this.hold(runId, batch, why);
       }
-    }
-    this.repo.setStatus(runId, 'awaiting_budget');
+      finished++;
+      await this.repo.progress(
+        runId,
+        45 + (25 * finished) / batches.length,
+        `AI đang lọc, xong ${finished}/${batches.length} lô`,
+      );
+    });
+    await this.repo.note(
+      runId,
+      `Thời gian: lọc ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+    );
   }
 
-  private hold(runId: number, batch: KeywordRow[], why: string): void {
+  private async hold(
+    runId: number,
+    batch: KeywordRow[],
+    why: string,
+  ): Promise<void> {
     for (const k of batch)
-      this.repo.updateKeyword(k.id, {
+      await this.repo.updateKeyword(k.id, {
         status: aiValue('review', 'AI chưa chấm được'),
         reason: 'AI chưa chấm được',
       });
-    this.repo.note(runId, `${batch.length} từ cần xem tay: ${why}`);
+    await this.repo.note(runId, `${batch.length} từ cần xem tay: ${why}`);
   }
 
   private async judgeBatch(
     runId: number,
-    auto: boolean,
+    run: RunRow,
     batch: KeywordRow[],
     groups: { id: number; name: string }[],
     facts: string,
@@ -117,7 +153,7 @@ export class FilterService {
       inputIds: batch.map((k) => k.id),
       verdicts: [],
       groupIds: groups.map((g) => g.id),
-      hasVolume: batch.some((k) => k.volume !== null),
+      newProduct: run.newProduct,
     };
     const ask = async (errors: string): Promise<FilterInput> => {
       const out = await this.ai.call({
@@ -128,6 +164,7 @@ export class FilterService {
           tu_khoa: batch.map((k) => `${k.id}: ${k.text}`).join('\n'),
           nhom: groups.map((g) => `${g.id}: ${g.name}`).join('\n'),
           san_pham: facts,
+          san_pham_moi: newProductFlag(run.newProduct),
           loi: errors || '(không có)',
         },
         schema: answer,
@@ -148,7 +185,7 @@ export class FilterService {
     });
     const broken = report.findings.find((f) => STRUCTURAL.includes(f.ruleId));
     if (broken) {
-      this.hold(runId, batch, `${broken.ruleId}: ${broken.message}`);
+      await this.hold(runId, batch, `${broken.ruleId}: ${broken.message}`);
       return;
     }
     const bad = new Set(report.findings.map((f) => Number(f.quote)));
@@ -158,15 +195,15 @@ export class FilterService {
     for (const k of batch) {
       const v = byId.get(k.id);
       if (!v || bad.has(k.id)) {
-        this.hold(runId, [k], 'kết quả không đạt rule');
+        await this.hold(runId, [k], 'kết quả không đạt rule');
         continue;
       }
-      const unsure = !auto && v.confidence < CONFIDENCE_LIMIT;
+      const unsure = !run.auto && v.confidence < CONFIDENCE_LIMIT;
       // A seed was typed by the user, so only the user may drop it.
       const droppedSeed = k.source === 'seed' && !v.keep;
       const status =
         unsure || droppedSeed ? 'review' : v.keep ? 'keep' : 'drop';
-      this.repo.updateKeyword(k.id, {
+      await this.repo.updateKeyword(k.id, {
         status: aiValue(status, v.reason),
         groupId: aiValue(v.groupId, v.reason),
         dropReason: v.dropReason,

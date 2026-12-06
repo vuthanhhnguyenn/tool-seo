@@ -1,0 +1,45 @@
+{
+  "ruleId": "WR-46",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Nhiều người nghĩ rằng băng keo càng nhiều yard thì càng nặng và khó cầm, nhưng thực tế cuộn 100 yard vẫn rất vừa tay."
+    },
+    {
+      "violates": true,
+      "text": "Một số chủ shop cho rằng màng PE mỏng 17 µm sẽ dễ rách khi kéo căng, tuy nhiên trên thực tế độ dẻo của hạt nhựa LLDPE chịu lực kéo rất tốt."
+    },
+    {
+      "violates": true,
+      "text": "Có người lầm tưởng thùng carton 5 lớp luôn nặng hơn nhiều so với 3 lớp, nhưng thực tế sóng BE vẫn giữ được trọng lượng nhẹ."
+    },
+    {
+      "violates": true,
+      "text": "Nhiều người vẫn nghĩ xốp nổ hạt to luôn bảo vệ tốt hơn hạt nhỏ, nhưng thực tế hạt 10 mm lại ôm sát bề mặt chai lọ hơn."
+    },
+    {
+      "violates": true,
+      "text": "Bạn có thể nghĩ hộp carton nắp gài dễ bị bung nắp khi vận chuyển, nhưng thực tế chỉ cần dán thêm một đoạn băng keo nhỏ là đủ chắc."
+    },
+    {
+      "violates": false,
+      "text": "Cuộn băng keo 48 mm x 100 yard nặng vừa tay cầm khi gắn lên dao cắt cầm tay."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn tay dày 17 µm làm từ hạt nhựa LLDPE, phù hợp quấn kiện hàng dưới 20 kg."
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 5 lớp sóng BE mỏng hơn sóng BC nên tiết kiệm diện tích lưu kho hơn."
+    },
+    {
+      "violates": false,
+      "text": "Xốp nổ hạt khí 10 mm ôm sát các chi tiết nhỏ của chai lọ thủy tinh khi quấn 2 đến 3 vòng."
+    },
+    {
+      "violates": false,
+      "text": "Hộp carton nắp gài cần dán thêm một đoạn băng keo niêm phong ở mép nắp trước khi bàn giao cho bưu cục."
+    }
+  ]
+}

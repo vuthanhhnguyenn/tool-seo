@@ -1,0 +1,190 @@
+"use client"; // a person approves one version, then copies it into WordPress and Rank Math
+
+import { ArticleDetailSchema, ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
+import { useCallback, useEffect, useState } from "react";
+import { callBe, errorMessage } from "@/lib/be-client";
+import { jsonBody } from "@/lib/use-load";
+import { button, field, primary, Problem } from "../../../_components/ui";
+
+type Props = {
+  detail: ArticleDetail;
+  /** The report, approval or images changed. */
+  patch: (part: Partial<ArticleDetail>) => void;
+  openDraft: () => void;
+};
+
+export function ExportTab({ detail, patch, openDraft }: Props) {
+  const base = `writing/articles/${detail.id}`;
+  const [pack, setPack] = useState<ExportPackage | null>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const approved = detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
+
+  const report = detail.draftReport;
+  const open = (report?.findings ?? []).filter(
+    (f) => f.level === "H" || (f.level === "B" && !detail.skips.some((s) => s.ruleId === f.ruleId && (s.quote ?? "") === (f.quote ?? ""))),
+  );
+  const checks = [
+    { ok: (detail.draft?.incomplete.length ?? 0) === 0, label: "Mọi mục đã viết xong" },
+    { ok: report !== null && open.length === 0, label: report ? `Không còn lỗi chặn hay lỗi chưa xử lý (${open.length})` : "Bài chưa được chấm" },
+    { ok: report?.judged === true, label: report?.judged ? "AI đã chấm bản này" : "AI chưa chấm bản này, sẽ chấm khi bạn bấm duyệt" },
+  ];
+
+  const load = useCallback(async () => {
+    try {
+      setPack(await callBe(ExportPackageSchema, `${base}/export`));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }, [base]);
+
+  useEffect(() => {
+    if (!approved) return;
+    // Deferred: the fetch sets state, which must not happen during the effect itself.
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+  }, [approved, load, detail.images]);
+
+  async function reread() {
+    const next = await callBe(ArticleDetailSchema, base);
+    patch({ status: next.status, approvedVersionId: next.approvedVersionId, draftReport: next.draftReport, images: next.images });
+  }
+
+  async function approve() {
+    setBusy("approve");
+    setError(null);
+    try {
+      await callBe(ArticleDetailSchema, `${base}/approve`, jsonBody("POST", { draftVersionId: detail.draftVersionId }));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    // A refusal may come with a fresh AI report: show it either way.
+    await reread().catch((cause) => setError(errorMessage(cause)));
+    setBusy("");
+  }
+
+  async function images() {
+    setBusy("images");
+    setError(null);
+    try {
+      const next = await callBe(ArticleDetailSchema, `${base}/images`, { method: "POST" });
+      patch({ images: next.images });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    setBusy("");
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section className="card flex flex-col gap-3">
+        <h2 className="font-semibold">Duyệt bài</h2>
+        <ul className="flex flex-col gap-1 text-sm">
+          {checks.map((c) => (
+            <li key={c.label} className="flex gap-2">
+              <span aria-label={c.ok ? "Đạt" : "Chưa đạt"} className={c.ok ? "text-accent" : "text-danger"}>
+                {c.ok ? "✓" : "✗"}
+              </span>
+              {c.label}
+            </li>
+          ))}
+        </ul>
+        {approved ? (
+          <p className="hint">Bản này đã duyệt. Sửa bài sẽ bỏ trạng thái duyệt.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={primary} disabled={busy !== ""} onClick={approve}>
+              {busy === "approve" ? "Đang duyệt…" : "Duyệt bản này"}
+            </button>
+            <button type="button" className={button} onClick={openDraft}>
+              Về tab Bài viết để sửa
+            </button>
+          </div>
+        )}
+        {error && <Problem message={error} />}
+      </section>
+
+      <section className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Ảnh cần chụp</h2>
+          <button type="button" className={button} disabled={busy !== ""} onClick={images}>
+            {busy === "images" ? "AI đang gợi ý…" : detail.images.length ? "Gợi ý lại" : "Gợi ý ảnh cần chụp"}
+          </button>
+        </div>
+        <ul className="flex flex-col gap-2 text-sm">
+          {detail.images.map((image, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
+              <span className="flex-1">
+                {image.shot}
+                <span className="block text-muted">Alt: {image.alt}</span>
+              </span>
+              <Copy text={image.alt} label="Copy alt" />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {approved && pack && <Package pack={pack} />}
+    </div>
+  );
+}
+
+function Package({ pack }: { pack: ExportPackage }) {
+  const rows: [string, string, number][] = [
+    ["Tiêu đề bài (H1) và SEO title", pack.title, 1],
+    ["Meta description", pack.meta, 3],
+    ["Focus keyword", [pack.focusKeyword, ...pack.secondaryKeywords].join(", "), 2],
+    ["Slug", pack.slug, 1],
+    ["Nội dung HTML", pack.html, 12],
+    ...(pack.faqHtml ? ([["FAQ (HTML)", pack.faqHtml, 8]] as [string, string, number][]) : []),
+  ];
+
+  function download() {
+    const html = `<!doctype html>\n<meta charset="utf-8">\n<title>${pack.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</title>\n${pack.html}\n${pack.faqHtml}\n`;
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <section className="card flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Dán vào WordPress và Rank Math</h2>
+        <button type="button" className={primary} onClick={download}>
+          Tải file .html
+        </button>
+      </div>
+      {rows.map(([label, value, height]) => (
+        <div key={label} className="flex flex-col gap-1 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{label}</span>
+            <Copy text={value} label="Copy" />
+          </div>
+          <textarea readOnly aria-label={label} rows={height} className={field} value={value} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Copy({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState("");
+  return (
+    <button
+      type="button"
+      className={button}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setDone("Đã copy");
+        } catch {
+          setDone("Không copy được");
+        }
+        setTimeout(() => setDone(""), 2000);
+      }}
+    >
+      {done || label}
+    </button>
+  );
+}

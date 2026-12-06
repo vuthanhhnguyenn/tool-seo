@@ -19,7 +19,7 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 - FE gọi BE qua Cloudflare Tunnel. Hiện dùng Quick Tunnel (URL đổi mỗi lần chạy, `npm run tunnel` tự cập nhật Vercel); chuyển sang named tunnel khi có tên miền.
 - Trình duyệt không gọi BE trực tiếp: Next.js proxy ở server (`/api/be/*`). BE tắt CORS, bảo vệ bằng API key.
 - Đăng nhập đã viết sẵn nhưng đang tắt (`AUTH_ENABLED`). Tích hợp khi có nhiều người dùng.
-- Database: SQLite trên máy dev, qua Drizzle. Monorepo npm workspaces: `apps/web`, `apps/api`, `packages/shared`.
+- Database: MongoDB Atlas dùng chung cho cả team, driver `mongodb`. Monorepo npm workspaces: `apps/web`, `apps/api`, `packages/shared`.
 
 ## Nguồn dữ liệu
 
@@ -33,7 +33,7 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 | Folder chung (chưa làm, spec riêng) | File, tài liệu nội bộ team đẩy vào để tool tham khảo | Đọc thư mục dùng chung |
 | LLM API (hiện dùng Claude Haiku 5.5 qua hhtechapi; adapter để đổi provider) | Lọc, phân cụm, phân tích đối thủ, dàn ý, viết, biên tập | API key qua env. Viết lớp adapter để đổi provider dễ |
 
-Không scrape Google trực tiếp (vi phạm ToS, bị chặn). Luôn đi qua SERP API.
+Không scrape trang kết quả Google trực tiếp (vi phạm ToS, bị chặn). Luôn đi qua SERP API. Ngoại lệ duy nhất (chốt 2026-12-05, chấp nhận rủi ro bị chặn): endpoint gợi ý tìm kiếm của Google và DuckDuckGo, gọi qua `apps/api/src/core/search/suggest.client.ts`.
 Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
 
 ## Luồng phase 1: 13 bước, 3 giai đoạn
@@ -85,6 +85,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Dùng prompt caching / batch khi provider hỗ trợ để giảm chi phí.
 
 - Bộ máy RULE ở `apps/api/src/core/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/core/llm` (Claude kiểu Anthropic qua hhtechapi, dự phòng Groq rồi OpenRouter). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
+- Giai đoạn C nằm ở `apps/writer` (Python, FastAPI, Claude Sonnet 5.5, database riêng); Nest chuyển tiếp `/writing/*`. Phần chấm bằng code và AI (judge, Sonnet 5.5) vẫn ở Nest: writer gọi `/rules/check-outline` và `/rules/check`. Spec: `docs/superpowers/specs/2026-12-05-article-writer-design.md`.
 - Mọi bước có AI phải đi qua bộ RULE: `docs/superpowers/specs/2026-12-03-ai-rules-design.md` (bản nháp, chờ duyệt). Làm feature này sau base, trước giai đoạn C.
 
 ## Cấu trúc code (2 người làm)

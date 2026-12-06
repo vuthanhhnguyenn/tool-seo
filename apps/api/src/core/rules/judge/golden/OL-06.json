@@ -1,0 +1,45 @@
+{
+  "ruleId": "OL-06",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn pallet là gì\nH2: Lịch sử phát triển của vật liệu đóng gói nhựa\nMục tiêu: Giới thiệu tổng quan ngành bao bì công nghiệp từ những năm 1970 đến nay.\nH2: Màng PE quấn pallet là gì\nMục tiêu: Định nghĩa màng PE quấn pallet và các thông số cơ bản."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 5 lớp chịu lực bao nhiêu kg\nH2: Tầm quan trọng của việc chọn thùng carton đúng chuẩn\nMục tiêu: Giải thích lý do doanh nghiệp cần chú trọng bao bì khi vận chuyển đường dài.\nH2: Cấu tạo 5 lớp giấy của thùng carton\nMục tiêu: Nêu chức năng của lớp mặt, lớp sóng và lớp đáy."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo 50 mic là gì\nH2: Tổng quan về các loại băng keo đóng thùng hiện nay\nMục tiêu: Điểm qua băng keo trong, băng keo đục, băng keo giấy và băng keo vải.\nH2: Giải thích thông số 50 mic trên cuộn băng keo\nMục tiêu: Cho biết 50 mic là tổng độ dày của màng BOPP và lớp keo acrylic."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ có tái chế được không\nH2: Thực trạng rác thải nhựa từ thương mại điện tử\nMục tiêu: Nêu số lượng đơn hàng trực tuyến tăng mạnh và lượng bao bì thải ra.\nH2: Xốp nổ có tái chế được không\nMục tiêu: Trả lời xốp nổ làm từ nhựa LDPE nhóm số 4 nên tái chế được tại điểm thu gom."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton đóng hàng thời trang nên chọn cỡ nào\nH2: Xu hướng bán hàng thời trang online năm nay\nMục tiêu: Phân tích thói quen mua sắm quần áo qua sàn thương mại điện tử.\nH2: Các kích thước hộp carton đựng quần áo phổ biến\nMục tiêu: Liệt kê các cỡ hộp từ 20x15x5 cm đến 35x25x10 cm."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn pallet là gì\nH2: Màng PE quấn pallet là gì và cấu tạo từ hạt nhựa LLDPE\nMục tiêu: Trả lời thẳng trong 40–60 từ đầu: màng PE quấn pallet là màng nhựa mỏng co giãn tự bám dính, làm từ hạt nhựa LLDPE, dùng quấn cố định kiện hàng trên pallet.\nH2: Phân loại màng PE quấn tay và quấn máy\nMục tiêu: So sánh trọng lượng cuộn và độ dày phổ biến của hai dòng màng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 5 lớp chịu lực bao nhiêu kg\nH2: Thùng carton 5 lớp chịu lực bao nhiêu kg theo từng loại sóng\nMục tiêu: Trả lời trực tiếp trong 40–60 từ đầu mức tải trọng 15 đến 30 kg tùy loại sóng BC hay BE và định lượng giấy.\nH2: Các yếu tố làm thay đổi tải trọng thực tế của thùng 5 lớp\nMục tiêu: Phân tích ảnh hưởng của độ ẩm kho và cách xếp chồng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: băng keo 50 mic là gì\nH2: Băng keo 50 mic là gì và dùng cho thùng hàng nặng cỡ nào\nMục tiêu: Trả lời thẳng trong 40–60 từ đầu: 50 mic là tổng độ dày 0,05 mm của màng BOPP và lớp keo, phù hợp dán thùng carton nặng từ 10 đến 20 kg.\nH2: So sánh băng keo 43 mic, 50 mic và 55 mic\nMục tiêu: Đối chiếu độ bám dính và ứng dụng theo trọng lượng thùng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: xốp nổ có tái chế được không\nH2: Xốp nổ có tái chế được không và cách xử lý sau khi dùng\nMục tiêu: Trả lời thẳng trong 40–60 từ đầu: xốp nổ làm từ nhựa LDPE (ký hiệu số 4) có thể tái chế tại các cơ sở thu gom nhựa màng, nhưng không bỏ chung thùng tái chế giấy.\nH2: Cách tái sử dụng xốp nổ còn nguyên vẹn tại kho\nMục tiêu: Hướng dẫn phân loại và bảo quản cuộn xốp đã tháo."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: hộp carton đóng hàng thời trang nên chọn cỡ nào\nH2: Kích thước hộp carton đóng hàng thời trang chuẩn theo từng món đồ\nMục tiêu: Trả lời ngay trong 40–60 từ đầu các cỡ hộp phổ biến: 25x20x6 cm cho áo thun và 35x25x10 cm cho áo khoác dày.\nH2: Chọn hộp nắp gài hay hộp đối khẩu cho shop thời trang\nMục tiêu: So sánh tính thẩm mỹ và tốc độ đóng gói giữa hai kiểu hộp."
+    }
+  ]
+}

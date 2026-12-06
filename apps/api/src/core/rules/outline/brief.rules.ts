@@ -103,7 +103,8 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
       return [];
     }),
   ),
-  rule('OL-16', 'B', ({ outline, brief }) => {
+  // Warns only: the length the user chose for the article wins over competitors (writer spec §12).
+  rule('OL-16', 'W', ({ outline, brief }) => {
     if (brief.competitorWordCounts.length === 0)
       return [{ level: 'W', message: 'Chưa có độ dài bài đối thủ' }];
     const target = median(brief.competitorWordCounts);

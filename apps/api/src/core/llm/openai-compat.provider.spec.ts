@@ -6,7 +6,12 @@ const cfg: ProviderConfig = {
   name: 'groq',
   baseUrl: 'https://api.groq.com/openai/v1',
   apiKey: KEY,
-  models: { write: 'openai/gpt-oss-120b', lite: 'openai/gpt-oss-20b' },
+  models: {
+    write: 'openai/gpt-oss-120b',
+    lite: 'openai/gpt-oss-20b',
+    cluster: 'openai/gpt-oss-120b',
+    judge: 'm-judge',
+  },
   rpm: 1000,
   tpm: 1_000_000,
 };

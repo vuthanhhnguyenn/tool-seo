@@ -1,0 +1,45 @@
+{
+  "ruleId": "WR-10",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Thùng carton 5 lớp không chỉ bền chắc mà còn mang lại vẻ ngoài chuyên nghiệp cho đơn hàng của bạn."
+    },
+    {
+      "violates": true,
+      "text": "Màng PE quấn hàng không phải chi phí phát sinh mà là khoản đầu tư bảo vệ sản phẩm."
+    },
+    {
+      "violates": true,
+      "text": "Băng keo in logo không chỉ giúp dán kín miệng thùng mà còn quảng bá thương hiệu mỗi lần giao hàng."
+    },
+    {
+      "violates": true,
+      "text": "Xốp nổ 2 lớp không chỉ chống sốc cho đồ gốm mà còn giúp shop yên tâm hơn khi gửi hàng đi tỉnh."
+    },
+    {
+      "violates": true,
+      "text": "Hộp carton nắp gài không chỉ tiện lợi khi đóng gói mà còn nâng cao trải nghiệm mở hộp của khách."
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 5 lớp sóng BC chịu tải từ 15 đến 30 kg và hạn chế móp méo khi xếp chồng 4 tầng."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn tay giữ kiện hàng cố định trên pallet và ngăn bụi bẩn bám vào bề mặt thùng."
+    },
+    {
+      "violates": false,
+      "text": "Băng keo in logo dùng màng BOPP 50 mic để dán miệng thùng, đồng thời hiển thị tên thương hiệu trên đường dán."
+    },
+    {
+      "violates": false,
+      "text": "Xốp nổ 2 lớp có đường kính hạt khí 10 mm, dùng để giảm chấn khi bọc đồ gốm sứ và chai lọ thủy tinh."
+    },
+    {
+      "violates": false,
+      "text": "Hộp carton nắp gài 3 lớp sóng E gấp theo đường cấn sẵn và chỉ cần một đoạn băng keo nhỏ để niêm phong."
+    }
+  ]
+}

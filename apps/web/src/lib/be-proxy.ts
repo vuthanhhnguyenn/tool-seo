@@ -1,7 +1,11 @@
+import { signJwt } from "@seo/shared";
+
 // Server-only: attaches the BE secrets. Never import from a client component.
 export type BeEnv = {
   BE_URL: string;
   BE_API_KEY: string;
+  AUTH_ENABLED?: string;
+  AUTH_SECRET?: string;
   CF_ACCESS_CLIENT_ID?: string;
   CF_ACCESS_CLIENT_SECRET?: string;
 };
@@ -13,9 +17,12 @@ export type BeRequest = {
   body?: ArrayBuffer;
   contentType?: string | null;
   userEmail: string;
+  /** Fires when the browser goes away, so a running stream is not left writing. */
+  signal?: AbortSignal;
 };
 
-const TIMEOUT_MS = 15000;
+// Writing an article streams for minutes; everything else answers quickly.
+export const timeoutFor = (path: string[]) => (path[0] === "writing" ? 300_000 : 15_000);
 
 const unreachable = () => Response.json({ code: "BE_UNREACHABLE", message: "Không kết nối được BE" }, { status: 502 });
 
@@ -30,6 +37,11 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
   }
 
   const headers = new Headers({ "x-api-key": env.BE_API_KEY, "x-user-email": input.userEmail });
+  if (env.AUTH_ENABLED === "true" && env.AUTH_SECRET) {
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = await signJwt({ sub: input.userEmail, iat: now, exp: now + 300, iss: "seo-tool" }, env.AUTH_SECRET);
+    headers.set("Authorization", `Bearer ${jwt}`);
+  }
   if (input.contentType) headers.set("content-type", input.contentType);
   if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
     headers.set("CF-Access-Client-Id", env.CF_ACCESS_CLIENT_ID);
@@ -44,11 +56,14 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
       body: input.body,
       redirect: "manual",
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutFor(input.path)), ...(input.signal ? [input.signal] : [])]),
     });
     if (isGatewayError(response)) return unreachable();
 
     const contentType = response.headers.get("content-type");
+    if (contentType?.includes("text/event-stream")) {
+      return new Response(response.body, { status: response.status, headers: { "content-type": contentType, "cache-control": "no-cache" } });
+    }
     const body = [204, 304].includes(response.status) ? null : await response.arrayBuffer();
     return new Response(body, {
       status: response.status,

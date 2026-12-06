@@ -1,0 +1,1 @@
+Đề xuất 3–6 ảnh cần chụp trong "images", mỗi ảnh gồm "shot" (chụp gì, ở đâu, góc nào, 1 câu) và "alt" (mô tả đúng cảnh trong ảnh, ≤125 ký tự). Chỉ cảnh tự chụp được tại công ty: sản phẩm có trong nguồn, kho, đóng gói, cách dùng. Từ khóa chính xuất hiện ở đúng một alt.

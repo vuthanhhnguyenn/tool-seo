@@ -1,0 +1,45 @@
+{
+  "ruleId": "WR-40",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Xốp nổ 2 lớp có đường kính hạt khí 10 mm. Khi bọc chai thủy tinh, bạn quấn 2 vòng màng xốp hơi quanh thân chai rồi cố định túi bóng khí bằng băng keo."
+    },
+    {
+      "violates": true,
+      "text": "Màng PE quấn pallet dày 17 µm giúp giữ kiện hàng cố định. Nhờ độ co giãn của màng chít, lớp màng căng ôm sát vào góc thùng khi bạn kéo cuộn nilon quấn hàng."
+    },
+    {
+      "violates": true,
+      "text": "Băng keo OPP trong 48 mm x 100 yard dùng lớp keo acrylic 50 mic. Bạn đặt cuộn băng dính lên dao cắt cầm tay rồi miết chặt dải keo lên nắp thùng."
+    },
+    {
+      "violates": true,
+      "text": "Thùng carton 5 lớp sóng BC chịu tải 15–30 kg. Khi xếp hàng vào hộp bìa cứng, bạn đặt vật nặng ở đáy kiện giấy để tránh móp thành thùng."
+    },
+    {
+      "violates": true,
+      "text": "Hộp carton nắp gài 3 lớp sóng E kích thước 25x20x6 cm gấp bằng tay rất nhanh. Bạn chỉ cần gài hai tai hộp giấy vào khe ở thân vỏ bìa."
+    },
+    {
+      "violates": false,
+      "text": "Xốp nổ 2 lớp có đường kính hạt khí 10 mm. Khi bọc chai thủy tinh, bạn quấn 2 vòng xốp nổ quanh thân chai rồi cố định mép xốp nổ bằng băng keo."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn pallet dày 17 µm giúp giữ kiện hàng cố định. Khi kéo căng màng PE, lớp màng PE tự bám vào nhau và ôm sát góc thùng."
+    },
+    {
+      "violates": false,
+      "text": "Băng keo OPP trong 48 mm x 100 yard dùng lớp keo acrylic 50 mic. Bạn đặt cuộn băng keo lên dao cắt cầm tay rồi miết chặt băng keo lên nắp thùng."
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 5 lớp sóng BC chịu tải 15–30 kg. Khi xếp hàng vào thùng carton, bạn đặt vật nặng ở đáy thùng carton để tránh móp thành."
+    },
+    {
+      "violates": false,
+      "text": "Hộp carton nắp gài 3 lớp sóng E kích thước 25x20x6 cm gấp bằng tay rất nhanh. Bạn chỉ cần gài hai tai hộp carton vào khe ở thân hộp carton."
+    }
+  ]
+}

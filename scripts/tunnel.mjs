@@ -60,8 +60,10 @@ function vercel(command, { input, capture } = {}) {
 }
 
 try {
-  await vercel("env rm BE_URL production --yes").catch(() => console.log("Chưa có BE_URL cũ, bỏ qua."));
-  await vercel("env add BE_URL production", { input: url });
+  // Update in place: newer Vercel CLIs refuse to remove a variable without a person approving.
+  await vercel("env update BE_URL production --yes", { input: url }).catch(() =>
+    vercel("env add BE_URL production", { input: url }),
+  );
   const deployed = await vercel("--prod --yes", { capture: true });
   console.log(`\nXong: ${deployed.split(/\s+/).pop()}\nTunnel: ${url}\nGiữ cửa sổ này mở. Ctrl+C để tắt.`);
 } catch (error) {

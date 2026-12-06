@@ -9,6 +9,10 @@ Nhóm sản phẩm, mỗi dòng "id: tên":
 Sản phẩm thật của công ty:
 {{san_pham}}
 
+Phát triển sản phẩm mới: {{san_pham_moi}}
+- "tắt": chỉ giữ từ về sản phẩm công ty đang bán. Từ về sản phẩm không có trong danh sách trên thì loại với lý do khong_ban_san_pham_nay.
+- "bật": công ty đang muốn làm hàng mới. Từ về một sản phẩm gần với nhóm hàng hiện có mà công ty chưa bán vẫn được giữ, gắn vào nhóm gần nhất. Không được loại với lý do khong_ban_san_pham_nay.
+
 Lỗi của lần chấm trước, nếu có:
 {{loi}}
 

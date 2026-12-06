@@ -1,0 +1,45 @@
+{
+  "ruleId": "OL-22",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: thùng carton 5 lớp 60x40x40\nH2: Lịch sử ra đời của thùng carton sóng trong ngành logistics\nMục tiêu: Kể về sự phát triển của bao bì giấy từ thế kỷ 19.\nH2: Kinh nghiệm chuyển nhà tiết kiệm cho gia đình trẻ\nMục tiêu: Chia sẻ mẹo sắp xếp lịch dọn nhà và thuê xe tải.\nH2: Cách tái chế thùng carton cũ thành đồ chơi cho trẻ em\nMục tiêu: Gợi ý làm nhà giấy và hộp đựng đồ chơi từ bìa cũ."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE là gì\nH2: Bảng giá bán sỉ màng PE quấn tay tại xưởng Hupuna\nMục tiêu: Báo giá theo số lượng từ 10 cuộn, 50 cuộn và 100 cuộn.\nH2: Chính sách chiết khấu đại lý và hỗ trợ giao hàng nội thành\nMục tiêu: Nêu mức chiết khấu theo tháng và thời gian xe tải giao hàng.\nH2: Đặt mua màng PE ngay hôm nay để nhận ưu đãi\nMục tiêu: Kêu gọi khách hàng gọi hotline đặt đơn."
+    },
+    {
+      "violates": true,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: băng keo đục 48mm 100 yard\nH2: Phân tích xu hướng tiêu dùng thương mại điện tử Đông Nam Á\nMục tiêu: Tổng hợp số liệu tăng trưởng đơn hàng online.\nH2: Cách phân biệt các loại keo acrylic và keo hotmelt trong phòng thí nghiệm\nMục tiêu: Giải thích công thức hóa học của từng dòng keo.\nH2: Kinh nghiệm quản lý nhân sự kho vận hiệu quả\nMục tiêu: Đưa lời khuyên phân ca làm việc cho nhân viên đóng gói."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: phân biệt sóng carton A B C E\nH2: Báo giá sản xuất thùng carton theo yêu cầu tại Hupuna\nMục tiêu: Liệt kê đơn giá theo từng kích thước và số lượng đặt.\nH2: Quy trình thanh toán và xuất hóa đơn VAT khi mua hàng\nMục tiêu: Nêu thông tin chuyển khoản và thời hạn giao hóa đơn.\nH2: Liên hệ đặt hàng ngay\nMục tiêu: Đưa số điện thoại và địa chỉ xưởng để khách chốt đơn."
+    },
+    {
+      "violates": true,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: xốp nổ 50cm x 100m\nH2: Tác động môi trường của rác thải nhựa tại các đô thị lớn\nMục tiêu: Bàn luận về chính sách giảm nhựa dùng một lần.\nH2: 10 ý tưởng trang trí lớp học bằng vật liệu tái chế\nMục tiêu: Gợi ý các hoạt động thủ công cho học sinh tiểu học."
+    },
+    {
+      "violates": false,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: thùng carton 5 lớp 60x40x40\nH2: Thông số kỹ thuật thùng carton 5 lớp 60x40x40 cm\nMục tiêu: Liệt kê kích thước phủ bì, loại sóng BC, định lượng giấy và tải trọng.\nH2: Quy cách đóng gói bó và ứng dụng đựng hàng nặng\nMục tiêu: Nêu số thùng mỗi bó (10 thùng) và các nhóm hàng phù hợp.\nH2: Cách đặt mua thùng carton 60x40x40 cm tại Hupuna\nMục tiêu: Hướng dẫn kiểm tra tồn kho và quy trình xác nhận giao hàng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE là gì\nH2: Màng PE là gì và cấu tạo từ hạt nhựa LLDPE\nMục tiêu: Định nghĩa màng PE và giải thích tính chất co giãn, tự bám dính.\nH2: Phân loại màng PE quấn tay và màng PE quấn máy\nMục tiêu: Nêu khác biệt về trọng lượng cuộn, kích thước lõi và cách sử dụng.\nH2: Cách chọn độ dày màng PE từ 17 µm đến 23 µm theo loại kiện hàng\nMục tiêu: Hướng dẫn chọn độ dày dựa vào cân nặng và góc cạnh của hàng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: băng keo đục 48mm 100 yard\nH2: Thông số kỹ thuật cuộn băng keo đục 48 mm x 100 yard\nMục tiêu: Nêu bề rộng 48 mm, chiều dài 100 yard, độ dày 50 mic và chất liệu keo acrylic.\nH2: Quy cách đóng cây 6 cuộn và bao tải 20 cây\nMục tiêu: Mô tả quy cách đóng gói và cách bảo quản trong kho.\nH2: Hướng dẫn đặt hàng băng keo đục 48 mm tại Hupuna\nMục tiêu: Nêu số lượng đặt tối thiểu và kênh liên hệ xác nhận đơn."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: phân biệt sóng carton A B C E\nH2: Sóng carton là gì và vai trò của lớp giấy gợn sóng\nMục tiêu: Giải thích nguyên lý chịu nén và đàn hồi của kết cấu sóng.\nH2: Đặc điểm từng loại sóng carton A, B, C và E\nMục tiêu: Trình bày chiều cao sóng, bước sóng và khả năng chịu lực xuyên thủng.\nH2: Cách chọn loại sóng carton phù hợp theo trọng lượng hàng\nMục tiêu: Gợi ý sóng E cho hộp nhỏ, sóng B hoặc C cho thùng vừa và sóng BC cho hàng nặng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: xốp nổ 50cm x 100m\nH2: Thông số cuộn xốp nổ 50 cm x 100 m hạt khí 10 mm\nMục tiêu: Trình bày khổ rộng 50 cm, chiều dài 100 m, số lớp và đường kính hạt khí.\nH2: Quy cách cuộn và loại hàng hóa phù hợp\nMục tiêu: Nêu kích thước cuộn nguyên và gợi ý bọc chai lọ, đồ gốm, linh kiện.\nH2: Đặt hàng xốp nổ 50 cm x 100 m tại Hupuna\nMục tiêu: Hướng dẫn đặt lẻ theo cuộn hoặc sỉ theo kiện."
+    }
+  ]
+}

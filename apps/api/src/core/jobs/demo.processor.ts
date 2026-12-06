@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
-import { DB, type Db } from '../db/db.module';
-import { demoRuns } from '../db/schema';
+import type { Db } from 'mongodb';
+import { CORE, type DemoRunDoc } from '../db/collections';
+import { nextId } from '../db/counters';
+import { MONGO } from '../db/mongo.module';
 import { DEMO_QUEUE, type DemoJobData, type DemoJobResult } from './queues';
 
 const STEP_COUNT = 10;
@@ -11,7 +13,7 @@ const STEP_DELAY_MS = 1000;
 @Processor(DEMO_QUEUE)
 @Injectable()
 export class DemoProcessor extends WorkerHost {
-  constructor(@Inject(DB) private readonly db: Db) {
+  constructor(@Inject(MONGO) private readonly db: Db) {
     super();
   }
 
@@ -22,16 +24,15 @@ export class DemoProcessor extends WorkerHost {
     }
 
     const finishedAt = new Date().toISOString();
-    const [run] = await this.db
-      .insert(demoRuns)
-      .values({
-        jobId: job.id ?? '',
-        startedBy: job.data.startedBy,
-        createdAt: finishedAt,
-      })
-      .returning();
+    const runId = await nextId(this.db, CORE.demoRuns);
+    await this.db.collection<DemoRunDoc>(CORE.demoRuns).insertOne({
+      _id: runId,
+      jobId: job.id ?? '',
+      startedBy: job.data.startedBy,
+      createdAt: finishedAt,
+    });
 
-    return { runId: run.id, finishedAt };
+    return { runId, finishedAt };
   }
 
   @OnWorkerEvent('error')

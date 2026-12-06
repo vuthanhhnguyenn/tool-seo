@@ -36,6 +36,17 @@ export function pickHead(members: Item[], first: Item): Item {
   return best;
 }
 
+/** Every pair the AI could be asked about (4 to 6 shared pages), so the answers can be fetched at once. */
+export function candidatePairs(items: Item[]): [Item, Item][] {
+  const out: [Item, Item][] = [];
+  for (let i = 0; i < items.length; i++)
+    for (let j = i + 1; j < items.length; j++) {
+      const shared = overlap(items[i].urls, items[j].urls);
+      if (shared >= ASK_AT && shared < MERGE_AT) out.push([items[i], items[j]]);
+    }
+  return out;
+}
+
 export async function clusterKeywords(
   items: Item[],
   decide: (

@@ -98,7 +98,12 @@
     "nhất là",
     "hợp nhất",
     "đồng nhất",
-    "nhiều nhất là"
+    "nhiều nhất là",
+    "món nặng nhất",
+    "cỡ lớn nhất",
+    "cỡ nhỏ nhất",
+    "lớn nhất là",
+    "nhỏ nhất là"
   ],
   "vagueAuthority": [
     "các chuyên gia cho rằng",
@@ -251,7 +256,13 @@
     "giá vốn",
     "chiết khấu",
     "tài liệu nội bộ",
-    "lưu hành nội bộ"
+    "lưu hành nội bộ",
+    "nguồn mô tả",
+    "nguồn hiện chưa",
+    "nguồn chưa nêu",
+    "nguồn không nêu",
+    "nguồn cho biết",
+    "dữ liệu nguồn"
   ],
   "baitHeadings": [
     "bí quyết",

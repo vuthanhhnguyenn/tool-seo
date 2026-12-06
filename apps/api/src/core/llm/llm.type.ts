@@ -1,4 +1,5 @@
-export type ModelTier = 'write' | 'lite';
+/** cluster and judge: a stronger model for grouping keywords and for scoring rules. */
+export type ModelTier = 'write' | 'lite' | 'cluster' | 'judge';
 
 export type LlmRequest = {
   tier: ModelTier;
@@ -8,6 +9,8 @@ export type LlmRequest = {
   jsonSchema: object;
   temperature: number;
   maxOutputTokens: number;
+  /** For calls that write a long answer. */
+  timeoutMs?: number;
 };
 
 export type LlmResponse = {
@@ -33,7 +36,7 @@ export class LlmError extends Error {
 }
 
 export type ProviderConfig = {
-  name: 'claude' | 'groq' | 'openrouter';
+  name: 'claude' | 'gemini' | 'groq' | 'openrouter';
   baseUrl: string;
   apiKey: string;
   models: Record<ModelTier, string>;

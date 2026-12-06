@@ -19,3 +19,30 @@ export function overlap(a: string[], b: string[]): number {
   const other = new Set(top(b));
   return top(a).filter((u) => other.has(u)).length;
 }
+
+/**
+ * Marketplaces, social networks and video sites rank for almost any product word,
+ * so they make unrelated keywords look alike. Clustering leaves them out.
+ */
+const NOISE = [
+  'shopee.vn',
+  'lazada.vn',
+  'tiki.vn',
+  'sendo.vn',
+  'chotot.com',
+  'facebook.com',
+  'fb.com',
+  'instagram.com',
+  'tiktok.com',
+  'youtube.com',
+  'zalo.me',
+  'twitter.com',
+  'x.com',
+  'pinterest.com',
+  'threads.net',
+];
+
+export function isMarketplaceOrSocial(url: string): boolean {
+  const host = normalizeUrl(url).split('/')[0];
+  return NOISE.some((d) => host === d || host.endsWith(`.${d}`));
+}

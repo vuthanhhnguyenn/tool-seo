@@ -1,0 +1,45 @@
+{
+  "ruleId": "WR-07",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Ưu điểm của màng PE quấn tay tại Hupuna:\n- Độ dày 17 µm chịu lực kéo tốt.\n- Cuộn 2,4 kg dễ cầm thao tác."
+    },
+    {
+      "violates": true,
+      "text": "Lưu ý khi chọn băng keo đục:\n- Chọn loại 50 mic cho thùng hàng nặng trên 15 kg."
+    },
+    {
+      "violates": true,
+      "text": "| Thuộc tính | Giá trị |\n|---|---|\n| Sản phẩm | Thùng carton 3 lớp sóng B |\n| Công dụng | Đóng gói quần áo, phụ kiện và hàng nhẹ |"
+    },
+    {
+      "violates": true,
+      "text": "Cách bảo quản xốp nổ 2 lớp:\n- Đặt cuộn nơi khô ráo, tránh ánh nắng trực tiếp.\n- Không để gần nguồn nhiệt trên 50°C."
+    },
+    {
+      "violates": true,
+      "text": "| Tiêu đề | Mô tả |\n|---|---|\n| Hộp carton nắp gài | Dễ gấp bằng tay, không tốn băng keo dán đáy, bề mặt giấy phẳng đẹp |"
+    },
+    {
+      "violates": false,
+      "text": "Các loại khổ cuộn màng PE có sẵn:\n- Khổ 30 cm: dùng cho kiện hàng nhỏ dưới 40 cm.\n- Khổ 50 cm: dùng cho thùng hàng cao hoặc quấn pallet.\n- Khổ 100 cm: dùng cho kiện hàng công nghiệp kích thước lớn."
+    },
+    {
+      "violates": false,
+      "text": "| Loại sóng | Chiều cao sóng | Tải trọng phù hợp |\n|---|---|---|\n| Sóng E | 1,5 mm | Dưới 3 kg |\n| Sóng B | 2,5 mm | Từ 3 đến 10 kg |\n| Sóng BC | 6,5 mm | Từ 15 đến 30 kg |"
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn tay dày 17 µm chịu lực kéo tốt, còn cuộn 2,4 kg vừa tay cầm khi thao tác liên tục."
+    },
+    {
+      "violates": false,
+      "text": "Ba bước bọc chai thủy tinh bằng xốp nổ:\n- Quay mặt hạt khí vào trong ôm sát thân chai.\n- Quấn 2 đến 3 vòng kín cổ và đáy chai.\n- Dán cố định mép xốp bằng một đoạn băng keo trong."
+    },
+    {
+      "violates": false,
+      "text": "| Quy cách | Bề rộng | Chiều dài | Độ dày |\n|---|---|---|---|\n| Cuộn nhỏ | 48 mm | 100 yard | 43 mic |\n| Cuộn tiêu chuẩn | 48 mm | 100 yard | 50 mic |\n| Cuộn dài | 48 mm | 200 yard | 50 mic |"
+    }
+  ]
+}

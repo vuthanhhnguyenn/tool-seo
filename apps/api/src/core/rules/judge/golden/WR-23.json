@@ -1,0 +1,45 @@
+{
+  "ruleId": "WR-23",
+  "samples": [
+    {
+      "violates": true,
+      "text": "## Đặc điểm thùng carton 5 lớp\nThùng carton 5 lớp sóng BC chịu tải từ 15 đến 30 kg, phù hợp xếp chồng trong kho.\n\n## Lưu ý khi chọn thùng carton\nBạn nên ưu tiên thùng carton 5 lớp sóng BC nếu hàng nặng từ 15 đến 30 kg và cần xếp nhiều tầng."
+    },
+    {
+      "violates": true,
+      "text": "## Thông số màng PE quấn tay\nCuộn màng PE khổ 50 cm dày 17 µm tự bám dính vào lớp màng dưới mà không cần nhiệt.\n\n## Cách sử dụng màng PE\nKhi quấn kiện hàng, màng PE dày 17 µm sẽ tự dính chặt vào nhau mà bạn không phải dùng máy khò nhiệt."
+    },
+    {
+      "violates": true,
+      "text": "## Băng keo đục 50 mic dùng cho hàng nào\nBăng keo 50 mic có lớp keo acrylic dày, dùng dán miệng thùng carton nặng trên 15 kg.\n\n## So sánh băng keo 43 mic và 50 mic\nLoại 43 mic hợp với hộp nhẹ dưới 10 kg, còn loại 50 mic giữ chắc miệng thùng nặng trên 15 kg nhờ lớp keo acrylic dày hơn."
+    },
+    {
+      "violates": true,
+      "text": "## Cấu tạo xốp nổ 2 lớp\nXốp nổ 2 lớp làm từ nhựa LDPE với đường kính hạt khí 10 mm, dùng bọc đồ gốm và thủy tinh.\n\n## Ứng dụng của xốp nổ 2 lớp\nCác shop bán đồ gốm sứ hoặc chai lọ thủy tinh thường dùng loại xốp nổ LDPE hạt khí 10 mm này để giảm chấn."
+    },
+    {
+      "violates": true,
+      "text": "## Quy cách hộp carton nắp gài\nHộp carton nắp gài 3 lớp sóng E có đường cấn sẵn nên gấp bằng tay không cần dán đáy.\n\n## Ưu điểm khi đóng hàng bằng hộp nắp gài\nNhờ có đường cấn gấp sẵn trên giấy sóng E 3 lớp, nhân viên đóng gói dựng hộp nhanh mà không tốn băng keo dán đáy."
+    },
+    {
+      "violates": false,
+      "text": "## Đặc điểm thùng carton 5 lớp\nThùng carton 5 lớp sóng BC có độ dày thành hộp khoảng 6,5 mm và chịu tải từ 15 đến 30 kg.\n\n## Cách dán đáy thùng chịu lực\nVới thùng nặng trên 15 kg, bạn dán băng keo theo hình chữ H dọc theo khe mở và hai mép ngang."
+    },
+    {
+      "violates": false,
+      "text": "## Thông số màng PE quấn tay\nCuộn màng PE khổ 50 cm dày 17 µm có tổng trọng lượng 2,4 kg, trong đó lõi giấy nặng 500 g.\n\n## Cách quấn màng PE quanh pallet\nBạn quấn 3 vòng ở chân pallet trước, sau đó kéo căng lên thân kiện với độ chồng mép khoảng 50%."
+    },
+    {
+      "violates": false,
+      "text": "## Băng keo đục 50 mic dùng cho hàng nào\nBăng keo 50 mic phù hợp niêm phong thùng carton nặng từ 10 đến 20 kg khi gửi liên tỉnh.\n\n## Cách bảo quản băng keo trong kho\nBạn xếp cây băng keo nằm ngang trên kệ khô ráo, tránh ánh nắng trực tiếp làm chảy lớp keo."
+    },
+    {
+      "violates": false,
+      "text": "## Cấu tạo xốp nổ 2 lớp\nXốp nổ 2 lớp gồm một lớp màng phẳng và một lớp bóng khí LDPE đường kính 10 mm.\n\n## Cách bọc chai thủy tinh bằng xốp nổ\nBạn quay mặt hạt khí vào trong thân chai, quấn 2 vòng rồi cố định mép bằng băng keo trong."
+    },
+    {
+      "violates": false,
+      "text": "## Quy cách hộp carton nắp gài\nHộp carton nắp gài 3 lớp sóng E có các cỡ phổ biến gồm 20x15x5 cm và 25x20x6 cm.\n\n## Cách tính trọng lượng quy đổi khi gửi bưu cục\nĐơn vị vận chuyển lấy dài nhân rộng nhân cao chia cho 5.000 hoặc 6.000 để tính cước theo thể tích."
+    }
+  ]
+}

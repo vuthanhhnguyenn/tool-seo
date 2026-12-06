@@ -47,9 +47,15 @@ export class ResearchController {
   }
 
   @Post('runs')
-  create(@Body() body: unknown, @CurrentUser() user: string) {
+  async create(@Body() body: unknown, @CurrentUser() user: string) {
     const r = parse(CreateRunSchema, body);
-    const runId = this.repo.createRun(r.seeds, r.groupId, r.auto, user);
+    const runId = await this.repo.createRun(
+      r.seeds,
+      r.groupId,
+      r.auto,
+      user,
+      r.newProduct,
+    );
     return this.enqueue({ runId, step: 'collect' });
   }
 
@@ -83,20 +89,23 @@ export class ResearchController {
   @Post('runs/:id/search')
   async search(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
     const { lookups } = parse(SearchRequestSchema, body);
-    this.searcher.approve(id, lookups);
+    await this.searcher.approve(id, lookups);
     try {
       return await this.enqueue({ runId: id, step: 'search', lookups });
     } catch (error) {
-      this.repo.setStatus(id, 'awaiting_budget');
+      await this.repo.setStatus(id, 'awaiting_budget');
       throw error;
     }
   }
 
   @Post('runs/:id/rerun')
-  rerun(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+  async rerun(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
     const { step, confirm } = parse(RerunSchema, body);
-    this.research.prepareRerun(id, step, confirm);
-    this.repo.setStatus(id, step === 'filter' ? 'filtering' : 'clustering');
+    await this.research.prepareRerun(id, step, confirm);
+    await this.repo.setStatus(
+      id,
+      step === 'filter' ? 'filtering' : 'clustering',
+    );
     return this.enqueue({ runId: id, step });
   }
 
@@ -125,8 +134,8 @@ export class ResearchController {
 
   /** Another search round for keywords still waiting. */
   @Post('runs/:id/reopen')
-  reopen(@Param('id', ParseIntPipe) id: number) {
-    this.searcher.reopen(id);
-    return this.research.detail(id).run;
+  async reopen(@Param('id', ParseIntPipe) id: number) {
+    await this.searcher.reopen(id);
+    return (await this.research.detail(id)).run;
   }
 }

@@ -3,7 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ApiKeyGuard } from './core/auth/api-key.guard';
 import { ENV, loadEnv } from './core/config/env';
 import { CatalogModule } from './core/catalog/catalog.module';
-import { DbModule } from './core/db/db.module';
+import { MongoModule } from './core/db/mongo.module';
 import { HealthModule } from './core/health/health.module';
 import { JobsModule } from './core/jobs/jobs.module';
 import { LlmModule } from './core/llm/llm.module';
@@ -11,6 +11,7 @@ import { RedisModule } from './core/redis/redis.module';
 import { CompetitorResearchModule } from './modules/competitor-research/competitor-research.module';
 import { ResearchModule } from './modules/keyword-research/research.module';
 import { RulesModule } from './core/rules/rules.module';
+import { WriterModule } from './core/writer/writer.module';
 
 @Global()
 @Module({
@@ -22,13 +23,14 @@ class EnvModule {}
 @Module({
   imports: [
     EnvModule,
-    DbModule,
+    MongoModule,
     RedisModule,
     HealthModule,
     JobsModule,
     LlmModule,
     RulesModule,
     CatalogModule,
+    WriterModule,
     ResearchModule,
     CompetitorResearchModule,
   ],

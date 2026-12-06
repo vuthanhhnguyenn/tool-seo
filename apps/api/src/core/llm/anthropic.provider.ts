@@ -8,7 +8,10 @@ import {
 import { RateLimiter } from './rate-limiter';
 
 const MAX_429 = 3;
-const TIMEOUT_MS = 90_000;
+// A healthy answer takes a few seconds; waiting longer only delays the fallback.
+const TIMEOUT_MS = 30_000;
+// The judge reads a whole article against many rules at once.
+const JUDGE_TIMEOUT_MS = 90_000;
 
 type MessagesResponse = {
   content?: { type: string; input?: unknown }[];
@@ -33,7 +36,7 @@ export class AnthropicProvider implements LlmProvider {
     return text.split(this.cfg.apiKey).join('***').slice(0, 200);
   }
 
-  private async post(body: string): Promise<Response> {
+  private async post(body: string, timeout: number): Promise<Response> {
     try {
       return await this.fetchImpl(`${this.cfg.baseUrl}/v1/messages`, {
         method: 'POST',
@@ -43,7 +46,7 @@ export class AnthropicProvider implements LlmProvider {
           'anthropic-version': '2023-06-01',
         },
         body,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeout),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -65,7 +68,10 @@ export class AnthropicProvider implements LlmProvider {
 
     for (let attempt = 0; ; attempt++) {
       await this.limiter.acquire(0);
-      const res = await this.post(body);
+      const res = await this.post(
+        body,
+        req.timeoutMs ?? (req.tier === 'judge' ? JUDGE_TIMEOUT_MS : TIMEOUT_MS),
+      );
 
       if (res.status === 429) {
         if (attempt + 1 >= MAX_429)

@@ -1,12 +1,10 @@
 // ME-02: measure the judge on hand-written golden samples. Real AI calls.
 // Usage: npm run judge:eval -w @seo/api -- [WR-43 ...]   (exits 1 if any rule is under 90%)
-import Database from 'better-sqlite3';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { runMigrations } from '../src/core/db/migrate';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { MongoClient } from 'mongodb';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 import { loadEnv } from '../src/core/config/env';
-import * as schema from '../src/core/db/schema';
 import { AiCallService } from '../src/core/llm/ai-call.service';
 import { createChain } from '../src/core/llm/create-provider';
 import { judge } from '../src/core/rules/judge/judge';
@@ -15,13 +13,26 @@ if (existsSync('.env')) process.loadEnvFile();
 const GOLDEN = resolve(__dirname, '../src/core/rules/judge/golden');
 type Golden = {
   ruleId: string;
-  samples: { violates: boolean; text: string }[];
+  samples: {
+    violates: boolean;
+    text: string;
+    sources?: { id: string; text: string }[];
+  }[];
 };
 
 async function main() {
-  const db = drizzle(new Database(':memory:'), { schema });
-  runMigrations(db as never);
-  const ai = new AiCallService(createChain(loadEnv(process.env)), db);
+  // A throwaway log sink, like the old :memory: SQLite: eval calls are not kept.
+  const memory = await MongoMemoryServer.create();
+  const client = new MongoClient(memory.getUri());
+  await client.connect();
+  const db = client.db('judge-eval');
+  // No fallback here: a score from another model would be recorded as this one.
+  const env = {
+    ...loadEnv(process.env),
+    GROQ_API_KEY: '',
+    OPENROUTER_API_KEY: '',
+  };
+  const ai = new AiCallService(createChain(env), db);
   let failed = false;
   const only = process.argv.slice(2);
   for (const file of readdirSync(GOLDEN).filter((f) => f.endsWith('.json'))) {
@@ -33,7 +44,13 @@ async function main() {
       results.push(
         ...(await Promise.all(
           g.samples.slice(i, i + 5).map(async (s, j) => {
-            const findings = await judge(ai, [g.ruleId], s.text, [], 'eval');
+            const findings = await judge(
+              ai,
+              [g.ruleId],
+              s.text,
+              s.sources ?? [],
+              'eval',
+            );
             const error = findings.find((f) =>
               f.message.startsWith('CHECK_ERROR'),
             );
@@ -59,6 +76,8 @@ async function main() {
     );
     for (const r of results) if (!r.ok) console.log(r.note);
   }
+  await client.close();
+  await memory.stop();
   process.exit(failed ? 1 : 0);
 }
 void main();

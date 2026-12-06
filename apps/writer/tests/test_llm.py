@@ -1,0 +1,161 @@
+from types import SimpleNamespace as NS
+
+import anthropic
+import httpx2
+import pytest
+from pydantic import BaseModel
+
+from writer.llm import Llm, LlmError, LlmIncomplete
+from writer.prompts import Prompt, load_prompt
+
+
+class Answer(BaseModel):
+    ok: bool
+
+
+def usage(read=0, write=0):
+    return NS(input_tokens=10, output_tokens=5, cache_read_input_tokens=read, cache_creation_input_tokens=write)
+
+
+def tool(data, read=0):
+    return NS(content=[NS(type="tool_use", name="tra_ket_qua", input=data)], stop_reason="tool_use", usage=usage(read))
+
+
+def status_error(code):
+    response = httpx2.Response(code, request=httpx2.Request("POST", "http://x/v1/messages"))
+    return anthropic.InternalServerError(f"boom secret-key {code}", response=response, body=None)
+
+
+class FakeStream:
+    def __init__(self, chunks, stop="end_turn", fail=None):
+        self.chunks, self.stop, self.fail, self.closed = chunks, stop, fail, False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.closed = True
+
+    @property
+    def text_stream(self):
+        yield from self.chunks
+        if self.fail:
+            raise self.fail
+
+    def get_final_message(self):
+        return NS(stop_reason=self.stop, usage=usage(7, 3))
+
+
+class FakeClient:
+    def __init__(self, created=(), streams=()):
+        self.created, self.streams, self.sent = list(created), list(streams), []
+        self.messages = self
+
+    def create(self, **kwargs):
+        self.sent.append(kwargs)
+        item = self.created.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    def stream(self, **kwargs):
+        self.sent.append(kwargs)
+        item = self.streams.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+PROMPT = Prompt("p", "Viết dàn ý", "abc12345")
+
+
+def llm(store, client):
+    return Llm(store, client, "claude-sonnet-5-5", effort="low", secret="secret-key", sleep=lambda s: None)
+
+
+def test_json_call_caches_the_fixed_part_and_logs_usage(store):
+    client = FakeClient(created=[tool({"ok": True}, read=900)])
+    result = llm(store, client).json_call("outline", PROMPT, ["quy tắc", "nguồn"], "dữ liệu", Answer, 500)
+    assert result == Answer(ok=True)
+    sent = client.sent[0]
+    assert [b.get("cache_control") for b in sent["system"]] == [None, None, {"type": "ephemeral"}]
+    assert sent["tool_choice"] == {"type": "auto"} and "temperature" not in sent
+    assert sent["output_config"] == {"effort": "low"} and sent["max_tokens"] == 2500
+    row = store.calls()[0]
+    assert (row["task"], row["cache_read_tokens"], row["prompt_version"], row["ok"]) == ("outline", 900, "abc12345", 1)
+
+
+def test_json_call_retries_once_on_a_bad_answer_then_fails(store):
+    client = FakeClient(created=[tool({"ok": "x y"}), tool({})])
+    with pytest.raises(LlmError):
+        llm(store, client).json_call("t", PROMPT, [], "u", Answer, 100)
+    assert len(client.sent) == 2
+    assert "<loi>" in client.sent[1]["messages"][0]["content"]
+    assert [r["ok"] for r in store.calls()] == [0, 0]
+
+
+def test_json_call_reads_json_written_as_text(store):
+    reply = NS(content=[NS(type="text", text='```json\n{"ok": true}\n```')], stop_reason="end_turn", usage=usage())
+    assert llm(store, FakeClient(created=[reply])).json_call("t", PROMPT, [], "u", Answer, 100).ok
+
+
+def test_json_call_retries_a_503_and_an_empty_answer(store):
+    empty = NS(content=None, stop_reason=None, usage=None)
+    client = FakeClient(created=[status_error(503), empty, tool({"ok": True})])
+    assert llm(store, client).json_call("t", PROMPT, [], "u", Answer, 100).ok
+    assert len(client.sent) == 3
+
+
+def test_errors_never_carry_the_key(store):
+    client = FakeClient(created=[status_error(503)] * 3)
+    with pytest.raises(LlmError) as error:
+        llm(store, client).json_call("t", PROMPT, [], "u", Answer, 100)
+    assert "secret-key" not in str(error.value) and "secret-key" not in store.calls()[-1]["error"]
+
+
+def test_stream_yields_in_order_and_logs(store):
+    client = FakeClient(streams=[FakeStream(["Thùng ", "carton"])])
+    assert list(llm(store, client).stream_text("section", PROMPT, [], "u", 300)) == ["Thùng ", "carton"]
+    assert store.calls()[0]["cache_write_tokens"] == 3
+
+
+def test_stream_cut_at_max_tokens_is_incomplete(store):
+    got = []
+    client = FakeClient(streams=[FakeStream(["nửa "], stop="max_tokens")])
+    with pytest.raises(LlmIncomplete):
+        for chunk in llm(store, client).stream_text("section", PROMPT, [], "u", 300):
+            got.append(chunk)
+    assert got == ["nửa "]
+
+
+def test_stream_retries_before_the_first_delta_only(store):
+    client = FakeClient(streams=[status_error(503), FakeStream(["a"])])
+    assert list(llm(store, client).stream_text("s", PROMPT, [], "u", 100)) == ["a"]
+    assert len(client.sent) == 2
+    broken = FakeClient(streams=[FakeStream(["a"], fail=status_error(503)), FakeStream(["b"])])
+    with pytest.raises(LlmIncomplete):
+        list(llm(store, broken).stream_text("s", PROMPT, [], "u", 100))
+    assert len(broken.sent) == 1
+
+
+def test_stream_closes_the_call_when_the_reader_leaves(store):
+    stream = FakeStream(["a", "b"])
+    chunks = llm(store, FakeClient(streams=[stream])).stream_text("s", PROMPT, [], "u", 100)
+    assert next(chunks) == "a"
+    chunks.close()
+    assert stream.closed
+
+
+def test_prompt_version_comes_from_the_file(tmp_path):
+    (tmp_path / "x.md").write_text("nội dung", encoding="utf-8")
+    p = load_prompt("x", tmp_path)
+    assert (p.text, len(p.version)) == ("nội dung", 8)
+
+
+def test_the_task_instruction_follows_the_data_and_changes_the_version(store):
+    client = FakeClient(streams=[FakeStream(["a"])])
+    prompt = load_prompt("writer", task="section")
+    list(llm(store, client).stream_text("section", prompt, ["nguồn"], "dữ liệu", 100))
+    sent = client.sent[0]
+    assert sent["messages"][0]["content"] == f"dữ liệu\n\n{prompt.task}"
+    assert sent["system"][0]["text"] == prompt.text and prompt.version != load_prompt("writer", task="faq").version

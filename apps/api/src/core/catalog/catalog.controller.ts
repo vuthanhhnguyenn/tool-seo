@@ -34,13 +34,19 @@ export class CatalogController {
     );
   }
 
+  @Get('catalog/posts')
+  posts(@Query('q') q?: string) {
+    return this.catalog.posts(typeof q === 'string' ? q : '');
+  }
+
   @Get('settings/company')
   company() {
     return this.catalog.company();
   }
 
   @Put('settings/company')
-  saveCompany(@Body() body: unknown) {
-    return this.catalog.saveCompany(parse(CompanyInfoSchema, body));
+  async saveCompany(@Body() body: unknown) {
+    const info = await this.catalog.saveCompany(parse(CompanyInfoSchema, body));
+    return info;
   }
 }

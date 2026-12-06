@@ -1,0 +1,45 @@
+{
+  "ruleId": "WR-11",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Thùng carton 5 lớp Hupuna có độ bền cao, thiết kế chắc chắn và khả năng chịu lực vượt trội."
+    },
+    {
+      "violates": true,
+      "text": "Màng PE quấn pallet mỏng nhẹ, dẻo dai và tiện lợi cho mọi kho hàng."
+    },
+    {
+      "violates": true,
+      "text": "Băng keo đục 50 mic bám dính tốt, kéo êm tay và sử dụng lâu dài."
+    },
+    {
+      "violates": true,
+      "text": "Xốp nổ 2 lớp mềm mại, đàn hồi và an toàn cho sản phẩm dễ vỡ."
+    },
+    {
+      "violates": true,
+      "text": "Hộp carton nắp gài gọn gàng, thẩm mỹ và tiết kiệm thời gian đóng gói."
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 5 lớp sóng BC chịu tải từ 15 đến 30 kg khi xếp chồng."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn tay dày 17 µm, khổ 50 cm, tự bám dính vào lớp màng bên dưới."
+    },
+    {
+      "violates": false,
+      "text": "Băng keo đục 48 mm x 100 yard dùng lớp keo acrylic dày 50 mic."
+    },
+    {
+      "violates": false,
+      "text": "Xốp nổ 2 lớp có đường kính hạt khí 10 mm, quy cách cuộn dài 100 m."
+    },
+    {
+      "violates": false,
+      "text": "Hộp carton nắp gài 3 lớp sóng E kích thước 25x20x6 cm phù hợp đựng áo thun."
+    }
+  ]
+}

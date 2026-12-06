@@ -146,7 +146,7 @@ const briefCases: Case<OutlineCheckInput>[] = [
   ['OL-11', brief(), true],
   ['OL-11', brief({}, section({ heading: 'Kết luận' })), false],
   ['OL-16', brief(), true],
-  ['OL-16', brief({ competitorWordCounts: [2000] }), false],
+  ['OL-16', brief({ competitorWordCounts: [2000] }), true],
   ['OL-18', brief(), true],
   ['OL-18', brief({}, section({ heading: 'Bí quyết chọn màng' })), false],
   ['OL-20', brief(), true],
@@ -196,6 +196,16 @@ describe('step rules', () => {
     expect(r.passed).toBe(true);
     expect(r.findings).toEqual([
       expect.objectContaining({ ruleId: 'OL-20', level: 'W' }),
+    ]);
+  });
+  it('OL-16 only warns: the length the user chose wins over competitors', async () => {
+    const r = await runRules(
+      briefRules.filter((x) => x.id === 'OL-16'),
+      brief({ competitorWordCounts: [2000] }),
+      cfg,
+    );
+    expect(r.findings).toEqual([
+      expect.objectContaining({ ruleId: 'OL-16', level: 'W' }),
     ]);
   });
   it('missing competitor data warns instead of blocking', async () => {

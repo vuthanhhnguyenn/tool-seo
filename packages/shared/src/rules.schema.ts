@@ -14,6 +14,8 @@ export const RuleReportSchema = z.object({
   ruleSetVersion: z.string(),
   passed: z.boolean(),
   findings: z.array(FindingSchema),
+  /** The AI judge read this exact text and answered. */
+  judged: z.boolean().optional(),
 });
 export type RuleReportDto = z.infer<typeof RuleReportSchema>;
 
@@ -99,5 +101,7 @@ export const ArticleCheckRequestSchema = z.object({
   voiceSample: z.string().optional(),
   competitorTexts: z.array(z.string()).default([]),
   useJudge: z.boolean().default(false),
+  /** Run the judge even when code rules already block (approval needs its answer). */
+  forceJudge: z.boolean().default(false),
 });
 export type ArticleCheckRequest = z.infer<typeof ArticleCheckRequestSchema>;

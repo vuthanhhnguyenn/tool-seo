@@ -5,10 +5,14 @@ import { deaccent } from '../../core/rules/text/deaccent';
 export const normKey = (s: string): string =>
   deaccent(s).trim().replace(/\s+/g, ' ');
 
+/** Value of the {{san_pham_moi}} prompt var; the prompt file says what each value means. */
+export const newProductFlag = (on: boolean): string => (on ? 'bật' : 'tắt');
+
 const STRENGTH: Record<KeywordSource, number> = {
   seed: 3,
   ads: 2,
   paa: 2,
+  suggest: 2,
   related: 1,
   ai: 0,
 };

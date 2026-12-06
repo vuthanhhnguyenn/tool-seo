@@ -31,3 +31,30 @@ describe('normalize', () => {
     expect(containsPhrase('thốngnhất', 'nhất')).toBe(false);
   });
 });
+
+describe('normalizeNumbers on real article text', () => {
+  it('does not take the next Vietnamese word for a unit', () =>
+    expect(normalizeNumbers('cỡ 52x36x12 hay 64 cao, 3 la đủ')).toEqual([
+      '52',
+      '36',
+      '12',
+      '64',
+      '3',
+    ]));
+  it('reads a size written AxBxC the same with or without its unit', () =>
+    expect(normalizeNumbers('thùng 60x50x50 cm và 40×30×30cm')).toEqual([
+      '60',
+      '50',
+      '50',
+      '40',
+      '30',
+      '30',
+    ]));
+  it('keeps the units it knows', () =>
+    expect(normalizeNumbers('50 cm, 15 kg, 20%, 5 m')).toEqual([
+      '50cm',
+      '15kg',
+      '20%',
+      '5m',
+    ]));
+});

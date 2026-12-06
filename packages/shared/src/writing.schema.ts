@@ -1,0 +1,156 @@
+// Article writing (stage C): the contract between the web and the Python writer.
+import { z } from "zod";
+import { IntentSchema } from "./handoff.schema";
+import { ArticleDraftSchema, OutlineBriefSchema, OutlineSchema, RuleReportSchema } from "./rules.schema";
+
+export const PageTypeSchema = z.enum(["blog", "product"]);
+export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "draft", "approved"]);
+export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
+
+/** Tone and outline shape chosen for one article. */
+export const WritingStyleSchema = z.object({
+  tone: z.enum(["tu_van", "chuyen_gia", "than_thien", "thuyet_phuc"]).default("tu_van"),
+  toneNote: z.string().max(300).default(""),
+  h2Count: z.number().int().min(4).max(8).nullable().default(null),
+  allowH3: z.boolean().default(true),
+  targetWords: z.number().int().min(500).max(3000).default(1200),
+});
+export type WritingStyle = z.infer<typeof WritingStyleSchema>;
+
+export const ArticleCreateSchema = z.object({
+  focusKeyword: z.string().trim().min(1),
+  secondaryKeywords: z.array(z.string()).max(30).default([]),
+  questions: z.array(z.string()).max(10).default([]),
+  groupId: z.number().int(),
+  intent: IntentSchema.default("commercial"),
+  pageType: PageTypeSchema.default("blog"),
+  notes: z.string().default(""),
+  style: WritingStyleSchema.prefault({}),
+});
+export type ArticleCreate = z.infer<typeof ArticleCreateSchema>;
+
+export const OutlineDocSchema = z.object({
+  outline: OutlineSchema,
+  chosenTitle: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  brief: OutlineBriefSchema,
+});
+export type OutlineDoc = z.infer<typeof OutlineDocSchema>;
+
+export const FaqItemSchema = z.object({ question: z.string(), answer: z.string() });
+export type FaqItem = z.infer<typeof FaqItemSchema>;
+
+export const DraftDocSchema = z.object({
+  draft: ArticleDraftSchema,
+  faq: z.array(FaqItemSchema),
+  /** parts that did not finish: section index, -1 is the intro */
+  incomplete: z.array(z.number().int()),
+});
+export type DraftDoc = z.infer<typeof DraftDocSchema>;
+
+export const SkipSchema = z.object({ ruleId: z.string(), quote: z.string().nullable(), reason: z.string().min(5) });
+export type Skip = z.infer<typeof SkipSchema>;
+
+export const ImageIdeaSchema = z.object({ shot: z.string(), alt: z.string() });
+export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() });
+
+export const ArticleSummarySchema = z.object({
+  id: z.number(),
+  focusKeyword: z.string(),
+  status: ArticleStatusSchema,
+  title: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type ArticleSummary = z.infer<typeof ArticleSummarySchema>;
+
+export const VersionSummarySchema = z.object({
+  id: z.number(),
+  kind: z.enum(["outline", "draft"]),
+  author: z.enum(["ai", "user"]),
+  note: z.string(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+});
+export type VersionSummary = z.infer<typeof VersionSummarySchema>;
+
+export const ArticleDetailSchema = z.object({
+  id: z.number(),
+  focusKeyword: z.string(),
+  secondaryKeywords: z.array(z.string()),
+  questions: z.array(z.string()),
+  groupId: z.number(),
+  intent: IntentSchema,
+  pageType: PageTypeSchema,
+  notes: z.string(),
+  style: WritingStyleSchema,
+  status: ArticleStatusSchema,
+  outline: OutlineDocSchema.nullable(),
+  outlineReport: RuleReportSchema.nullable(),
+  outlineVersionId: z.number().nullable(),
+  draft: DraftDocSchema.nullable(),
+  draftReport: RuleReportSchema.nullable(),
+  draftVersionId: z.number().nullable(),
+  approvedVersionId: z.number().nullable(),
+  skips: z.array(SkipSchema),
+  images: z.array(ImageIdeaSchema),
+  similarTitles: z.array(SimilarTitleSchema),
+});
+export type ArticleDetail = z.infer<typeof ArticleDetailSchema>;
+
+export const OutlineAiEditSchema = z.object({
+  instruction: z.string().trim().min(1).max(1000),
+  sectionIndex: z.number().int().nullable(),
+});
+export type OutlineAiEdit = z.infer<typeof OutlineAiEditSchema>;
+
+/** Replacements for the title, the meta description or the sapo; the user picks one. */
+export const IdeasSchema = z.object({
+  options: z.array(z.object({ text: z.string(), claims: z.array(z.object({ sentence: z.string(), sourceId: z.string() })) })),
+});
+export type IdeaOption = z.infer<typeof IdeasSchema>["options"][number];
+export type IdeaField = "title" | "meta" | "sapo";
+
+/** The facts an article may cite. */
+export const ArticleSourceSchema = z.object({ id: z.string(), text: z.string() });
+export type ArticleSource = z.infer<typeof ArticleSourceSchema>;
+
+export const VersionContentSchema = z.object({
+  id: z.number(),
+  kind: z.enum(["outline", "draft"]),
+  note: z.string(),
+  content: z.union([DraftDocSchema, OutlineDocSchema]),
+});
+
+/** A catalog product as far as the source picker needs it. */
+export const ProductNameSchema = z.object({ id: z.number(), name: z.string() });
+
+export const DraftAiEditSchema = z
+  .object({
+    sectionIndex: z.number().int().min(-1),
+    selection: z.string().nullable(),
+    action: z.enum(["shorter", "longer", "simpler", "natural", "custom"]),
+    instruction: z.string().nullable(),
+  })
+  .refine((e) => e.action !== "custom" || !!e.instruction?.trim(), { message: "Nhập yêu cầu cho AI", path: ["instruction"] });
+export type DraftAiEdit = z.infer<typeof DraftAiEditSchema>;
+
+export const ExportPackageSchema = z.object({
+  title: z.string(),
+  meta: z.string(),
+  slug: z.string(),
+  focusKeyword: z.string(),
+  secondaryKeywords: z.array(z.string()),
+  html: z.string(),
+  faq: z.array(FaqItemSchema),
+  faqHtml: z.string(),
+  images: z.array(ImageIdeaSchema),
+});
+export type ExportPackage = z.infer<typeof ExportPackageSchema>;
+
+/** Names of the events the writer streams. */
+export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "done", "error"] as const;
+export type WritingEvent = (typeof WRITING_EVENTS)[number];
+
+/** Saving the article answers the same way as saving the outline. */
+export const OutlineSavedSchema = z.object({ versionId: z.number(), report: RuleReportSchema });
+export const OutlineProposalSchema = z.object({ proposal: OutlineDocSchema, report: RuleReportSchema });
+export type OutlineProposal = z.infer<typeof OutlineProposalSchema>;

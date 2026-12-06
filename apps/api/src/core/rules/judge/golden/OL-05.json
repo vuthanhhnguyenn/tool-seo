@@ -1,0 +1,45 @@
+{
+  "ruleId": "OL-05",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn pallet\nH2: Cách quấn màng PE quanh pallet để không bị xô lệch\nMục tiêu: Hướng dẫn quấn 3 vòng ở chân pallet rồi kéo căng lên trên.\nH2: Màng PE quấn pallet là gì\nMục tiêu: Định nghĩa màng PE quấn pallet và chất liệu hạt nhựa LLDPE.\nH2: Phân loại màng PE quấn tay và quấn máy\nMục tiêu: Nêu trọng lượng cuộn và lõi giấy của hai loại."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 5 lớp\nH2: Gợi ý kích thước thùng carton 5 lớp cho shop đồ gia dụng\nMục tiêu: Đề xuất cỡ thùng theo từng nhóm nồi, chảo, máy xay.\nH2: So sánh thùng carton 5 lớp sóng BC và sóng BE\nMục tiêu: Đối chiếu độ dày thành hộp và khả năng chống đâm thủng.\nH2: Tiêu chí chọn thùng carton 5 lớp theo tải trọng\nMục tiêu: Nêu các yếu tố định lượng giấy, loại sóng và số kg chịu tải."
+    },
+    {
+      "violates": true,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: băng keo trong 48mm\nH2: Quy cách đóng gói thùng và cây băng keo trong 48 mm\nMục tiêu: Nêu số cuộn mỗi cây (6 cuộn) và số cây mỗi bao.\nH2: Hướng dẫn đặt hàng băng keo trong 48 mm tại Hupuna\nMục tiêu: Trình bày các bước chọn số lượng và liên hệ xác nhận đơn.\nH2: Thông số kỹ thuật băng keo trong 48 mm\nMục tiêu: Liệt kê độ rộng 48 mm, chiều dài 100 yard và độ dày 50 mic."
+    },
+    {
+      "violates": true,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: sóng carton\nH2: Bảng phân loại sóng carton A, B, C, E\nMục tiêu: So sánh chiều cao sóng và khả năng chịu nén của 4 loại sóng.\nH2: Cách chọn loại sóng carton theo trọng lượng hàng\nMục tiêu: Gợi ý sóng E cho hộp nhỏ dưới 3 kg và sóng BC cho thùng trên 15 kg.\nH2: Sóng carton là gì và vai trò lớp giấy giữa\nMục tiêu: Giải thích cấu tạo lớp giấy gợn sóng nằm giữa hai mặt giấy phẳng."
+    },
+    {
+      "violates": true,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: xốp nổ chống sốc\nH2: So sánh xốp nổ 2 lớp và xốp nổ 3 lớp\nMục tiêu: Đối chiếu độ êm và khả năng chống rách khi bọc hàng góc cạnh.\nH2: Gợi ý cuộn xốp nổ cho kho đóng gói dưới 100 đơn/ngày\nMục tiêu: Đề xuất khổ 50 cm x 100 m để dễ thao tác trên bàn đóng gói.\nH2: Tiêu chí chọn mua xốp nổ chống sốc\nMục tiêu: Nêu 3 tiêu chí gồm số lớp, kích thước hạt khí và khổ cuộn."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: màng PE quấn pallet\nH2: Màng PE quấn pallet là gì\nMục tiêu: Định nghĩa màng PE quấn pallet từ hạt nhựa LLDPE và công dụng cố định hàng.\nH2: Phân loại màng PE quấn tay và quấn máy\nMục tiêu: Trình bày đặc điểm trọng lượng, độ dày và kích thước lõi của hai loại.\nH2: Cách chọn độ dày và thao tác quấn màng PE đúng kỹ thuật\nMục tiêu: Hướng dẫn chọn 17 đến 23 µm và cách quấn 3 vòng ở chân pallet."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: thùng carton 5 lớp\nH2: Tiêu chí chọn thùng carton 5 lớp theo tải trọng\nMục tiêu: Giải thích các yếu tố định lượng giấy, kiểu sóng và độ bục cần xem khi mua.\nH2: So sánh thùng carton 5 lớp sóng BC và sóng BE\nMục tiêu: Đối chiếu độ dày thành hộp và khả năng chống đâm thủng của hai loại sóng.\nH2: Gợi ý kích thước thùng carton 5 lớp theo từng nhóm hàng\nMục tiêu: Đề xuất kích thước cho hàng điện tử, đồ gốm và hàng xuất khẩu."
+    },
+    {
+      "violates": false,
+      "text": "Intent: transactional. Kiểu bài: product. Từ khóa chính: băng keo trong 48mm\nH2: Thông số kỹ thuật băng keo trong 48 mm\nMục tiêu: Liệt kê độ rộng 48 mm, chiều dài 100 yard, độ dày 50 mic và lõi giấy.\nH2: Quy cách đóng gói theo cây và bao tải\nMục tiêu: Nêu rõ quy cách 6 cuộn mỗi cây và 20 cây mỗi bao.\nH2: Cách đặt hàng băng keo trong 48 mm tại Hupuna\nMục tiêu: Hướng dẫn kiểm tra số lượng tối thiểu và quy trình xác nhận đơn."
+    },
+    {
+      "violates": false,
+      "text": "Intent: informational. Kiểu bài: blog. Từ khóa chính: sóng carton\nH2: Sóng carton là gì và cấu tạo lớp giấy gợn sóng\nMục tiêu: Giải thích định nghĩa sóng carton và nguyên lý phân tán lực nén.\nH2: Phân loại các loại sóng carton A, B, C, E và sóng đôi BC\nMục tiêu: Trình bày chiều cao sóng và đặc tính chịu lực của từng loại.\nH2: Cách chọn loại sóng carton phù hợp từng mặt hàng\nMục tiêu: Hướng dẫn chọn sóng theo cân nặng sản phẩm và yêu cầu xếp chồng."
+    },
+    {
+      "violates": false,
+      "text": "Intent: commercial. Kiểu bài: blog. Từ khóa chính: xốp nổ chống sốc\nH2: Tiêu chí chọn mua xốp nổ chống sốc cho hàng dễ vỡ\nMục tiêu: Trình bày các yếu tố số lớp màng, đường kính hạt khí và khổ cuộn.\nH2: So sánh xốp nổ 2 lớp và xốp nổ 3 lớp\nMục tiêu: Đối chiếu độ bền kéo và khả năng bảo vệ hàng có góc nhọn.\nH2: Gợi ý khổ cuộn xốp nổ theo quy mô đóng gói\nMục tiêu: Gợi ý khổ 30 cm, 50 cm và 1,2 m cho từng nhóm sản phẩm."
+    }
+  ]
+}

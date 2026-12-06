@@ -169,3 +169,23 @@ describe('surface rules', () => {
     }
   });
 });
+
+describe('WR-14 on picking sizes', () => {
+  const run = async (text: string) =>
+    (
+      await runRules(
+        surfaceRules.filter((r) => r.id === 'WR-14'),
+        draftFrom(text),
+        cfg,
+      )
+    ).findings;
+
+  it.each([
+    'Món nặng nhất của từng thùng nên xếp vào dòng nào.',
+    'Cỡ 62x62x40 là cỡ lớn nhất của dòng này.',
+    'Thùng 3 lớp có nhiều cỡ, nhỏ nhất là 40x20x20.',
+  ])('allows %s', async (text) => expect(await run(text)).toEqual([]));
+
+  it('still flags a boast', async () =>
+    expect(await run('Hupuna là xưởng lớn nhất miền Bắc.')).toHaveLength(1));
+});

@@ -1,14 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Editable, KeywordSource, RunStatus } from '@seo/shared';
-import { eq } from 'drizzle-orm';
-import { DB, type Db } from '../../core/db/db.module';
-import { clusters, keywords, researchRuns } from './db/schema';
+import type { Collection, Db } from 'mongodb';
+import { nextId } from '../../core/db/counters';
+import { fromDoc, toDoc } from '../../core/db/ids';
+import { MONGO } from '../../core/db/mongo.module';
+import {
+  type ClusterRow,
+  KEYWORD,
+  type KeywordRow,
+  type RunRow,
+} from './db/collections';
 
-export const DEFAULT_BUDGET = 20;
+export const DEFAULT_BUDGET = 30;
 
-export type KeywordRow = typeof keywords.$inferSelect;
-export type ClusterRow = typeof clusters.$inferSelect;
-export type RunRow = typeof researchRuns.$inferSelect;
+export type { ClusterRow, KeywordRow, RunRow };
+
+type RunDoc = Omit<RunRow, 'id'> & { _id: number };
+type KeywordDoc = Omit<KeywordRow, 'id'> & { _id: number };
+type ClusterDoc = Omit<ClusterRow, 'id'> & { _id: number };
 
 export const aiValue = <T>(ai: T, aiReason?: string): Editable<T> => ({
   ai,
@@ -20,121 +29,168 @@ export const aiValue = <T>(ai: T, aiReason?: string): Editable<T> => ({
 
 @Injectable()
 export class ResearchRepo {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  private readonly progressValues = new Map<number, number>();
+  private readonly runCol: Collection<RunDoc>;
+  private readonly keywordCol: Collection<KeywordDoc>;
+  private readonly clusterCol: Collection<ClusterDoc>;
 
-  createRun(
+  constructor(@Inject(MONGO) private readonly db: Db) {
+    this.runCol = db.collection<RunDoc>(KEYWORD.runs);
+    this.keywordCol = db.collection<KeywordDoc>(KEYWORD.keywords);
+    this.clusterCol = db.collection<ClusterDoc>(KEYWORD.clusters);
+  }
+
+  async createRun(
     seeds: string[],
     groupId: number,
     auto: boolean,
     startedBy: string,
-  ): number {
-    return this.db
-      .insert(researchRuns)
-      .values({
+    newProduct = false,
+  ): Promise<number> {
+    const id = await nextId(this.db, KEYWORD.runs);
+    await this.runCol.insertOne(
+      toDoc<RunRow>({
+        id,
         seeds,
         groupId,
         auto,
+        newProduct,
         startedBy,
         status: 'collecting',
         budget: DEFAULT_BUDGET,
         notes: [],
+        error: null,
         createdAt: new Date().toISOString(),
-      })
-      .returning()
-      .get().id;
+        progress: 0,
+        progressLabel: null,
+      }),
+    );
+    return id;
   }
 
-  run(id: number): RunRow | undefined {
-    return this.db
-      .select()
-      .from(researchRuns)
-      .where(eq(researchRuns.id, id))
-      .get();
+  async run(id: number): Promise<RunRow | undefined> {
+    const doc = await this.runCol.findOne({ _id: id });
+    return doc ? fromDoc(doc) : undefined;
   }
 
-  runs(): RunRow[] {
-    return this.db.select().from(researchRuns).all().reverse();
+  async runs(): Promise<RunRow[]> {
+    const docs = await this.runCol.find().sort({ _id: 1 }).toArray();
+    return docs.map(fromDoc).reverse();
   }
 
-  setStatus(id: number, status: RunStatus, error: string | null = null): void {
-    this.db
-      .update(researchRuns)
-      .set({ status, error })
-      .where(eq(researchRuns.id, id))
-      .run();
+  async setStatus(
+    id: number,
+    status: RunStatus,
+    error: string | null = null,
+  ): Promise<void> {
+    await this.runCol.updateOne({ _id: id }, { $set: { status, error } });
   }
 
-  note(id: number, ...lines: string[]): void {
-    const run = this.run(id);
-    if (!run || lines.length === 0) return;
-    this.db
-      .update(researchRuns)
-      .set({ notes: [...run.notes, ...lines] })
-      .where(eq(researchRuns.id, id))
-      .run();
+  /** Percent of the current phase and one line saying what is happening. */
+  async progress(id: number, percent: number, label: string): Promise<void> {
+    const current = (await this.run(id))?.progress ?? 0;
+    const next = Math.max(
+      this.progressValues.get(id) ?? 0,
+      current,
+      Math.round(percent),
+    );
+    this.progressValues.set(id, next);
+    // Parallel workers write out of order; the filter keeps the bar from going back.
+    await this.runCol.updateOne(
+      { _id: id, progress: { $lte: next } },
+      { $set: { progress: next, progressLabel: label } },
+    );
   }
 
-  keywords(runId: number): KeywordRow[] {
-    return this.db
-      .select()
-      .from(keywords)
-      .where(eq(keywords.runId, runId))
-      .all();
+  async resetProgress(id: number): Promise<void> {
+    this.progressValues.delete(id);
+    await this.runCol.updateOne({ _id: id }, { $set: { progress: 0 } });
   }
 
-  keyword(id: number): KeywordRow | undefined {
-    return this.db.select().from(keywords).where(eq(keywords.id, id)).get();
+  async note(id: number, ...lines: string[]): Promise<void> {
+    if (lines.length === 0) return;
+    await this.runCol.updateOne(
+      { _id: id },
+      { $push: { notes: { $each: lines } } },
+    );
   }
 
-  addKeywords(
+  async keywords(runId: number): Promise<KeywordRow[]> {
+    const docs = await this.keywordCol
+      .find({ runId })
+      .sort({ _id: 1 })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async keyword(id: number): Promise<KeywordRow | undefined> {
+    const doc = await this.keywordCol.findOne({ _id: id });
+    return doc ? fromDoc(doc) : undefined;
+  }
+
+  async addKeywords(
     runId: number,
-    items: { text: string; source: KeywordSource }[],
+    items: {
+      text: string;
+      source: KeywordSource;
+      seenIn?: ('google' | 'ddg')[];
+    }[],
     status: 'new' | 'review' = 'new',
-  ): void {
-    for (const item of items)
-      this.db
-        .insert(keywords)
-        .values({
+  ): Promise<void> {
+    for (const item of items) {
+      const id = await nextId(this.db, KEYWORD.keywords);
+      await this.keywordCol.insertOne(
+        toDoc<KeywordRow>({
+          id,
           runId,
           text: item.text,
           source: item.source,
           status: aiValue(status),
           groupId: aiValue<number | null>(null),
           clusterId: aiValue<number | null>(null),
+          dropReason: null,
+          confidence: null,
+          reason: null,
+          volume: null,
           serpState: 'none',
-        })
-        .run();
+          seenIn: item.seenIn ?? [],
+          doubtful: false,
+        }),
+      );
+    }
   }
 
-  updateKeyword(id: number, patch: Partial<KeywordRow>): void {
-    this.db.update(keywords).set(patch).where(eq(keywords.id, id)).run();
+  async updateKeyword(id: number, patch: Partial<KeywordRow>): Promise<void> {
+    await this.keywordCol.updateOne({ _id: id }, { $set: patch });
   }
 
-  clusters(runId: number): ClusterRow[] {
-    return this.db
-      .select()
-      .from(clusters)
-      .where(eq(clusters.runId, runId))
-      .all();
+  async clusters(runId: number): Promise<ClusterRow[]> {
+    const docs = await this.clusterCol
+      .find({ runId })
+      .sort({ _id: 1 })
+      .toArray();
+    return docs.map(fromDoc);
   }
 
-  cluster(id: number): ClusterRow | undefined {
-    return this.db.select().from(clusters).where(eq(clusters.id, id)).get();
+  async cluster(id: number): Promise<ClusterRow | undefined> {
+    const doc = await this.clusterCol.findOne({ _id: id });
+    return doc ? fromDoc(doc) : undefined;
   }
 
-  addCluster(runId: number, c: Omit<ClusterRow, 'id' | 'runId'>): number {
-    return this.db
-      .insert(clusters)
-      .values({ runId, ...c })
-      .returning()
-      .get().id;
+  async addCluster(
+    runId: number,
+    c: Omit<ClusterRow, 'id' | 'runId'>,
+  ): Promise<number> {
+    const id = await nextId(this.db, KEYWORD.clusters);
+    await this.clusterCol.insertOne(toDoc<ClusterRow>({ id, runId, ...c }));
+    return id;
   }
 
-  updateCluster(id: number, patch: Partial<ClusterRow>): void {
-    this.db.update(clusters).set(patch).where(eq(clusters.id, id)).run();
+  async updateCluster(id: number, patch: Partial<ClusterRow>): Promise<void> {
+    await this.clusterCol.updateOne({ _id: id }, { $set: patch });
   }
 
-  clearClusters(runId: number): void {
-    this.db.delete(clusters).where(eq(clusters.runId, runId)).run();
+  async clearClusters(runId: number): Promise<void> {
+    await this.clusterCol.deleteMany({ runId });
   }
 }

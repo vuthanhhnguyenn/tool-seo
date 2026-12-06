@@ -1,12 +1,45 @@
-{ "ruleId": "WR-12", "samples": [
-  { "violates": true, "text": "Trong thời buổi thương mại điện tử bùng nổ, việc đóng gói hàng hóa ngày càng được quan tâm. Màng PE quấn tay dày 17 µm, khổ 50 cm." },
-  { "violates": true, "text": "Bạn đã bao giờ mở một thùng hàng và thấy sản phẩm bên trong bị trầy xước? Màng PE quấn tay giúp giữ hàng cố định." },
-  { "violates": true, "text": "Mỗi sáng, kho hàng lại tấp nập những thùng carton chờ xuất đi. Giữa nhịp điệu ấy, màng PE lặng lẽ làm nhiệm vụ của mình." },
-  { "violates": true, "text": "Thị trường bao bì Việt Nam đang thay đổi từng ngày. Màng PE quấn tay là một sản phẩm quen thuộc với các shop online." },
-  { "violates": true, "text": "Làm sao để hàng đến tay khách vẫn nguyên vẹn? Câu trả lời nằm ở cuộn màng PE nhỏ gọn." },
-  { "violates": false, "text": "Màng PE quấn tay là màng nhựa PE mỏng, dùng quấn quanh thùng hoặc kiện hàng để giữ cố định. Cuộn của Hupuna dày 17 µm, khổ 50 cm." },
-  { "violates": false, "text": "Kho nhỏ đóng dưới 50 đơn mỗi ngày dùng màng quấn tay là đủ, không cần máy quấn pallet." },
-  { "violates": false, "text": "Màng PE quấn tay khác màng co ở chỗ không cần nhiệt: màng tự bám vào lớp bên dưới khi kéo căng." },
-  { "violates": false, "text": "Chọn khổ màng theo chiều cao kiện hàng. Kiện cao dưới 40 cm thường dùng khổ 30 cm." },
-  { "violates": false, "text": "Hupuna bán màng PE quấn tay theo cuộn và theo thùng 6 cuộn, khổ 30 cm và 50 cm." }
-] }
+{
+  "ruleId": "WR-12",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Trong thời buổi thương mại điện tử bùng nổ, việc đóng gói hàng hóa ngày càng được quan tâm. Màng PE quấn tay dày 17 µm, khổ 50 cm."
+    },
+    {
+      "violates": true,
+      "text": "Bạn đã bao giờ mở một thùng hàng và thấy sản phẩm bên trong bị trầy xước? Màng PE quấn tay giúp giữ hàng cố định."
+    },
+    {
+      "violates": true,
+      "text": "Mỗi sáng, kho hàng lại tấp nập những thùng carton chờ xuất đi. Giữa nhịp điệu ấy, màng PE lặng lẽ làm nhiệm vụ của mình."
+    },
+    {
+      "violates": true,
+      "text": "Thị trường bao bì Việt Nam đang thay đổi từng ngày. Màng PE quấn tay là một sản phẩm quen thuộc với các shop online."
+    },
+    {
+      "violates": true,
+      "text": "Làm sao để hàng đến tay khách vẫn nguyên vẹn? Câu trả lời nằm ở cuộn màng PE nhỏ gọn."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn tay là màng nhựa PE mỏng, dùng quấn quanh thùng hoặc kiện hàng để giữ cố định. Cuộn của Hupuna dày 17 µm, khổ 50 cm."
+    },
+    {
+      "violates": false,
+      "text": "Kho nhỏ đóng dưới 50 đơn mỗi ngày dùng màng quấn tay là đủ, không cần máy quấn pallet."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn tay khác màng co ở chỗ không cần nhiệt: màng tự bám vào lớp bên dưới khi kéo căng."
+    },
+    {
+      "violates": false,
+      "text": "Chọn khổ màng theo chiều cao kiện hàng. Kiện cao dưới 40 cm thường dùng khổ 30 cm."
+    },
+    {
+      "violates": false,
+      "text": "Hupuna bán màng PE quấn tay theo cuộn và theo thùng 6 cuộn, khổ 30 cm và 50 cm."
+    }
+  ]
+}

@@ -1,13 +1,13 @@
 import { HealthService } from './health.service';
 
-type FakeDb = { run: () => Promise<unknown> };
+type FakeDb = { command: () => Promise<unknown> };
 
 type FakeRedis = { ping: () => Promise<string> };
 
-const okDb: FakeDb = { run: () => Promise.resolve(undefined) };
+const okDb: FakeDb = { command: () => Promise.resolve({ ok: 1 }) };
 
 const badDb: FakeDb = {
-  run: () => Promise.reject(new Error('SQLITE_ERROR: no such table')),
+  command: () => Promise.reject(new Error('MONGO_ERROR: not connected')),
 };
 
 const svc = (db: FakeDb, redis: FakeRedis) =>
@@ -42,7 +42,7 @@ describe('HealthService', () => {
     expect(Date.now() - startedAt).toBeLessThan(1500);
   });
 
-  it('reports db false when select 1 throws', async () => {
+  it('reports db false when ping throws', async () => {
     expect(
       (await svc(badDb, { ping: () => Promise.resolve('PONG') }).check()).db,
     ).toBe(false);

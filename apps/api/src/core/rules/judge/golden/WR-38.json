@@ -1,0 +1,45 @@
+{
+  "ruleId": "WR-38",
+  "samples": [
+    {
+      "violates": true,
+      "text": "Bài viết hướng dẫn cách chọn thùng carton từ A đến Z cho người mới mở shop online."
+    },
+    {
+      "violates": true,
+      "text": "Màng PE quấn hàng đáp ứng từ nhu cầu đóng gói gia đình cho đến các kho vận quy mô lớn."
+    },
+    {
+      "violates": true,
+      "text": "Băng keo OPP trong 48 mm dùng được cho mọi loại hàng hóa từ mỹ phẩm nhỏ gọn cho đến thiết bị điện tử."
+    },
+    {
+      "violates": true,
+      "text": "Xốp nổ 2 lớp bảo vệ sản phẩm từ khâu đóng gói tại kho cho đến khi giao tận tay người nhận."
+    },
+    {
+      "violates": true,
+      "text": "Hộp carton nắp gài phù hợp từ các shop thời trang mới bán cho đến những thương hiệu lâu năm."
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 3 lớp sóng B có các cỡ từ 15x10x5 cm đến 40x30x20 cm."
+    },
+    {
+      "violates": false,
+      "text": "Màng PE quấn tay có độ dày từ 17 µm đến 23 µm tùy trọng lượng kiện hàng."
+    },
+    {
+      "violates": false,
+      "text": "Băng keo OPP trong 48 mm có chiều dài cuộn từ 100 yard đến 300 yard."
+    },
+    {
+      "violates": false,
+      "text": "Xốp nổ 2 lớp có khổ cuộn từ 30 cm đến 1,2 m, dài 100 m mỗi cuộn."
+    },
+    {
+      "violates": false,
+      "text": "Thùng carton 5 lớp sóng BC chịu tải từ 15 kg đến 30 kg."
+    }
+  ]
+}

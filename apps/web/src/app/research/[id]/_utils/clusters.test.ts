@@ -1,6 +1,6 @@
 import type { ClusterDto, KeywordDto, RunDetailDto } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { clusterRows, pickTarget } from "./clusters";
+import { clusterRows } from "./clusters";
 
 const ed = <T>(ai: T) => ({ ai, edited: null, editedBy: null, editedAt: null });
 
@@ -16,6 +16,8 @@ const keyword = (id: number, cluster: number, volume: number | null = null): Key
   reason: null,
   volume,
   serpState: "done",
+  seenIn: [],
+  doubtful: false,
 });
 
 const cluster = (id: number, ownPosition: number | null, head: number): ClusterDto => ({
@@ -56,15 +58,5 @@ describe("clusterRows", () => {
     const [row] = clusterRows(detail([cluster(1, null, 2)], [keyword(1, 1), keyword(2, 1)]));
     expect(row.members.map((k) => k.id)).toEqual([2, 1]);
     expect(row.volume).toBeNull();
-  });
-});
-
-describe("pickTarget", () => {
-  it("merges into the best ranked cluster, else the biggest", () => {
-    const rows = clusterRows(
-      detail([cluster(1, null, 1), cluster(2, 12, 3), cluster(3, 7, 4)], [keyword(1, 1), keyword(2, 1), keyword(3, 2), keyword(4, 3)]),
-    );
-    expect(pickTarget(rows).cluster.id).toBe(3);
-    expect(pickTarget(rows.filter((r) => r.cluster.id === 1)).cluster.id).toBe(1);
   });
 });

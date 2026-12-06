@@ -1,0 +1,143 @@
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel
+
+from writer import views
+from writer.auth import require_internal_key
+from writer.be_client import BeError
+from writer.errors import ApiError
+from writer.ideas_service import IdeasService
+from writer.llm import LlmError
+from writer.models import ArticleCreate, ArticleDetail, ArticleSummary, OutlineAiEdit, OutlineDoc, WritingStyle
+from writer.outline_service import OutlineService, dump
+from writer.sse import acquire, locked_sse
+
+router = APIRouter(prefix="/writing/articles")
+User = Depends(require_internal_key)
+
+
+class JudgeChoice(BaseModel):
+    useJudge: bool = False
+
+
+def _lines(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(v.strip() for v in values if v.strip()))
+
+
+def _outlines(request: Request) -> OutlineService:
+    s = request.app.state
+    return OutlineService(s.store, s.be, s.llm)
+
+
+def _held(request: Request, article_id: int, job):
+    """Runs a non-streamed AI job while holding the article."""
+    store = request.app.state.store
+    views.require_article(store, article_id)
+    acquire(store, article_id)
+    try:
+        return job()
+    except BeError as error:
+        raise ApiError(502, "BE_ERROR", str(error)) from None
+    finally:
+        store.unlock(article_id)
+
+
+@router.get("")
+def list_articles(request: Request, q: str | None = None, status: str | None = None, user: str = User) -> list[ArticleSummary]:
+    store = request.app.state.store
+    return [views.summary(store, a) for a in store.list_articles(q, status)]
+
+
+@router.post("")
+def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDetail:
+    store, be = request.app.state.store, request.app.state.be
+    focus = " ".join(body.focus_keyword.split())
+    if not focus:
+        raise ApiError(400, "BAD_REQUEST", "Nhập từ khóa chính")
+    article_id = store.create_article({
+        "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
+        "group_id": body.group_id, "intent": body.intent, "page_type": body.page_type, "notes": body.notes.strip(),
+        "style": dump(body.style),
+    }, user)
+    try:
+        similar = be.site_posts(focus)
+    except BeError:
+        similar = []
+    return views.detail(store, article_id, similar)
+
+
+@router.get("/{article_id}")
+def read(request: Request, article_id: int, user: str = User) -> ArticleDetail:
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.delete("/{article_id}", status_code=204)
+def delete(request: Request, article_id: int, user: str = User) -> Response:
+    _held(request, article_id, lambda: request.app.state.store.delete_article(article_id))
+    return Response(status_code=204)
+
+
+@router.put("/{article_id}/style")
+def save_style(request: Request, article_id: int, body: WritingStyle, user: str = User) -> ArticleDetail:
+    """Used by the next outline or section; what is already written stays."""
+    store = request.app.state.store
+    _held(request, article_id, lambda: store.update_article(article_id, style=dump(body)))
+    return views.detail(store, article_id)
+
+
+@router.post("/{article_id}/duplicate")
+def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
+    store = request.app.state.store
+    a = views.require_article(store, article_id)
+    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes", "style")
+    copy = store.create_article({k: a[k] for k in keys}, user)
+    outline = views.version_of(store, a["outline_version_id"])
+    if outline:
+        version = store.add_version(copy, "outline", outline["content"], outline["report"], "user", f"Nhân bản từ bài {article_id}", user)
+        store.update_article(copy, outline_version_id=version, status="outline_review")
+    return views.detail(store, copy)
+
+
+@router.post("/{article_id}/outline/generate")
+def generate_outline(request: Request, article_id: int, user: str = User):
+    store = request.app.state.store
+    views.require_article(store, article_id)
+    return locked_sse(store, article_id, lambda: _outlines(request).generate(article_id, user))
+
+
+@router.put("/{article_id}/outline")
+def save_outline(request: Request, article_id: int, body: OutlineDoc, user: str = User) -> dict:
+    return _held(request, article_id, lambda: _outlines(request).save(article_id, body, user))
+
+
+@router.post("/{article_id}/outline/ai-edit")
+def edit_outline(request: Request, article_id: int, body: OutlineAiEdit, user: str = User) -> dict:
+    def job():
+        try:
+            return _outlines(request).ai_edit(article_id, body.instruction, body.section_index)
+        except LlmError as error:
+            raise ApiError(502, "AI_ERROR", str(error)) from None
+
+    return _held(request, article_id, job)
+
+
+class IdeaRequest(BaseModel):
+    field: Literal["title", "meta", "sapo"]
+
+
+@router.post("/{article_id}/ideas")
+def ideas(request: Request, article_id: int, body: IdeaRequest, user: str = User) -> dict:
+    def job():
+        try:
+            s = request.app.state
+            return IdeasService(s.store, s.be, s.llm).ideas(article_id, body.field)
+        except LlmError as error:
+            raise ApiError(502, "AI_ERROR", str(error)) from None
+
+    return _held(request, article_id, job)
+
+
+@router.post("/{article_id}/outline/check")
+def check_outline(request: Request, article_id: int, body: JudgeChoice, user: str = User) -> dict:
+    return _held(request, article_id, lambda: _outlines(request).check(article_id, body.useJudge))
