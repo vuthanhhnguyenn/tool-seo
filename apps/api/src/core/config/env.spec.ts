@@ -4,12 +4,14 @@ const key = 'k'.repeat(32);
 
 describe('loadEnv', () => {
   it('applies defaults', () => {
-    expect(loadEnv({ API_KEY: key })).toEqual({
+    expect(loadEnv({ API_KEY: key, MONGODB_URI: 'mongodb://test' })).toEqual({
       PORT: 4000,
       API_KEY: key,
       AUTH_ENABLED: false,
       AUTH_SECRET: '',
       DATABASE_PATH: './data/app.db',
+      MONGODB_URI: 'mongodb://test',
+      MONGODB_DB: 'seo',
       REDIS_URL: 'redis://localhost:6379',
       SITE_URL: 'https://hupuna.com',
       GEEKFLARE_API_KEY: '',
@@ -43,8 +45,16 @@ describe('loadEnv', () => {
   });
 
   it('requires a secret when authentication is enabled', () => {
-    expect(() => loadEnv({ API_KEY: key, AUTH_ENABLED: 'true' })).toThrow(
-      /AUTH_SECRET/,
-    );
+    expect(() =>
+      loadEnv({
+        API_KEY: key,
+        AUTH_ENABLED: 'true',
+        MONGODB_URI: 'mongodb://test',
+      }),
+    ).toThrow(/AUTH_SECRET/);
+  });
+
+  it('missing MONGODB_URI throws a readable error', () => {
+    expect(() => loadEnv({ API_KEY: key })).toThrow(/MONGODB_URI is required/);
   });
 });

@@ -4,6 +4,7 @@ import { ApiKeyGuard } from './core/auth/api-key.guard';
 import { ENV, loadEnv } from './core/config/env';
 import { CatalogModule } from './core/catalog/catalog.module';
 import { DbModule } from './core/db/db.module';
+import { MongoModule } from './core/db/mongo.module';
 import { HealthModule } from './core/health/health.module';
 import { JobsModule } from './core/jobs/jobs.module';
 import { LlmModule } from './core/llm/llm.module';
@@ -24,6 +25,7 @@ class EnvModule {}
   imports: [
     EnvModule,
     DbModule,
+    MongoModule,
     RedisModule,
     HealthModule,
     JobsModule,

@@ -16,6 +16,12 @@ const envSchema = z
         'AUTH_SECRET must be at least 32 characters',
       ),
     DATABASE_PATH: z.string().default('./data/app.db'),
+    MONGODB_URI: z
+      .string({
+        error: 'MONGODB_URI is required (MongoDB Atlas connection string)',
+      })
+      .min(1, 'MONGODB_URI is required (MongoDB Atlas connection string)'),
+    MONGODB_DB: z.string().default('seo'),
     REDIS_URL: z.string().default('redis://localhost:6379'),
     // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
     SITE_URL: z.string().default('https://hupuna.com'),

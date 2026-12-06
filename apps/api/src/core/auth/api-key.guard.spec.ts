@@ -5,7 +5,7 @@ import { signJwt } from '@seo/shared';
 
 const key = 'k'.repeat(32);
 
-const env: Env = loadEnv({ API_KEY: key });
+const env: Env = loadEnv({ API_KEY: key, MONGODB_URI: 'mongodb://test' });
 
 type FakeRequest = {
   headers: Record<string, string | undefined>;
@@ -64,7 +64,12 @@ describe('ApiKeyGuard', () => {
   it('uses JWT subject when API auth is enabled', async () => {
     const secret = 's'.repeat(32);
     const authGuard = new ApiKeyGuard(
-      loadEnv({ API_KEY: key, AUTH_ENABLED: 'true', AUTH_SECRET: secret }),
+      loadEnv({
+        API_KEY: key,
+        AUTH_ENABLED: 'true',
+        AUTH_SECRET: secret,
+        MONGODB_URI: 'mongodb://test',
+      }),
     );
     const now = Math.floor(Date.now() / 1000);
     const token = await signJwt(
@@ -88,6 +93,7 @@ describe('ApiKeyGuard', () => {
         API_KEY: key,
         AUTH_ENABLED: 'true',
         AUTH_SECRET: 's'.repeat(32),
+        MONGODB_URI: 'mongodb://test',
       }),
     );
     await expect(

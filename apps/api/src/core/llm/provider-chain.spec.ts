@@ -60,7 +60,7 @@ describe('ProviderChain', () => {
 });
 
 describe('providersFromEnv', () => {
-  const base = { API_KEY: 'k'.repeat(32) };
+  const base = { API_KEY: 'k'.repeat(32), MONGODB_URI: 'mongodb://test' };
   it('orders groq then openrouter and skips empty keys', () => {
     expect(
       providersFromEnv(

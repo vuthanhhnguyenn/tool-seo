@@ -12,6 +12,7 @@ describe('MultiAiReviewService', () => {
       CLAUDE_API: 'claude-key',
       GROQ_API_KEY: 'groq-key',
       OPENROUTER_API_KEY: '',
+      MONGODB_URI: 'mongodb://test',
       ...overrides,
     });
 

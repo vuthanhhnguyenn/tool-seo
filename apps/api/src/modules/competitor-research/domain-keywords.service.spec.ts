@@ -43,6 +43,7 @@ const env = loadEnv({
   API_KEY: 'a'.repeat(32),
   DATAFORSEO_LOGIN: 'test-login',
   DATAFORSEO_PASSWORD: 'test-password',
+  MONGODB_URI: 'mongodb://test',
 });
 
 function createDomainRun(repo: CompetitorRepo) {
@@ -139,7 +140,7 @@ describe('DomainKeywordsService', () => {
     const repo = new CompetitorRepo(memoryDb());
     const run = createDomainRun(repo);
     const service = new DomainKeywordsService(
-      loadEnv({ API_KEY: 'a'.repeat(32) }),
+      loadEnv({ API_KEY: 'a'.repeat(32), MONGODB_URI: 'mongodb://test' }),
       repo,
     );
 
