@@ -5,31 +5,33 @@ import { CompetitorRepo } from './competitor.repo';
 import { COMPETITOR, COMPETITOR_INDEXES } from './db/collections';
 
 function failInsertOnCall(collectionName: string, failingCall: number): void {
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   const original = Collection.prototype.insertOne;
   let calls = 0;
-  jest.spyOn(Collection.prototype, 'insertOne').mockImplementation(
-    async function (this: Collection, doc, options) {
+  jest
+    .spyOn(Collection.prototype, 'insertOne')
+    .mockImplementation(async function (this: Collection, doc, options) {
       if (this.collectionName === collectionName) {
         calls++;
         if (calls === failingCall) throw new Error('Injected insert failure');
       }
       return original.call(this, doc, options);
-    },
-  );
+    });
 }
 
 function failDeleteOnCall(collectionName: string, failingCall: number): void {
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   const original = Collection.prototype.deleteMany;
   let calls = 0;
-  jest.spyOn(Collection.prototype, 'deleteMany').mockImplementation(
-    async function (this: Collection, filter, options) {
+  jest
+    .spyOn(Collection.prototype, 'deleteMany')
+    .mockImplementation(async function (this: Collection, filter, options) {
       if (this.collectionName === collectionName) {
         calls++;
         if (calls === failingCall) throw new Error('Injected delete failure');
       }
       return original.call(this, filter, options);
-    },
-  );
+    });
 }
 
 describe('CompetitorRepo', () => {
@@ -228,8 +230,9 @@ describe('CompetitorRepo', () => {
     ).rejects.toThrow('Injected insert failure');
 
     expect((await repo.page(created.id, url))?.title).toBe('Original');
-    expect(await mongo.db.collection(COMPETITOR.pageSections).find().toArray())
-      .toMatchObject([{ text: 'Original section' }]);
+    expect(
+      await mongo.db.collection(COMPETITOR.pageSections).find().toArray(),
+    ).toMatchObject([{ text: 'Original section' }]);
   });
 
   it('prepareRerun rolls back on failure', async () => {
@@ -344,10 +347,13 @@ describe('CompetitorRepo', () => {
       'Injected delete failure',
     );
 
-    expect(await mongo.db.collection(COMPETITOR.pageSections).countDocuments())
-      .toBe(1);
     expect(
-      await mongo.db.collection(COMPETITOR.pageClassifications).countDocuments(),
+      await mongo.db.collection(COMPETITOR.pageSections).countDocuments(),
+    ).toBe(1);
+    expect(
+      await mongo.db
+        .collection(COMPETITOR.pageClassifications)
+        .countDocuments(),
     ).toBe(1);
     expect(
       await mongo.db.collection(COMPETITOR.keywordCandidates).countDocuments(),

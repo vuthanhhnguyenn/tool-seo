@@ -53,7 +53,21 @@ function buildSqlite(dir: string): string {
          started_by, created_at, progress, progress_label)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(1, '["hộp carton"]', 3, 'done', 40, 1, 0, '[]', null, 'lan', '2026-12-01T00:00:00Z', 100, null);
+    .run(
+      1,
+      '["hộp carton"]',
+      3,
+      'done',
+      40,
+      1,
+      0,
+      '[]',
+      null,
+      'lan',
+      '2026-12-01T00:00:00Z',
+      100,
+      null,
+    );
   sqlite
     .prepare(
       `INSERT INTO research_runs
@@ -61,7 +75,21 @@ function buildSqlite(dir: string): string {
          started_by, created_at, progress, progress_label)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(2, '["băng keo"]', 3, 'failed', 20, 0, 1, '["hết hạn ngạch"]', 'quota', 'minh', '2026-12-02T00:00:00Z', 50, 'đang lấy SERP');
+    .run(
+      2,
+      '["băng keo"]',
+      3,
+      'failed',
+      20,
+      0,
+      1,
+      '["hết hạn ngạch"]',
+      'quota',
+      'minh',
+      '2026-12-02T00:00:00Z',
+      50,
+      'đang lấy SERP',
+    );
 
   const addKeyword = sqlite.prepare(
     `INSERT INTO keywords
@@ -70,14 +98,36 @@ function buildSqlite(dir: string): string {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   addKeyword.run(
-    1, 1, 'hộp carton giá rẻ', 'seed',
-    '{"ai":{"dropped":false},"edited":null}', 'null', 'null',
-    null, 0.9, null, 1200, 'fresh', '["google"]', 1,
+    1,
+    1,
+    'hộp carton giá rẻ',
+    'seed',
+    '{"ai":{"dropped":false},"edited":null}',
+    'null',
+    'null',
+    null,
+    0.9,
+    null,
+    1200,
+    'fresh',
+    '["google"]',
+    1,
   );
   addKeyword.run(
-    2, 1, 'băng keo trong', 'autocomplete',
-    '{"ai":{"dropped":true},"edited":{"dropped":false}}', '7', 'null',
-    'ít liên quan', null, 'không có sản phẩm', null, 'cached', '[]', 0,
+    2,
+    1,
+    'băng keo trong',
+    'autocomplete',
+    '{"ai":{"dropped":true},"edited":{"dropped":false}}',
+    '7',
+    'null',
+    'ít liên quan',
+    null,
+    'không có sản phẩm',
+    null,
+    'cached',
+    '[]',
+    0,
   );
 
   sqlite
@@ -97,7 +147,9 @@ describe('importSqlite', () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'import-'));
     sqlitePath = buildSqlite(dir);
-    ({ db, close } = await testMongo());
+    const mongo = await testMongo();
+    db = mongo.db;
+    close = () => mongo.close();
   });
 
   afterAll(async () => {
@@ -108,7 +160,11 @@ describe('importSqlite', () => {
   it('imports every row with JSON parsed and booleans converted', async () => {
     const report = await importSqlite(sqlitePath, db, { force: true });
 
-    const keywords = await db.collection('keywords').find().sort({ _id: 1 }).toArray();
+    const keywords = await db
+      .collection('keywords')
+      .find()
+      .sort({ _id: 1 })
+      .toArray();
     expect(keywords).toHaveLength(2);
     expect(keywords[0]).toMatchObject({
       _id: 1,
@@ -128,7 +184,11 @@ describe('importSqlite', () => {
       doubtful: false,
     });
 
-    const runs = await db.collection('research_runs').find().sort({ _id: 1 }).toArray();
+    const runs = await db
+      .collection('research_runs')
+      .find()
+      .sort({ _id: 1 })
+      .toArray();
     expect(runs).toHaveLength(2);
     expect(runs[0]).toMatchObject({
       _id: 1,
@@ -149,7 +209,10 @@ describe('importSqlite', () => {
 
     const settings = await db.collection('settings').find().toArray();
     expect(settings).toHaveLength(1);
-    expect(settings[0]).toMatchObject({ _id: 'company', value: { name: 'Hupuna' } });
+    expect(settings[0]).toMatchObject({
+      _id: 'company',
+      value: { name: 'Hupuna' },
+    });
 
     for (const entry of report) expect(entry.rows).toBe(entry.docs);
   });
@@ -171,9 +234,9 @@ describe('importSqlite', () => {
   });
 
   it('refuses non-empty target without force', async () => {
-    await expect(importSqlite(sqlitePath, db, { force: false })).rejects.toThrow(
-      /Target collection .+ is not empty; re-run with --force/,
-    );
+    await expect(
+      importSqlite(sqlitePath, db, { force: false }),
+    ).rejects.toThrow(/Target collection .+ is not empty; re-run with --force/);
     // Nothing was overwritten.
     expect(await db.collection('keywords').countDocuments()).toBe(2);
   });

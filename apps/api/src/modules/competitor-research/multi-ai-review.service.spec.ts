@@ -103,7 +103,8 @@ describe('MultiAiReviewService', () => {
     expect(finished.status).toBe('done');
     expect(finished.calls).toHaveLength(2);
 
-    const reviews = (await repo.reviewsForRound(round.id)).get(candidates[0].id) ?? [];
+    const reviews =
+      (await repo.reviewsForRound(round.id)).get(candidates[0].id) ?? [];
     expect(reviews).toHaveLength(2);
     expect(reviews[0].evidenceIds).toEqual(['ev-1']);
     expect((await repo.candidateById(candidates[0].id))?.consensus?.state).toBe(
@@ -166,8 +167,8 @@ describe('MultiAiReviewService', () => {
     expect((await repo.candidateById(candidates[0].id))?.consensus?.state).toBe(
       'single',
     );
-    expect((await repo.candidateById(candidates[0].id))?.consensus?.needsReview).toBe(
-      true,
-    );
+    expect(
+      (await repo.candidateById(candidates[0].id))?.consensus?.needsReview,
+    ).toBe(true);
   });
 });

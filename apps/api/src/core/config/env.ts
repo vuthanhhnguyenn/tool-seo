@@ -15,7 +15,6 @@ const envSchema = z
         (value) => value === '' || value.length >= 32,
         'AUTH_SECRET must be at least 32 characters',
       ),
-    DATABASE_PATH: z.string().default('./data/app.db'),
     MONGODB_URI: z
       .string({
         error: 'MONGODB_URI is required (MongoDB Atlas connection string)',

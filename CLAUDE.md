@@ -19,7 +19,7 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 - FE gọi BE qua Cloudflare Tunnel. Hiện dùng Quick Tunnel (URL đổi mỗi lần chạy, `npm run tunnel` tự cập nhật Vercel); chuyển sang named tunnel khi có tên miền.
 - Trình duyệt không gọi BE trực tiếp: Next.js proxy ở server (`/api/be/*`). BE tắt CORS, bảo vệ bằng API key.
 - Đăng nhập đã viết sẵn nhưng đang tắt (`AUTH_ENABLED`). Tích hợp khi có nhiều người dùng.
-- Database: SQLite trên máy dev, qua Drizzle. Monorepo npm workspaces: `apps/web`, `apps/api`, `packages/shared`.
+- Database: MongoDB Atlas dùng chung cho cả team, driver `mongodb`. Monorepo npm workspaces: `apps/web`, `apps/api`, `packages/shared`.
 
 ## Nguồn dữ liệu
 

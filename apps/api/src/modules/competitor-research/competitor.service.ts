@@ -150,9 +150,7 @@ export class CompetitorService {
     return toDto((await this.repo.setStatus(id, 'serp_loading'))!);
   }
 
-  async beginDomainKeywords(
-    id: number,
-  ): Promise<CompetitorRunRow['status']> {
+  async beginDomainKeywords(id: number): Promise<CompetitorRunRow['status']> {
     const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     if (run.researchMode !== 'domain')

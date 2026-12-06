@@ -5,7 +5,11 @@ import {
 } from './comparison.service';
 import { CompetitorRepo } from './competitor.repo';
 import { testMongo } from '../../core/db/testing';
-import { CORE, type ProductDoc, type SitePostDoc } from '../../core/db/collections';
+import {
+  CORE,
+  type ProductDoc,
+  type SitePostDoc,
+} from '../../core/db/collections';
 
 describe('Competitor topic extraction', () => {
   it('normalizes Vietnamese accents and punctuation', () => {

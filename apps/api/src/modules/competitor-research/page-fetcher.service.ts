@@ -419,7 +419,10 @@ export class PageFetcherService {
         sections: [],
       };
       await this.repo.saveCrawl(runId, url, result);
-      await this.repo.addNote(runId, `Crawl lỗi "${url}": ${result.crawlError}`);
+      await this.repo.addNote(
+        runId,
+        `Crawl lỗi "${url}": ${result.crawlError}`,
+      );
       return result;
     }
   }

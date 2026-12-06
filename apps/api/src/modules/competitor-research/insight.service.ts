@@ -106,8 +106,7 @@ export class InsightService {
       model,
     });
     const current = await this.repo.run(runId);
-    if (current?.status !== 'partial')
-      await this.repo.setStatus(runId, 'done');
+    if (current?.status !== 'partial') await this.repo.setStatus(runId, 'done');
     return this.get(runId);
   }
 

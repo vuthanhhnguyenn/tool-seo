@@ -1,1 +1,0 @@
-CREATE UNIQUE INDEX `competitor_insights_run_id_unique` ON `competitor_insights` (`run_id`);

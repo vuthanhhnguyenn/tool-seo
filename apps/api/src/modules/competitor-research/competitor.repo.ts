@@ -119,7 +119,7 @@ export class CompetitorRepo {
       .collection<CompetitorPageDoc>(COMPETITOR.pages)
       .find({ runId })
       .sort({ _id: 1 })
-      .project({ url: 1 })
+      .project<CompetitorPageDoc>({ url: 1 })
       .toArray();
     return pages.map((page) => page.url);
   }
@@ -178,17 +178,19 @@ export class CompetitorRepo {
     result: Record<string, unknown>,
   ): Promise<void> {
     const now = new Date().toISOString();
-    await this.db.collection<CompetitorComparisonDoc>(COMPETITOR.comparisons).updateOne(
-      { runId },
-      {
-        $set: { result, method: 'rule-based', computedAt: now },
-        $setOnInsert: {
-          _id: await nextId(this.db, COMPETITOR.comparisons),
-          runId,
+    await this.db
+      .collection<CompetitorComparisonDoc>(COMPETITOR.comparisons)
+      .updateOne(
+        { runId },
+        {
+          $set: { result, method: 'rule-based', computedAt: now },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.comparisons),
+            runId,
+          },
         },
-      },
-      { upsert: true },
-    );
+        { upsert: true },
+      );
   }
 
   async saveInsight(input: {
@@ -200,27 +202,29 @@ export class CompetitorRepo {
   }): Promise<void> {
     const now = new Date().toISOString();
     const ai = input.ai as CompetitorInsight;
-    await this.db.collection<CompetitorInsightDoc>(COMPETITOR.insights).updateOne(
-      { runId: input.runId },
-      {
-        $set: {
-          ai,
-          aiReason: input.aiReason,
-          promptVersion: input.promptVersion,
-          model: input.model,
-          updatedAt: now,
+    await this.db
+      .collection<CompetitorInsightDoc>(COMPETITOR.insights)
+      .updateOne(
+        { runId: input.runId },
+        {
+          $set: {
+            ai,
+            aiReason: input.aiReason,
+            promptVersion: input.promptVersion,
+            model: input.model,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.insights),
+            runId: input.runId,
+            edited: null,
+            editedBy: null,
+            editedAt: null,
+            createdAt: now,
+          },
         },
-        $setOnInsert: {
-          _id: await nextId(this.db, COMPETITOR.insights),
-          runId: input.runId,
-          edited: null,
-          editedBy: null,
-          editedAt: null,
-          createdAt: now,
-        },
-      },
-      { upsert: true },
-    );
+        { upsert: true },
+      );
   }
 
   async insight(runId: number) {
@@ -268,7 +272,11 @@ export class CompetitorRepo {
       await collection.deleteMany({ runId }, { session });
       for (const row of rows) {
         await collection.insertOne(
-          { _id: await nextId(this.db, COMPETITOR.domainKeywords), runId, ...row },
+          {
+            _id: await nextId(this.db, COMPETITOR.domainKeywords),
+            runId,
+            ...row,
+          },
           { session },
         );
       }
@@ -300,7 +308,9 @@ export class CompetitorRepo {
     }[],
   ): Promise<void> {
     await this.transaction(async (session) => {
-      const collection = this.db.collection<CompetitorPageDoc>(COMPETITOR.pages);
+      const collection = this.db.collection<CompetitorPageDoc>(
+        COMPETITOR.pages,
+      );
       await collection.deleteMany({ runId }, { session });
       const now = new Date().toISOString();
       for (const page of pages) {
@@ -380,13 +390,17 @@ export class CompetitorRepo {
         .find({ runId }, { session })
         .toArray();
       if (pages.length > 0) {
-        await this.db.collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections).deleteMany(
-          { pageId: { $in: pages.map((page) => page._id) } },
-          { session },
-        );
+        await this.db
+          .collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections)
+          .deleteMany(
+            { pageId: { $in: pages.map((page) => page._id) } },
+            { session },
+          );
       }
       await this.db
-        .collection<CompetitorPageClassificationDoc>(COMPETITOR.pageClassifications)
+        .collection<CompetitorPageClassificationDoc>(
+          COMPETITOR.pageClassifications,
+        )
         .deleteMany({ runId }, { session });
       const candidates = await this.db
         .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
@@ -394,7 +408,11 @@ export class CompetitorRepo {
         .toArray();
       if (candidates.length > 0) {
         await this.db.collection(COMPETITOR.candidateReviews).deleteMany(
-          { candidateId: { $in: candidates.map((candidate) => candidate._id) } },
+          {
+            candidateId: {
+              $in: candidates.map((candidate) => candidate._id),
+            },
+          },
           { session },
         );
       }
@@ -406,10 +424,12 @@ export class CompetitorRepo {
         .find({ runId }, { session })
         .toArray();
       if (rounds.length > 0) {
-        await this.db.collection(COMPETITOR.reviewCalls).deleteMany(
-          { roundId: { $in: rounds.map((round) => round._id) } },
-          { session },
-        );
+        await this.db
+          .collection(COMPETITOR.reviewCalls)
+          .deleteMany(
+            { roundId: { $in: rounds.map((round) => round._id) } },
+            { session },
+          );
       }
       await this.db
         .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
@@ -417,14 +437,18 @@ export class CompetitorRepo {
       await this.db
         .collection(COMPETITOR.referenceOutlines)
         .deleteMany({ runId }, { session });
-      await this.db.collection(COMPETITOR.pages).deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.pages)
+        .deleteMany({ runId }, { session });
       await this.db
         .collection(COMPETITOR.comparisons)
         .deleteMany({ runId }, { session });
       await this.db
         .collection(COMPETITOR.domainKeywords)
         .deleteMany({ runId }, { session });
-      await this.db.collection(COMPETITOR.insights).deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.insights)
+        .deleteMany({ runId }, { session });
       await this.db.collection<CompetitorRunDoc>(COMPETITOR.runs).updateOne(
         { _id: runId },
         {
@@ -449,12 +473,7 @@ export class CompetitorRepo {
       metaDescription: string | null;
       h1: string | null;
       pageType:
-        | 'blog'
-        | 'product'
-        | 'category'
-        | 'marketplace'
-        | 'other'
-        | 'unknown';
+        'blog' | 'product' | 'category' | 'marketplace' | 'other' | 'unknown';
       httpStatus: number | null;
       wordCount: number | null;
       contentExcerpt?: string | null;
@@ -514,7 +533,9 @@ export class CompetitorRepo {
 
   async classifications(runId: number) {
     const docs = await this.db
-      .collection<CompetitorPageClassificationDoc>(COMPETITOR.pageClassifications)
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
       .find({ runId })
       .toArray();
     return docs.map(fromDoc);
@@ -522,7 +543,9 @@ export class CompetitorRepo {
 
   async classificationByPageId(pageId: number) {
     const doc = await this.db
-      .collection<CompetitorPageClassificationDoc>(COMPETITOR.pageClassifications)
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
       .findOne({ pageId });
     return doc ? fromDoc(doc) : undefined;
   }
@@ -539,7 +562,9 @@ export class CompetitorRepo {
   }) {
     const now = new Date().toISOString();
     await this.db
-      .collection<CompetitorPageClassificationDoc>(COMPETITOR.pageClassifications)
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
       .updateOne(
         { pageId: input.pageId },
         {
@@ -560,16 +585,20 @@ export class CompetitorRepo {
       intent: Editable<Intent | null>;
     },
   ) {
-    await this.db.collection<CompetitorPageClassificationDoc>(COMPETITOR.pageClassifications).updateOne(
-      { pageId },
-      {
-        $set: {
-          kind: patch.kind,
-          intent: patch.intent,
-          updatedAt: new Date().toISOString(),
+    await this.db
+      .collection<CompetitorPageClassificationDoc>(
+        COMPETITOR.pageClassifications,
+      )
+      .updateOne(
+        { pageId },
+        {
+          $set: {
+            kind: patch.kind,
+            intent: patch.intent,
+            updatedAt: new Date().toISOString(),
+          },
         },
-      },
-    );
+      );
     return this.classificationByPageId(pageId);
   }
 
@@ -640,10 +669,12 @@ export class CompetitorRepo {
       decision: Editable<CandidateDecision>;
     }>,
   ) {
-    await this.db.collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates).updateOne(
-      { _id: id },
-      { $set: { ...patch, updatedAt: new Date().toISOString() } },
-    );
+    await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .updateOne(
+        { _id: id },
+        { $set: { ...patch, updatedAt: new Date().toISOString() } },
+      );
     return this.candidateById(id);
   }
 
@@ -657,17 +688,19 @@ export class CompetitorRepo {
   ) {
     const row = await this.candidateById(id);
     if (!row) return;
-    await this.db.collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates).updateOne(
-      { _id: id },
-      {
-        $set: {
-          consensus,
-          intent: { ...row.intent, ai: aiDefaults.intentAi },
-          contentType: { ...row.contentType, ai: aiDefaults.contentTypeAi },
-          updatedAt: new Date().toISOString(),
+    await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .updateOne(
+        { _id: id },
+        {
+          $set: {
+            consensus,
+            intent: { ...row.intent, ai: aiDefaults.intentAi },
+            contentType: { ...row.contentType, ai: aiDefaults.contentTypeAi },
+            updatedAt: new Date().toISOString(),
+          },
         },
-      },
-    );
+      );
   }
 
   // --- Multi-AI review rounds, calls, and candidate reviews ---
@@ -692,7 +725,9 @@ export class CompetitorRepo {
       createdAt: now,
       finishedAt: null,
     };
-    await this.db.collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds).insertOne(doc);
+    await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .insertOne(doc);
     return { ...fromDoc(doc), calls: [] };
   }
 
@@ -741,16 +776,18 @@ export class CompetitorRepo {
     status: ReviewRoundStatus,
     error: string | null,
   ): Promise<void> {
-    await this.db.collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds).updateOne(
-      { _id: roundId },
-      {
-        $set: {
-          status,
-          error,
-          finishedAt: new Date().toISOString(),
+    await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .updateOne(
+        { _id: roundId },
+        {
+          $set: {
+            status,
+            error,
+            finishedAt: new Date().toISOString(),
+          },
         },
-      },
-    );
+      );
   }
 
   async addReviewCall(input: {
@@ -766,10 +803,12 @@ export class CompetitorRepo {
     startedAt: string;
     finishedAt: string | null;
   }) {
-    await this.db.collection<CompetitorReviewCallDoc>(COMPETITOR.reviewCalls).insertOne({
-      _id: await nextId(this.db, COMPETITOR.reviewCalls),
-      ...input,
-    });
+    await this.db
+      .collection<CompetitorReviewCallDoc>(COMPETITOR.reviewCalls)
+      .insertOne({
+        _id: await nextId(this.db, COMPETITOR.reviewCalls),
+        ...input,
+      });
   }
 
   async upsertCandidateReview(input: {

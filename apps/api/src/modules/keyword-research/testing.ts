@@ -1,18 +1,7 @@
 // Test helpers: a real in-memory database and a small fake catalog.
-import Database from 'better-sqlite3';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
 import type { Db } from 'mongodb';
-import { runMigrations } from '../../core/db/migrate';
-import type { Db as SqliteDb } from '../../core/db/db.module';
-import * as schema from '../../core/db/schema';
 import { testMongo } from '../../core/db/testing';
 import { ResearchRepo } from './research.repo';
-
-export function memoryDb(): SqliteDb {
-  const db = drizzle(new Database(':memory:'), { schema });
-  runMigrations(db);
-  return db;
-}
 
 const opened: (() => Promise<void>)[] = [];
 

@@ -9,7 +9,6 @@ describe('loadEnv', () => {
       API_KEY: key,
       AUTH_ENABLED: false,
       AUTH_SECRET: '',
-      DATABASE_PATH: './data/app.db',
       MONGODB_URI: 'mongodb://test',
       MONGODB_DB: 'seo',
       REDIS_URL: 'redis://localhost:6379',

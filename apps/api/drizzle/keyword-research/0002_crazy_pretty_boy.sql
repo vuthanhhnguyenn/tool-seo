@@ -1,1 +1,0 @@
-ALTER TABLE `research_runs` ADD `new_product` integer DEFAULT false NOT NULL;
