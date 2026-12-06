@@ -1,13 +1,13 @@
 // The new flow end to end with a fake AI: group first, check the head, keep the guesses.
-import { dbSerpStore } from '../../core/search/search.module';
+import { mongoSerpStore } from '../../core/search/search.module';
 import { SerpService } from '../../core/search/serp.service';
 import { parseSuggestions } from '../../core/search/suggest.client';
 import { ClusterService } from './cluster.service';
 import { GroupService } from './group.service';
-import { aiValue, ResearchRepo } from './research.repo';
+import { aiValue } from './research.repo';
 import { differentSpec } from './rules/group.rules';
 import { SerpStepService } from './serp-step.service';
-import { fakeCatalog, memoryDb } from './testing';
+import { fakeCatalog, memoryRepo } from './testing';
 
 describe('suggestions', () => {
   it('reads both answer shapes', () => {
@@ -37,8 +37,7 @@ describe('group, check, cluster', () => {
     Array.from({ length: 10 }, (_, i) => page(from + i));
 
   it('looks up heads only, merges them on a batch answer and keeps guesses', async () => {
-    const db = memoryDb();
-    const repo = new ResearchRepo(db);
+    const { repo, db } = await memoryRepo();
     // "a" and "c" share five pages, so the AI is asked about them.
     const search = jest.fn((q: string) =>
       Promise.resolve({
@@ -48,16 +47,16 @@ describe('group, check, cluster', () => {
     );
     const serp = new SerpService(
       { search, related: jest.fn() },
-      dbSerpStore(db),
+      mongoSerpStore(db),
     );
-    const run = repo.createRun(['a'], 36, false, 'dev');
-    repo.addKeywords(
+    const run = await repo.createRun(['a'], 36, false, 'dev');
+    await repo.addKeywords(
       run,
       ['a', 'b', 'c'].map((text) => ({ text, source: 'ai' as const })),
     );
-    for (const k of repo.keywords(run))
-      repo.updateKeyword(k.id, { status: aiValue('keep' as const) });
-    const [a, b, c] = repo.keywords(run);
+    for (const k of await repo.keywords(run))
+      await repo.updateKeyword(k.id, { status: aiValue('keep' as const) });
+    const [a, b, c] = await repo.keywords(run);
     const call = jest.fn((o: { task: string }) => {
       if (o.task === 'cl-group')
         return Promise.resolve({
@@ -96,18 +95,18 @@ describe('group, check, cluster', () => {
     });
     const ai = { call } as never;
     await new GroupService(repo, ai).group(run);
-    repo.setStatus(run, 'awaiting_budget');
+    await repo.setStatus(run, 'awaiting_budget');
     const step = new SerpStepService(repo, serp);
-    expect(step.quote(run).need).toBe(2);
+    expect((await step.quote(run)).need).toBe(2);
     await step.search(run, 30);
     await new ClusterService(repo, serp, fakeCatalog(), ai).cluster(run);
 
     expect(search).toHaveBeenCalledTimes(2);
-    const clusters = repo.clusters(run);
+    const clusters = await repo.clusters(run);
     expect(clusters).toHaveLength(1);
     expect(clusters[0].name.ai).toBe('thùng carton');
     expect(
-      repo.keywords(run).map((k) => [k.clusterId.ai, k.serpState]),
+      (await repo.keywords(run)).map((k) => [k.clusterId.ai, k.serpState]),
     ).toEqual([
       [clusters[0].id, 'done'],
       [clusters[0].id, 'none'],

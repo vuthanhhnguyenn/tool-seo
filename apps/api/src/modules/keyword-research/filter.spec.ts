@@ -51,6 +51,13 @@ const cases: [string, FilterInput, boolean][] = [
   ['G-14', input([verdict(1), verdict(7)]), false],
 ];
 
+/** Lets the database round trips of a service finish before the test looks. */
+const until = async (done: () => boolean) => {
+  const deadline = Date.now() + 10_000;
+  while (!done() && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 1));
+};
+
 describe('filter rules', () => {
   it.each(cases)('%s case %# → passes=%s', async (id, i, ok) => {
     const r = await runRules(
@@ -73,19 +80,25 @@ describe('FilterService', () => {
       }),
     );
 
-  function make(
+  async function make(
     call: jest.Mock,
     texts: string[],
     competitors: string[] = [],
     newProduct = false,
   ) {
-    const repo = memoryRepo();
+    const { repo } = await memoryRepo();
     const catalog = {
       ...fakeCatalog(),
       company: () => ({ ...fakeCatalog().company(), competitors }),
     };
-    const run = repo.createRun(['hạt giống'], 36, false, 'dev', newProduct);
-    repo.addKeywords(
+    const run = await repo.createRun(
+      ['hạt giống'],
+      36,
+      false,
+      'dev',
+      newProduct,
+    );
+    await repo.addKeywords(
       run,
       texts.map((text) => ({ text, source: 'ai' as const })),
     );
@@ -95,42 +108,42 @@ describe('FilterService', () => {
       service: new FilterService(repo, catalog, { call } as never),
     };
   }
-  const states = (m: ReturnType<typeof make>) =>
-    m.repo.keywords(m.run).map((k) => k.status.ai);
+  const states = async (m: Awaited<ReturnType<typeof make>>) =>
+    (await m.repo.keywords(m.run)).map((k) => k.status.ai);
 
   it('drops competitor keywords by code before asking the AI', async () => {
     const call = answerAll();
-    const m = make(
+    const m = await make(
       call,
       ['thùng carton bao bì abc', 'thùng carton'],
       ['Bao Bì ABC'],
     );
     await m.service.filter(m.run);
-    const [first] = m.repo.keywords(m.run);
+    const [first] = await m.repo.keywords(m.run);
     expect([first.status.ai, first.dropReason]).toEqual([
       'drop',
       'ten_doi_thu',
     ]);
     expect(idsOf(call.mock.calls[0][0])).not.toContain(first.id);
-    expect(m.repo.run(m.run)?.status).toBe('awaiting_budget');
-    expect(m.repo.run(m.run)?.notes.join(' ')).toMatch(
+    expect((await m.repo.run(m.run))!.status).toBe('awaiting_budget');
+    expect((await m.repo.run(m.run))!.notes.join(' ')).toMatch(
       /Thời gian: lọc \d+ giây/,
     );
   });
 
   it('keeps low volume words for the AI to judge', async () => {
     const call = answerAll();
-    const m = make(call, ['ít người tìm', 'chưa có số']);
-    const [low] = m.repo.keywords(m.run);
-    m.repo.updateKeyword(low.id, { volume: 0 });
+    const m = await make(call, ['ít người tìm', 'chưa có số']);
+    const [low] = await m.repo.keywords(m.run);
+    await m.repo.updateKeyword(low.id, { volume: 0 });
     await m.service.filter(m.run);
     expect(idsOf(call.mock.calls[0][0])).toContain(low.id);
-    expect(m.repo.keywords(m.run)[0].status.ai).toBe('keep');
+    expect((await m.repo.keywords(m.run))[0].status.ai).toBe('keep');
   });
 
   it('works in batches of 30', async () => {
     const call = answerAll();
-    const m = make(
+    const m = await make(
       call,
       Array.from({ length: 31 }, (_, i) => `từ ${i}`),
     );
@@ -146,9 +159,9 @@ describe('FilterService', () => {
           ? { confidence: 0.7 }
           : { keep: false, dropReason: 'khac_nganh', groupId: null },
     );
-    const m = make(call, ['a', 'b', 'c']);
+    const m = await make(call, ['a', 'b', 'c']);
     await m.service.filter(m.run);
-    expect(states(m)).toEqual(['review', 'keep', 'drop']);
+    expect(await states(m)).toEqual(['review', 'keep', 'drop']);
   });
 
   it('never drops a seed on its own', async () => {
@@ -157,21 +170,21 @@ describe('FilterService', () => {
       dropReason: 'khac_nganh',
       groupId: null,
     }));
-    const m = make(call, []);
-    m.repo.addKeywords(m.run, [{ text: 'hạt giống', source: 'seed' }]);
+    const m = await make(call, []);
+    await m.repo.addKeywords(m.run, [{ text: 'hạt giống', source: 'seed' }]);
     await m.service.filter(m.run);
-    expect(states(m)).toEqual(['review']);
+    expect(await states(m)).toEqual(['review']);
   });
 
   it('loses no keyword when the batch stays wrong after 2 fixes', async () => {
     const call = jest.fn((o: Opts) =>
       Promise.resolve({ verdicts: [verdict(idsOf(o)[0])] }),
     );
-    const m = make(call, ['a', 'b']);
+    const m = await make(call, ['a', 'b']);
     await m.service.filter(m.run);
     expect(call).toHaveBeenCalledTimes(3);
-    expect(states(m)).toEqual(['review', 'review']);
-    expect(m.repo.run(m.run)?.notes.join(' ')).toContain('cần xem');
+    expect(await states(m)).toEqual(['review', 'review']);
+    expect((await m.repo.run(m.run))!.notes.join(' ')).toContain('cần xem');
   });
 
   it('drops a word for a product the company does not sell', async () => {
@@ -180,10 +193,12 @@ describe('FilterService', () => {
       dropReason: 'khong_ban_san_pham_nay',
       groupId: null,
     }));
-    const m = make(call, ['hộp giấy kraft']);
+    const m = await make(call, ['hộp giấy kraft']);
     await m.service.filter(m.run);
-    expect(states(m)).toEqual(['drop']);
-    expect(m.repo.keywords(m.run)[0].dropReason).toBe('khong_ban_san_pham_nay');
+    expect(await states(m)).toEqual(['drop']);
+    expect((await m.repo.keywords(m.run))[0].dropReason).toBe(
+      'khong_ban_san_pham_nay',
+    );
     expect(call.mock.calls[0][0].vars.san_pham_moi).toBe('tắt');
   });
 
@@ -193,11 +208,11 @@ describe('FilterService', () => {
       dropReason: 'khong_ban_san_pham_nay',
       groupId: null,
     }));
-    const m = make(call, ['hộp giấy kraft'], [], true);
+    const m = await make(call, ['hộp giấy kraft'], [], true);
     await m.service.filter(m.run);
     expect(call).toHaveBeenCalledTimes(3);
     expect(call.mock.calls[0][0].vars.san_pham_moi).toBe('bật');
-    expect(states(m)).toEqual(['review']);
+    expect(await states(m)).toEqual(['review']);
   });
 
   it('filters an early source batch once while AI is still running', async () => {
@@ -208,17 +223,17 @@ describe('FilterService', () => {
           resolve = r;
         }),
     );
-    const m = make(ai, []);
-    m.repo.addKeywords(m.run, [{ text: 'từ gợi ý', source: 'suggest' }]);
+    const m = await make(ai, []);
+    await m.repo.addKeywords(m.run, [{ text: 'từ gợi ý', source: 'suggest' }]);
     const pending = m.service.filterNew(m.run);
-    await Promise.resolve();
+    await until(() => ai.mock.calls.length > 0);
     expect(ai).toHaveBeenCalledTimes(1);
     resolve({
-      verdicts: [verdict(m.repo.keywords(m.run)[0].id)],
+      verdicts: [verdict((await m.repo.keywords(m.run))[0].id)],
     });
     await pending;
     await m.service.filter(m.run);
     expect(ai).toHaveBeenCalledTimes(1);
-    expect(m.repo.keywords(m.run)[0].status.ai).toBe('keep');
+    expect((await m.repo.keywords(m.run))[0].status.ai).toBe('keep');
   });
 });

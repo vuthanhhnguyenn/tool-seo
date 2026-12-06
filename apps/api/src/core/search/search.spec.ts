@@ -1,5 +1,13 @@
+import { CORE, type SerpCacheDoc } from '../db/collections';
+import { testMongo } from '../db/testing';
 import { GeekflareClient } from './geekflare.client';
-import { SerpService, type SerpStore } from './serp.service';
+import { mongoSerpStore } from './search.module';
+import {
+  cacheKey,
+  type SerpEntry,
+  SerpService,
+  type SerpStore,
+} from './serp.service';
 
 const KEY = 'secret-key';
 const ok = (data: unknown, left = '100') =>
@@ -115,12 +123,36 @@ describe('GeekflareClient', () => {
 });
 
 function memory(): SerpStore {
-  const map = new Map<string, { results: never[]; fetchedAt: string }>();
+  const map = new Map<string, SerpEntry>();
   return {
-    read: (k) => map.get(k),
-    write: (k, v) => void map.set(k, v as never),
+    read: (k) => Promise.resolve(map.get(k)),
+    write: (k, v) => {
+      map.set(k, v);
+      return Promise.resolve();
+    },
   };
 }
+
+describe('mongoSerpStore', () => {
+  it('round-trips results array', async () => {
+    const mongo = await testMongo();
+    const entry = {
+      results: [row(1), row(2)],
+      fetchedAt: '2026-12-04T00:00:00.000Z',
+    };
+
+    await mongoSerpStore(mongo.db).write(cacheKey('Thùng Carton'), entry);
+
+    expect(
+      await mongoSerpStore(mongo.db).read(cacheKey('thùng carton')),
+    ).toEqual(entry);
+    const saved = await mongo.db
+      .collection<SerpCacheDoc>(CORE.serpCache)
+      .findOne({ _id: cacheKey('thùng carton') });
+    expect(Array.isArray(saved?.results)).toBe(true);
+    await mongo.close();
+  });
+});
 
 describe('SerpService', () => {
   const DAY = 86_400_000;
@@ -140,15 +172,15 @@ describe('SerpService', () => {
     const again = await s.get('thùng carton'.normalize('NFD'));
     expect(again.cached).toBe(true);
     expect(search).toHaveBeenCalledTimes(1);
-    expect(s.isFresh('thùng carton')).toBe(true);
-    expect(s.isFresh('thung carton')).toBe(false);
+    expect(await s.isFresh('thùng carton')).toBe(true);
+    expect(await s.isFresh('thung carton')).toBe(false);
   });
 
   it('fetches again after 30 days', async () => {
     const { s, search, wait } = service();
     await s.get('a');
     wait(31);
-    expect(s.isFresh('a')).toBe(false);
+    expect(await s.isFresh('a')).toBe(false);
     await s.get('a');
     expect(search).toHaveBeenCalledTimes(2);
   });
@@ -157,7 +189,24 @@ describe('SerpService', () => {
     const { s, search } = service();
     search.mockRejectedValueOnce(new Error('x'));
     await expect(s.get('a')).rejects.toThrow('x');
-    expect(s.isFresh('a')).toBe(false);
+    expect(await s.isFresh('a')).toBe(false);
+  });
+
+  it('serp cache hit within 30 days skips the client', async () => {
+    const mongo = await testMongo();
+    const search = jest.fn().mockResolvedValue({
+      results: [row(1)],
+      creditsLeft: 9,
+    });
+    const s = new SerpService({ search } as never, mongoSerpStore(mongo.db));
+
+    const first = await s.get('thùng carton');
+    const again = await s.get('thùng carton');
+
+    expect([first.cached, again.cached]).toEqual([false, true]);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(await s.peek('thùng carton')).toEqual([row(1)]);
+    await mongo.close();
   });
 });
 

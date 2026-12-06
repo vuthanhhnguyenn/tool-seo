@@ -80,20 +80,20 @@ export class ClusterService {
 
   async cluster(runId: number): Promise<void> {
     const startedAt = Date.now();
-    this.repo.setStatus(runId, 'clustering');
-    this.repo.progress(runId, 70, 'Đang so kết quả Google');
+    await this.repo.setStatus(runId, 'clustering');
+    await this.repo.progress(runId, 70, 'Đang so kết quả Google');
     const rows = new Map<number, KeywordRow>();
     const results = new Map<number, SerpResult[]>();
     // Full lists, kept for the real position of the company site.
     const raw = new Map<number, SerpResult[]>();
     const items: Item[] = [];
-    const kept = this.repo
-      .keywords(runId)
-      .filter((k) => effective(k.status) === 'keep');
+    const kept = (await this.repo.keywords(runId)).filter(
+      (k) => effective(k.status) === 'keep',
+    );
     for (const k of kept) {
       rows.set(k.id, k);
       if (k.serpState !== 'done') continue;
-      const found = this.serp.peek(k.text);
+      const found = await this.serp.peek(k.text);
       if (!found) continue;
       raw.set(k.id, found);
       const pages = found.filter((r) => !isMarketplaceOrSocial(r.url));
@@ -138,7 +138,7 @@ export class ClusterService {
     });
 
     // Words that were not looked up stay with their first group ("AI đoán").
-    const before = this.repo.clusters(runId);
+    const before = await this.repo.clusters(runId);
     const final = clusters.map((c) => ({
       headId: c.headId,
       reasons: c.reasons,
@@ -166,7 +166,7 @@ export class ClusterService {
         });
     }
 
-    this.repo.progress(runId, 85, `Đang đặt tên ${clusters.length} cụm`);
+    await this.repo.progress(runId, 85, `Đang đặt tên ${clusters.length} cụm`);
     const toName: ToName[] = final
       .filter((c) => c.looked.length > 0)
       .map((c) => ({
@@ -183,17 +183,17 @@ export class ClusterService {
       });
     });
 
-    this.repo.clearClusters(runId);
-    for (const k of this.repo.keywords(runId))
-      this.repo.updateKeyword(k.id, {
+    await this.repo.clearClusters(runId);
+    for (const k of await this.repo.keywords(runId))
+      await this.repo.updateKeyword(k.id, {
         clusterId: aiValue<number | null>(null),
       });
     for (const c of final) {
       const text = rows.get(c.headId)?.text ?? '';
       const got = named.get(c.headId);
       const failed = c.looked.length > 0 && !got;
-      if (failed) this.repo.note(runId, `Cụm "${text}" cần đặt tên tay`);
-      const id = this.repo.addCluster(runId, {
+      if (failed) await this.repo.note(runId, `Cụm "${text}" cần đặt tên tay`);
+      const id = await this.repo.addCluster(runId, {
         name: aiValue(got?.name ?? (c.from ? effective(c.from.name) : text)),
         headKeywordId: aiValue(c.headId),
         intent: aiValue<Intent | null>(
@@ -207,16 +207,16 @@ export class ClusterService {
         flagged: failed,
       });
       for (const member of c.memberIds)
-        this.repo.updateKeyword(member, {
+        await this.repo.updateKeyword(member, {
           clusterId: aiValue<number | null>(id),
         });
     }
-    this.repo.progress(runId, 100, 'Xong');
-    this.repo.note(
+    await this.repo.progress(runId, 100, 'Xong');
+    await this.repo.note(
       runId,
       `Thời gian: phân cụm ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
     );
-    this.repo.setStatus(runId, 'done');
+    await this.repo.setStatus(runId, 'done');
   }
 
   /** One batch call under the rules: only the items that fail are asked again. */
@@ -298,16 +298,20 @@ export class ClusterService {
     } catch (error) {
       why = error instanceof Error ? error.message : String(error);
     }
-    return pairs.map((p, i) => {
+    const decisions: Decision[] = [];
+    for (const [i, p] of pairs.entries()) {
       const d = result?.items[i];
-      if (d && !result?.failed.has(i))
-        return { merge: d.merge, reason: d.reason };
-      this.repo.note(
+      if (d && !result?.failed.has(i)) {
+        decisions.push({ merge: d.merge, reason: d.reason });
+        continue;
+      }
+      await this.repo.note(
         runId,
         `Chưa quyết được "${p.other.text}" với "${p.head.text}" (${why})`,
       );
-      return { merge: false, reason: why };
-    });
+      decisions.push({ merge: false, reason: why });
+    }
+    return decisions;
   }
 
   /** Names several clusters in one call; one that keeps breaking a rule is left to the user. */

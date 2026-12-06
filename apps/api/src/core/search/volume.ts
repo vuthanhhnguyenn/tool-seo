@@ -19,9 +19,9 @@ export type IdeasSource = {
 export type VolumeStore = {
   read(
     keyword: string,
-  ): { volume: number | null; fetchedAt: string } | undefined;
+  ): Promise<{ volume: number | null; fetchedAt: string } | undefined>;
   write(
     keyword: string,
     entry: { volume: number | null; fetchedAt: string },
-  ): void;
+  ): Promise<void>;
 };

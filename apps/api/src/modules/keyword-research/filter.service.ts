@@ -64,30 +64,30 @@ export class FilterService {
   }
 
   async filter(runId: number): Promise<void> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
-    this.repo.setStatus(runId, 'filtering');
+    await this.repo.setStatus(runId, 'filtering');
     await this.pending.get(runId);
     await this.filterTodo(runId);
     await this.grouper?.group(runId);
-    this.repo.progress(runId, 100, 'Chờ bạn duyệt số lượt tra');
-    this.repo.setStatus(runId, 'awaiting_budget');
+    await this.repo.progress(runId, 100, 'Chờ bạn duyệt số lượt tra');
+    await this.repo.setStatus(runId, 'awaiting_budget');
     this.pending.delete(runId);
   }
 
   private async filterTodo(runId: number): Promise<void> {
     const startedAt = Date.now();
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
     const { competitors } = this.catalog.company();
     const todo: KeywordRow[] = [];
-    for (const k of this.repo.keywords(runId)) {
+    for (const k of await this.repo.keywords(runId)) {
       if (k.status.edited !== null || k.status.ai !== 'new') continue;
       const rival = competitors.find((c) =>
         ` ${normKey(k.text)} `.includes(` ${normKey(c)} `),
       );
       if (rival)
-        this.repo.updateKeyword(k.id, {
+        await this.repo.updateKeyword(k.id, {
           status: aiValue('drop', `Chứa tên đối thủ "${rival}"`),
           dropReason: 'ten_doi_thu',
           reason: `Chứa tên đối thủ "${rival}"`,
@@ -108,34 +108,38 @@ export class FilterService {
       (_, i) => todo.slice(i * BATCH, (i + 1) * BATCH),
     );
     let finished = 0;
-    this.repo.progress(runId, 45, `AI đang lọc ${todo.length} từ`);
+    await this.repo.progress(runId, 45, `AI đang lọc ${todo.length} từ`);
     await mapLimit(batches, 4, async (batch) => {
       try {
         await this.judgeBatch(runId, run, batch, groups, facts);
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
-        this.hold(runId, batch, why);
+        await this.hold(runId, batch, why);
       }
       finished++;
-      this.repo.progress(
+      await this.repo.progress(
         runId,
         45 + (25 * finished) / batches.length,
         `AI đang lọc, xong ${finished}/${batches.length} lô`,
       );
     });
-    this.repo.note(
+    await this.repo.note(
       runId,
       `Thời gian: lọc ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
     );
   }
 
-  private hold(runId: number, batch: KeywordRow[], why: string): void {
+  private async hold(
+    runId: number,
+    batch: KeywordRow[],
+    why: string,
+  ): Promise<void> {
     for (const k of batch)
-      this.repo.updateKeyword(k.id, {
+      await this.repo.updateKeyword(k.id, {
         status: aiValue('review', 'AI chưa chấm được'),
         reason: 'AI chưa chấm được',
       });
-    this.repo.note(runId, `${batch.length} từ cần xem tay: ${why}`);
+    await this.repo.note(runId, `${batch.length} từ cần xem tay: ${why}`);
   }
 
   private async judgeBatch(
@@ -181,7 +185,7 @@ export class FilterService {
     });
     const broken = report.findings.find((f) => STRUCTURAL.includes(f.ruleId));
     if (broken) {
-      this.hold(runId, batch, `${broken.ruleId}: ${broken.message}`);
+      await this.hold(runId, batch, `${broken.ruleId}: ${broken.message}`);
       return;
     }
     const bad = new Set(report.findings.map((f) => Number(f.quote)));
@@ -191,7 +195,7 @@ export class FilterService {
     for (const k of batch) {
       const v = byId.get(k.id);
       if (!v || bad.has(k.id)) {
-        this.hold(runId, [k], 'kết quả không đạt rule');
+        await this.hold(runId, [k], 'kết quả không đạt rule');
         continue;
       }
       const unsure = !run.auto && v.confidence < CONFIDENCE_LIMIT;
@@ -199,7 +203,7 @@ export class FilterService {
       const droppedSeed = k.source === 'seed' && !v.keep;
       const status =
         unsure || droppedSeed ? 'review' : v.keep ? 'keep' : 'drop';
-      this.repo.updateKeyword(k.id, {
+      await this.repo.updateKeyword(k.id, {
         status: aiValue(status, v.reason),
         groupId: aiValue(v.groupId, v.reason),
         dropReason: v.dropReason,

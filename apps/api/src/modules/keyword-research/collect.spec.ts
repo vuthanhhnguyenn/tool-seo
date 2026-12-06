@@ -7,6 +7,13 @@ import { fakeCatalog, memoryRepo } from './testing';
 
 const cfg = loadRuleConfig();
 
+/** Lets the database round trips of a service finish before the test looks. */
+const until = async (done: () => boolean) => {
+  const deadline = Date.now() + 10_000;
+  while (!done() && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 1));
+};
+
 describe('normKey and dedupe', () => {
   it('ignores accents, case, spacing and unicode form', () => {
     expect(normKey('  Thùng   Carton ')).toBe('thung carton');
@@ -85,12 +92,12 @@ describe('expand rules', () => {
 
 describe('CollectService', () => {
   const variant = (text: string, basedOn = 'sóng B') => ({ text, basedOn });
-  const make = (call: jest.Mock, products = fakeCatalog().products) => {
-    const repo = memoryRepo();
+  const make = async (call: jest.Mock, products = fakeCatalog().products) => {
+    const { repo } = await memoryRepo();
     const service = new CollectService(repo, { ...fakeCatalog(), products }, {
       call,
     } as never);
-    const run = repo.createRun(['thùng carton'], 36, false, 'dev');
+    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
     return { repo, service, run };
   };
 
@@ -98,22 +105,22 @@ describe('CollectService', () => {
     const call = jest.fn().mockResolvedValue({
       variants: [variant('thùng carton sóng B'), variant('thùng gỗ', 'gỗ')],
     });
-    const { repo, service, run } = make(call);
+    const { repo, service, run } = await make(call);
     await service.collect(run);
-    expect(repo.keywords(run).map((k) => [k.text, k.source])).toEqual([
+    expect((await repo.keywords(run)).map((k) => [k.text, k.source])).toEqual([
       ['thùng carton', 'seed'],
       ['thùng carton sóng B', 'ai'],
     ]);
     expect(call).toHaveBeenCalledTimes(3);
-    expect(repo.run(run)?.notes.join(' ')).toContain('thùng gỗ');
-    expect(repo.run(run)?.notes.join(' ')).toMatch(
+    expect((await repo.run(run))!.notes.join(' ')).toContain('thùng gỗ');
+    expect((await repo.run(run))!.notes.join(' ')).toMatch(
       /Thời gian: thu thập \d+ giây/,
     );
   });
 
   it('forbids place names when no delivery area is set', async () => {
     const call = jest.fn().mockResolvedValue({ variants: [] });
-    const { service, run } = make(call);
+    const { service, run } = await make(call);
     await service.collect(run);
     const [[options]] = call.mock.calls as [[{ vars: { khu_vuc: string } }]];
     expect(options.vars.khu_vuc).toContain('không sinh từ theo địa danh');
@@ -121,24 +128,26 @@ describe('CollectService', () => {
 
   it('keeps the run going when the AI call fails', async () => {
     const call = jest.fn().mockRejectedValue(new Error('hết hạn mức'));
-    const { repo, service, run } = make(call);
+    const { repo, service, run } = await make(call);
     await service.collect(run);
-    expect(repo.keywords(run)).toHaveLength(1);
-    expect(repo.run(run)?.notes.join(' ')).toContain('hết hạn mức');
+    expect(await repo.keywords(run)).toHaveLength(1);
+    expect((await repo.run(run))!.notes.join(' ')).toContain('hết hạn mức');
   });
 
   it('stops when the group has no product (PF-01)', async () => {
-    const { service, run } = make(jest.fn(), () => []);
+    const { service, run } = await make(jest.fn(), () => []);
     await expect(service.collect(run)).rejects.toThrow('PF-01');
   });
 
   it('tells the AI about new products only when the run asks for them', async () => {
-    const repo = memoryRepo();
+    const { repo } = await memoryRepo();
     const call = jest.fn().mockResolvedValue({ variants: [] });
     const service = new CollectService(repo, fakeCatalog(), { call } as never);
-    await service.collect(repo.createRun(['thùng carton'], 36, false, 'dev'));
     await service.collect(
-      repo.createRun(['thùng carton'], 36, false, 'dev', true),
+      await repo.createRun(['thùng carton'], 36, false, 'dev'),
+    );
+    await service.collect(
+      await repo.createRun(['thùng carton'], 36, false, 'dev', true),
     );
     const flags = call.mock.calls.map(
       (c) => (c[0] as { vars: { san_pham_moi: string } }).vars.san_pham_moi,
@@ -148,13 +157,16 @@ describe('CollectService', () => {
 });
 
 describe('CollectService with Google Ads ideas', () => {
-  const setup = (ideas: jest.Mock) => {
-    const repo = memoryRepo();
+  const setup = async (ideas: jest.Mock) => {
+    const { repo } = await memoryRepo();
     const call = jest.fn().mockResolvedValue({ variants: [] });
     const saved = new Map<string, unknown>();
     const store = {
-      read: () => undefined,
-      write: (k: string, v: unknown) => void saved.set(k, v),
+      read: () => Promise.resolve(undefined),
+      write: (k: string, v: unknown) => {
+        saved.set(k, v);
+        return Promise.resolve();
+      },
     };
     const service = new CollectService(
       repo,
@@ -163,7 +175,7 @@ describe('CollectService with Google Ads ideas', () => {
       { ideas },
       store,
     );
-    const run = repo.createRun(['thùng carton'], 36, false, 'dev');
+    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
     return { repo, service, run, call, saved };
   };
 
@@ -177,23 +189,23 @@ describe('CollectService with Google Ads ideas', () => {
         { keyword: 'chưa có số', volume: null },
       ],
     });
-    const { repo, service, run, saved } = setup(ideas);
+    const { repo, service, run, saved } = await setup(ideas);
     await service.collect(run);
     expect(ideas).toHaveBeenCalledWith(['thùng carton']);
-    expect(repo.keywords(run).map((k) => [k.text, k.source, k.volume])).toEqual(
-      [
-        ['thùng carton', 'seed', 2400],
-        ['thùng carton hiếm', 'ads', 5],
-        ['không ai tìm', 'ads', 0],
-        ['chưa có số', 'ads', null],
-      ],
-    );
+    expect(
+      (await repo.keywords(run)).map((k) => [k.text, k.source, k.volume]),
+    ).toEqual([
+      ['thùng carton', 'seed', 2400],
+      ['thùng carton hiếm', 'ads', 5],
+      ['không ai tìm', 'ads', 0],
+      ['chưa có số', 'ads', null],
+    ]);
     expect(saved.get('thùng carton hiếm')).toMatchObject({ volume: 5 });
-    expect(repo.run(run)?.notes.join(' ')).toContain('0.09');
+    expect((await repo.run(run))!.notes.join(' ')).toContain('0.09');
   });
 
   it('keeps AI words someone was seen typing and holds the others', async () => {
-    const repo = memoryRepo();
+    const { repo } = await memoryRepo();
     const call = jest.fn().mockResolvedValue({
       variants: [
         { text: 'thùng carton sóng B', basedOn: 'sóng B' },
@@ -214,10 +226,15 @@ describe('CollectService with Google Ads ideas', () => {
       null,
       { query },
     );
-    const run = repo.createRun(['thùng carton'], 36, false, 'dev');
+    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
     await service.collect(run);
     expect(
-      repo.keywords(run).map((k) => [k.text, k.source, k.status.ai, k.seenIn]),
+      (await repo.keywords(run)).map((k) => [
+        k.text,
+        k.source,
+        k.status.ai,
+        k.seenIn,
+      ]),
     ).toEqual([
       ['thùng carton', 'seed', 'new', []],
       ['thùng carton 3 lớp', 'suggest', 'new', ['google']],
@@ -230,16 +247,16 @@ describe('CollectService with Google Ads ideas', () => {
     const ideas = jest
       .fn()
       .mockRejectedValue(new Error('Chưa có DATAFORSEO_LOGIN'));
-    const { repo, service, run, call } = setup(ideas);
+    const { repo, service, run, call } = await setup(ideas);
     await service.collect(run);
     expect(call).toHaveBeenCalled();
-    expect(repo.run(run)?.notes.join(' ')).toContain(
+    expect((await repo.run(run))!.notes.join(' ')).toContain(
       'Chưa có DATAFORSEO_LOGIN',
     );
   });
 
   it('starts AI, suggestions and Ads together and gives AI only the seeds', async () => {
-    const repo = memoryRepo();
+    const { repo } = await memoryRepo();
     let releaseSuggestions!: () => void;
     let releaseAds!: () => void;
     let releaseAi!: () => void;
@@ -278,10 +295,9 @@ describe('CollectService with Google Ads ideas', () => {
         }),
       },
     );
-    const run = repo.createRun(['thùng carton'], 36, false, 'dev');
+    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
     const pending = service.collect(run);
-    for (let i = 0; i < 10 && started.length < 3; i++)
-      await new Promise((resolve) => setImmediate(resolve));
+    await until(() => started.length >= 3);
     expect(started).toEqual(
       expect.arrayContaining(['ai', 'ads', 'suggestions']),
     );

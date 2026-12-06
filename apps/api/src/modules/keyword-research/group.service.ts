@@ -37,10 +37,10 @@ export class GroupService {
   /** On failure the run simply has no groups, and every kept keyword is looked up. */
   async group(runId: number): Promise<void> {
     const startedAt = Date.now();
-    this.repo.clearClusters(runId);
-    const all = this.repo.keywords(runId);
+    await this.repo.clearClusters(runId);
+    const all = await this.repo.keywords(runId);
     for (const k of all)
-      this.repo.updateKeyword(k.id, {
+      await this.repo.updateKeyword(k.id, {
         clusterId: aiValue<number | null>(null),
         doubtful: false,
       });
@@ -54,13 +54,13 @@ export class GroupService {
       )
       .slice(0, MAX_GROUPED);
     if (kept.length === 0) {
-      this.repo.note(
+      await this.repo.note(
         runId,
         `Thời gian: nhóm trước ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
       );
       return;
     }
-    this.repo.progress(runId, 70, `AI đang gộp nhóm ${kept.length} từ`);
+    await this.repo.progress(runId, 70, `AI đang gộp nhóm ${kept.length} từ`);
 
     const ask = async (errors: string): Promise<GroupInput> => {
       const out = await this.ai.call({
@@ -105,7 +105,7 @@ export class GroupService {
               (b.volume ?? -1) > (a.volume ?? -1) ? b : a,
             )
           : byId.get(g.headId)!;
-        const clusterId = this.repo.addCluster(runId, {
+        const clusterId = await this.repo.addCluster(runId, {
           name: aiValue(g.name.trim()),
           headKeywordId: aiValue(head.id),
           intent: aiValue<Intent | null>(IntentSchema.parse(g.intent)),
@@ -115,7 +115,7 @@ export class GroupService {
           flagged: false,
         });
         for (const m of members)
-          this.repo.updateKeyword(m.id, {
+          await this.repo.updateKeyword(m.id, {
             clusterId: aiValue<number | null>(clusterId),
             doubtful:
               m.id !== head.id &&
@@ -124,14 +124,17 @@ export class GroupService {
       }
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      this.repo.clearClusters(runId);
+      await this.repo.clearClusters(runId);
       for (const k of kept)
-        this.repo.updateKeyword(k.id, {
+        await this.repo.updateKeyword(k.id, {
           clusterId: aiValue<number | null>(null),
         });
-      this.repo.note(runId, `AI không gộp thử được, sẽ tra mọi từ: ${why}`);
+      await this.repo.note(
+        runId,
+        `AI không gộp thử được, sẽ tra mọi từ: ${why}`,
+      );
     }
-    this.repo.note(
+    await this.repo.note(
       runId,
       `Thời gian: nhóm trước ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
     );

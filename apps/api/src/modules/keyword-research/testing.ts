@@ -1,18 +1,46 @@
 // Test helpers: a real in-memory database and a small fake catalog.
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
+import type { Db } from 'mongodb';
 import { runMigrations } from '../../core/db/migrate';
-import type { Db } from '../../core/db/db.module';
+import type { Db as SqliteDb } from '../../core/db/db.module';
 import * as schema from '../../core/db/schema';
+import { testMongo } from '../../core/db/testing';
 import { ResearchRepo } from './research.repo';
 
-export function memoryDb(): Db {
+export function memoryDb(): SqliteDb {
   const db = drizzle(new Database(':memory:'), { schema });
   runMigrations(db);
   return db;
 }
 
-export const memoryRepo = (db: Db = memoryDb()) => new ResearchRepo(db);
+const opened: (() => Promise<void>)[] = [];
+
+/** Every database a test opened is dropped while the in-memory server still runs. */
+if (typeof afterEach === 'function')
+  afterEach(async () => {
+    for (const close of opened.splice(0)) await close();
+  });
+
+export async function memoryRepo(): Promise<{
+  repo: ResearchRepo;
+  db: Db;
+  close(): Promise<void>;
+}> {
+  const mongo = await testMongo();
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    try {
+      await mongo.close();
+    } catch {
+      // The in-memory server may already be stopped by the shared helper.
+    }
+  };
+  opened.push(close);
+  return { repo: new ResearchRepo(mongo.db), db: mongo.db, close };
+}
 
 export const fakeCatalog = () => ({
   products: () => [

@@ -8,8 +8,8 @@ const FRESH_MS = 30 * 86_400_000;
 
 export type SerpEntry = { results: SerpResult[]; fetchedAt: string };
 export interface SerpStore {
-  read(key: string): SerpEntry | undefined;
-  write(key: string, entry: SerpEntry): void;
+  read(key: string): Promise<SerpEntry | undefined>;
+  write(key: string, entry: SerpEntry): Promise<void>;
 }
 
 /** Accents stay: Google answers differ with and without them. */
@@ -26,29 +26,29 @@ export class SerpService {
     private readonly now: () => number = Date.now,
   ) {}
 
-  private fresh(query: string): SerpEntry | undefined {
-    const hit = this.store.read(cacheKey(query));
+  private async fresh(query: string): Promise<SerpEntry | undefined> {
+    const hit = await this.store.read(cacheKey(query));
     if (!hit || this.now() - Date.parse(hit.fetchedAt) > FRESH_MS)
       return undefined;
     return { ...hit, results: hit.results.filter((r) => isPage(r.url)) };
   }
 
-  isFresh(query: string): boolean {
-    return this.fresh(query) !== undefined;
+  async isFresh(query: string): Promise<boolean> {
+    return (await this.fresh(query)) !== undefined;
   }
 
   /** Cached results only; never spends credits. */
-  peek(query: string): SerpResult[] | undefined {
-    return this.fresh(query)?.results;
+  async peek(query: string): Promise<SerpResult[] | undefined> {
+    return (await this.fresh(query))?.results;
   }
 
   async get(query: string): Promise<SerpEntry & { cached: boolean }> {
-    const hit = this.fresh(query);
+    const hit = await this.fresh(query);
     if (hit) return { ...hit, cached: true };
     const { results, creditsLeft } = await this.client.search(query);
     this.creditsLeft = creditsLeft;
     const entry = { results, fetchedAt: new Date(this.now()).toISOString() };
-    this.store.write(cacheKey(query), entry);
+    await this.store.write(cacheKey(query), entry);
     return { ...entry, cached: false };
   }
 

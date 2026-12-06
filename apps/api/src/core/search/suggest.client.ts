@@ -7,8 +7,8 @@ export type SuggestSource = 'google' | 'ddg';
 export type SuggestAnswer = Record<SuggestSource, string[] | null>;
 type Saved = { items: string[]; fetchedAt: string };
 export type SuggestStore = {
-  read(key: string): Saved | undefined;
-  write(key: string, value: Saved): void;
+  read(key: string): Promise<Saved | undefined>;
+  write(key: string, value: Saved): Promise<void>;
 };
 
 const URLS: Record<SuggestSource, string> = {
@@ -53,7 +53,7 @@ export class SuggestClient {
     query: string,
   ): Promise<string[] | null> {
     const key = `suggest:${source}:${query}`;
-    const hit = this.store?.read(key);
+    const hit = await this.store?.read(key);
     if (hit && this.now() - Date.parse(hit.fetchedAt) < FRESH_MS)
       return hit.items;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -67,7 +67,7 @@ export class SuggestClient {
         );
         if (!res.ok) continue;
         const items = parseSuggestions(await res.json());
-        this.store?.write(key, {
+        await this.store?.write(key, {
           items,
           fetchedAt: new Date(this.now()).toISOString(),
         });

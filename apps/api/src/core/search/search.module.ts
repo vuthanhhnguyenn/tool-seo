@@ -1,23 +1,25 @@
 import { Module } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import type { Db } from 'mongodb';
 import { ENV, type Env } from '../config/env';
-import { DB, type Db } from '../db/db.module';
-import { serpCache, settings } from '../db/schema';
+import { CORE, type SerpCacheDoc, type SettingDoc } from '../db/collections';
+import { MONGO } from '../db/mongo.module';
 import { DataForSeoClient } from './dataforseo.client';
 import type { VolumeStore } from './volume';
 import { SuggestClient, type SuggestStore } from './suggest.client';
 import { GeekflareClient } from './geekflare.client';
 import { type SerpStore, SerpService } from './serp.service';
 
-export function dbSerpStore(db: Db): SerpStore {
+export function mongoSerpStore(db: Db): SerpStore {
+  const cache = db.collection<SerpCacheDoc>(CORE.serpCache);
   return {
-    read: (key) =>
-      db.select().from(serpCache).where(eq(serpCache.key, key)).get(),
-    write: (key, entry) => {
-      db.insert(serpCache)
-        .values({ key, ...entry })
-        .onConflictDoUpdate({ target: serpCache.key, set: entry })
-        .run();
+    read: async (key) => {
+      const doc = await cache.findOne({ _id: key });
+      return doc
+        ? { results: doc.results, fetchedAt: doc.fetchedAt }
+        : undefined;
+    },
+    write: async (key, entry) => {
+      await cache.updateOne({ _id: key }, { $set: entry }, { upsert: true });
     },
   };
 }
@@ -26,36 +28,39 @@ export const VOLUME_SOURCE = 'VOLUME_SOURCE';
 export const VOLUME_STORE = 'VOLUME_STORE';
 export const IDEAS_SOURCE = 'IDEAS_SOURCE';
 
-/** One settings row per keyword, so a paid number survives its run. */
-export function dbVolumeStore(db: Db): VolumeStore {
+/** One settings document per keyword, so a paid number survives its run. */
+export function mongoVolumeStore(db: Db): VolumeStore {
+  const settings = db.collection<SettingDoc>(CORE.settings);
   const id = (keyword: string) => `volume:${keyword}`;
   return {
-    read: (keyword) =>
-      db
-        .select()
-        .from(settings)
-        .where(eq(settings.key, id(keyword)))
-        .get()?.value as ReturnType<VolumeStore['read']>,
-    write: (keyword, value) => {
-      db.insert(settings)
-        .values({ key: id(keyword), value })
-        .onConflictDoUpdate({ target: settings.key, set: { value } })
-        .run();
+    read: async (keyword) => {
+      const doc = await settings.findOne({ _id: id(keyword) });
+      return doc?.value as Awaited<ReturnType<VolumeStore['read']>>;
+    },
+    write: async (keyword, value) => {
+      await settings.updateOne(
+        { _id: id(keyword) },
+        { $set: { value } },
+        { upsert: true },
+      );
     },
   };
 }
 
-/** Suggestions share the settings table, so they are not asked again for a week. */
-export function dbSuggestStore(db: Db): SuggestStore {
+/** Suggestions share the settings collection, so they are not asked again for a week. */
+export function mongoSuggestStore(db: Db): SuggestStore {
+  const settings = db.collection<SettingDoc>(CORE.settings);
   return {
-    read: (key) =>
-      db.select().from(settings).where(eq(settings.key, key)).get()
-        ?.value as ReturnType<SuggestStore['read']>,
-    write: (key, value) => {
-      db.insert(settings)
-        .values({ key, value })
-        .onConflictDoUpdate({ target: settings.key, set: { value } })
-        .run();
+    read: async (key) => {
+      const doc = await settings.findOne({ _id: key });
+      return doc?.value as Awaited<ReturnType<SuggestStore['read']>>;
+    },
+    write: async (key, value) => {
+      await settings.updateOne(
+        { _id: key },
+        { $set: { value } },
+        { upsert: true },
+      );
     },
   };
 }
@@ -68,20 +73,20 @@ export function dbSuggestStore(db: Db): SuggestStore {
       useFactory: (env: Env) =>
         new DataForSeoClient(env.DATAFORSEO_LOGIN, env.DATAFORSEO_PASSWORD),
     },
-    { provide: VOLUME_STORE, inject: [DB], useFactory: dbVolumeStore },
+    { provide: VOLUME_STORE, inject: [MONGO], useFactory: mongoVolumeStore },
     { provide: IDEAS_SOURCE, useExisting: VOLUME_SOURCE },
     {
       provide: SuggestClient,
-      inject: [DB],
-      useFactory: (db: Db) => new SuggestClient(dbSuggestStore(db)),
+      inject: [MONGO],
+      useFactory: (db: Db) => new SuggestClient(mongoSuggestStore(db)),
     },
     {
       provide: SerpService,
-      inject: [ENV, DB],
+      inject: [ENV, MONGO],
       useFactory: (env: Env, db: Db) =>
         new SerpService(
           new GeekflareClient(env.GEEKFLARE_API_KEY),
-          dbSerpStore(db),
+          mongoSerpStore(db),
         ),
     },
   ],

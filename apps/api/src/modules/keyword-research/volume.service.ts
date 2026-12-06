@@ -29,15 +29,15 @@ export class VolumeService {
   ) {}
 
   async fetch(runId: number): Promise<VolumeFetch> {
-    if (!this.repo.run(runId))
+    if (!(await this.repo.run(runId)))
       throw new NotFoundException(`Không có lượt chạy ${runId}`);
-    const missing = this.repo
-      .keywords(runId)
-      .filter((k) => effective(k.status) !== 'drop' && k.volume === null);
+    const missing = (await this.repo.keywords(runId)).filter(
+      (k) => effective(k.status) !== 'drop' && k.volume === null,
+    );
     let matched = 0;
-    const fill = (id: number, volume: number | null) => {
+    const fill = async (id: number, volume: number | null) => {
       if (volume === null) return;
-      this.repo.updateKeyword(id, { volume });
+      await this.repo.updateKeyword(id, { volume });
       matched++;
     };
 
@@ -45,9 +45,9 @@ export class VolumeService {
     let skipped = 0;
     for (const k of missing) {
       const word = key(k.text);
-      const saved = this.store.read(word);
+      const saved = await this.store.read(word);
       if (saved && Date.now() - Date.parse(saved.fetchedAt) < FRESH_MS)
-        fill(k.id, saved.volume);
+        await fill(k.id, saved.volume);
       else if (accepted(word)) unknown.push({ id: k.id, word });
       else skipped++;
     }
@@ -65,11 +65,12 @@ export class VolumeService {
     }
     const fetchedAt = new Date().toISOString();
     for (const word of words)
-      this.store.write(word, {
+      await this.store.write(word, {
         volume: answer.volumes.get(word) ?? null,
         fetchedAt,
       });
-    for (const u of unknown) fill(u.id, answer.volumes.get(u.word) ?? null);
+    for (const u of unknown)
+      await fill(u.id, answer.volumes.get(u.word) ?? null);
     return { matched, asked: words.length, skipped, cost: answer.cost };
   }
 }

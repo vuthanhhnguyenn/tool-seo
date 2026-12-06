@@ -8,7 +8,7 @@ import {
 } from './rules/cluster.rules';
 import { SearchError } from '../../core/search/geekflare.client';
 import { SerpService } from '../../core/search/serp.service';
-import { dbSerpStore } from '../../core/search/search.module';
+import { mongoSerpStore } from '../../core/search/search.module';
 import {
   clusterKeywords,
   type Item,
@@ -17,10 +17,10 @@ import {
   candidatePairs,
 } from './cluster';
 import { ClusterService } from './cluster.service';
-import { aiValue, ResearchRepo } from './research.repo';
+import { aiValue } from './research.repo';
 import { ResearchService } from './research.service';
 import { SerpStepService } from './serp-step.service';
-import { fakeCatalog, memoryDb } from './testing';
+import { fakeCatalog, memoryRepo } from './testing';
 
 const cfg = loadRuleConfig();
 const u = (...n: number[]) => n.map((x) => `https://a.com/${x}`);
@@ -193,25 +193,24 @@ describe('cluster rules', () => {
   });
 });
 
-function world(search: jest.Mock, related?: jest.Mock) {
-  const db = memoryDb();
-  const repo = new ResearchRepo(db);
+async function world(search: jest.Mock, related?: jest.Mock) {
+  const { repo, db } = await memoryRepo();
   const fail = new SearchError('FAILED', 'x');
   const serp = new SerpService(
     { search, related: related ?? jest.fn().mockRejectedValue(fail) },
-    dbSerpStore(db),
+    mongoSerpStore(db),
   );
-  const run = repo.createRun(['hạt giống'], 36, false, 'dev');
-  const add = (...texts: string[]) => {
-    repo.addKeywords(
+  const run = await repo.createRun(['hạt giống'], 36, false, 'dev');
+  const add = async (...texts: string[]) => {
+    await repo.addKeywords(
       run,
       texts.map((text) => ({ text, source: 'ai' as const })),
     );
-    for (const k of repo.keywords(run))
-      repo.updateKeyword(k.id, { status: aiValue('keep') });
-    repo.setStatus(run, 'awaiting_budget');
+    for (const k of await repo.keywords(run))
+      await repo.updateKeyword(k.id, { status: aiValue('keep') });
+    await repo.setStatus(run, 'awaiting_budget');
   };
-  const states = () => repo.keywords(run).map((k) => k.serpState);
+  const states = async () => (await repo.keywords(run)).map((k) => k.serpState);
   return {
     repo,
     serp,
@@ -235,34 +234,34 @@ const good = () => jest.fn().mockResolvedValue(found(range(1, 10)));
 describe('SerpStepService', () => {
   it('spends nothing for 0 lookups and refuses more than the cap', async () => {
     const search = good();
-    const w = world(search);
-    w.add('a');
+    const w = await world(search);
+    await w.add('a');
     await w.step.search(w.run, 0);
     expect(search).not.toHaveBeenCalled();
-    w.repo.setStatus(w.run, 'awaiting_budget');
+    await w.repo.setStatus(w.run, 'awaiting_budget');
     await expect(w.step.search(w.run, 31)).rejects.toThrow('30');
   });
 
   it('restarts progress when Google lookup begins after phase one', async () => {
-    const w = world(good());
-    w.add('a');
-    w.repo.progress(w.run, 100, 'Xong pha mot');
-    w.repo.setStatus(w.run, 'awaiting_budget');
+    const w = await world(good());
+    await w.add('a');
+    await w.repo.progress(w.run, 100, 'Xong pha mot');
+    await w.repo.setStatus(w.run, 'awaiting_budget');
     await w.step.search(w.run, 0);
-    expect(w.repo.run(w.run)?.progress).toBeLessThan(100);
+    expect((await w.repo.run(w.run))!.progress).toBeLessThan(100);
   });
 
   it('only runs after the filter is waiting for approval', async () => {
-    const w = world(good());
+    const w = await world(good());
     await expect(w.step.search(w.run, 1)).rejects.toThrow();
   });
 
   it('looks up only group heads and doubtful words', async () => {
     const search = good();
-    const w = world(search);
-    w.add('a', 'b', 'c');
-    const [a, b, c] = w.repo.keywords(w.run);
-    const group = w.repo.addCluster(w.run, {
+    const w = await world(search);
+    await w.add('a', 'b', 'c');
+    const [a, b, c] = await w.repo.keywords(w.run);
+    const group = await w.repo.addCluster(w.run, {
       name: aiValue('n'),
       headKeywordId: aiValue(a.id),
       intent: aiValue(null),
@@ -272,24 +271,26 @@ describe('SerpStepService', () => {
       flagged: false,
     });
     for (const k of [a, b, c])
-      w.repo.updateKeyword(k.id, { clusterId: aiValue<number | null>(group) });
-    w.repo.updateKeyword(c.id, { doubtful: true });
-    expect(w.step.quote(w.run).need).toBe(2);
+      await w.repo.updateKeyword(k.id, {
+        clusterId: aiValue<number | null>(group),
+      });
+    await w.repo.updateKeyword(c.id, { doubtful: true });
+    expect((await w.step.quote(w.run)).need).toBe(2);
     await w.step.search(w.run, 30);
     expect(search).toHaveBeenCalledTimes(2);
-    expect(w.states()).toEqual(['done', 'none', 'done']);
+    expect(await w.states()).toEqual(['done', 'none', 'done']);
   });
 
   it('does not charge lookups for cached keywords', async () => {
     const search = good();
-    const w = world(search);
+    const w = await world(search);
     await w.serp.get('a');
     search.mockClear();
-    w.add('a', 'b');
-    expect(w.step.quote(w.run)).toMatchObject({ need: 1, cached: 1 });
+    await w.add('a', 'b');
+    expect(await w.step.quote(w.run)).toMatchObject({ need: 1, cached: 1 });
     await w.step.search(w.run, 2);
     expect(search).toHaveBeenCalledTimes(1);
-    expect(w.states()).toEqual(['done', 'done']);
+    expect(await w.states()).toEqual(['done', 'done']);
   });
 
   it('queues a failed or thin result and carries on', async () => {
@@ -298,10 +299,10 @@ describe('SerpStepService', () => {
       .mockRejectedValueOnce(new SearchError('FAILED', 'x'))
       .mockResolvedValueOnce(found([1, 2]))
       .mockResolvedValue(found(range(1, 10)));
-    const w = world(search);
-    w.add('a', 'b', 'c');
+    const w = await world(search);
+    await w.add('a', 'b', 'c');
     await w.step.search(w.run, 4);
-    expect(w.states()).toEqual(['failed', 'failed', 'done']);
+    expect(await w.states()).toEqual(['failed', 'failed', 'done']);
   });
 
   it('stops when credits run out and keeps what it has', async () => {
@@ -309,13 +310,13 @@ describe('SerpStepService', () => {
       .fn()
       .mockResolvedValueOnce(found(range(1, 10)))
       .mockRejectedValue(new SearchError('NO_CREDIT', 'hết'));
-    const w = world(search);
-    w.add('a', 'b', 'c');
+    const w = await world(search);
+    await w.add('a', 'b', 'c');
     await w.step.search(w.run, 4);
     // Lookups already in flight may also fail; failed lookups cost nothing.
     expect(search.mock.calls.length).toBeLessThanOrEqual(3);
-    expect(w.states()).toEqual(['done', 'pending', 'pending']);
-    expect(w.repo.run(w.run)?.notes.join(' ')).toContain('hết điểm');
+    expect(await w.states()).toEqual(['done', 'pending', 'pending']);
+    expect((await w.repo.run(w.run))!.notes.join(' ')).toContain('hết điểm');
   });
 });
 
@@ -326,11 +327,12 @@ describe('ClusterService', () => {
         found(q === 'b' ? [...range(1, 5), ...range(20, 24)] : range(1, 10)),
       ),
     );
-    const w = world(search);
-    w.add('a', 'b', 'c');
+    const w = await world(search);
+    await w.add('a', 'b', 'c');
     for (const q of ['a', 'b']) await w.serp.get(q);
-    const [a, b] = w.repo.keywords(w.run);
-    for (const k of [a, b]) w.repo.updateKeyword(k.id, { serpState: 'done' });
+    const [a, b] = await w.repo.keywords(w.run);
+    for (const k of [a, b])
+      await w.repo.updateKeyword(k.id, { serpState: 'done' });
     const service = new ClusterService(w.repo, w.serp, fakeCatalog(), {
       call,
     } as never);
@@ -347,13 +349,13 @@ describe('ClusterService', () => {
   it('does not merge or name on answers that keep failing', async () => {
     const w = await ready(bad);
     await w.service.cluster(w.run);
-    const clusters = w.repo.clusters(w.run);
+    const clusters = await w.repo.clusters(w.run);
     expect(clusters.map((c) => [c.name.ai, c.intent.ai, c.flagged])).toEqual([
       ['a', null, true],
       ['b', null, true],
     ]);
-    expect(w.repo.keywords(w.run)[2].clusterId.ai).toBeNull();
-    expect(w.repo.run(w.run)?.status).toBe('done');
+    expect((await w.repo.keywords(w.run))[2].clusterId.ai).toBeNull();
+    expect((await w.repo.run(w.run))!.status).toBe('done');
   });
 
   it('ignores marketplaces and social sites when comparing results', async () => {
@@ -379,11 +381,11 @@ describe('ClusterService', () => {
         creditsLeft: 100,
       }),
     );
-    const w = world(search);
-    w.add('a', 'b');
+    const w = await world(search);
+    await w.add('a', 'b');
     for (const q of ['a', 'b']) await w.serp.get(q);
-    for (const k of w.repo.keywords(w.run))
-      w.repo.updateKeyword(k.id, { serpState: 'done' });
+    for (const k of await w.repo.keywords(w.run))
+      await w.repo.updateKeyword(k.id, { serpState: 'done' });
     const call = jest.fn((o: { task: string }) =>
       Promise.resolve(
         o.task === 'cl-pair'
@@ -394,7 +396,7 @@ describe('ClusterService', () => {
     await new ClusterService(w.repo, w.serp, fakeCatalog(), {
       call,
     } as never).cluster(w.run);
-    expect(w.repo.clusters(w.run)).toHaveLength(2);
+    expect(await w.repo.clusters(w.run)).toHaveLength(2);
     expect(call.mock.calls.some(([o]) => o.task === 'cl-pair')).toBe(false);
   });
 
@@ -402,53 +404,53 @@ describe('ClusterService', () => {
     const w = await ready(bad);
     await w.service.cluster(w.run);
     const research = new ResearchService(w.repo);
-    const [first] = w.repo.clusters(w.run);
-    research.editCluster(first.id, { name: 'Tên tay' }, 'dev');
-    expect(research.lostEdits(w.run, 'cluster')).toBe(1);
-    expect(w.repo.clusters(w.run)[0].name.edited).toBe('Tên tay');
-    research.editCluster(first.id, { reset: true }, 'dev');
-    expect(research.lostEdits(w.run, 'cluster')).toBe(0);
+    const [first] = await w.repo.clusters(w.run);
+    await research.editCluster(first.id, { name: 'Tên tay' }, 'dev');
+    expect(await research.lostEdits(w.run, 'cluster')).toBe(1);
+    expect((await w.repo.clusters(w.run))[0].name.edited).toBe('Tên tay');
+    await research.editCluster(first.id, { reset: true }, 'dev');
+    expect(await research.lostEdits(w.run, 'cluster')).toBe(0);
   });
 });
 
 describe('search approval edge cases', () => {
   it('keeps a thin cached result queued instead of clustering it', async () => {
     const search = jest.fn().mockResolvedValue(found([1, 2]));
-    const w = world(search);
+    const w = await world(search);
     await w.serp.get('a');
-    w.add('a');
+    await w.add('a');
     await w.step.search(w.run, 1);
-    expect(w.states()).toEqual(['failed']);
+    expect(await w.states()).toEqual(['failed']);
   });
 
   it('cannot be approved twice', async () => {
-    const w = world(good());
-    w.add('a');
-    w.step.approve(w.run, 2);
-    expect(() => w.step.approve(w.run, 2)).toThrow();
+    const w = await world(good());
+    await w.add('a');
+    await w.step.approve(w.run, 2);
+    await expect(w.step.approve(w.run, 2)).rejects.toThrow();
     await w.step.search(w.run, 2);
-    expect(w.states()).toEqual(['done']);
+    expect(await w.states()).toEqual(['done']);
   });
 
-  it('can return to the budget gate after a finished or failed run', () => {
-    const w = world(good());
-    w.add('a');
+  it('can return to the budget gate after a finished or failed run', async () => {
+    const w = await world(good());
+    await w.add('a');
     for (const status of ['done', 'failed'] as const) {
-      w.repo.setStatus(w.run, status);
-      w.step.reopen(w.run);
-      expect(w.repo.run(w.run)?.status).toBe('awaiting_budget');
+      await w.repo.setStatus(w.run, status);
+      await w.step.reopen(w.run);
+      expect((await w.repo.run(w.run))!.status).toBe('awaiting_budget');
     }
-    w.repo.setStatus(w.run, 'searching');
-    expect(() => w.step.reopen(w.run)).toThrow();
+    await w.repo.setStatus(w.run, 'searching');
+    await expect(w.step.reopen(w.run)).rejects.toThrow();
   });
 });
 
 describe('hand-over to competitor research', () => {
-  it('gives the head as focus keyword and the rest as secondary', () => {
-    const w = world(good());
-    w.add('a', 'b');
-    const [a, b] = w.repo.keywords(w.run);
-    const id = w.repo.addCluster(w.run, {
+  it('gives the head as focus keyword and the rest as secondary', async () => {
+    const w = await world(good());
+    await w.add('a', 'b');
+    const [a, b] = await w.repo.keywords(w.run);
+    const id = await w.repo.addCluster(w.run, {
       name: aiValue('cụm'),
       headKeywordId: aiValue(a.id),
       intent: aiValue(null),
@@ -458,8 +460,8 @@ describe('hand-over to competitor research', () => {
       flagged: false,
     });
     for (const k of [a, b])
-      w.repo.updateKeyword(k.id, { clusterId: aiValue(id) });
-    expect(new ResearchService(w.repo).handoff(id)).toEqual({
+      await w.repo.updateKeyword(k.id, { clusterId: aiValue(id) });
+    expect(await new ResearchService(w.repo).handoff(id)).toEqual({
       clusterId: id,
       name: 'cụm',
       intent: null,
@@ -470,12 +472,12 @@ describe('hand-over to competitor research', () => {
 });
 
 describe('restarted search job', () => {
-  it('does not search again once searching is finished', () => {
-    const w = world(good());
-    w.repo.setStatus(w.run, 'clustering');
-    expect(w.step.alreadySearched(w.run)).toBe(true);
-    w.repo.setStatus(w.run, 'searching');
-    expect(w.step.alreadySearched(w.run)).toBe(false);
+  it('does not search again once searching is finished', async () => {
+    const w = await world(good());
+    await w.repo.setStatus(w.run, 'clustering');
+    expect(await w.step.alreadySearched(w.run)).toBe(true);
+    await w.repo.setStatus(w.run, 'searching');
+    expect(await w.step.alreadySearched(w.run)).toBe(false);
   });
 });
 
