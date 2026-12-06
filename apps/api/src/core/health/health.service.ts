@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { HealthResponse } from '@seo/shared';
-import { sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
-import { DB, type Db } from '../db/db.module';
+import type { Db } from 'mongodb';
+import { MONGO } from '../db/mongo.module';
 import { REDIS } from '../redis/redis.module';
 
 const REDIS_PING_TIMEOUT_MS = 1000;
@@ -10,7 +10,7 @@ const REDIS_PING_TIMEOUT_MS = 1000;
 @Injectable()
 export class HealthService {
   constructor(
-    @Inject(DB) private readonly db: Db,
+    @Inject(MONGO) private readonly db: Db,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
@@ -22,7 +22,7 @@ export class HealthService {
 
   private async checkDb(): Promise<boolean> {
     try {
-      await Promise.resolve(this.db.run(sql`select 1`));
+      await this.db.command({ ping: 1 });
       return true;
     } catch {
       return false;

@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { z } from 'zod';
-import { DB, type Db } from '../db/db.module';
-import { aiCalls } from '../db/schema';
+import type { Db } from 'mongodb';
+import { CORE, type AiCallDoc } from '../db/collections';
+import { nextId } from '../db/counters';
+import { MONGO } from '../db/mongo.module';
 import { LlmError, type LlmProvider, type ModelTier } from './llm.type';
 import { toStrictSchema } from './strict-schema';
 
@@ -34,7 +36,7 @@ const wrap = (name: string, value: string) =>
 export class AiCallService {
   constructor(
     @Inject(LLM_PROVIDER) private readonly provider: LlmProvider,
-    @Inject(DB) private readonly db: Db,
+    @Inject(MONGO) private readonly db: Db,
   ) {}
 
   async call<T>(o: AiCallOptions<T>): Promise<T> {
@@ -54,26 +56,25 @@ export class AiCallService {
     let hint = '';
     for (let attempt = 0; attempt <= MAX_PARSE_RETRIES; attempt++) {
       const prompt = body.trim() + hint;
-      const log = (
+      const log = async (
         model: string,
         output: string | null,
         ok: boolean,
         error: string | null,
-      ) =>
-        this.db
-          .insert(aiCalls)
-          .values({
-            task: o.task,
-            model,
-            promptVersion,
-            ruleSetVersion: o.ruleSetVersion ?? null,
-            input: JSON.stringify({ system: system.trim(), prompt }),
-            output,
-            ok: ok ? 1 : 0,
-            error,
-            createdAt: new Date().toISOString(),
-          })
-          .run();
+      ): Promise<void> => {
+        await this.db.collection<AiCallDoc>(CORE.aiCalls).insertOne({
+          _id: await nextId(this.db, CORE.aiCalls),
+          task: o.task,
+          model,
+          promptVersion,
+          ruleSetVersion: o.ruleSetVersion ?? null,
+          input: JSON.stringify({ system: system.trim(), prompt }),
+          output,
+          ok,
+          error,
+          createdAt: new Date().toISOString(),
+        });
+      };
 
       let text: string;
       let model = 'unknown';
@@ -92,7 +93,7 @@ export class AiCallService {
         model = r.model;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        log(model, null, false, message);
+        await log(model, null, false, message);
         if (
           error instanceof LlmError &&
           (error.code === 'SCHEMA' || error.code === 'EMPTY') &&
@@ -108,7 +109,7 @@ export class AiCallService {
       try {
         const parsed = o.schema.safeParse(JSON.parse(text));
         if (parsed.success) {
-          log(model, text, true, null);
+          await log(model, text, true, null);
           return parsed.data;
         }
         problem = parsed.error.issues
@@ -117,7 +118,7 @@ export class AiCallService {
       } catch {
         problem = 'không phải JSON';
       }
-      log(model, text, false, problem);
+      await log(model, text, false, problem);
       hint = `\n\nLần trước sai: ${problem}. Chỉ trả JSON đúng schema.`;
     }
     throw new Error(

@@ -1,12 +1,10 @@
 // ME-02: measure the judge on hand-written golden samples. Real AI calls.
 // Usage: npm run judge:eval -w @seo/api -- [WR-43 ...]   (exits 1 if any rule is under 90%)
-import Database from 'better-sqlite3';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { runMigrations } from '../src/core/db/migrate';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { MongoClient } from 'mongodb';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 import { loadEnv } from '../src/core/config/env';
-import * as schema from '../src/core/db/schema';
 import { AiCallService } from '../src/core/llm/ai-call.service';
 import { createChain } from '../src/core/llm/create-provider';
 import { judge } from '../src/core/rules/judge/judge';
@@ -23,8 +21,11 @@ type Golden = {
 };
 
 async function main() {
-  const db = drizzle(new Database(':memory:'), { schema });
-  runMigrations(db as never);
+  // A throwaway log sink, like the old :memory: SQLite: eval calls are not kept.
+  const memory = await MongoMemoryServer.create();
+  const client = new MongoClient(memory.getUri());
+  await client.connect();
+  const db = client.db('judge-eval');
   // No fallback here: a score from another model would be recorded as this one.
   const env = {
     ...loadEnv(process.env),
@@ -75,6 +76,8 @@ async function main() {
     );
     for (const r of results) if (!r.ok) console.log(r.note);
   }
+  await client.close();
+  await memory.stop();
   process.exit(failed ? 1 : 0);
 }
 void main();

@@ -45,7 +45,8 @@ export class CatalogController {
   }
 
   @Put('settings/company')
-  saveCompany(@Body() body: unknown) {
-    return this.catalog.saveCompany(parse(CompanyInfoSchema, body));
+  async saveCompany(@Body() body: unknown) {
+    const info = await this.catalog.saveCompany(parse(CompanyInfoSchema, body));
+    return info;
   }
 }
