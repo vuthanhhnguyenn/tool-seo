@@ -46,13 +46,13 @@ export class PageClassifierService {
   ) {}
 
   async classifyRun(runId: number, useAiForAmbiguous = true): Promise<number> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
 
-    const pages = this.repo.pages(runId);
+    const pages = await this.repo.pages(runId);
     if (pages.length === 0) return 0;
 
-    const allSections = this.repo.sections(runId);
+    const allSections = await this.repo.sections(runId);
     const sectionsByPage = new Map<number, string[]>();
     for (const s of allSections) {
       const list = sectionsByPage.get(s.pageId) ?? [];
@@ -61,7 +61,7 @@ export class PageClassifierService {
     }
 
     const existingByPage = new Map(
-      this.repo.classifications(runId).map((c) => [c.pageId, c]),
+      (await this.repo.classifications(runId)).map((c) => [c.pageId, c]),
     );
 
     const results = new Map<number, PageClassificationResult>();
@@ -138,7 +138,7 @@ export class PageClassifierService {
       } catch (error) {
         const msg =
           error instanceof Error ? error.message : 'AI phân loại trang lỗi';
-        this.repo.addNote(
+        await this.repo.addNote(
           runId,
           `Phân loại AI cho ${ambiguousPages.length} trang mập mờ không chạy được (giữ kết quả rule-based): ${msg}`,
         );
@@ -154,7 +154,7 @@ export class PageClassifierService {
         ? { ...existing.intent, ai: r.intent, aiReason: r.intentReason }
         : makeEditable(r.intent, r.intentReason);
 
-      this.repo.upsertClassification({
+      await this.repo.upsertClassification({
         runId,
         pageId,
         kind: kindField,

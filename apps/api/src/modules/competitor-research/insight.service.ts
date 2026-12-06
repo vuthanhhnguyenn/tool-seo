@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { desc, eq } from 'drizzle-orm';
 import {
   CompetitorInsightSchema,
   type CompetitorInsightDto,
 } from '@seo/shared';
+import type { Db } from 'mongodb';
 import { AiCallService } from '../../core/llm/ai-call.service';
-import { aiCalls } from '../../core/db/schema';
-import { DB, type Db } from '../../core/db/db.module';
+import { CORE, type AiCallDoc } from '../../core/db/collections';
+import { MONGO } from '../../core/db/mongo.module';
 import { CompetitorRepo } from './competitor.repo';
 import { ComparisonService } from './comparison.service';
 
@@ -21,15 +21,15 @@ export class InsightService {
     private readonly repo: CompetitorRepo,
     private readonly ai: AiCallService,
     private readonly comparison: ComparisonService,
-    @Inject(DB) private readonly db: Db,
+    @Inject(MONGO) private readonly db: Db,
   ) {}
 
   async generate(runId: number): Promise<CompetitorInsightDto> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
-    const comparison = this.comparison.get(runId);
-    const pages = this.repo.comparisonPages(runId).map((page) => ({
+    const comparison = await this.comparison.get(runId);
+    const pages = (await this.repo.comparisonPages(runId)).map((page) => ({
       url: page.url,
       title: page.title,
       metaDescription: page.metaDescription,
@@ -89,16 +89,15 @@ export class InsightService {
       })),
     });
 
-    const latestCall = this.db
-      .select()
-      .from(aiCalls)
-      .where(eq(aiCalls.task, 'competitor_insights'))
-      .orderBy(desc(aiCalls.createdAt))
+    const latestCall = await this.db
+      .collection<AiCallDoc>(CORE.aiCalls)
+      .find({ task: 'competitor_insights' })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(1)
-      .get();
+      .next();
     const model = latestCall?.model ?? 'provider-chain';
 
-    this.repo.saveInsight({
+    await this.repo.saveInsight({
       runId,
       ai: validated,
       aiReason:
@@ -106,15 +105,16 @@ export class InsightService {
       promptVersion,
       model,
     });
-    const current = this.repo.run(runId);
-    if (current?.status !== 'partial') this.repo.setStatus(runId, 'done');
+    const current = await this.repo.run(runId);
+    if (current?.status !== 'partial')
+      await this.repo.setStatus(runId, 'done');
     return this.get(runId);
   }
 
-  get(runId: number): CompetitorInsightDto {
-    const run = this.repo.run(runId);
+  async get(runId: number): Promise<CompetitorInsightDto> {
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
-    const row = this.repo.insight(runId);
+    const row = await this.repo.insight(runId);
     if (!row) throw new NotFoundException(`Chưa có AI insight ${runId}`);
     return {
       id: row.id,

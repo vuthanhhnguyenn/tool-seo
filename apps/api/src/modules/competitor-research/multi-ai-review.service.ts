@@ -14,8 +14,10 @@ import {
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { ENV, type Env } from '../../core/config/env';
-import { DB, type Db } from '../../core/db/db.module';
-import { aiCalls } from '../../core/db/schema';
+import type { Db } from 'mongodb';
+import { CORE, type AiCallDoc } from '../../core/db/collections';
+import { nextId } from '../../core/db/counters';
+import { MONGO } from '../../core/db/mongo.module';
 import { createProvider } from '../../core/llm/create-provider';
 import type { LlmProvider, ProviderConfig } from '../../core/llm/llm.type';
 import { providersFromEnv } from '../../core/llm/providers.config';
@@ -61,7 +63,7 @@ export class MultiAiReviewService {
 
   constructor(
     @Inject(ENV) private readonly env: Env,
-    @Inject(DB) private readonly db: Db,
+    @Inject(MONGO) private readonly db: Db,
     private readonly repo: CompetitorRepo,
     private readonly catalog: CatalogService,
   ) {}
@@ -74,8 +76,8 @@ export class MultiAiReviewService {
     }
   }
 
-  estimate(runId: number): ReviewEstimate {
-    const run = this.repo.run(runId);
+  async estimate(runId: number): Promise<ReviewEstimate> {
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
     const configured = this.configuredProviders();
@@ -83,7 +85,7 @@ export class MultiAiReviewService {
     const missingProviders = ALL_PROVIDER_NAMES.filter(
       (n) => !configuredNames.has(n),
     );
-    const allCandidates = this.repo.candidates(runId);
+    const allCandidates = await this.repo.candidates(runId);
     const candidateCount = this.selectReviewShortlist(allCandidates).length;
     const batches =
       candidateCount === 0 ? 0 : Math.ceil(candidateCount / REVIEW_BATCH_SIZE);
@@ -119,32 +121,32 @@ export class MultiAiReviewService {
     roundId: number,
     onProgress?: (pct: number) => void | Promise<void>,
   ): Promise<ReviewRoundDto> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
     const configured = this.configuredProviders();
-    const allCandidates = this.repo.candidates(runId);
+    const allCandidates = await this.repo.candidates(runId);
 
     if (configured.length === 0) {
-      this.repo.finishReviewRound(
+      await this.repo.finishReviewRound(
         roundId,
         'failed',
         'Chưa cấu hình API key AI nào',
       );
-      return this.repo.reviewRound(roundId)!;
+      return (await this.repo.reviewRound(roundId))!;
     }
     if (allCandidates.length === 0) {
-      this.repo.finishReviewRound(
+      await this.repo.finishReviewRound(
         roundId,
         'failed',
         'Chưa có từ khóa ứng viên để đánh giá',
       );
-      return this.repo.reviewRound(roundId)!;
+      return (await this.repo.reviewRound(roundId))!;
     }
 
     const candidates = this.selectReviewShortlist(allCandidates);
 
-    this.repo.setReviewRoundStatus(roundId, 'running');
+    await this.repo.setReviewRoundStatus(roundId, 'running');
     const promptRaw = readFileSync(resolve(PROMPTS_DIR, PROMPT_FILE), 'utf8');
     const promptVersion = createHash('sha256')
       .update(promptRaw)
@@ -226,7 +228,7 @@ export class MultiAiReviewService {
             try {
               json = JSON.parse(res.text);
             } catch {
-              this.logAiCall(
+              await this.logAiCall(
                 resolvedModel,
                 promptVersion,
                 systemPrompt,
@@ -235,7 +237,7 @@ export class MultiAiReviewService {
                 false,
                 'JSON không hợp lệ',
               );
-              this.repo.addReviewCall({
+              await this.repo.addReviewCall({
                 roundId,
                 provider: cfg.name,
                 model: resolvedModel,
@@ -256,7 +258,7 @@ export class MultiAiReviewService {
               const issueText = parsed.error.issues
                 .map((i) => `${i.path.join('.')}: ${i.message}`)
                 .join('; ');
-              this.logAiCall(
+              await this.logAiCall(
                 resolvedModel,
                 promptVersion,
                 systemPrompt,
@@ -265,7 +267,7 @@ export class MultiAiReviewService {
                 false,
                 issueText,
               );
-              this.repo.addReviewCall({
+              await this.repo.addReviewCall({
                 roundId,
                 provider: cfg.name,
                 model: resolvedModel,
@@ -305,7 +307,7 @@ export class MultiAiReviewService {
                 allowedEvIds.has(id),
               );
 
-              this.repo.upsertCandidateReview({
+              await this.repo.upsertCandidateReview({
                 candidateId: candidate.id,
                 roundId,
                 provider: cfg.name,
@@ -321,7 +323,7 @@ export class MultiAiReviewService {
               validItems++;
             }
 
-            this.logAiCall(
+            await this.logAiCall(
               resolvedModel,
               promptVersion,
               systemPrompt,
@@ -330,7 +332,7 @@ export class MultiAiReviewService {
               validItems > 0,
               validItems === 0 ? 'Không có item hợp lệ trong batch' : null,
             );
-            this.repo.addReviewCall({
+            await this.repo.addReviewCall({
               roundId,
               provider: cfg.name,
               model: resolvedModel,
@@ -353,7 +355,7 @@ export class MultiAiReviewService {
             }
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
-            this.logAiCall(
+            await this.logAiCall(
               resolvedModel,
               promptVersion,
               systemPrompt,
@@ -362,7 +364,7 @@ export class MultiAiReviewService {
               false,
               msg,
             );
-            this.repo.addReviewCall({
+            await this.repo.addReviewCall({
               roundId,
               provider: cfg.name,
               model: resolvedModel,
@@ -386,7 +388,7 @@ export class MultiAiReviewService {
     );
 
     // Recompute consensus for every candidate in this run from this round's reviews
-    const reviewsByCandidate = this.repo.reviewsForRound(roundId);
+    const reviewsByCandidate = await this.repo.reviewsForRound(roundId);
     for (const c of candidates) {
       const reviews = reviewsByCandidate.get(c.id) ?? [];
       const consensus = computeConsensus({
@@ -405,7 +407,7 @@ export class MultiAiReviewService {
         reviewersTotal: configured.length,
       });
 
-      this.repo.updateCandidateConsensus(c.id, consensus, {
+      await this.repo.updateCandidateConsensus(c.id, consensus, {
         intentAi: consensus.intent ?? c.intent.ai,
         contentTypeAi: consensus.contentType ?? c.contentType.ai,
       });
@@ -425,9 +427,9 @@ export class MultiAiReviewService {
           ? 'Chỉ có 1 provider đánh giá thành công; kết quả chưa đủ đồng thuận đa AI'
           : null;
 
-    this.repo.finishReviewRound(roundId, roundStatus, roundError);
+    await this.repo.finishReviewRound(roundId, roundStatus, roundError);
     await onProgress?.(100);
-    return this.repo.reviewRound(roundId)!;
+    return (await this.repo.reviewRound(roundId))!;
   }
 
   /** Fast local catalog-overlap pre-filter; always includes user-added manual keywords. */
@@ -488,7 +490,7 @@ export class MultiAiReviewService {
     });
   }
 
-  private logAiCall(
+  private async logAiCall(
     model: string,
     promptVersion: string,
     system: string,
@@ -496,20 +498,18 @@ export class MultiAiReviewService {
     output: string | null,
     ok: boolean,
     error: string | null,
-  ): void {
-    this.db
-      .insert(aiCalls)
-      .values({
-        task: 'competitor_candidate_review',
-        model,
-        promptVersion,
-        ruleSetVersion: null,
-        input: JSON.stringify({ system, prompt: prompt.slice(0, 4000) }),
-        output,
-        ok: ok ? 1 : 0,
-        error,
-        createdAt: new Date().toISOString(),
-      })
-      .run();
+  ): Promise<void> {
+    await this.db.collection<AiCallDoc>(CORE.aiCalls).insertOne({
+      _id: await nextId(this.db, CORE.aiCalls),
+      task: 'competitor_candidate_review',
+      model,
+      promptVersion,
+      ruleSetVersion: null,
+      input: JSON.stringify({ system, prompt: prompt.slice(0, 4000) }),
+      output,
+      ok,
+      error,
+      createdAt: new Date().toISOString(),
+    });
   }
 }

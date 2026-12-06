@@ -1,14 +1,25 @@
 import { AiCallService } from '../../core/llm/ai-call.service';
-import { fakeCatalog, memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
+import { fakeCatalog } from '../keyword-research/testing';
 import { CandidateService } from './candidate.service';
 import { CompetitorRepo } from './competitor.repo';
 import { ReferenceOutlineService } from './reference-outline.service';
 
 describe('ReferenceOutlineService', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
   it('generates multi-page options with 3 titles and strips hallucinated candidateIds and URLs', async () => {
-    const db = memoryDb();
-    const repo = new CompetitorRepo(db);
-    const run = repo.createRun({
+    const db = mongo.db;
+    const repo = new CompetitorRepo(db, mongo.client);
+    const run = await repo.createRun({
       clusterId: null,
       researchMode: 'keyword',
       clusterName: 'hộp carton',
@@ -19,7 +30,7 @@ describe('ReferenceOutlineService', () => {
       selectedUrls: ['https://rival.vn/hop-carton'],
       startedBy: 'dev@hupuna.com',
     });
-    repo.replaceSerpPages(run.id, [
+    await repo.replaceSerpPages(run.id, [
       {
         url: 'https://rival.vn/hop-carton',
         domain: 'rival.vn',
@@ -28,8 +39,8 @@ describe('ReferenceOutlineService', () => {
         position: 1,
       },
     ]);
-    new CandidateService(repo).extractForRun(run.id);
-    const candidates = repo.candidates(run.id);
+    await new CandidateService(repo).extractForRun(run.id);
+    const candidates = await repo.candidates(run.id);
     const validId = candidates[0].id;
 
     const ai = {
@@ -104,6 +115,6 @@ describe('ReferenceOutlineService', () => {
     expect(saved.outline.sections[0].evidenceUrls).toEqual([
       'https://rival.vn/hop-carton',
     ]);
-    expect(repo.referenceOutline(run.id)?.id).toBe(saved.id);
+    expect((await repo.referenceOutline(run.id))?.id).toBe(saved.id);
   });
 });

@@ -29,16 +29,16 @@ export class CandidateService {
   constructor(private readonly repo: CompetitorRepo) {}
 
   /** Extracts sourced candidates from pages + classifications + domain keywords, preserving user edits. */
-  extractForRun(runId: number): number {
-    const run = this.repo.run(runId);
+  async extractForRun(runId: number): Promise<number> {
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
-    const pages = this.repo.pages(runId);
-    const sections = this.repo.sections(runId);
+    const pages = await this.repo.pages(runId);
+    const sections = await this.repo.sections(runId);
     const classifications = new Map(
-      this.repo.classifications(runId).map((c) => [c.pageId, c]),
+      (await this.repo.classifications(runId)).map((c) => [c.pageId, c]),
     );
-    const domainKeywords = this.repo.domainKeywords(runId);
+    const domainKeywords = await this.repo.domainKeywords(runId);
 
     const sectionsByPage = new Map<
       number,
@@ -82,12 +82,12 @@ export class CandidateService {
     });
 
     const existingByKey = new Map(
-      this.repo.candidates(runId).map((c) => [c.normalizedKey, c]),
+      (await this.repo.candidates(runId)).map((c) => [c.normalizedKey, c]),
     );
 
     for (const item of extracted) {
       const prev = existingByKey.get(item.normalizedKey);
-      this.repo.upsertCandidate({
+      await this.repo.upsertCandidate({
         runId,
         normalizedKey: item.normalizedKey,
         keyword: prev
@@ -109,18 +109,18 @@ export class CandidateService {
   }
 
   /** Adds user-supplied external keywords (deduplicated against existing candidates). */
-  addManual(
+  async addManual(
     runId: number,
     input: AddManualCandidates,
     user: string,
-  ): AddManualCandidatesResult {
-    const run = this.repo.run(runId);
+  ): Promise<AddManualCandidatesResult> {
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
     const now = new Date().toISOString();
     const note = input.sourceNote?.trim() || 'Nhập tay';
     const existingByKey = new Map(
-      this.repo.candidates(runId).map((c) => [c.normalizedKey, c]),
+      (await this.repo.candidates(runId)).map((c) => [c.normalizedKey, c]),
     );
     const seenInBatch = new Set<string>();
 
@@ -178,7 +178,7 @@ export class CandidateService {
             : prev.metrics;
         const variants = [...new Set([...prev.variants, cleaned])];
 
-        this.repo.upsertCandidate({
+        await this.repo.upsertCandidate({
           runId,
           normalizedKey: key,
           keyword: prev.keyword,
@@ -205,7 +205,7 @@ export class CandidateService {
             serpPosition: null,
           },
         ];
-        this.repo.upsertCandidate({
+        await this.repo.upsertCandidate({
           runId,
           normalizedKey: key,
           keyword: aiField(cleaned),

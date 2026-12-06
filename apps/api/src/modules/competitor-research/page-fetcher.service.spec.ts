@@ -6,7 +6,7 @@ import {
   isPrivateIp,
   PageFetcherService,
 } from './page-fetcher.service';
-import { memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
 import { CompetitorRepo } from './competitor.repo';
 
 describe('PageFetcherService extraction', () => {
@@ -62,6 +62,16 @@ describe('PageFetcherService extraction', () => {
 });
 
 describe('PageFetcherService crawl outcomes', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
   const createRun = (repo: CompetitorRepo, urls: string | string[]) =>
     repo.createRun({
       clusterId: 12,
@@ -75,8 +85,8 @@ describe('PageFetcherService crawl outcomes', () => {
     });
 
   it('stores a normal public HTML result and sections', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createRun(repo, 'https://93.184.216.34/page');
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createRun(repo, 'https://93.184.216.34/page');
     const fetchImpl = jest.fn(async (input: string | URL | Request) => {
       const url = String(input);
       if (url.endsWith('/robots.txt')) {
@@ -102,12 +112,12 @@ describe('PageFetcherService crawl outcomes', () => {
   });
 
   it('crawls up to 20 URLs in bounded batches and reports progress', async () => {
-    const repo = new CompetitorRepo(memoryDb());
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
     const urls = Array.from(
       { length: 21 },
       (_, index) => `https://93.184.216.34/page-${index}`,
     );
-    const run = createRun(repo, urls);
+    const run = await createRun(repo, urls);
     const fetchImpl = jest.fn(async (input: string | URL | Request) => {
       if (String(input).endsWith('/robots.txt'))
         return new Response('', { status: 200 });
@@ -131,8 +141,8 @@ describe('PageFetcherService crawl outcomes', () => {
   });
 
   it('marks HTTP and timeout/redirect-like errors on the page only', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createRun(repo, 'https://93.184.216.34/missing');
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createRun(repo, 'https://93.184.216.34/missing');
     const fetchImpl = jest.fn(async (input: string | URL | Request) => {
       if (String(input).endsWith('/robots.txt'))
         return new Response('', { status: 200 });

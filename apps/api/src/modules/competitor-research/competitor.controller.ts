@@ -74,7 +74,10 @@ export class CompetitorController {
   }
 
   @Get('runs')
-  runs(@Query('limit') limitText = '20', @Query('offset') offsetText = '0') {
+  async runs(
+    @Query('limit') limitText = '20',
+    @Query('offset') offsetText = '0',
+  ) {
     const limit = Number(limitText);
     const offset = Number(offsetText);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
@@ -82,14 +85,14 @@ export class CompetitorController {
     if (!Number.isInteger(offset) || offset < 0)
       throw new BadRequestException('offset phải là số nguyên không âm');
     return CompetitorRunsResponseSchema.parse(
-      this.service.runsPage(limit, offset),
+      await this.service.runsPage(limit, offset),
     );
   }
 
   @Post('runs/:id/serp')
   async discover(@Param('id', ParseIntPipe) id: number) {
-    const previous = this.service.detail(id);
-    this.service.beginSerp(id);
+    const previous = await this.service.detail(id);
+    await this.service.beginSerp(id);
 
     const jobId = randomUUID();
     try {
@@ -104,7 +107,7 @@ export class CompetitorController {
         },
       );
     } catch (error) {
-      this.service.restoreStatus(id, previous.status);
+      await this.service.restoreStatus(id, previous.status);
       throw error;
     }
     return { jobId, runId: id } satisfies CreateJobResponse & { runId: number };
@@ -116,7 +119,7 @@ export class CompetitorController {
       throw new BadRequestException(
         'Cần cấu hình DATAFORSEO_LOGIN và DATAFORSEO_PASSWORD trong apps/api/.env',
       );
-    const previousStatus = this.service.beginDomainKeywords(id);
+    const previousStatus = await this.service.beginDomainKeywords(id);
     const jobId = randomUUID();
     try {
       await this.queue.add(
@@ -129,7 +132,7 @@ export class CompetitorController {
         },
       );
     } catch (error) {
-      this.service.restoreStatus(id, previousStatus);
+      await this.service.restoreStatus(id, previousStatus);
       throw error;
     }
     return { jobId } satisfies CreateJobResponse;
@@ -137,7 +140,7 @@ export class CompetitorController {
 
   @Post('runs/:id/select')
   async select(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
-    const run = this.service.selectPages(
+    const run = await this.service.selectPages(
       id,
       parse(SelectCompetitorPagesSchema, body),
     );
@@ -169,29 +172,29 @@ export class CompetitorController {
   }
 
   @Get('runs/:id/serp')
-  serp(@Param('id', ParseIntPipe) id: number) {
-    return SerpDiscoveryItemSchema.array().parse(this.service.serp(id));
+  async serp(@Param('id', ParseIntPipe) id: number) {
+    return SerpDiscoveryItemSchema.array().parse(await this.service.serp(id));
   }
 
   @Get('runs/:id/domain-keywords')
-  domainKeywordsResult(@Param('id', ParseIntPipe) id: number) {
+  async domainKeywordsResult(@Param('id', ParseIntPipe) id: number) {
     return CompetitorDomainKeywordSchema.array().parse(
-      this.service.domainKeywords(id),
+      await this.service.domainKeywords(id),
     );
   }
 
   @Get('runs/:id/competitors')
-  competitors(@Param('id', ParseIntPipe) id: number) {
-    const run = this.service.detail(id);
+  async competitors(@Param('id', ParseIntPipe) id: number) {
+    const run = await this.service.detail(id);
     const selected = new Set(run.selectedUrls);
     return CompetitorPageSchema.array().parse(
-      this.service.pages(id).filter((page) => selected.has(page.url)),
+      (await this.service.pages(id)).filter((page) => selected.has(page.url)),
     );
   }
 
   @Get('runs/:id/pages')
-  pages(@Param('id', ParseIntPipe) id: number) {
-    return CompetitorPageSchema.array().parse(this.service.pages(id));
+  async pages(@Param('id', ParseIntPipe) id: number) {
+    return CompetitorPageSchema.array().parse(await this.service.pages(id));
   }
 
   @Post('runs/:id/comparison')
@@ -256,23 +259,23 @@ export class CompetitorController {
   }
 
   @Post('runs/:id/candidates/extract')
-  extractCandidates(
+  async extractCandidates(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() _user: string,
   ) {
     void _user;
-    const extracted = this.candidateService.extractForRun(id);
+    const extracted = await this.candidateService.extractForRun(id);
     return { runId: id, extracted };
   }
 
   @Post('runs/:id/candidates/manual')
-  addManualCandidates(
+  async addManualCandidates(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: unknown,
     @CurrentUser() user: string,
   ) {
     return AddManualCandidatesResultSchema.parse(
-      this.candidateService.addManual(
+      await this.candidateService.addManual(
         id,
         parse(AddManualCandidatesSchema, body),
         user,
@@ -307,8 +310,8 @@ export class CompetitorController {
   }
 
   @Get('runs/:id/review-estimate')
-  reviewEstimate(@Param('id', ParseIntPipe) id: number) {
-    return ReviewEstimateSchema.parse(this.multiAiReview.estimate(id));
+  async reviewEstimate(@Param('id', ParseIntPipe) id: number) {
+    return ReviewEstimateSchema.parse(await this.multiAiReview.estimate(id));
   }
 
   @Post('runs/:id/reviews')
@@ -318,18 +321,18 @@ export class CompetitorController {
     @CurrentUser() user: string,
   ) {
     parse(StartReviewSchema, body);
-    const estimate = this.multiAiReview.estimate(id);
+    const estimate = await this.multiAiReview.estimate(id);
     if (estimate.providers.length === 0)
       throw new BadRequestException(estimate.warning);
     if (estimate.candidateCount === 0)
       throw new BadRequestException(
         'Chưa có từ khóa ứng viên nào để AI đánh giá',
       );
-    const active = this.repo.activeReviewRound(id);
+    const active = await this.repo.activeReviewRound(id);
     if (active)
       throw new ConflictException('Đang có lượt đánh giá AI chạy cho run này');
 
-    const round = this.repo.createReviewRound({
+    const round = await this.repo.createReviewRound({
       runId: id,
       providers: estimate.providers,
       candidateCount: estimate.candidateCount,
@@ -348,7 +351,7 @@ export class CompetitorController {
         },
       );
     } catch (error) {
-      this.repo.finishReviewRound(
+      await this.repo.finishReviewRound(
         round.id,
         'failed',
         error instanceof Error
@@ -361,8 +364,8 @@ export class CompetitorController {
   }
 
   @Get('runs/:id/reviews/latest')
-  latestReview(@Param('id', ParseIntPipe) id: number) {
-    this.service.detail(id);
+  async latestReview(@Param('id', ParseIntPipe) id: number) {
+    await this.service.detail(id);
     return this.repo.latestReviewRound(id);
   }
 
@@ -372,8 +375,8 @@ export class CompetitorController {
   }
 
   @Get('runs/:id/reference-outline')
-  getReferenceOutline(@Param('id', ParseIntPipe) id: number) {
-    this.service.detail(id);
+  async getReferenceOutline(@Param('id', ParseIntPipe) id: number) {
+    await this.service.detail(id);
     return this.repo.referenceOutline(id);
   }
 
@@ -383,8 +386,8 @@ export class CompetitorController {
     @CurrentUser() _user: string,
   ) {
     void _user;
-    this.service.detail(id);
-    if (this.repo.candidates(id).length === 0)
+    await this.service.detail(id);
+    if ((await this.repo.candidates(id)).length === 0)
       throw new BadRequestException(
         'Chưa có từ khóa ứng viên để tổng hợp dàn ý tham khảo',
       );

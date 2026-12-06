@@ -14,11 +14,11 @@ import {
   effective,
   type ReferenceOutlineDto,
 } from '@seo/shared';
-import { desc, eq } from 'drizzle-orm';
+import type { Db } from 'mongodb';
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
-import { DB, type Db } from '../../core/db/db.module';
-import { aiCalls } from '../../core/db/schema';
+import { CORE, type AiCallDoc } from '../../core/db/collections';
+import { MONGO } from '../../core/db/mongo.module';
 import { AiCallService } from '../../core/llm/ai-call.service';
 import { CompetitorRepo } from './competitor.repo';
 
@@ -58,17 +58,17 @@ export class ReferenceOutlineService {
     private readonly repo: CompetitorRepo,
     private readonly ai: AiCallService,
     private readonly catalog: CatalogService,
-    @Inject(DB) private readonly db: Db,
+    @Inject(MONGO) private readonly db: Db,
   ) {}
 
   async generate(
     runId: number,
     roundId?: number | null,
   ): Promise<ReferenceOutlineDto> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
-    const allCandidates = this.repo.candidates(runId);
+    const allCandidates = await this.repo.candidates(runId);
     if (allCandidates.length === 0)
       throw new BadRequestException(
         'Chưa có từ khóa ứng viên để tổng hợp dàn ý tham khảo',
@@ -96,14 +96,14 @@ export class ReferenceOutlineService {
 
     const allowedCandidateIds = new Set(allCandidates.map((c) => c.id));
     const allowedUrls = new Set<string>([
-      ...this.repo.pages(runId).map((p) => p.url),
-      ...this.repo.domainKeywords(runId).map((dk) => dk.url),
+      ...(await this.repo.pages(runId)).map((p) => p.url),
+      ...(await this.repo.domainKeywords(runId)).map((dk) => dk.url),
       ...allCandidates.flatMap((c) =>
         c.evidence.map((e) => e.url).filter((u): u is string => Boolean(u)),
       ),
     ]);
 
-    const comparisonRow = this.repo.comparison(runId);
+    const comparisonRow = await this.repo.comparison(runId);
     const topics =
       comparisonRow &&
       Array.isArray((comparisonRow.result as { topics?: unknown }).topics)
@@ -191,17 +191,17 @@ export class ReferenceOutlineService {
       options: sanitizedOptions,
     });
 
-    const latestCall = this.db
-      .select()
-      .from(aiCalls)
-      .where(eq(aiCalls.task, 'competitor_reference_outline'))
-      .orderBy(desc(aiCalls.id))
+    const latestCall = await this.db
+      .collection<AiCallDoc>(CORE.aiCalls)
+      .find({ task: 'competitor_reference_outline' })
+      .sort({ _id: -1 })
       .limit(1)
-      .get();
+      .next();
 
-    const saved = this.repo.saveReferenceOutline({
+    const saved = await this.repo.saveReferenceOutline({
       runId,
-      roundId: roundId ?? this.repo.latestReviewRound(runId)?.id ?? null,
+      roundId:
+        roundId ?? (await this.repo.latestReviewRound(runId))?.id ?? null,
       outline: sanitized,
       model: latestCall?.model ?? 'ai',
       promptVersion,

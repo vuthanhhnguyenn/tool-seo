@@ -114,7 +114,7 @@ export class DomainKeywordsService {
   }
 
   async analyzeRun(runId: number): Promise<void> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
     if (run.researchMode !== 'domain')
       throw new Error('Run này không phải nghiên cứu theo domain');
@@ -126,7 +126,7 @@ export class DomainKeywordsService {
     const target = normalizeCompetitorDomain(run.focusKeyword);
     const keywords = await this.fetchRankedKeywords(target);
     const fetchedAt = new Date().toISOString();
-    this.repo.replaceDomainKeywords(
+    await this.repo.replaceDomainKeywords(
       runId,
       keywords.map((item) => ({
         keyword: item.keyword_data.keyword,
@@ -141,7 +141,7 @@ export class DomainKeywordsService {
         fetchedAt,
       })),
     );
-    this.repo.setStatus(runId, 'done');
+    await this.repo.setStatus(runId, 'done');
   }
 
   private async fetchRankedKeywords(target: string) {

@@ -317,12 +317,12 @@ export class PageFetcherService {
     runId: number,
     onProgress?: (completed: number, total: number) => void | Promise<void>,
   ): Promise<CrawlResult[]> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
     const urls = run.selectedUrls.slice(0, MAX_SELECTED_URLS);
     if (urls.length < 1) throw new Error('Chưa chọn URL đối thủ');
 
-    this.repo.setStatus(runId, 'crawling');
+    await this.repo.setStatus(runId, 'crawling');
     const results: CrawlResult[] = [];
     for (let start = 0; start < urls.length; start += CRAWL_CONCURRENT) {
       const batch = urls.slice(start, start + CRAWL_CONCURRENT);
@@ -337,7 +337,7 @@ export class PageFetcherService {
     }
 
     const successes = results.filter((result) => !result.crawlError).length;
-    this.repo.setStatus(
+    await this.repo.setStatus(
       runId,
       successes === 0
         ? 'partial'
@@ -402,7 +402,7 @@ export class PageFetcherService {
         fetchedAt,
         sections: extracted.sections,
       };
-      this.repo.saveCrawl(runId, url, result);
+      await this.repo.saveCrawl(runId, url, result);
       return result;
     } catch (error) {
       const result: CrawlResult = {
@@ -418,8 +418,8 @@ export class PageFetcherService {
         fetchedAt,
         sections: [],
       };
-      this.repo.saveCrawl(runId, url, result);
-      this.repo.addNote(runId, `Crawl lỗi "${url}": ${result.crawlError}`);
+      await this.repo.saveCrawl(runId, url, result);
+      await this.repo.addNote(runId, `Crawl lỗi "${url}": ${result.crawlError}`);
       return result;
     }
   }

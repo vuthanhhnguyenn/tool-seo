@@ -1,6 +1,6 @@
 import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
 import type { Queue } from 'bullmq';
-import { memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
 import { CandidateService } from './candidate.service';
 import { ComparisonService } from './comparison.service';
 import {
@@ -65,9 +65,19 @@ function makeProcessor(overrides: {
 }
 
 describe('CompetitorProcessor', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
   it('runs SERP discovery and updates progress', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = repo.createRun({
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await repo.createRun({
       clusterId: 12,
       clusterName: 'Màng PE',
       intent: 'commercial',
@@ -95,8 +105,8 @@ describe('CompetitorProcessor', () => {
   });
 
   it('rejects invalid selection count', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = repo.createRun({
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await repo.createRun({
       clusterId: 12,
       clusterName: 'Màng PE',
       intent: 'commercial',
@@ -114,12 +124,12 @@ describe('CompetitorProcessor', () => {
   });
 
   it('crawls 20 pages, classifies each page, and extracts sourced candidates', async () => {
-    const repo = new CompetitorRepo(memoryDb());
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
     const urls = Array.from(
       { length: MAX_COMPETITOR_URLS_PER_RUN },
       (_, index) => `https://example.com/page-${index}`,
     );
-    const run = repo.createRun({
+    const run = await repo.createRun({
       clusterId: 12,
       clusterName: 'Màng PE',
       intent: 'commercial',
@@ -142,7 +152,7 @@ describe('CompetitorProcessor', () => {
         crawlRun: jest.fn(async (_runId, onProgress) => {
           await onProgress?.(10, 20);
           await onProgress?.(20, 20);
-          repo.setStatus(run.id, 'done');
+          await repo.setStatus(run.id, 'done');
           return [];
         }),
       },
@@ -156,13 +166,13 @@ describe('CompetitorProcessor', () => {
     expect(pageClassifier.classifyRun).toHaveBeenCalledWith(run.id);
     expect(candidateService.extractForRun).toHaveBeenCalledWith(run.id);
     expect(comparison.compare).toHaveBeenCalledWith(run.id);
-    expect(repo.run(run.id)?.status).toBe('done');
+    expect((await repo.run(run.id))?.status).toBe('done');
     expect(job.updateProgress).toHaveBeenLastCalledWith(100);
   });
 
   it('automatically queues extraction for the top 20 SERP pages', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = repo.createRun({
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await repo.createRun({
       clusterId: null,
       researchMode: 'keyword',
       clusterName: 'màng pe',
@@ -173,7 +183,7 @@ describe('CompetitorProcessor', () => {
       selectedUrls: [],
       startedBy: 'dev',
     });
-    repo.replaceSerpPages(
+    await repo.replaceSerpPages(
       run.id,
       Array.from({ length: MAX_COMPETITOR_URLS_PER_RUN + 2 }, (_, index) => ({
         url: `https://example.com/page-${index + 1}`,
@@ -205,8 +215,8 @@ describe('CompetitorProcessor', () => {
   });
 
   it('runs domain keyword discovery and extracts candidates from DataForSEO results', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = repo.createRun({
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await repo.createRun({
       clusterId: null,
       researchMode: 'domain',
       clusterName: 'example.com',
@@ -219,7 +229,7 @@ describe('CompetitorProcessor', () => {
     });
     const domainKeywords = {
       analyzeRun: jest.fn(async (id: number) => {
-        repo.setStatus(id, 'done');
+        await repo.setStatus(id, 'done');
       }),
     };
     const candidateService = { extractForRun: jest.fn().mockReturnValue(10) };
@@ -233,8 +243,8 @@ describe('CompetitorProcessor', () => {
   });
 
   it('runs multi-AI review step and marks round failed on unexpected error', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = repo.createRun({
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await repo.createRun({
       clusterId: null,
       researchMode: 'keyword',
       clusterName: 'hộp carton',
@@ -245,7 +255,7 @@ describe('CompetitorProcessor', () => {
       selectedUrls: [],
       startedBy: 'dev',
     });
-    const round = repo.createReviewRound({
+    const round = await repo.createReviewRound({
       runId: run.id,
       providers: [{ name: 'claude', model: 'lite' }],
       candidateCount: 1,
@@ -264,7 +274,7 @@ describe('CompetitorProcessor', () => {
         fakeJob({ runId: run.id, step: 'review', roundId: round.id }),
       ),
     ).rejects.toThrow('Review boom');
-    expect(repo.reviewRound(round.id)?.status).toBe('failed');
-    expect(repo.run(run.id)?.status).toBe('done'); // run itself stays intact
+    expect((await repo.reviewRound(round.id))?.status).toBe('failed');
+    expect((await repo.run(run.id))?.status).toBe('done'); // run itself stays intact
   });
 });

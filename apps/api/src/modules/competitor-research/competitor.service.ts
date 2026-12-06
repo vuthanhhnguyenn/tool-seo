@@ -96,7 +96,7 @@ export class CompetitorService {
       );
     const handoff = await this.handoff.get(input.clusterId);
 
-    const row = this.repo.createRun({
+    const row = await this.repo.createRun({
       clusterId: input.clusterId,
       clusterName: handoff.name,
       intent: handoff.intent,
@@ -109,17 +109,17 @@ export class CompetitorService {
     return toDto(row);
   }
 
-  createDirect(
+  async createDirect(
     input: CreateDirectCompetitorRun,
     startedBy: string,
-  ): CompetitorRunDto {
+  ): Promise<CompetitorRunDto> {
     const selectedUrls: string[] = [];
     const query =
       input.mode === 'domain'
         ? normalizeCompetitorDomain(input.query)
         : input.query;
 
-    const row = this.repo.createRun({
+    const row = await this.repo.createRun({
       clusterId: null,
       researchMode: input.mode,
       clusterName: query,
@@ -133,8 +133,8 @@ export class CompetitorService {
     return toDto(row);
   }
 
-  beginSerp(id: number): CompetitorRunDto {
-    const run = this.repo.run(id);
+  async beginSerp(id: number): Promise<CompetitorRunDto> {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     if (run.researchMode === 'domain')
       throw new BadRequestException(
@@ -147,11 +147,13 @@ export class CompetitorService {
       run.status === 'analyzing'
     )
       throw new ConflictException('Lượt đối thủ đang được xử lý');
-    return toDto(this.repo.setStatus(id, 'serp_loading')!);
+    return toDto((await this.repo.setStatus(id, 'serp_loading'))!);
   }
 
-  beginDomainKeywords(id: number): CompetitorRunRow['status'] {
-    const run = this.repo.run(id);
+  async beginDomainKeywords(
+    id: number,
+  ): Promise<CompetitorRunRow['status']> {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     if (run.researchMode !== 'domain')
       throw new BadRequestException(
@@ -165,22 +167,22 @@ export class CompetitorService {
     )
       throw new ConflictException('Lượt đối thủ đang được xử lý');
 
-    this.repo.setStatus(id, 'domain_loading');
+    await this.repo.setStatus(id, 'domain_loading');
     return run.status;
   }
 
-  runs(): CompetitorRunDto[] {
-    return this.repo.runs().map(toDto);
+  async runs(): Promise<CompetitorRunDto[]> {
+    return (await this.repo.runs()).map(toDto);
   }
 
-  detail(id: number): CompetitorRunDto {
-    const row = this.repo.run(id);
+  async detail(id: number): Promise<CompetitorRunDto> {
+    const row = await this.repo.run(id);
     if (!row) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     return toDto(row);
   }
 
-  runsPage(limit: number, offset: number) {
-    const result = this.repo.runsPage(limit, offset);
+  async runsPage(limit: number, offset: number) {
+    const result = await this.repo.runsPage(limit, offset);
     return {
       items: result.items.map(toDto),
       total: result.total,
@@ -189,11 +191,10 @@ export class CompetitorService {
     };
   }
 
-  serp(id: number) {
-    const run = this.repo.run(id);
+  async serp(id: number) {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
-    return this.repo
-      .pages(id)
+    return (await this.repo.pages(id))
       .map((page) => ({
         url: page.url,
         normalizedUrl: normalizeUrl(page.url),
@@ -205,10 +206,10 @@ export class CompetitorService {
       .filter((item) => item.position > 0);
   }
 
-  pages(id: number) {
-    const run = this.repo.run(id);
+  async pages(id: number) {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
-    return this.repo.pages(id).map((page) =>
+    return (await this.repo.pages(id)).map((page) =>
       CompetitorPageSchema.parse({
         ...page,
         metaDescription: page.metaDescription,
@@ -216,27 +217,27 @@ export class CompetitorService {
     );
   }
 
-  domainKeywords(id: number) {
-    const run = this.repo.run(id);
+  async domainKeywords(id: number) {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
-    return this.repo
-      .domainKeywords(id)
-      .map((item) => CompetitorDomainKeywordSchema.parse(item));
+    return (await this.repo.domainKeywords(id)).map((item) =>
+      CompetitorDomainKeywordSchema.parse(item),
+    );
   }
 
-  reportDetail(id: number) {
-    const run = this.detail(id);
-    const pages = this.repo
-      .pages(id)
-      .map((page) => CompetitorPageSchema.parse({ ...page }));
-    const sections = this.repo
-      .sections(id)
-      .map((section) => CompetitorSectionSchema.parse(section));
-    const comparisonRow = this.repo.comparison(id);
+  async reportDetail(id: number) {
+    const run = await this.detail(id);
+    const pages = (await this.repo.pages(id)).map((page) =>
+      CompetitorPageSchema.parse({ ...page }),
+    );
+    const sections = (await this.repo.sections(id)).map((section) =>
+      CompetitorSectionSchema.parse(section),
+    );
+    const comparisonRow = await this.repo.comparison(id);
     const comparison = comparisonRow
       ? CompetitorComparisonSchema.parse(comparisonRow.result)
       : null;
-    const insightRow = this.repo.insight(id);
+    const insightRow = await this.repo.insight(id);
     const insight = insightRow
       ? CompetitorInsightDtoSchema.parse({
           id: insightRow.id,
@@ -254,8 +255,8 @@ export class CompetitorService {
       : null;
     return CompetitorReportDetailSchema.parse({
       run,
-      serpResults: this.serp(id),
-      domainKeywords: this.domainKeywords(id),
+      serpResults: await this.serp(id),
+      domainKeywords: await this.domainKeywords(id),
       pages,
       sections,
       comparison,
@@ -263,11 +264,11 @@ export class CompetitorService {
     });
   }
 
-  outlineHandoff(id: number) {
-    const run = this.repo.run(id);
+  async outlineHandoff(id: number) {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
-    const comparisonRow = this.repo.comparison(id);
-    const insightRow = this.repo.insight(id);
+    const comparisonRow = await this.repo.comparison(id);
+    const insightRow = await this.repo.insight(id);
     if (!comparisonRow && !insightRow)
       throw new ConflictException(
         'Run chưa có comparison hoặc AI insight để tạo handoff',
@@ -292,8 +293,7 @@ export class CompetitorService {
         })
       : null;
     const effectiveInsight = insight?.edited ?? insight?.ai;
-    const sources = this.repo
-      .pages(id)
+    const sources = (await this.repo.pages(id))
       .filter((page) => !page.crawlError)
       .map((page) => ({ url: page.url, title: page.title }));
     return CompetitorOutlineHandoffSchema.parse({
@@ -319,8 +319,8 @@ export class CompetitorService {
     });
   }
 
-  rerun(id: number, input: RerunCompetitorAnalysis) {
-    const run = this.repo.run(id);
+  async rerun(id: number, input: RerunCompetitorAnalysis) {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     if (
       run.status === 'serp_loading' ||
@@ -329,22 +329,22 @@ export class CompetitorService {
       run.status === 'analyzing'
     )
       throw new ConflictException('Lượt đối thủ đang được xử lý');
-    const lost = this.repo.lostEditableData(id);
+    const lost = await this.repo.lostEditableData(id);
     if (lost > 0 && !input.confirm)
       throw new ConflictException({
         code: 'EDITED_DATA_WOULD_BE_LOST',
         message: `Chạy lại sẽ mất ${lost} insight đã chỉnh sửa`,
         lostEditableData: lost,
       });
-    this.repo.prepareRerun(id);
+    await this.repo.prepareRerun(id);
     return this.detail(id);
   }
 
-  restoreStatus(
+  async restoreStatus(
     id: number,
     status: CompetitorRunRow['status'],
-  ): CompetitorRunDto {
-    const row = this.repo.setStatus(id, status);
+  ): Promise<CompetitorRunDto> {
+    const row = await this.repo.setStatus(id, status);
     if (!row) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     return toDto(row);
   }
@@ -355,8 +355,11 @@ export class CompetitorService {
       .then((result) => SerpDiscoverySchema.parse(result));
   }
 
-  selectPages(id: number, input: SelectCompetitorPages): CompetitorRunDto {
-    const run = this.repo.run(id);
+  async selectPages(
+    id: number,
+    input: SelectCompetitorPages,
+  ): Promise<CompetitorRunDto> {
+    const run = await this.repo.run(id);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     if (run.researchMode === 'domain')
       throw new BadRequestException(
@@ -367,7 +370,7 @@ export class CompetitorService {
     if (run.status === 'queued')
       throw new ConflictException('Đã có job chọn trang đang chờ xử lý');
 
-    const available = new Set(this.repo.serpUrls(id));
+    const available = new Set(await this.repo.serpUrls(id));
     const missing = input.urls.filter((url) => !available.has(url));
     if (missing.length > 0)
       throw new BadRequestException(
@@ -378,22 +381,22 @@ export class CompetitorService {
     if (unique.length !== input.urls.length)
       throw new BadRequestException('Danh sách URL bị trùng');
 
-    return toDto(this.repo.setSelectedUrls(id, unique)!);
+    return toDto((await this.repo.setSelectedUrls(id, unique))!);
   }
 
-  workspace(id: number): CompetitorWorkspace {
-    const run = this.detail(id);
-    const pages = this.repo
-      .pages(id)
-      .map((page) => CompetitorPageSchema.parse({ ...page }));
-    const sections = this.repo
-      .sections(id)
-      .map((section) => CompetitorSectionSchema.parse(section));
-    const classifications = this.repo
-      .classifications(id)
-      .map((cls) => PageClassificationSchema.parse(cls));
-    const latestRound = this.repo.latestReviewRound(id);
-    const candidates = this.repo.candidates(id);
+  async workspace(id: number): Promise<CompetitorWorkspace> {
+    const run = await this.detail(id);
+    const pages = (await this.repo.pages(id)).map((page) =>
+      CompetitorPageSchema.parse({ ...page }),
+    );
+    const sections = (await this.repo.sections(id)).map((section) =>
+      CompetitorSectionSchema.parse(section),
+    );
+    const classifications = (await this.repo.classifications(id)).map((cls) =>
+      PageClassificationSchema.parse(cls),
+    );
+    const latestRound = await this.repo.latestReviewRound(id);
+    const candidates = await this.repo.candidates(id);
 
     const approved = candidates.filter(
       (c) => effective(c.decision) === 'approved',
@@ -410,13 +413,13 @@ export class CompetitorService {
 
     return CompetitorWorkspaceSchema.parse({
       run,
-      serpResults: this.serp(id),
-      domainKeywords: this.domainKeywords(id),
+      serpResults: await this.serp(id),
+      domainKeywords: await this.domainKeywords(id),
       pages,
       sections,
       classifications,
       latestRound,
-      referenceOutline: this.repo.referenceOutline(id),
+      referenceOutline: await this.repo.referenceOutline(id),
       candidateStats: {
         total: candidates.length,
         approved,
@@ -427,26 +430,29 @@ export class CompetitorService {
     });
   }
 
-  editClassification(
+  async editClassification(
     pageId: number,
     edit: PageClassificationEdit,
     user: string,
-  ): PageClassificationDto {
-    const existing = this.repo.classificationByPageId(pageId);
+  ): Promise<PageClassificationDto> {
+    const existing = await this.repo.classificationByPageId(pageId);
     if (!existing)
       throw new NotFoundException(`Chưa có phân loại cho trang ${pageId}`);
     const reset = edit.reset ?? false;
-    const updated = this.repo.updateClassification(pageId, {
+    const updated = await this.repo.updateClassification(pageId, {
       kind: applyEdit(existing.kind, edit.kind, reset, user),
       intent: applyEdit(existing.intent, edit.intent, reset, user),
     });
     return PageClassificationSchema.parse(updated);
   }
 
-  listCandidates(runId: number, query: CandidateListQuery): CandidateList {
-    this.detail(runId);
-    const latestRound = this.repo.latestReviewRound(runId);
-    const all = this.repo.candidates(runId);
+  async listCandidates(
+    runId: number,
+    query: CandidateListQuery,
+  ): Promise<CandidateList> {
+    await this.detail(runId);
+    const latestRound = await this.repo.latestReviewRound(runId);
+    const all = await this.repo.candidates(runId);
 
     const filtered = all.filter((c) => {
       if (query.decision && effective(c.decision) !== query.decision)
@@ -476,7 +482,7 @@ export class CompetitorService {
     });
 
     const slice = filtered.slice(query.offset, query.offset + query.limit);
-    const reviewsMap = this.repo.reviewsForCandidates(
+    const reviewsMap = await this.repo.reviewsForCandidates(
       slice.map((c) => c.id),
       latestRound?.id,
     );
@@ -492,16 +498,16 @@ export class CompetitorService {
     });
   }
 
-  editCandidate(
+  async editCandidate(
     id: number,
     edit: CandidateEdit,
     user: string,
-  ): KeywordCandidateDto {
-    const existing = this.repo.candidateById(id);
+  ): Promise<KeywordCandidateDto> {
+    const existing = await this.repo.candidateById(id);
     if (!existing)
       throw new NotFoundException(`Không có từ khóa ứng viên ${id}`);
     const reset = edit.reset ?? false;
-    const updated = this.repo.updateCandidate(id, {
+    const updated = (await this.repo.updateCandidate(id, {
       keyword: applyEdit(existing.keyword, edit.keyword, reset, user),
       intent: applyEdit(existing.intent, edit.intent, reset, user),
       contentType: applyEdit(
@@ -511,22 +517,24 @@ export class CompetitorService {
         user,
       ),
       decision: applyEdit(existing.decision, edit.decision, reset, user),
-    })!;
-    const latestRound = this.repo.latestReviewRound(updated.runId);
+    }))!;
+    const latestRound = await this.repo.latestReviewRound(updated.runId);
     const reviews =
-      this.repo
-        .reviewsForCandidates([updated.id], latestRound?.id)
-        .get(updated.id) ?? [];
+      (await this.repo.reviewsForCandidates([updated.id], latestRound?.id)).get(
+        updated.id,
+      ) ?? [];
     return KeywordCandidateSchema.parse({ ...updated, reviews });
   }
 
-  bulkDecision(
+  async bulkDecision(
     runId: number,
     input: CandidateBulkDecision,
     user: string,
-  ): { updated: number } {
-    this.detail(runId);
-    const byId = new Map(this.repo.candidates(runId).map((c) => [c.id, c]));
+  ): Promise<{ updated: number }> {
+    await this.detail(runId);
+    const byId = new Map(
+      (await this.repo.candidates(runId)).map((c) => [c.id, c]),
+    );
     const missing = input.ids.filter((id) => !byId.has(id));
     if (missing.length > 0)
       throw new BadRequestException(
@@ -534,7 +542,7 @@ export class CompetitorService {
       );
     for (const id of input.ids) {
       const existing = byId.get(id)!;
-      this.repo.updateCandidate(id, {
+      await this.repo.updateCandidate(id, {
         decision: applyEdit(existing.decision, input.decision, false, user),
       });
     }
@@ -542,11 +550,13 @@ export class CompetitorService {
   }
 
   /** Strictly returns only user-approved keywords + traceable evidence/metrics for future outline step. */
-  approvedKeywordsHandoff(runId: number): ApprovedKeywordHandoff {
-    const run = this.detail(runId);
-    const approved = this.repo
-      .candidates(runId)
-      .filter((c) => effective(c.decision) === 'approved');
+  async approvedKeywordsHandoff(
+    runId: number,
+  ): Promise<ApprovedKeywordHandoff> {
+    const run = await this.detail(runId);
+    const approved = (await this.repo.candidates(runId)).filter(
+      (c) => effective(c.decision) === 'approved',
+    );
 
     return ApprovedKeywordHandoffSchema.parse({
       runId: run.id,

@@ -1,10 +1,20 @@
 import { SearchError } from '../../core/search/geekflare.client';
 import { SerpService } from '../../core/search/serp.service';
-import { memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
 import { CompetitorRepo } from './competitor.repo';
 import { SerpDiscoveryService } from './serp-discovery.service';
 
 describe('SerpDiscoveryService', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
   const createRun = (repo: CompetitorRepo) =>
     repo.createRun({
       clusterId: 12,
@@ -18,8 +28,8 @@ describe('SerpDiscoveryService', () => {
     });
 
   it('normalizes organic SERP pages and marks cache hits', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createRun(repo);
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createRun(repo);
     const serp = {
       get: jest.fn().mockResolvedValue({
         cached: true,
@@ -47,12 +57,12 @@ describe('SerpDiscoveryService', () => {
       snippet: 'Thông tin',
       position: 1,
     });
-    expect(repo.run(run.id)?.status).toBe('awaiting_selection');
+    expect((await repo.run(run.id))?.status).toBe('awaiting_selection');
   });
 
   it('does not leave a run searching and reports empty SERP', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createRun(repo);
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createRun(repo);
     const serp = {
       get: jest.fn().mockResolvedValue({
         cached: false,
@@ -62,7 +72,7 @@ describe('SerpDiscoveryService', () => {
     } as unknown as SerpService;
 
     await new SerpDiscoveryService(repo, serp).discover(run.id);
-    expect(repo.run(run.id)).toMatchObject({
+    expect(await repo.run(run.id)).toMatchObject({
       status: 'partial',
       notes: ['SERP không trả kết quả organic'],
     });
@@ -72,8 +82,8 @@ describe('SerpDiscoveryService', () => {
     ['NO_CREDIT', 'Đã hết điểm Geekflare'],
     ['NO_KEY', 'Chưa cấu hình GEEKFLARE_API_KEY'],
   ] as const)('marks %s provider errors as failed', async (code, message) => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createRun(repo);
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createRun(repo);
     const serp = {
       get: jest.fn().mockRejectedValue(new SearchError(code, message)),
     } as unknown as SerpService;
@@ -81,15 +91,15 @@ describe('SerpDiscoveryService', () => {
     await expect(
       new SerpDiscoveryService(repo, serp).discover(run.id),
     ).rejects.toBeInstanceOf(SearchError);
-    expect(repo.run(run.id)).toMatchObject({
+    expect(await repo.run(run.id)).toMatchObject({
       status: 'failed',
       error: message,
     });
   });
 
   it('filters non-page URLs and keeps API cache metadata', async () => {
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createRun(repo);
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createRun(repo);
     const serp = {
       get: jest.fn().mockResolvedValue({
         cached: false,

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { loadEnv } from '../../core/config/env';
-import { memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
 import { CompetitorRepo } from './competitor.repo';
 import {
   DomainKeywordsService,
@@ -61,7 +61,16 @@ function createDomainRun(repo: CompetitorRepo) {
 }
 
 describe('DomainKeywordsService', () => {
-  afterEach(() => jest.restoreAllMocks());
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await mongo.close();
+  });
 
   it('normalizes domain input to a hostname without www or paths', () => {
     expect(
@@ -82,8 +91,8 @@ describe('DomainKeywordsService', () => {
         headers: { 'content-type': 'application/json' },
       }),
     );
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createDomainRun(repo);
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createDomainRun(repo);
     const service = new DomainKeywordsService(env, repo);
 
     await service.analyzeRun(run.id);
@@ -104,7 +113,7 @@ describe('DomainKeywordsService', () => {
         limit: 100,
       },
     ]);
-    expect(repo.domainKeywords(run.id)).toMatchObject([
+    expect(await repo.domainKeywords(run.id)).toMatchObject([
       {
         keyword: 'màng pe',
         rankGroup: 3,
@@ -116,7 +125,7 @@ describe('DomainKeywordsService', () => {
         languageName: 'Vietnamese',
       },
     ]);
-    expect(repo.run(run.id)?.status).toBe('done');
+    expect((await repo.run(run.id))?.status).toBe('done');
   });
 
   it('does not store results when the provider payload fails schema validation', async () => {
@@ -125,20 +134,20 @@ describe('DomainKeywordsService', () => {
         status: 200,
       }),
     );
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createDomainRun(repo);
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createDomainRun(repo);
     const service = new DomainKeywordsService(env, repo);
 
     await expect(service.analyzeRun(run.id)).rejects.toThrow(
       'Phản hồi Ranked Keywords không đúng định dạng',
     );
-    expect(repo.domainKeywords(run.id)).toHaveLength(0);
+    expect(await repo.domainKeywords(run.id)).toHaveLength(0);
   });
 
   it('requires credentials before making a paid provider request', async () => {
     const fetch = jest.spyOn(globalThis, 'fetch');
-    const repo = new CompetitorRepo(memoryDb());
-    const run = createDomainRun(repo);
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await createDomainRun(repo);
     const service = new DomainKeywordsService(
       loadEnv({ API_KEY: 'a'.repeat(32), MONGODB_URI: 'mongodb://test' }),
       repo,

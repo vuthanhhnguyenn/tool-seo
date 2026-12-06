@@ -4,8 +4,13 @@ import {
   type CompetitorComparison,
   type CompetitorTopic,
 } from '@seo/shared';
-import { DB, type Db } from '../../core/db/db.module';
-import { products, sitePosts } from '../../core/db/schema';
+import type { Db } from 'mongodb';
+import {
+  CORE,
+  type ProductDoc,
+  type SitePostDoc,
+} from '../../core/db/collections';
+import { MONGO } from '../../core/db/mongo.module';
 import { CompetitorRepo } from './competitor.repo';
 
 const STOPWORDS = new Set([
@@ -70,14 +75,14 @@ export function extractTopicsFromHeadings(headings: string[]): string[] {
 export class ComparisonService {
   constructor(
     private readonly repo: CompetitorRepo,
-    @Inject(DB) private readonly db: Db,
+    @Inject(MONGO) private readonly db: Db,
   ) {}
 
-  compare(runId: number): CompetitorComparison {
-    const run = this.repo.run(runId);
+  async compare(runId: number): Promise<CompetitorComparison> {
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
-    const pages = this.repo.comparisonPages(runId);
+    const pages = await this.repo.comparisonPages(runId);
     const grouped = new Map<
       string,
       { display: string; urls: Set<string>; sourceTitles: Set<string> }
@@ -126,8 +131,14 @@ export class ComparisonService {
           a.normalizedTopic.localeCompare(b.normalizedTopic),
       );
 
-    const posts = this.db.select().from(sitePosts).all();
-    const catalog = this.db.select().from(products).all();
+    const posts = await this.db
+      .collection<SitePostDoc>(CORE.sitePosts)
+      .find()
+      .toArray();
+    const catalog = await this.db
+      .collection<ProductDoc>(CORE.products)
+      .find()
+      .toArray();
     const companyRows = [
       ...posts.map((row) => ({
         title: row.title,
@@ -191,14 +202,14 @@ export class ComparisonService {
       computedAt: new Date().toISOString(),
     });
 
-    this.repo.saveComparison(runId, result);
+    await this.repo.saveComparison(runId, result);
     return result;
   }
 
-  get(runId: number): CompetitorComparison {
-    const run = this.repo.run(runId);
+  async get(runId: number): Promise<CompetitorComparison> {
+    const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
-    const existing = this.repo.comparison(runId);
+    const existing = await this.repo.comparison(runId);
     if (existing) return CompetitorComparisonSchema.parse(existing.result);
     return this.compare(runId);
   }

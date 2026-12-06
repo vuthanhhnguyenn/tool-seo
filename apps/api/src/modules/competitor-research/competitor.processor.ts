@@ -70,7 +70,7 @@ export class CompetitorProcessor extends WorkerHost {
           } catch (error) {
             const msg =
               error instanceof Error ? error.message : 'Lỗi tổng hợp dàn ý';
-            this.repo.addNote(
+            await this.repo.addNote(
               runId,
               `Không tự tổng hợp được dàn ý tham khảo (kết quả chấm từ khóa vẫn giữ nguyên): ${msg}`,
             );
@@ -84,15 +84,14 @@ export class CompetitorProcessor extends WorkerHost {
         await job.updateProgress(10);
         await this.domainKeywords.analyzeRun(runId);
         await job.updateProgress(85);
-        this.candidateService.extractForRun(runId);
+        await this.candidateService.extractForRun(runId);
         await job.updateProgress(100);
       } else if (step === 'serp') {
         await job.updateProgress(10);
         await this.discovery.discover(runId);
-        const run = this.repo.run(runId);
+        const run = await this.repo.run(runId);
         if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
-        const urls = this.repo
-          .pages(runId)
+        const urls = (await this.repo.pages(runId))
           .sort(
             (left, right) =>
               (left.position ?? Infinity) - (right.position ?? Infinity),
@@ -101,7 +100,7 @@ export class CompetitorProcessor extends WorkerHost {
           .map((page) => page.url);
 
         if (urls.length > 0) {
-          this.repo.setSelectedUrls(runId, urls);
+          await this.repo.setSelectedUrls(runId, urls);
           const nextJobId = `${job.id}-selection`;
           await this.queue.add(
             COMPETITOR_QUEUE,
@@ -119,7 +118,7 @@ export class CompetitorProcessor extends WorkerHost {
 
         await job.updateProgress(100);
       } else {
-        const run = this.repo.run(runId);
+        const run = await this.repo.run(runId);
         if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
         if (
           run.selectedUrls.length < 1 ||
@@ -128,19 +127,19 @@ export class CompetitorProcessor extends WorkerHost {
           throw new Error(
             `Cần chọn từ 1 đến ${MAX_COMPETITOR_URLS_PER_RUN} URL`,
           );
-        this.repo.setStatus(runId, 'crawling');
+        await this.repo.setStatus(runId, 'crawling');
         await job.updateProgress(20);
         await this.fetcher.crawlRun(runId, async (completed, total) => {
           await job.updateProgress(20 + Math.floor((completed / total) * 60));
         });
-        const afterCrawlStatus = this.repo.run(runId)?.status ?? 'done';
-        this.repo.setStatus(runId, 'analyzing');
+        const afterCrawlStatus = (await this.repo.run(runId))?.status ?? 'done';
+        await this.repo.setStatus(runId, 'analyzing');
         await job.updateProgress(85);
         await this.pageClassifier.classifyRun(runId);
         await job.updateProgress(92);
-        this.candidateService.extractForRun(runId);
-        this.comparison.compare(runId);
-        this.repo.setStatus(
+        await this.candidateService.extractForRun(runId);
+        await this.comparison.compare(runId);
+        await this.repo.setStatus(
           runId,
           afterCrawlStatus === 'partial' ? 'partial' : 'done',
         );
@@ -150,11 +149,11 @@ export class CompetitorProcessor extends WorkerHost {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (step === 'review') {
-        this.repo.finishReviewRound(job.data.roundId, 'failed', message);
+        await this.repo.finishReviewRound(job.data.roundId, 'failed', message);
       } else if (step === 'outline') {
-        this.repo.addNote(runId, `Tạo dàn ý tham khảo lỗi: ${message}`);
+        await this.repo.addNote(runId, `Tạo dàn ý tham khảo lỗi: ${message}`);
       } else {
-        this.repo.setStatus(runId, 'failed', message);
+        await this.repo.setStatus(runId, 'failed', message);
       }
       throw error;
     }

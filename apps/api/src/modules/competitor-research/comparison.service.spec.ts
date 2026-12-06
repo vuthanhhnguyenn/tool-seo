@@ -4,8 +4,8 @@ import {
   ComparisonService,
 } from './comparison.service';
 import { CompetitorRepo } from './competitor.repo';
-import { memoryDb } from '../keyword-research/testing';
-import { products, sitePosts } from '../../core/db/schema';
+import { testMongo } from '../../core/db/testing';
+import { CORE, type ProductDoc, type SitePostDoc } from '../../core/db/collections';
 
 describe('Competitor topic extraction', () => {
   it('normalizes Vietnamese accents and punctuation', () => {
@@ -24,6 +24,16 @@ describe('Competitor topic extraction', () => {
 });
 
 describe('ComparisonService', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
   const createRun = (repo: CompetitorRepo) =>
     repo.createRun({
       clusterId: 12,
@@ -36,11 +46,11 @@ describe('ComparisonService', () => {
       startedBy: 'dev',
     });
 
-  it('counts topics per crawled page and exposes source URLs', () => {
-    const db = memoryDb();
-    const repo = new CompetitorRepo(db);
-    const run = createRun(repo);
-    repo.replaceSerpPages(run.id, [
+  it('counts topics per crawled page and exposes source URLs', async () => {
+    const db = mongo.db;
+    const repo = new CompetitorRepo(db, mongo.client);
+    const run = await createRun(repo);
+    await repo.replaceSerpPages(run.id, [
       {
         url: 'https://one.example/page',
         domain: 'one.example',
@@ -56,7 +66,7 @@ describe('ComparisonService', () => {
         position: 2,
       },
     ]);
-    repo.saveCrawl(run.id, 'https://one.example/page', {
+    await repo.saveCrawl(run.id, 'https://one.example/page', {
       title: 'Màng PE',
       metaDescription: null,
       h1: 'Cách chọn màng PE',
@@ -70,7 +80,7 @@ describe('ComparisonService', () => {
         { tag: 'h2', text: 'Định nghĩa', position: 1 },
       ],
     });
-    repo.saveCrawl(run.id, 'https://two.example/page', {
+    await repo.saveCrawl(run.id, 'https://two.example/page', {
       title: 'Màng PE',
       metaDescription: null,
       h1: 'Cách chọn màng PE',
@@ -85,7 +95,7 @@ describe('ComparisonService', () => {
       ],
     });
 
-    const result = new ComparisonService(repo, db).compare(run.id);
+    const result = await new ComparisonService(repo, db).compare(run.id);
     expect(result.method).toBe('rule-based');
     expect(result.noSeoMetricsClaimed).toBe(true);
     expect(
@@ -98,11 +108,11 @@ describe('ComparisonService', () => {
     });
   });
 
-  it('uses company posts/products and never infers gaps without company data', () => {
-    const db = memoryDb();
-    const repo = new CompetitorRepo(db);
-    const run = createRun(repo);
-    repo.replaceSerpPages(run.id, [
+  it('uses company posts/products and never infers gaps without company data', async () => {
+    const db = mongo.db;
+    const repo = new CompetitorRepo(db, mongo.client);
+    const run = await createRun(repo);
+    await repo.replaceSerpPages(run.id, [
       {
         url: 'https://competitor.example/page',
         domain: 'competitor.example',
@@ -111,7 +121,7 @@ describe('ComparisonService', () => {
         position: 1,
       },
     ]);
-    repo.saveCrawl(run.id, 'https://competitor.example/page', {
+    await repo.saveCrawl(run.id, 'https://competitor.example/page', {
       title: 'Màng PE',
       metaDescription: null,
       h1: 'Cách chọn màng PE',
@@ -127,30 +137,28 @@ describe('ComparisonService', () => {
     });
 
     const service = new ComparisonService(repo, db);
-    expect(service.compare(run.id).companyCoverageStatus).toBe('unavailable');
+    expect((await service.compare(run.id)).companyCoverageStatus).toBe(
+      'unavailable',
+    );
 
-    db.insert(sitePosts)
-      .values({
-        id: 1,
-        type: 'post',
-        title: 'Cách chọn màng PE',
-        url: 'https://hupuna.com/cach-chon-mang-pe',
-        syncedAt: '2026-12-04T00:00:00.000Z',
-      })
-      .run();
-    db.insert(products)
-      .values({
-        id: 1,
-        name: 'Màng PE quấn tay',
-        url: 'https://hupuna.com/product/mang-pe',
-        groupIds: [36],
-        attributes: [],
-        description: 'Quy cách cuộn',
-        syncedAt: '2026-12-04T00:00:00.000Z',
-      })
-      .run();
+    await mongo.db.collection<SitePostDoc>(CORE.sitePosts).insertOne({
+      _id: 1,
+      type: 'post',
+      title: 'Cách chọn màng PE',
+      url: 'https://hupuna.com/cach-chon-mang-pe',
+      syncedAt: '2026-12-04T00:00:00.000Z',
+    });
+    await mongo.db.collection<ProductDoc>(CORE.products).insertOne({
+      _id: 1,
+      name: 'Màng PE quấn tay',
+      url: 'https://hupuna.com/product/mang-pe',
+      groupIds: [36],
+      attributes: [],
+      description: 'Quy cách cuộn',
+      syncedAt: '2026-12-04T00:00:00.000Z',
+    });
 
-    const result = service.compare(run.id);
+    const result = await service.compare(run.id);
     expect(result.companyCoverageStatus).toBe('available');
     expect(result.companyCoverage.some((item) => item.covered)).toBe(true);
   });

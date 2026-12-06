@@ -1,11 +1,22 @@
 import { loadEnv } from '../../core/config/env';
 import type { LlmProvider, ProviderConfig } from '../../core/llm/llm.type';
-import { fakeCatalog, memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
+import { fakeCatalog } from '../keyword-research/testing';
 import { CandidateService } from './candidate.service';
 import { CompetitorRepo } from './competitor.repo';
 import { MultiAiReviewService } from './multi-ai-review.service';
 
 describe('MultiAiReviewService', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
   const makeEnv = (overrides: Record<string, string> = {}) =>
     loadEnv({
       API_KEY: 'a'.repeat(32),
@@ -16,8 +27,8 @@ describe('MultiAiReviewService', () => {
       ...overrides,
     });
 
-  function seedRunWithCandidate(repo: CompetitorRepo) {
-    const run = repo.createRun({
+  async function seedRunWithCandidate(repo: CompetitorRepo) {
+    const run = await repo.createRun({
       clusterId: null,
       researchMode: 'keyword',
       clusterName: 'hộp carton',
@@ -28,7 +39,7 @@ describe('MultiAiReviewService', () => {
       selectedUrls: ['https://rival.vn/hop-carton'],
       startedBy: 'dev@hupuna.com',
     });
-    repo.replaceSerpPages(run.id, [
+    await repo.replaceSerpPages(run.id, [
       {
         url: 'https://rival.vn/hop-carton',
         domain: 'rival.vn',
@@ -37,14 +48,14 @@ describe('MultiAiReviewService', () => {
         position: 1,
       },
     ]);
-    new CandidateService(repo).extractForRun(run.id);
-    return { run, candidates: repo.candidates(run.id) };
+    await new CandidateService(repo).extractForRun(run.id);
+    return { run, candidates: await repo.candidates(run.id) };
   }
 
   it('calls configured providers independently in parallel and computes consensus', async () => {
-    const db = memoryDb();
-    const repo = new CompetitorRepo(db);
-    const { run, candidates } = seedRunWithCandidate(repo);
+    const db = mongo.db;
+    const repo = new CompetitorRepo(db, mongo.client);
+    const { run, candidates } = await seedRunWithCandidate(repo);
     const svc = new MultiAiReviewService(
       makeEnv(),
       db,
@@ -74,12 +85,12 @@ describe('MultiAiReviewService', () => {
       }),
     });
 
-    const est = svc.estimate(run.id);
+    const est = await svc.estimate(run.id);
     expect(est.independent).toBe(true);
     expect(est.providers.map((p) => p.name)).toEqual(['claude', 'groq']);
     expect(est.missingProviders).toEqual(['gemini', 'openrouter']);
 
-    const round = repo.createReviewRound({
+    const round = await repo.createReviewRound({
       runId: run.id,
       providers: est.providers,
       candidateCount: est.candidateCount,
@@ -92,18 +103,18 @@ describe('MultiAiReviewService', () => {
     expect(finished.status).toBe('done');
     expect(finished.calls).toHaveLength(2);
 
-    const reviews = repo.reviewsForRound(round.id).get(candidates[0].id) ?? [];
+    const reviews = (await repo.reviewsForRound(round.id)).get(candidates[0].id) ?? [];
     expect(reviews).toHaveLength(2);
     expect(reviews[0].evidenceIds).toEqual(['ev-1']);
-    expect(repo.candidateById(candidates[0].id)?.consensus?.state).toBe(
+    expect((await repo.candidateById(candidates[0].id))?.consensus?.state).toBe(
       'consensus',
     );
   });
 
   it('handles partial provider failure and invalid JSON without pretending consensus', async () => {
-    const db = memoryDb();
-    const repo = new CompetitorRepo(db);
-    const { run, candidates } = seedRunWithCandidate(repo);
+    const db = mongo.db;
+    const repo = new CompetitorRepo(db, mongo.client);
+    const { run, candidates } = await seedRunWithCandidate(repo);
     const svc = new MultiAiReviewService(
       makeEnv({ OPENROUTER_API_KEY: 'or-key' }),
       db,
@@ -135,8 +146,8 @@ describe('MultiAiReviewService', () => {
       }),
     });
 
-    const est = svc.estimate(run.id);
-    const round = repo.createReviewRound({
+    const est = await svc.estimate(run.id);
+    const round = await repo.createReviewRound({
       runId: run.id,
       providers: est.providers,
       candidateCount: est.candidateCount,
@@ -152,10 +163,10 @@ describe('MultiAiReviewService', () => {
     expect(
       finished.calls.find((c) => c.provider === 'openrouter')?.status,
     ).toBe('invalid');
-    expect(repo.candidateById(candidates[0].id)?.consensus?.state).toBe(
+    expect((await repo.candidateById(candidates[0].id))?.consensus?.state).toBe(
       'single',
     );
-    expect(repo.candidateById(candidates[0].id)?.consensus?.needsReview).toBe(
+    expect((await repo.candidateById(candidates[0].id))?.consensus?.needsReview).toBe(
       true,
     );
   });

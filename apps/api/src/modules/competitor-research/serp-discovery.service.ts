@@ -25,10 +25,10 @@ export class SerpDiscoveryService {
   ) {}
 
   async discover(runId: number): Promise<SerpDiscovery> {
-    const run = this.repo.run(runId);
+    const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
 
-    this.repo.setStatus(runId, 'serp_loading');
+    await this.repo.setStatus(runId, 'serp_loading');
     try {
       const entry = await this.serp.get(run.focusKeyword);
       const results: SerpDiscoveryItem[] = entry.results
@@ -48,7 +48,7 @@ export class SerpDiscoveryService {
           };
         });
 
-      this.repo.replaceSerpPages(
+      await this.repo.replaceSerpPages(
         runId,
         results.map((item) => ({
           url: item.url,
@@ -60,10 +60,10 @@ export class SerpDiscoveryService {
       );
 
       if (results.length === 0) {
-        this.repo.addNote(runId, 'SERP không trả kết quả organic');
-        this.repo.setStatus(runId, 'partial');
+        await this.repo.addNote(runId, 'SERP không trả kết quả organic');
+        await this.repo.setStatus(runId, 'partial');
       } else {
-        this.repo.setStatus(runId, 'awaiting_selection');
+        await this.repo.setStatus(runId, 'awaiting_selection');
       }
 
       return SerpDiscoverySchema.parse({
@@ -85,8 +85,8 @@ export class SerpDiscoveryService {
       } else {
         message = error instanceof Error ? error.message : 'Lỗi không xác định';
       }
-      this.repo.addNote(runId, `SERP lỗi: ${message}`);
-      this.repo.setStatus(runId, 'failed', message);
+      await this.repo.addNote(runId, `SERP lỗi: ${message}`);
+      await this.repo.setStatus(runId, 'failed', message);
       throw error;
     }
   }

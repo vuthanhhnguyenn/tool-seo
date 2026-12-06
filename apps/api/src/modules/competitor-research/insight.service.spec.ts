@@ -1,5 +1,5 @@
 import { CompetitorInsightSchema } from '@seo/shared';
-import { memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
 import { CompetitorRepo } from './competitor.repo';
 import { InsightService } from './insight.service';
 
@@ -45,10 +45,20 @@ describe('CompetitorInsightSchema', () => {
 });
 
 describe('InsightService', () => {
-  const runSetup = () => {
-    const db = memoryDb();
-    const repo = new CompetitorRepo(db);
-    const run = repo.createRun({
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
+  const runSetup = async () => {
+    const db = mongo.db;
+    const repo = new CompetitorRepo(db, mongo.client);
+    const run = await repo.createRun({
       clusterId: 12,
       clusterName: 'Màng PE',
       intent: 'commercial',
@@ -58,7 +68,7 @@ describe('InsightService', () => {
       selectedUrls: ['https://competitor.example/page'],
       startedBy: 'dev',
     });
-    repo.replaceSerpPages(run.id, [
+    await repo.replaceSerpPages(run.id, [
       {
         url: 'https://competitor.example/page',
         domain: 'competitor.example',
@@ -67,7 +77,7 @@ describe('InsightService', () => {
         position: 1,
       },
     ]);
-    repo.saveCrawl(run.id, 'https://competitor.example/page', {
+    await repo.saveCrawl(run.id, 'https://competitor.example/page', {
       title: 'Màng PE',
       metaDescription: 'Hướng dẫn',
       h1: 'Cách chọn màng PE',
@@ -82,7 +92,7 @@ describe('InsightService', () => {
   };
 
   it('saves a valid AI insight with prompt version and model metadata', async () => {
-    const { db, repo, run } = runSetup();
+    const { db, repo, run } = await runSetup();
     const ai = {
       call: jest.fn().mockResolvedValue(validInsight),
     };
@@ -112,7 +122,7 @@ describe('InsightService', () => {
   });
 
   it('rejects AI text that invents SEO metrics', async () => {
-    const { db, repo, run } = runSetup();
+    const { db, repo, run } = await runSetup();
     const ai = {
       call: jest.fn().mockResolvedValue({
         ...validInsight,
@@ -142,8 +152,8 @@ describe('InsightService', () => {
   });
 
   it('preserves partial run status after successful AI retry', async () => {
-    const { db, repo, run } = runSetup();
-    repo.setStatus(run.id, 'partial');
+    const { db, repo, run } = await runSetup();
+    await repo.setStatus(run.id, 'partial');
     const ai = {
       call: jest.fn().mockResolvedValue(validInsight),
     };
@@ -167,6 +177,6 @@ describe('InsightService', () => {
     );
 
     await service.generate(run.id);
-    expect(repo.run(run.id)?.status).toBe('partial');
+    expect((await repo.run(run.id))?.status).toBe('partial');
   });
 });

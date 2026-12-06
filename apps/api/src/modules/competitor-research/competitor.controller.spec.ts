@@ -6,7 +6,7 @@ import {
 import { CompetitorController } from './competitor.controller';
 import { CompetitorService } from './competitor.service';
 import { CompetitorRepo } from './competitor.repo';
-import { memoryDb } from '../keyword-research/testing';
+import { testMongo } from '../../core/db/testing';
 import { HandoffClient } from './handoff.client';
 import { SerpDiscoveryService } from './serp-discovery.service';
 import type { Queue } from 'bullmq';
@@ -31,8 +31,18 @@ const handoff = {
 };
 
 describe('CompetitorController', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+
+  beforeEach(async () => {
+    mongo = await testMongo();
+  });
+
+  afterEach(async () => {
+    await mongo.close();
+  });
+
   const setup = () => {
-    const repo = new CompetitorRepo(memoryDb());
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
     const handoffClient = {
       get: jest.fn().mockResolvedValue(handoff),
     } as unknown as HandoffClient;
@@ -108,7 +118,7 @@ describe('CompetitorController', () => {
 
   it('creates direct keyword and domain runs without cluster', async () => {
     const { controller } = setup();
-    const keyword = controller.createDirect(
+    const keyword = await controller.createDirect(
       { query: 'màng PE', mode: 'keyword' },
       'marketing@example.com',
     );
@@ -118,7 +128,7 @@ describe('CompetitorController', () => {
       status: 'awaiting_selection',
     });
 
-    const domain = controller.createDirect(
+    const domain = await controller.createDirect(
       { query: 'example.com', mode: 'domain' },
       'marketing@example.com',
     );
@@ -133,7 +143,7 @@ describe('CompetitorController', () => {
 
   it('queues domain keyword discovery without selecting a homepage URL', async () => {
     const { controller, queueAdd } = setup();
-    const domain = controller.createDirect(
+    const domain = await controller.createDirect(
       { query: 'https://www.example.com/path', mode: 'domain' },
       'marketing@example.com',
     );
@@ -148,7 +158,7 @@ describe('CompetitorController', () => {
         expect.objectContaining({ attempts: 1 }),
       ]),
     );
-    expect(controller.detail(domain.id)).toMatchObject({
+    expect(await controller.detail(domain.id)).toMatchObject({
       focusKeyword: 'example.com',
       selectedUrls: [],
       status: 'domain_loading',
@@ -172,8 +182,8 @@ describe('CompetitorController', () => {
       'marketing@example.com',
     );
 
-    expect(controller.runs().items).toHaveLength(1);
-    expect(() => controller.detail(999)).toThrow(NotFoundException);
+    expect((await controller.runs()).items).toHaveLength(1);
+    await expect(controller.detail(999)).rejects.toThrow(NotFoundException);
   });
 
   it('uses the effective handoff snapshot in detail', async () => {
@@ -183,7 +193,7 @@ describe('CompetitorController', () => {
       'marketing@example.com',
     );
 
-    expect(controller.detail(created.id)).toEqual(created);
+    expect(await controller.detail(created.id)).toEqual(created);
   });
 
   it('enqueues SERP discovery exactly once while the job is active', async () => {
@@ -219,7 +229,7 @@ describe('CompetitorController', () => {
       { clusterId: 12, selectedUrls: [] },
       'marketing@example.com',
     );
-    const first = controller.runs('1', '0');
+    const first = await controller.runs('1', '0');
     expect(first).toMatchObject({ total: 1, limit: 1, offset: 0 });
     expect(first.items).toHaveLength(1);
   });
@@ -231,18 +241,18 @@ describe('CompetitorController', () => {
       'marketing@example.com',
     );
 
-    expect(() =>
+    await expect(
       controller.rerun(created.id, { confirm: false }),
-    ).not.toThrow();
+    ).resolves.toBeDefined();
   });
 
-  it('approves/rejects/edits candidates and returns ONLY approved keywords in handoff', () => {
+  it('approves/rejects/edits candidates and returns ONLY approved keywords in handoff', async () => {
     const { controller, repo } = setup();
-    const run = controller.createDirect(
+    const run = await controller.createDirect(
       { query: 'hộp carton đóng hàng', mode: 'keyword' },
       'marketing@hupuna.com',
     );
-    repo.replaceSerpPages(run.id, [
+    await repo.replaceSerpPages(run.id, [
       {
         url: 'https://rival.vn/hop-carton',
         domain: 'rival.vn',
@@ -258,23 +268,23 @@ describe('CompetitorController', () => {
         position: 2,
       },
     ]);
-    controller.extractCandidates(run.id, 'marketing@hupuna.com');
-    const list = controller.candidates(run.id, {});
+    await controller.extractCandidates(run.id, 'marketing@hupuna.com');
+    const list = await controller.candidates(run.id, {});
     expect(list.items.length).toBeGreaterThanOrEqual(2);
 
     const [first, second] = list.items;
-    controller.editCandidate(
+    await controller.editCandidate(
       first.id,
       { keyword: 'hộp carton ship cod', decision: 'approved' },
       'reviewer@hupuna.com',
     );
-    controller.editCandidate(
+    await controller.editCandidate(
       second.id,
       { decision: 'rejected' },
       'reviewer@hupuna.com',
     );
 
-    const handoffRes = controller.approvedKeywords(run.id);
+    const handoffRes = await controller.approvedKeywords(run.id);
     expect(handoffRes.keywords).toHaveLength(1);
     expect(handoffRes.keywords[0]).toMatchObject({
       candidateId: first.id,
@@ -285,7 +295,7 @@ describe('CompetitorController', () => {
 
   it('requires confirmCost, prevents duplicate active review jobs, and enqueues with attempts=1', async () => {
     const { controller, queueAdd } = setup();
-    const run = controller.createDirect(
+    const run = await controller.createDirect(
       { query: 'màng PE', mode: 'keyword' },
       'marketing@hupuna.com',
     );
@@ -311,15 +321,15 @@ describe('CompetitorController', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('adds external manual keywords, deduplicates against existing candidates, and stores optional volume', () => {
+  it('adds external manual keywords, deduplicates against existing candidates, and stores optional volume', async () => {
     const { controller } = setup();
-    const run = controller.createDirect(
+    const run = await controller.createDirect(
       { query: 'màng PE', mode: 'keyword' },
       'marketing@hupuna.com',
     );
-    controller.extractCandidates(run.id, 'marketing@hupuna.com');
+    await controller.extractCandidates(run.id, 'marketing@hupuna.com');
 
-    const res = controller.addManualCandidates(
+    const res = await controller.addManualCandidates(
       run.id,
       {
         keywords: [
