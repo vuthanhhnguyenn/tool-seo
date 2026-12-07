@@ -2,6 +2,7 @@
 
 import { CompetitorRunsResponseSchema, effective, isEdited, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
+import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
 import { button, field, primary } from "../../../_components/ui";
 import { INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
@@ -237,7 +238,9 @@ export function Workspace({ detail, groups, view, show, send, sendMany }: Props)
           </>
         )}
       </section>
-      {selectedWord && <KeywordPanel keyword={selectedWord} groups={subGroups(groups, detail.run.groupId)} send={send} close={() => setWord(null)} />}
+      {selectedWord && (
+        <KeywordPanel keyword={selectedWord} groups={subGroups(groups, detail.run.groupId)} competitors={competitors.data?.items ?? []} send={send} close={() => setWord(null)} />
+      )}
       {selectedCluster && <ClusterPanel key={selectedCluster.id} cluster={selectedCluster} send={send} close={() => setEditing(null)} />}
     </div>
   );
@@ -292,7 +295,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
               ))}
             </select>
           )}
-          <CompetitorButton clusterId={c.id} existing={competitorRun} />
+          <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
         </div>
       )}
     </header>
