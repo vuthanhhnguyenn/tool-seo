@@ -12,7 +12,6 @@ import { RUN_STATUS } from "./labels";
 
 const Groups = ProductGroupSchema.array();
 const RunList = RunSchema.array();
-const CARTON = 36;
 const TONE: Partial<Record<RunStatus, string>> = { done: "badge-accent", failed: "badge-danger", awaiting_budget: "badge-orange" };
 
 export function Runs() {
@@ -20,14 +19,19 @@ export function Runs() {
   const groups = useLoad(Groups, "catalog/groups");
   const router = useRouter();
   const [seeds, setSeeds] = useState("");
-  const [groupId, setGroupId] = useState(CARTON);
+  const [groupId, setGroupId] = useState<number | null>(null);
+  const currentGroup = groupId ?? groups.data?.[0]?.id ?? null;
   const [auto, setAuto] = useState(false);
   const [newProduct, setNewProduct] = useState(false);
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
 
   async function start(event: React.FormEvent) {
     event.preventDefault();
-    const parsed = readCreateRun({ seeds, groupId, auto, newProduct });
+    if (currentGroup === null) {
+      setState({ error: "Chưa có nhóm sản phẩm. Hãy đồng bộ website ở màn Dữ liệu trước." });
+      return;
+    }
+    const parsed = readCreateRun({ seeds, groupId: currentGroup, auto, newProduct });
     if (!parsed.success) return setState({ error: "Nhập từ 1 đến 5 từ khóa gốc, mỗi dòng một từ" });
     setState({ busy: true });
     try {
@@ -58,7 +62,8 @@ export function Runs() {
           </label>
           <label className="flex flex-col gap-1">
             Nhóm sản phẩm
-            <select className={field} value={groupId} onChange={(e) => setGroupId(Number(e.target.value))}>
+            <select className={field} value={currentGroup ?? ""} onChange={(e) => setGroupId(Number(e.target.value))}>
+              {!groups.data && <option value="">Đang tải nhóm…</option>}
               {groups.data?.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name} ({g.count})
@@ -78,14 +83,21 @@ export function Runs() {
             <span className="text-muted">Giữ cả từ về sản phẩm công ty chưa bán, để xem có nên làm hàng mới. Không tự thêm thông số.</span>
           </label>
           <button type="submit" className={`${primary} self-start`} disabled={state.busy || !groups.data?.length}>
-            Bắt đầu
+            {state.busy && <span className="spinner" aria-hidden="true" />}
+            {state.busy ? "Đang bắt đầu..." : "Bắt đầu"}
           </button>
           {state.error && <Problem message={state.error} />}
         </form>
       </Card>
       <Card title="Các lượt đã chạy">
         {runs.error && <Problem message={runs.error} retry={runs.reload} />}
-        {!runs.data && !runs.error && <p>Đang tải...</p>}
+        {!runs.data && !runs.error && (
+          <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+            <div className="skeleton h-4 w-48" />
+            <div className="skeleton h-4 w-72" />
+            <div className="skeleton h-4 w-60" />
+          </div>
+        )}
         {runs.data?.length === 0 && <p className="text-sm">Chưa có lượt nào.</p>}
         {runs.data && runs.data.length > 0 && (
           <div className="overflow-x-auto">

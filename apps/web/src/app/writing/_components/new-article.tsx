@@ -18,7 +18,6 @@ import { INTENT } from "../../research/_components/labels";
 import { StyleFields } from "./style-fields";
 
 const Groups = ProductGroupSchema.array();
-const CARTON = 36;
 
 function parseLines(raw: string): string[] {
   return raw
@@ -31,7 +30,8 @@ export function NewArticle() {
   const groups = useLoad(Groups, "catalog/groups");
   const router = useRouter();
   const [focusKeyword, setFocusKeyword] = useState("");
-  const [groupId, setGroupId] = useState(CARTON);
+  const [groupId, setGroupId] = useState<number | null>(null);
+  const currentGroup = groupId ?? groups.data?.[0]?.id ?? null;
   const [intent, setIntent] = useState<Intent>("commercial");
   const [pageType, setPageType] = useState<ArticleCreate["pageType"]>("blog");
   const [secondaryText, setSecondaryText] = useState("");
@@ -44,11 +44,15 @@ export function NewArticle() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (currentGroup === null) {
+      setError("Chưa có nhóm sản phẩm. Hãy đồng bộ website ở màn Dữ liệu trước.");
+      return;
+    }
     const parsed = ArticleCreateSchema.safeParse({
       focusKeyword,
       secondaryKeywords: parseLines(secondaryText),
       questions: parseLines(questionsText),
-      groupId,
+      groupId: currentGroup,
       intent,
       pageType,
       notes,
@@ -116,8 +120,8 @@ export function NewArticle() {
 
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Nhóm sản phẩm</span>
-          <select value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} className={field}>
-            {!groups.data && <option value={CARTON}>Đang tải nhóm…</option>}
+          <select value={currentGroup ?? ""} onChange={(e) => setGroupId(Number(e.target.value))} className={field}>
+            {!groups.data && <option value="">Đang tải nhóm…</option>}
             {groups.data?.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -194,6 +198,7 @@ export function NewArticle() {
 
         <div className="flex items-center gap-3 md:col-span-2">
           <button type="submit" disabled={busy || !groups.data?.length} className={primary}>
+            {busy && <span className="spinner" aria-hidden="true" />}
             {busy ? "Đang tạo…" : "Tạo bài viết"}
           </button>
         </div>
