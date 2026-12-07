@@ -35,8 +35,8 @@ export function LoginForm() {
     <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
       <h1 className="text-xl font-semibold">Đăng nhập</h1>
       <label className="flex flex-col gap-1 text-sm">
-        Email
-        <input name="email" type="email" required className="rounded border px-3 py-2" />
+        Tài khoản
+        <input name="email" type="text" autoComplete="username" required className="rounded border px-3 py-2" />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Mật khẩu
