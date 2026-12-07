@@ -21,8 +21,12 @@ export type SendMany = (edits: { path: string; body: unknown }[]) => Promise<voi
 
 function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
   const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function upload(file: File) {
+    setBusy(true);
+    setFailed(false);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const base64 = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
@@ -31,16 +35,19 @@ function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
       done();
     } catch (cause) {
       setMessage(errorMessage(cause));
+      setFailed(true);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <>
       <label className={`${button} focus-within:outline-2`} title="File CSV xuất từ Google Keyword Planner, dưới 2 MB">
-        Nhập file
-        <input type="file" accept=".csv" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+        {busy ? "Đang nhập..." : "Nhập file"}
+        <input type="file" accept=".csv" className="sr-only" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>
-      {message && <span role="status" className="text-sm">{message}</span>}
+      {message && <span role={failed ? "alert" : "status"} className={failed ? "text-sm text-danger" : "text-sm"}>{message}</span>}
     </>
   );
 }
@@ -79,30 +86,39 @@ export function RunView({ runId }: { runId: number }) {
   const groups = useLoad(Groups, "catalog/groups");
   const [problem, setProblem] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
+  const [sending, setSending] = useState(false);
 
   const send: Send = async (path, method, body) => {
+    setSending(true);
     setProblem(null);
     try {
       await callBe(anything, path, jsonBody(method, body ?? {}));
     } catch (cause) {
       setProblem(errorMessage(cause));
+    } finally {
+      setSending(false);
     }
     setVersion((v) => v + 1);
   };
 
   /** Several edits one after another, with a single reload at the end. */
   const sendMany: SendMany = async (edits) => {
+    setSending(true);
     setProblem(null);
     try {
       for (const e of edits) await callBe(anything, e.path, jsonBody("PATCH", e.body));
     } catch (cause) {
       setProblem(errorMessage(cause));
+    } finally {
+      setSending(false);
     }
     setVersion((v) => v + 1);
   };
 
   async function rerun(step: "filter" | "cluster") {
+    if (sending) return;
     const path = `research/runs/${runId}/rerun`;
+    setSending(true);
     try {
       await callBe(anything, path, jsonBody("POST", { step, confirm: false }));
       setVersion((v) => v + 1);
@@ -112,6 +128,8 @@ export function RunView({ runId }: { runId: number }) {
       if (message.startsWith("Chạy lại sẽ mất")) {
         if (window.confirm(`${message}. Vẫn chạy lại?`)) await send(path, "POST", { step, confirm: true });
       } else setProblem(message);
+    } finally {
+      setSending(false);
     }
   }
 
@@ -121,7 +139,13 @@ export function RunView({ runId }: { runId: number }) {
   }
 
   const d = detail.data;
-  if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : <p>Đang tải...</p>;
+  if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : (
+    <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+      <div className="skeleton h-4 w-48" />
+      <div className="skeleton h-4 w-72" />
+      <div className="skeleton h-4 w-60" />
+    </div>
+  );
   const waiting = d.keywords.some((k) => effective(k.status) === "keep" && k.serpState !== "done");
   const searched = d.keywords.some((k) => k.serpState === "done");
   const review = d.keywords.filter((k) => effective(k.status) === "review").length;
@@ -145,8 +169,8 @@ export function RunView({ runId }: { runId: number }) {
               <summary className={button}>Thao tác khác ▾</summary>
               <div>
                 <MenuItem title="Tải CSV" hint="Toàn bộ cụm và từ khóa" onClick={() => downloadCsv(d)} />
-                <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} />
-                {searched && <MenuItem title="Phân cụm lại" hint="Không tốn điểm" onClick={() => rerun("cluster")} />}
+                <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} disabled={sending} />
+                {searched && <MenuItem title="Phân cụm lại" hint="Không tốn điểm" onClick={() => rerun("cluster")} disabled={sending} />}
                 {(d.run.status === "done" || d.run.status === "failed") && waiting && (
                   <MenuItem title="Kiểm chứng thêm" hint="Tra Google các từ còn chờ" onClick={() => reopen(lostOnRecluster(d))} />
                 )}
@@ -179,7 +203,7 @@ export function RunView({ runId }: { runId: number }) {
         {problem && <Problem message={problem} />}
       </section>
       {d.run.status === "awaiting_budget" && <BudgetGate key={version} runId={runId} send={send} />}
-      <Workspace detail={d} groups={groups.data ?? []} view={shown} show={setView} send={send} sendMany={sendMany} reload={() => setVersion((v) => v + 1)} />
+      <Workspace detail={d} groups={groups.data ?? []} view={shown} show={setView} send={send} sendMany={sendMany} sending={sending} reload={() => setVersion((v) => v + 1)} />
     </>
   );
 }
@@ -203,10 +227,11 @@ function nextStep(d: RunDetailDto): string {
   return isBusy(d) && d.clusters.length ? "Đang kiểm chứng. Cụm bên dưới là bản dự kiến." : "";
 }
 
-function MenuItem({ title, hint, onClick }: { title: string; hint: string; onClick: () => void }) {
+function MenuItem({ title, hint, onClick, disabled }: { title: string; hint: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={(e) => {
         e.currentTarget.closest("details")?.removeAttribute("open");
         onClick();

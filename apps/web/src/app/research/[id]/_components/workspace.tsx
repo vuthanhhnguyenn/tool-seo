@@ -4,7 +4,7 @@ import { CompetitorRunsResponseSchema, effective, isEdited, type ProductGroupDto
 import { useState } from "react";
 import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
-import { button, field, primary } from "../../../_components/ui";
+import { button, field, primary, Problem } from "../../../_components/ui";
 import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
 import { locationRows } from "../_utils/locations";
@@ -36,9 +36,9 @@ function subGroups(groups: ProductGroupDto[], root: number) {
   return groups.filter((g) => ids.includes(g.id));
 }
 
-type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany; reload: () => void };
+type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany; sending: boolean; reload: () => void };
 
-export function Workspace({ detail, groups, view, show, send, sendMany, reload }: Props) {
+export function Workspace({ detail, groups, view, show, send, sendMany, sending, reload }: Props) {
   const [picked, setPicked] = useState<number[]>([]);
   const [chips, setChips] = useState<Chip[]>([]);
   const [search, setSearch] = useState("");
@@ -115,6 +115,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
       </nav>
 
       <section className="card flex min-w-0 flex-col gap-3">
+        {competitors.error && <Problem message={competitors.error} retry={competitors.reload} />}
         <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={viewKey} onChange={(e) => go(keyToView(e.target.value))}>
           {SIDE.map(([id, label]) => (
             <option key={String(id)} value={viewToKey(id)}>
@@ -226,10 +227,10 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
                           {shown === "review" && (
                             <td onClick={(e) => e.stopPropagation()}>
                               <span className="flex gap-1.5">
-                                <button type="button" className={button} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
+                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
                                   Giữ
                                 </button>
-                                <button type="button" className={button} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
+                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
                                   Loại
                                 </button>
                               </span>
@@ -245,15 +246,15 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
             {chosen.length > 0 && (
               <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface py-2 text-sm">
                 <span>Đã chọn {chosen.length}</span>
-                <button type="button" className={primary} onClick={() => patch(() => ({ status: "keep" }))}>
+                <button type="button" className={primary} disabled={sending} onClick={() => patch(() => ({ status: "keep" }))}>
                   Giữ
                 </button>
-                <button type="button" className={button} onClick={() => patch(() => ({ status: "drop" }))}>
+                <button type="button" className={button} disabled={sending} onClick={() => patch(() => ({ status: "drop" }))}>
                   Loại
                 </button>
                 {/* Moves made before the run is done would be overwritten by the real grouping. */}
                 {detail.run.status === "done" && clusters.length > 0 && (
-                  <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
+                  <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" disabled={sending} onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
                     <option value="">Chuyển sang cụm…</option>
                     {clusters.map(({ cluster: c }) => (
                       <option key={c.id} value={c.id}>
@@ -263,7 +264,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
                   </select>
                 )}
                 {detail.run.status === "done" && current && chosen.length === 1 && (
-                  <button type="button" className={button} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
+                  <button type="button" className={button} disabled={sending} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
                     Đặt làm từ chính
                   </button>
                 )}
