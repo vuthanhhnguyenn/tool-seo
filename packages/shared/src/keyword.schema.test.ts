@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CompanyInfoSchema } from "./catalog.schema";
-import { CreateRunSchema } from "./keyword.schema";
+import { CreateRunSchema, KeywordEditSchema, KeywordSchema } from "./keyword.schema";
 
 describe("CreateRunSchema", () => {
   const run = (seeds: string[]) =>
@@ -16,6 +16,93 @@ describe("CreateRunSchema", () => {
       CreateRunSchema.parse({ seeds: ["a"], groupId: 36, ...body });
     expect(parse({}).newProduct).toBe(false);
     expect(parse({ newProduct: true }).newProduct).toBe(true);
+  });
+});
+
+describe("KeywordSchema location", () => {
+  const keyword = (extra: object) => ({
+    id: 1,
+    text: "thùng carton tại Hà Nội",
+    source: "seed",
+    status: {
+      ai: "keep",
+      edited: null,
+      editedBy: null,
+      editedAt: null,
+    },
+    groupId: { ai: 36, edited: null, editedBy: null, editedAt: null },
+    clusterId: { ai: null, edited: null, editedBy: null, editedAt: null },
+    dropReason: null,
+    confidence: null,
+    reason: null,
+    volume: null,
+    serpState: "none",
+    seenIn: [],
+    doubtful: false,
+    ...extra,
+  });
+
+  it("takes a location with a reason", () => {
+    const parsed = KeywordSchema.parse(
+      keyword({
+        location: {
+          ai: "Hà Nội",
+          aiReason: "Có 'tại Hà Nội'",
+          edited: null,
+          editedBy: null,
+          editedAt: null,
+        },
+      }),
+    );
+    expect(parsed.location.ai).toBe("Hà Nội");
+    expect(parsed.location.aiReason).toBe("Có 'tại Hà Nội'");
+  });
+
+  it("takes the two no-location states", () => {
+    expect(
+      KeywordSchema.parse(
+        keyword({
+          location: {
+            ai: null,
+            edited: null,
+            editedBy: null,
+            editedAt: null,
+          },
+        }),
+      ).location.ai,
+    ).toBe(null);
+    expect(
+      KeywordSchema.parse(
+        keyword({
+          location: {
+            ai: "",
+            edited: null,
+            editedBy: null,
+            editedAt: null,
+          },
+        }),
+      ).location.ai,
+    ).toBe("");
+  });
+
+  it("rejects a keyword without location", () => {
+    expect(KeywordSchema.safeParse(keyword({})).success).toBe(false);
+  });
+});
+
+describe("KeywordEditSchema location", () => {
+  it("takes an empty location as no location", () => {
+    expect(KeywordEditSchema.parse({ location: "" }).location).toBe("");
+  });
+  it("takes a location name", () => {
+    expect(KeywordEditSchema.parse({ location: "Hà Nội" }).location).toBe(
+      "Hà Nội",
+    );
+  });
+  it("rejects a location longer than 100 characters", () => {
+    expect(KeywordEditSchema.safeParse({ location: "x".repeat(101) }).success).toBe(
+      false,
+    );
   });
 });
 

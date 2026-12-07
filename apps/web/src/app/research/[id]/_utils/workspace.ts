@@ -1,8 +1,8 @@
 // What the keyword workspace shows: which words, in which order, and how sure each one is.
 import { effective, isEdited, type KeywordDto, type RunDetailDto } from "@seo/shared";
 
-/** A view is the whole list, one side list, or the id of a cluster. */
-export type View = "all" | "review" | "drop" | "notes" | number;
+/** A view is the whole list, one side list, the id of a cluster, or a place (`null` = not gathered yet). */
+export type View = "all" | "review" | "drop" | "notes" | number | { location: string | null };
 export type Chip = "quiet" | "guess" | "ai";
 export type Sort = { by: "text" | "volume"; down: boolean };
 
@@ -30,10 +30,25 @@ const matches: Record<Chip, (k: KeywordDto) => boolean> = {
 
 export function inView(k: KeywordDto, view: View): boolean {
   const status = effective(k.status);
+  if (typeof view === "object") return status !== "drop" && effective(k.location) === view.location;
   if (view === "review") return status === "review";
   if (view === "drop") return status === "drop";
   if (view === "all") return status !== "drop";
   return effective(k.clusterId) === view && status !== "drop";
+}
+
+/** The stable key of a view, for the URL and for storing which item is active. */
+export function viewToKey(v: View): string {
+  if (typeof v === "object") return v.location === null ? "loc-pending" : `loc:${v.location}`;
+  return String(v);
+}
+
+export function keyToView(s: string): View {
+  if (s === "loc-pending") return { location: null };
+  if (s.startsWith("loc:")) return { location: s.slice(4) };
+  if (s === "all" || s === "review" || s === "drop" || s === "notes") return s;
+  const id = Number(s);
+  return Number.isInteger(id) ? id : "all";
 }
 
 export function visible(keywords: KeywordDto[], view: View, chips: Chip[], search: string, sort: Sort | null): KeywordDto[] {

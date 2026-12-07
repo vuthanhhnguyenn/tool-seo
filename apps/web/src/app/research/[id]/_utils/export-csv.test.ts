@@ -11,6 +11,7 @@ const keyword = (id: number, text: string, over: Partial<KeywordDto> = {}): Keyw
   status: ed("keep" as const),
   groupId: ed(null),
   clusterId: ed<number | null>(7),
+  location: ed<string | null>(null),
   dropReason: null,
   confidence: null,
   reason: null,
