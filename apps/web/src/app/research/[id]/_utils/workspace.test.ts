@@ -10,6 +10,7 @@ const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): Keywor
   status: value("keep" as const),
   groupId: value(null),
   clusterId: value(1),
+  location: value<string | null>(null),
   dropReason: null,
   confidence: null,
   reason: null,
