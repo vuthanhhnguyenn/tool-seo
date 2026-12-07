@@ -165,7 +165,7 @@ export function RunView({ runId }: { runId: number }) {
           ))}
         </ol>
         {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? RUN_STATUS[d.run.status]} />}
-        <p className="hint">{nextStep(d)}</p>
+        {nextStep(d) && <p className="hint">{nextStep(d)}</p>}
         {review > 0 && !isBusy(d) && shown !== "review" && (
           <p className="flex flex-wrap items-center gap-3 text-sm">
             <span className="badge badge-orange">{review} từ cần bạn xem</span>
@@ -198,13 +198,9 @@ function Progress({ percent, label }: { percent: number; label: string }) {
   );
 }
 
-/** One plain sentence on what the user should do now. */
+/** Only says the clusters shown are provisional while a re-check runs. */
 function nextStep(d: RunDetailDto): string {
-  if (isBusy(d)) return d.clusters.length ? "Đang kiểm chứng. Cụm bên dưới là bản dự kiến." : "Tool đang chạy, trang tự cập nhật. Bạn có thể đóng trang rồi quay lại sau.";
-  if (d.run.status === "awaiting_budget") return "Bước tiếp: xem cụm dự kiến bên dưới, chọn số lượt tra rồi bấm \"Tra và phân cụm\".";
-  if (d.run.status === "failed") return "Lượt chạy bị lỗi. Đọc lỗi bên dưới rồi thử \"Thao tác khác\".";
-  if (d.clusters.length === 0) return "Chưa có cụm nào. Giữ thêm từ rồi chọn \"Thao tác khác → Kiểm chứng thêm\".";
-  return "Xong. Chọn một cụm ở cột trái, kiểm lại từ, rồi bấm \"Nghiên cứu đối thủ\".";
+  return isBusy(d) && d.clusters.length ? "Đang kiểm chứng. Cụm bên dưới là bản dự kiến." : "";
 }
 
 function MenuItem({ title, hint, onClick }: { title: string; hint: string; onClick: () => void }) {

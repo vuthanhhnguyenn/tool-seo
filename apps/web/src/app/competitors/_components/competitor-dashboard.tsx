@@ -2010,7 +2010,7 @@ function ReferenceOutlineTab({
         <p className="mt-2 text-sm text-[#737687]">
           Dàn ý tham khảo sẽ được tự động tổng hợp (2–3 phương án kiểu trang kèm
           3 phương án Title mỗi trang) ngay sau khi chạy “Đánh giá bằng nhiều
-          AI”, hoặc bạn có thể bấm tạo ngay.
+          AI”.
         </p>
         <button
           type="button"
@@ -2041,10 +2041,6 @@ function ReferenceOutlineTab({
             <h2 className="text-sm font-semibold text-[#1f2230]">
               Chọn hướng triển khai trang ({options.length} phương án)
             </h2>
-            <p className="mt-0.5 text-xs text-[#686b7a]">
-              So sánh các kiểu trang khác nhau (danh mục, bài blog, trang sản
-              phẩm) rồi chọn phương án + Title phù hợp nhất.
-            </p>
           </div>
           <button
             type="button"
