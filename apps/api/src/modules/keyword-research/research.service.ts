@@ -79,6 +79,7 @@ export class ResearchService {
       status: apply(k.status, edit.status, reset, user),
       groupId: apply(k.groupId, edit.groupId, reset, user),
       clusterId: apply(k.clusterId, edit.clusterId, reset, user),
+      location: apply(k.location, edit.location, reset, user),
     });
     const moved = effective((await this.repo.keyword(id))!.clusterId);
     if (from !== null && from !== moved) await this.replaceHead(from, id, user);

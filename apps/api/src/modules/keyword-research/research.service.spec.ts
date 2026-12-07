@@ -76,6 +76,47 @@ describe('ResearchRepo', () => {
   });
 });
 
+describe('Keyword location', () => {
+  async function oneKeyword() {
+    const { repo, db } = await memoryRepo();
+    const run = await repo.createRun(['a'], 36, false, 'u');
+    await repo.addKeywords(run, [{ text: 'thùng carton tại Hà Nội', source: 'seed' }]);
+    const [k] = await repo.keywords(run);
+    return { repo, db, run, k, service: new ResearchService(repo) };
+  }
+
+  it('starts a new keyword as not grouped yet', async () => {
+    const { k } = await oneKeyword();
+    expect(k.location.ai).toBeNull();
+  });
+
+  it('reads a location even when the row predates the field', async () => {
+    const { repo, db, run, k } = await oneKeyword();
+    await db
+      .collection<{ _id: number; [key: string]: any }>('keywords')
+      .updateOne({ _id: k.id }, { $unset: { location: '' } });
+
+    expect((await repo.keywords(run))[0].location.ai).toBeNull();
+    expect((await repo.keyword(k.id))!.location.ai).toBeNull();
+  });
+
+  it('edits an empty location and resets both back to the AI value', async () => {
+    const { repo, k, service } = await oneKeyword();
+
+    await service.editKeyword(k.id, { location: 'Hà Nội' }, 'u');
+    const edited = (await repo.keyword(k.id))!.location;
+    expect(effective(edited)).toBe('Hà Nội');
+    expect(edited.edited).toBe('Hà Nội');
+    expect(edited.editedBy).toBe('u');
+
+    await service.editKeyword(k.id, { location: '' }, 'u');
+    expect((await repo.keyword(k.id))!.location.edited).toBe('');
+
+    await service.editKeyword(k.id, { reset: true }, 'u');
+    expect((await repo.keyword(k.id))!.location.edited).toBeNull();
+  });
+});
+
 describe('ResearchService.editKeyword', () => {
   it('gives the old cluster a new head when its head moves away', async () => {
     const w = await world();

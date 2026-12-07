@@ -39,6 +39,7 @@ export type KeywordRow = {
   status: Editable<KeywordStatus>;
   groupId: Editable<number | null>;
   clusterId: Editable<number | null>;
+  location: Editable<string | null>;
   dropReason: string | null;
   confidence: number | null;
   reason: string | null;

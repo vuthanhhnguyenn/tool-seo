@@ -115,17 +115,22 @@ export class ResearchRepo {
     );
   }
 
+  /** Rows written before the location step existed still answer with a usable value. */
+  private withLocation(row: KeywordRow): KeywordRow {
+    return { ...row, location: row.location ?? aiValue<string | null>(null) };
+  }
+
   async keywords(runId: number): Promise<KeywordRow[]> {
     const docs = await this.keywordCol
       .find({ runId })
       .sort({ _id: 1 })
       .toArray();
-    return docs.map(fromDoc);
+    return docs.map((doc) => this.withLocation(fromDoc(doc)));
   }
 
   async keyword(id: number): Promise<KeywordRow | undefined> {
     const doc = await this.keywordCol.findOne({ _id: id });
-    return doc ? fromDoc(doc) : undefined;
+    return doc ? this.withLocation(fromDoc(doc)) : undefined;
   }
 
   async addKeywords(
@@ -148,6 +153,7 @@ export class ResearchRepo {
           status: aiValue(status),
           groupId: aiValue<number | null>(null),
           clusterId: aiValue<number | null>(null),
+          location: aiValue<string | null>(null),
           dropReason: null,
           confidence: null,
           reason: null,
