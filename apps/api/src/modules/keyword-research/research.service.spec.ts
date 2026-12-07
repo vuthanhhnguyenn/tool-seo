@@ -1,3 +1,5 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { RunStatus } from '@seo/shared';
 import { effective } from '@seo/shared';
 import { aiValue } from './research.repo';
 import { ResearchService } from './research.service';
@@ -133,6 +135,44 @@ describe('ResearchService.editKeyword', () => {
     await w.service.editKeyword(w.low.id, { clusterId: w.second }, 'u');
     expect(effective((await w.repo.cluster(w.first))!.headKeywordId)).toBe(
       w.head.id,
+    );
+  });
+});
+
+describe('ResearchService.prepareLocations', () => {
+  async function runAt(status: RunStatus) {
+    const w = await world();
+    await w.repo.setStatus(w.run, status);
+    return w;
+  }
+
+  const busy: RunStatus[] = [
+    'collecting',
+    'filtering',
+    'searching',
+    'clustering',
+  ];
+
+  it('refuses while another step is running', async () => {
+    for (const status of busy) {
+      const w = await runAt(status);
+      await expect(w.service.prepareLocations(w.run)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    }
+  });
+
+  it('allows idle statuses', async () => {
+    for (const status of ['awaiting_budget', 'done', 'failed'] as const) {
+      const w = await runAt(status);
+      await expect(w.service.prepareLocations(w.run)).resolves.toBeUndefined();
+    }
+  });
+
+  it('does not know a missing run', async () => {
+    const { service } = await world();
+    await expect(service.prepareLocations(999)).rejects.toBeInstanceOf(
+      NotFoundException,
     );
   });
 });

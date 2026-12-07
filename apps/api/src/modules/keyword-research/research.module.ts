@@ -24,6 +24,7 @@ import { ClusterService } from './cluster.service';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
 import { GroupService } from './group.service';
+import { LocationService } from './location.service';
 import { SuggestClient } from '../../core/search/suggest.client';
 import { ResearchController } from './research.controller';
 import { ResearchProcessor } from './research.processor';
@@ -62,6 +63,7 @@ import { SerpStepService } from './serp-step.service';
     },
     GroupService,
     FilterService,
+    LocationService,
     SerpStepService,
     ClusterService,
     ResearchProcessor,

@@ -132,6 +132,13 @@ export class ResearchController {
     return this.research.editCluster(id, parse(ClusterEditSchema, body), user);
   }
 
+  /** Gathers province locations from the keywords, no AI edits on hand ones. */
+  @Post('runs/:id/locations')
+  async locations(@Param('id', ParseIntPipe) id: number) {
+    await this.research.prepareLocations(id);
+    return this.enqueue({ runId: id, step: 'locations' });
+  }
+
   /** Another search round for keywords still waiting. */
   @Post('runs/:id/reopen')
   async reopen(@Param('id', ParseIntPipe) id: number) {
