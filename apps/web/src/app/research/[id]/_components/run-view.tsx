@@ -1,7 +1,8 @@
 "use client"; // polls one run and lets the user review and edit it
 
 import { effective, ProductGroupSchema, RunDetailSchema, VolumeFetchSchema, VolumeResultSchema, type RunDetailDto } from "@seo/shared";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import { button, Problem } from "../../../_components/ui";
@@ -9,7 +10,7 @@ import { BUSY, RUN_STATUS } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
-import { lostOnRecluster, type View } from "../_utils/workspace";
+import { lostOnRecluster, keyToView, viewToKey, type View } from "../_utils/workspace";
 import { BudgetGate } from "./budget-gate";
 import { Workspace } from "./workspace";
 
@@ -62,7 +63,7 @@ function VolumeFetch({ runId, missing, done }: { runId: number; missing: number;
     setMessage("");
     try {
       const r = await callBe(VolumeFetchSchema, `research/runs/${runId}/volume/fetch`, jsonBody("POST", {}));
-      setMessage(`Gắn được ${r.matched} từ · phí $${r.cost}${r.skipped ? ` · bỏ qua ${r.skipped} từ không hợp lệ` : ""}`);
+      setMessage(`Gắn được ${r.matched} từ · phí $${r.cost.toLocaleString("vi-VN")}${r.skipped ? ` · bỏ qua ${r.skipped} từ không hợp lệ` : ""}`);
       done();
     } catch (cause) {
       setMessage(errorMessage(cause));
@@ -85,14 +86,30 @@ export function RunView({ runId }: { runId: number }) {
   const detail = useLoad(RunDetailSchema, `research/runs/${runId}?v=${version}`, isBusy);
   const groups = useLoad(Groups, "catalog/groups");
   const [problem, setProblem] = useState<string | null>(null);
-  const [view, setView] = useState<View | null>(null);
+  const [notice, setNotice] = useState("");
+  const [view, setView] = useState<View | null>(() => {
+    if (typeof window === "undefined") return null;
+    const raw = new URLSearchParams(window.location.search).get("view");
+    return raw ? keyToView(raw) : null;
+  });
+  const show = (v: View) => {
+    setView(v);
+    window.history.replaceState(null, "", `?view=${encodeURIComponent(viewToKey(v))}`);
+  };
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 2500);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const send: Send = async (path, method, body) => {
     setSending(true);
     setProblem(null);
     try {
       await callBe(anything, path, jsonBody(method, body ?? {}));
+      setNotice("Đã lưu thay đổi");
     } catch (cause) {
       setProblem(errorMessage(cause));
     } finally {
@@ -107,6 +124,7 @@ export function RunView({ runId }: { runId: number }) {
     setProblem(null);
     try {
       for (const e of edits) await callBe(anything, e.path, jsonBody("PATCH", e.body));
+      setNotice("Đã lưu thay đổi");
     } catch (cause) {
       setProblem(errorMessage(cause));
     } finally {
@@ -158,6 +176,7 @@ export function RunView({ runId }: { runId: number }) {
       <section className="card flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
+            <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
             <p className="text-base font-semibold break-words">{d.run.seeds.join(", ")}</p>
             <p role="status" className="text-sm text-muted">
               {RUN_STATUS[d.run.status]} · {d.keywords.length} từ · {d.clusters.length} cụm
@@ -193,7 +212,7 @@ export function RunView({ runId }: { runId: number }) {
         {review > 0 && !isBusy(d) && shown !== "review" && (
           <p className="flex flex-wrap items-center gap-3 text-sm">
             <span className="badge badge-orange">{review} từ cần bạn xem</span>
-            <button type="button" className="link" onClick={() => setView("review")}>
+            <button type="button" className="link" onClick={() => show("review")}>
               Xem ngay
             </button>
           </p>
@@ -201,9 +220,10 @@ export function RunView({ runId }: { runId: number }) {
         {d.run.error && <Problem message={d.run.error} />}
         {detail.error && <Problem message={detail.error} />}
         {problem && <Problem message={problem} />}
+        {notice && <p role="status" className="text-sm text-muted">{notice}</p>}
       </section>
       {d.run.status === "awaiting_budget" && <BudgetGate key={version} runId={runId} send={send} />}
-      <Workspace detail={d} groups={groups.data ?? []} view={shown} show={setView} send={send} sendMany={sendMany} sending={sending} reload={() => setVersion((v) => v + 1)} />
+      <Workspace detail={d} groups={groups.data ?? []} view={shown} show={show} send={send} sendMany={sendMany} sending={sending} reload={() => setVersion((v) => v + 1)} />
     </>
   );
 }
