@@ -179,7 +179,7 @@ export function RunView({ runId }: { runId: number }) {
         {problem && <Problem message={problem} />}
       </section>
       {d.run.status === "awaiting_budget" && <BudgetGate key={version} runId={runId} send={send} />}
-      <Workspace detail={d} groups={groups.data ?? []} view={shown} show={setView} send={send} sendMany={sendMany} />
+      <Workspace detail={d} groups={groups.data ?? []} view={shown} show={setView} send={send} sendMany={sendMany} reload={() => setVersion((v) => v + 1)} />
     </>
   );
 }
