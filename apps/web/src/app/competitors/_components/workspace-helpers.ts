@@ -13,6 +13,8 @@ import {
   type ReferenceOutlineDto,
   type ReferenceOutlineGroup,
   type ReferenceOutlineOption,
+  type ReviewCallDto,
+  type ReviewRoundStatus,
   type ReviewVerdict,
 } from "@seo/shared";
 
@@ -57,7 +59,7 @@ export const CONSENSUS_LABELS: Record<ConsensusState, string> = {
   consensus: "Đồng thuận đa AI",
   majority: "Đa số đồng thuận",
   disagreement: "AI bất đồng",
-  single: "Partial (1 AI)",
+  single: "Một AI (partial)",
   none: "Chưa có AI",
 };
 
@@ -97,6 +99,20 @@ export const RUN_STATUS_LABELS: Record<CompetitorRunStatus, string> = {
   done: "Hoàn tất",
   partial: "Hoàn tất một phần",
   failed: "Thất bại",
+};
+
+export const ROUND_STATUS_LABELS: Record<ReviewRoundStatus, string> = {
+  queued: "Chờ chạy",
+  running: "Đang chạy",
+  done: "Hoàn tất",
+  partial: "Hoàn tất một phần",
+  failed: "Thất bại",
+};
+
+export const CALL_STATUS_LABELS: Record<ReviewCallDto["status"], string> = {
+  ok: "Đạt",
+  failed: "Lỗi",
+  invalid: "Không hợp lệ",
 };
 
 export function countPagesByKind(
