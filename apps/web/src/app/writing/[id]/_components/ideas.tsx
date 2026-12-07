@@ -34,6 +34,7 @@ export function Ideas({ articleId, field, use, before }: Props) {
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={busy} onClick={ask}>
+          {busy && <span className="spinner" aria-hidden="true" />}
           {busy ? "AI đang nghĩ…" : LABEL[field]}
         </button>
         {options.length > 0 && (

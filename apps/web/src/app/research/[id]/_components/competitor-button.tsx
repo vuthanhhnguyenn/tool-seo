@@ -31,6 +31,7 @@ export function CompetitorButton({ start, existing }: { start: () => Promise<{ r
   return (
     <span className="flex flex-wrap items-center gap-2">
       <button type="button" className={primary} disabled={state.busy} onClick={run}>
+        {state.busy && <span className="spinner" aria-hidden="true" />}
         {state.busy ? "Đang tạo..." : "Nghiên cứu đối thủ"}
       </button>
       {state.error && <span role="alert" className="text-sm text-danger">{state.error}</span>}

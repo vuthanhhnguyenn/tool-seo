@@ -110,6 +110,7 @@ function JobProgressBar({
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm text-text">
       <span className="shrink-0 font-medium">
+        {!finished && !failed && <span className="spinner" aria-hidden="true" />}
         {label}: {finished ? "Hoàn tất" : failed ? "Thất bại" : "Đang xử lý"}
       </span>
       <progress
@@ -987,6 +988,7 @@ function CompetitorsTab({
           disabled={reextracting}
           onClick={() => void reextractCandidates()}
         >
+          {reextracting && <span className="spinner" aria-hidden="true" />}
           {reextracting ? "Đang trích xuất..." : "Trích xuất lại từ khóa ứng viên"}
         </button>
       </div>
@@ -1408,6 +1410,7 @@ function CandidatesTab({
               disabled={busy || loadingEstimate || candidates.length === 0}
               onClick={() => void loadEstimate()}
             >
+              {loadingEstimate && <span className="spinner" aria-hidden="true" />}
               {loadingEstimate
                 ? "Đang tính ước lượng..."
                 : "Đánh giá bằng nhiều AI"}
@@ -1481,6 +1484,7 @@ function CandidatesTab({
                 }
                 onClick={() => void confirmAndStartReview()}
               >
+                {startingReview && <span className="spinner" aria-hidden="true" />}
                 {startingReview
                   ? "Đang khởi chạy..."
                   : `Xác nhận chạy (${estimate.plannedCalls} lượt gọi AI)`}
@@ -2248,6 +2252,7 @@ function ReferenceOutlineTab({
           disabled={generating || busy || candidates.length === 0}
           onClick={() => void regenerate()}
         >
+          {(generating || busy) && <span className="spinner" aria-hidden="true" />}
           {generating || busy
             ? "Đang tổng hợp dàn ý..."
             : "Tạo dàn ý tham khảo ngay"}
@@ -2278,6 +2283,7 @@ function ReferenceOutlineTab({
             disabled={generating || busy}
             onClick={() => void regenerate()}
           >
+            {(generating || busy) && <span className="spinner" aria-hidden="true" />}
             {generating || busy ? "Đang tạo lại..." : "Tạo lại phương án dàn ý"}
           </button>
         </div>
@@ -2482,6 +2488,7 @@ function ReferenceOutlineTab({
                 className={primaryBtn}
                 onClick={() => void runAiEdit()}
               >
+                {aiLoading && <span className="spinner" aria-hidden="true" />}
                 {aiLoading ? "AI đang sửa..." : "Gửi AI sửa"}
               </button>
               <button
@@ -2853,6 +2860,7 @@ function ReferenceOutlineTab({
                 className={primaryBtn}
                 onClick={() => void runAiEdit()}
               >
+                {aiLoading && <span className="spinner" aria-hidden="true" />}
                 {aiLoading ? "AI đang sửa..." : "Gửi AI sửa"}
               </button>
               <button
@@ -3116,6 +3124,7 @@ function ReferenceOutlineTab({
                             className={primaryBtn}
                             onClick={() => void runAiEdit()}
                           >
+                            {aiLoading && <span className="spinner" aria-hidden="true" />}
                             {aiLoading ? "AI đang sửa..." : "Gửi AI sửa"}
                           </button>
                           <button

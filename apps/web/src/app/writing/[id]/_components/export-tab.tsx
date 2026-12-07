@@ -108,6 +108,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Ảnh cần chụp</h2>
           <button type="button" className={button} disabled={busy !== ""} onClick={images}>
+            {busy === "images" && <span className="spinner" aria-hidden="true" />}
             {busy === "images" ? "AI đang gợi ý…" : detail.images.length ? "Gợi ý lại" : "Gợi ý ảnh cần chụp"}
           </button>
         </div>

@@ -53,7 +53,7 @@ export function DraftSection(props: Props) {
       <header className="flex flex-wrap items-center gap-2">
         <span className="badge badge-blue">{badge}</span>
         <h2 className="flex-1 font-semibold">{title}</h2>
-        {live?.state === "writing" && <span className="badge badge-orange progress-busy">Đang viết…</span>}
+        {live?.state === "writing" && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
         {unfinished && <span className="badge badge-danger">Chưa xong, hãy viết lại</span>}
       </header>
       {props.extra}

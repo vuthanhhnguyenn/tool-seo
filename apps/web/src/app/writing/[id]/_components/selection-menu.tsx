@@ -50,7 +50,7 @@ export function SelectionMenu({ selection, preview, before, busy, ask, accept, d
           Gửi
         </button>
       </form>
-      {preview && !preview.done && <p className="rounded-lg border border-line bg-raised p-3 whitespace-pre-wrap">{preview.text || "AI đang viết…"}</p>}
+      {preview && !preview.done && <p className="rounded-lg border border-line bg-raised p-3 whitespace-pre-wrap">{!preview.text && <span className="spinner" aria-hidden="true" />}{preview.text || "AI đang viết…"}</p>}
       {preview?.done && (
         <>
           <p className="font-medium">Đề xuất của AI (chưa lưu)</p>
