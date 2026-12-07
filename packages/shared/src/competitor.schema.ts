@@ -286,7 +286,8 @@ export type CompetitorComparison = z.infer<typeof CompetitorComparisonSchema>;
 const editableOf = <T extends z.ZodType>(value: T) =>
   z.object({
     ai: value,
-    aiReason: z.string().optional(),
+    // Rows the AI has not reached yet are stored with aiReason null.
+    aiReason: z.preprocess((v) => (v === null ? undefined : v), z.string().optional()),
     edited: value.nullable(),
     editedBy: z.string().nullable(),
     editedAt: z.string().nullable(),

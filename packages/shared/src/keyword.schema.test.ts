@@ -58,6 +58,20 @@ describe("KeywordSchema location", () => {
     expect(parsed.location.aiReason).toBe("Có 'tại Hà Nội'");
   });
 
+  it("reads a row the AI has not reached yet (aiReason null) without failing", () => {
+    const untouched = { ai: "keep", aiReason: null, edited: null, editedBy: null, editedAt: null };
+    const parsed = KeywordSchema.parse(
+      keyword({
+        status: untouched,
+        groupId: { ...untouched, ai: null },
+        clusterId: { ...untouched, ai: null },
+        location: { ...untouched, ai: null },
+      }),
+    );
+    expect(parsed.status.aiReason).toBeUndefined();
+    expect(parsed.location.aiReason).toBeUndefined();
+  });
+
   it("takes the two no-location states", () => {
     expect(
       KeywordSchema.parse(
