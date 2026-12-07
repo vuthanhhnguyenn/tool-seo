@@ -507,7 +507,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             <div className="flex flex-col gap-2">
               <ErrorBanner message={workspace.error} retry={workspace.reload} />
               <p className="text-sm text-muted">
-                Lượt chạy không tồn tại hoặc đã bị xóa.{" "}
+                Nếu lượt chạy này không còn, bạn có thể{" "}
                 <button
                   type="button"
                   className="link"
