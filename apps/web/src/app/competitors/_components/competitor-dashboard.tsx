@@ -29,12 +29,14 @@ import {
   type RecommendationLabel,
   type ReferenceOutlineDto,
   type ReferenceOutlineGroup,
+  type ReferenceOutlineOption,
   type ReferenceOutlineSection,
   type ReviewEstimate,
 } from "@seo/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { FromResearch } from "./from-research";
+import { SendToWritingModal } from "./send-to-writing-modal";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
   CONSENSUS_LABELS,
@@ -173,6 +175,10 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sendWritingCtx, setSendWritingCtx] = useState<{
+    option: ReferenceOutlineOption | null;
+    title: string | null;
+  } | null>(null);
 
   const runsList = useLoad(
     CompetitorRunsResponseSchema,
@@ -535,6 +541,9 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             onGoApproved={() => setActiveTab("approved")}
             onError={setProblem}
             onNotice={setNotice}
+            onSendToWriting={(option, title) =>
+              setSendWritingCtx({ option, title })
+            }
           />
         ) : (
           <ApprovedTab
@@ -543,9 +552,30 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             onUpdated={refresh}
             onError={setProblem}
             onNotice={setNotice}
+            onSendToWriting={() => {
+              const opts = wsData.referenceOutline
+                ? normalizeOutlineOptions(wsData.referenceOutline)
+                : [];
+              const opt = opts[0] ?? null;
+              setSendWritingCtx({
+                option: opt,
+                title: opt?.titleOptions[0] ?? null,
+              });
+            }}
           />
         )}
       </div>
+
+      {wsData && (
+        <SendToWritingModal
+          open={sendWritingCtx !== null}
+          onClose={() => setSendWritingCtx(null)}
+          focusKeyword={wsData.run.focusKeyword}
+          approvedKeywords={approvedItems}
+          activeOption={sendWritingCtx?.option ?? null}
+          selectedTitle={sendWritingCtx?.title ?? null}
+        />
+      )}
     </div>
   );
 }
@@ -1918,6 +1948,7 @@ function ReferenceOutlineTab({
   onGoApproved,
   onError,
   onNotice,
+  onSendToWriting,
 }: {
   runId: number;
   outline: ReferenceOutlineDto | null;
@@ -1928,6 +1959,10 @@ function ReferenceOutlineTab({
   onGoApproved: () => void;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
+  onSendToWriting: (
+    option: ReferenceOutlineOption,
+    selectedTitle: string | null,
+  ) => void;
 }) {
   const [selectedOptionIdx, setSelectedOptionIdx] = useState(0);
   const [selectedTitleByOpt, setSelectedTitleByOpt] = useState<
@@ -2292,6 +2327,13 @@ function ReferenceOutlineTab({
               onClick={() => openAiEdit("seo_meta")}
             >
               AI sửa SEO
+            </button>
+            <button
+              type="button"
+              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              onClick={() => onSendToWriting(activeOption, activeTitle)}
+            >
+              Chuyển sang Viết bài →
             </button>
             <button
               type="button"
@@ -3261,12 +3303,14 @@ function ApprovedTab({
   onUpdated,
   onError,
   onNotice,
+  onSendToWriting,
 }: {
   runId: number;
   approved: KeywordCandidateDto[];
   onUpdated: () => void;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
+  onSendToWriting: () => void;
 }) {
   const [handoff, setHandoff] = useState<ApprovedKeywordHandoff | null>(null);
   const [loadingHandoff, setLoadingHandoff] = useState(false);
@@ -3312,16 +3356,25 @@ function ApprovedTab({
             tạo outline sau này.
           </p>
         </div>
-        <button
-          type="button"
-          className={secondaryBtn}
-          disabled={loadingHandoff || approved.length === 0}
-          onClick={() => void loadHandoff()}
-        >
-          {loadingHandoff
-            ? "Đang tải handoff..."
-            : "Xem JSON handoff cho Outline"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            onClick={onSendToWriting}
+          >
+            Chuyển sang Viết bài →
+          </button>
+          <button
+            type="button"
+            className={secondaryBtn}
+            disabled={loadingHandoff || approved.length === 0}
+            onClick={() => void loadHandoff()}
+          >
+            {loadingHandoff
+              ? "Đang tải handoff..."
+              : "Xem JSON handoff cho Outline"}
+          </button>
+        </div>
       </div>
 
       {approved.length === 0 ? (
