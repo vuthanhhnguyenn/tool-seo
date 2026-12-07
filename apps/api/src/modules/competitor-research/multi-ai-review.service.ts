@@ -22,15 +22,19 @@ import { createProvider } from '../../core/llm/create-provider';
 import type { LlmProvider, ProviderConfig } from '../../core/llm/llm.type';
 import { providersFromEnv } from '../../core/llm/providers.config';
 import { toStrictSchema } from '../../core/llm/strict-schema';
+import { loadRuleConfig } from '../../core/rules/config/rule-config';
+import { runRules } from '../../core/rules/engine/runner';
 import { deaccent } from '../../core/rules/text/deaccent';
 import { CompetitorRepo } from './competitor.repo';
 import { computeConsensus } from './consensus';
+import { reviewRules } from './rules/review.rules';
 
 const PROMPT_FILE = 'competitor-research/review-candidates.md';
 const PROMPTS_DIR = resolve(__dirname, '../../../prompts');
 export const REVIEW_BATCH_SIZE = 6;
 export const MAX_REVIEW_CANDIDATES = 18;
 const ALL_PROVIDER_NAMES = ['claude', 'gemini', 'groq', 'openrouter'] as const;
+const ruleCfg = loadRuleConfig();
 
 const BatchItemSchema = z.object({
   candidateId: z.number().int().positive(),
@@ -46,9 +50,6 @@ const BatchItemSchema = z.object({
 const BatchOutputSchema = z.object({
   items: z.array(BatchItemSchema),
 });
-
-const FABRICATED_METRIC_RE =
-  /\b(organic traffic|backlink|keyword difficulty|kd\s*\d+|search volume\s*\d+|lượt tìm\s*\d+)\b/i;
 
 export type ProviderFactory = (cfg: ProviderConfig) => LlmProvider;
 
@@ -283,24 +284,51 @@ export class MultiAiReviewService {
               continue;
             }
 
+            const ruleCheck = await runRules(
+              reviewRules,
+              {
+                candidates: batch.map((c) => ({
+                  id: c.id,
+                  hasMetrics: c.metrics.length > 0,
+                  evidenceIds: c.evidence.map((e) => e.id),
+                })),
+                items: parsed.data.items.map((item) => {
+                  const cand = batchById.get(item.candidateId);
+                  const allowed = new Set(
+                    cand ? cand.evidence.map((e) => e.id) : [],
+                  );
+                  return {
+                    candidateId: item.candidateId,
+                    verdict: item.verdict,
+                    reason: item.reason,
+                    evidenceIds: item.evidenceIds.filter((id) =>
+                      allowed.has(id),
+                    ),
+                  };
+                }),
+              },
+              ruleCfg,
+            );
+            const blockedIds = new Set(
+              ruleCheck.findings
+                .filter((f) => f.level === 'H' || f.level === 'B')
+                .map((f) => Number(f.quote)),
+            );
+
             let validItems = 0;
             let invalidItems = 0;
             const seen = new Set<number>();
             for (const item of parsed.data.items) {
               const candidate = batchById.get(item.candidateId);
-              if (!candidate || seen.has(item.candidateId)) {
-                invalidItems++;
-                continue;
-              }
-              seen.add(item.candidateId);
-
               if (
-                candidate.metrics.length === 0 &&
-                FABRICATED_METRIC_RE.test(item.reason)
+                !candidate ||
+                seen.has(item.candidateId) ||
+                blockedIds.has(item.candidateId)
               ) {
                 invalidItems++;
                 continue;
               }
+              seen.add(item.candidateId);
 
               const allowedEvIds = new Set(candidate.evidence.map((e) => e.id));
               const safeEvidenceIds = item.evidenceIds.filter((id) =>
@@ -323,6 +351,14 @@ export class MultiAiReviewService {
               validItems++;
             }
 
+            const ruleSummary =
+              ruleCheck.findings.length > 0
+                ? ruleCheck.findings
+                    .slice(0, 3)
+                    .map((f) => `${f.ruleId}: ${f.message}`)
+                    .join('; ')
+                : null;
+
             await this.logAiCall(
               resolvedModel,
               promptVersion,
@@ -330,7 +366,9 @@ export class MultiAiReviewService {
               prompt,
               rawOutput,
               validItems > 0,
-              validItems === 0 ? 'Không có item hợp lệ trong batch' : null,
+              validItems === 0
+                ? (ruleSummary ?? 'Không có item hợp lệ trong batch')
+                : null,
             );
             await this.repo.addReviewCall({
               roundId,
@@ -342,7 +380,8 @@ export class MultiAiReviewService {
               invalidItems,
               error:
                 validItems === 0
-                  ? 'Không có đánh giá hợp lệ nào khớp danh sách ứng viên'
+                  ? (ruleSummary ??
+                    'Không có đánh giá hợp lệ nào khớp danh sách ứng viên')
                   : null,
               promptVersion,
               startedAt,
