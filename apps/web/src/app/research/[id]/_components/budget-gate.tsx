@@ -17,7 +17,13 @@ export function BudgetGate({ runId, send }: { runId: number; send: Send }) {
   return (
     <Card title="Duyệt lượt tra Google">
       {quote.error && <Problem message={quote.error} retry={quote.reload} />}
-      {!q && !quote.error && <p>Đang tính...</p>}
+      {!q && !quote.error && (
+        <div role="status" aria-label="Đang tính số lượt tra" className="flex flex-col gap-2">
+          <div className="skeleton h-4 w-48" />
+          <div className="skeleton h-4 w-72" />
+          <div className="skeleton h-4 w-60" />
+        </div>
+      )}
       {q && (
         <>
           <p className="text-sm text-muted">

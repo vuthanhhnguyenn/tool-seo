@@ -85,7 +85,11 @@ export function OutlineEditor({ detail, replace, saved, approved }: Props) {
       const payload = data as { message?: string; detail?: unknown };
       if (name === "status") setMessage(payload.message ?? "");
       if (name === "error") setError(payload.message ?? "AI lỗi, hãy thử lại");
-      if (name === "done") replace(ArticleDetailSchema.parse(payload.detail));
+      if (name === "done") {
+        const d = ArticleDetailSchema.safeParse(payload.detail);
+        if (d.success) replace(d.data);
+        else setError("Dữ liệu dàn ý từ máy chủ không hợp lệ. Hãy tải lại trang.");
+      }
     });
     setMessage("");
   }
@@ -120,6 +124,7 @@ export function OutlineEditor({ detail, replace, saved, approved }: Props) {
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={doc ? button : primary} disabled={stream.busy} onClick={generate}>
+            {stream.busy && <span className="spinner" aria-hidden="true" />}
             {doc ? "Tạo lại dàn ý" : "Tạo dàn ý"}
           </button>
           {doc && (

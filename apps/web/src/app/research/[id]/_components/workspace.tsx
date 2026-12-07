@@ -4,7 +4,7 @@ import { CompetitorRunsResponseSchema, effective, isEdited, type ProductGroupDto
 import { useState } from "react";
 import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
-import { button, field, primary } from "../../../_components/ui";
+import { button, field, primary, Problem } from "../../../_components/ui";
 import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
 import { locationRows } from "../_utils/locations";
@@ -36,9 +36,9 @@ function subGroups(groups: ProductGroupDto[], root: number) {
   return groups.filter((g) => ids.includes(g.id));
 }
 
-type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany; reload: () => void };
+type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany; sending: boolean; reload: () => void };
 
-export function Workspace({ detail, groups, view, show, send, sendMany, reload }: Props) {
+export function Workspace({ detail, groups, view, show, send, sendMany, sending, reload }: Props) {
   const [picked, setPicked] = useState<number[]>([]);
   const [chips, setChips] = useState<Chip[]>([]);
   const [search, setSearch] = useState("");
@@ -78,7 +78,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <nav aria-label="Cụm từ khóa" className="card hidden max-h-[75vh] flex-col gap-1 overflow-y-auto lg:flex">
+      <nav aria-label="Cụm từ khóa" className="card hidden max-h-[75vh] flex-col gap-1 overflow-y-auto lg:sticky lg:top-4 lg:flex">
         {SIDE.map(([id, label]) => (
           <NavItem key={String(id)} label={label} count={count(id)} active={shown === id} onClick={() => go(id)} />
         ))}
@@ -115,6 +115,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
       </nav>
 
       <section className="card flex min-w-0 flex-col gap-3">
+        {competitors.error && <Problem message={competitors.error} retry={competitors.reload} />}
         <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={viewKey} onChange={(e) => go(keyToView(e.target.value))}>
           {SIDE.map(([id, label]) => (
             <option key={String(id)} value={viewToKey(id)}>
@@ -183,12 +184,14 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
             {rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">{search || chips.length ? "Không có từ nào khớp bộ lọc." : "Không có từ nào."}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="table-scroll">
                 <table className="table">
                   <thead>
                     <tr>
                       <th className="check">
-                        <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => setPicked(e.target.checked ? rows.map((k) => k.id) : [])} />
+                        <label className="check-hit">
+                          <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => setPicked(e.target.checked ? rows.map((k) => k.id) : [])} />
+                        </label>
                       </th>
                       <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
                         <button type="button" onClick={() => order("text")}>Từ khóa{arrow("text")}</button>
@@ -206,9 +209,11 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
                       const [tone, text] = PROOF[proof(k)];
                       const head = current && effective(current.cluster.headKeywordId) === k.id;
                       return (
-                        <tr key={k.id} className="row-link" onClick={() => setWord(k.id)}>
+                        <tr key={k.id} className={`row-link ${picked.includes(k.id) ? "bg-accent/10" : ""}`} onClick={() => setWord(k.id)}>
                           <td className="check" onClick={(e) => e.stopPropagation()}>
-                            <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
+                            <label className="check-hit">
+                              <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
+                            </label>
                           </td>
                           <td>
                             <button type="button" className="text-left font-medium" onClick={() => setWord(k.id)}>
@@ -221,15 +226,15 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
                               {status === "review" && k.reason ? ` · ${k.reason}` : ""}
                             </div>
                           </td>
-                          <td className="num">{k.volume ?? <span className="text-muted">chưa có số</span>}</td>
+                          <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
                           <td>{tone && <span className={tone}>{text}</span>}</td>
                           {shown === "review" && (
                             <td onClick={(e) => e.stopPropagation()}>
                               <span className="flex gap-1.5">
-                                <button type="button" className={button} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
+                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
                                   Giữ
                                 </button>
-                                <button type="button" className={button} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
+                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
                                   Loại
                                 </button>
                               </span>
@@ -245,15 +250,15 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
             {chosen.length > 0 && (
               <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface py-2 text-sm">
                 <span>Đã chọn {chosen.length}</span>
-                <button type="button" className={primary} onClick={() => patch(() => ({ status: "keep" }))}>
+                <button type="button" className={primary} disabled={sending} onClick={() => patch(() => ({ status: "keep" }))}>
                   Giữ
                 </button>
-                <button type="button" className={button} onClick={() => patch(() => ({ status: "drop" }))}>
+                <button type="button" className={button} disabled={sending} onClick={() => patch(() => ({ status: "drop" }))}>
                   Loại
                 </button>
                 {/* Moves made before the run is done would be overwritten by the real grouping. */}
                 {detail.run.status === "done" && clusters.length > 0 && (
-                  <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
+                  <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" disabled={sending} onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
                     <option value="">Chuyển sang cụm…</option>
                     {clusters.map(({ cluster: c }) => (
                       <option key={c.id} value={c.id}>
@@ -263,7 +268,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, reload }
                   </select>
                 )}
                 {detail.run.status === "done" && current && chosen.length === 1 && (
-                  <button type="button" className={button} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
+                  <button type="button" className={button} disabled={sending} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
                     Đặt làm từ chính
                   </button>
                 )}
@@ -318,7 +323,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
         <h2 className="text-base font-semibold break-words">{effective(c.name)}</h2>
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
-          <span>Tổng lượt tìm: {row.volume ?? "chưa có số"}</span>
+          <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
           <span>Hạng Hupuna: {c.ownPosition ?? "—"}</span>
           {!done ? <span className="badge">Cụm dự kiến</span> : !checked && <span className="badge badge-orange">Chưa kiểm chứng</span>}
           {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}

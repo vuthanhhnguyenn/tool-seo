@@ -26,10 +26,10 @@ export const SOURCE: Record<KeywordSource, string> = {
   related: "Tìm kiếm liên quan",
 };
 export const INTENT: Record<Intent, string> = {
-  informational: "Informational",
-  commercial: "Commercial",
-  transactional: "Transactional",
-  navigational: "Navigational",
+  informational: "Tìm hiểu (Informational)",
+  commercial: "So sánh / Tham khảo (Commercial)",
+  transactional: "Mua hàng (Transactional)",
+  navigational: "Điều hướng (Navigational)",
 };
 export const DROP: Record<DropReason, string> = {
   khac_nganh: "Khác ngành",

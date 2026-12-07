@@ -2,7 +2,7 @@
 
 import { ArticleDetailSchema, ArticleSummarySchema, type ArticleStatus } from "@seo/shared";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, useLoad } from "@/lib/use-load";
 import { button, Card, field, Problem } from "../../_components/ui";
@@ -27,12 +27,17 @@ const STATUS_TONE: Record<ArticleStatus, string> = {
 
 export function ArticleList() {
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
   const [status, setStatus] = useState<string>("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const params = new URLSearchParams();
-  if (query.trim()) params.set("q", query.trim());
+  if (debouncedQuery) params.set("q", debouncedQuery);
   if (status) params.set("status", status);
   const qs = params.toString();
   const path = qs ? `writing/articles?${qs}` : "writing/articles";
@@ -96,7 +101,11 @@ export function ArticleList() {
       {actionError && <Problem message={actionError} />}
 
       {!articles.data && !articles.error ? (
-        <p className="text-sm text-muted">Đang tải…</p>
+        <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+          <div className="skeleton h-4 w-48" />
+          <div className="skeleton h-4 w-72" />
+          <div className="skeleton h-4 w-60" />
+        </div>
       ) : articles.data && articles.data.length === 0 ? (
         <p className="hint">Chưa có bài viết nào.</p>
       ) : (

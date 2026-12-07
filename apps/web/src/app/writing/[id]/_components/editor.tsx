@@ -66,7 +66,16 @@ export function Editor({ articleId }: { articleId: number }) {
     [replace],
   );
 
-  if (!detail) return error ? <Problem message={error} retry={() => setAttempt((a) => a + 1)} /> : <p>Đang tải...</p>;
+  if (!detail)
+    return error ? (
+      <Problem message={error} retry={() => setAttempt((a) => a + 1)} />
+    ) : (
+      <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+        <div className="skeleton h-4 w-48" />
+        <div className="skeleton h-4 w-72" />
+        <div className="skeleton h-4 w-60" />
+      </div>
+    );
 
   const tabs: { id: Tab; label: string; enabled: boolean }[] = [
     { id: "outline", label: "Dàn ý", enabled: true },

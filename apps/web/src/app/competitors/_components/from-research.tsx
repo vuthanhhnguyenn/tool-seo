@@ -7,8 +7,8 @@ import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
 
 const RunList = RunSchema.array();
-const field = "rounded-lg border border-[#dfe2eb] bg-white px-3 py-2 text-sm";
-const submit = "rounded-lg bg-[#5b70f5] px-4 py-2 text-sm font-medium text-white disabled:opacity-50";
+const field = "rounded-lg border border-line bg-surface px-3 py-2 text-sm";
+const submit = "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-50";
 
 type Started = (runId: number, jobId: string) => void;
 
@@ -18,8 +18,15 @@ export function FromResearch({ onStarted }: { onStarted: Started }) {
   const [chosen, setChosen] = useState<number | null>(null);
   const runId = chosen ?? done[0]?.id;
 
-  if (runs.error) return <p role="alert" className="text-sm">{runs.error}</p>;
-  if (!runs.data) return <p className="text-sm">Đang tải...</p>;
+  if (runs.error) return <p role="alert" className="text-sm text-danger">{runs.error}</p>;
+  if (!runs.data)
+    return (
+      <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+        <div className="skeleton h-4 w-48" />
+        <div className="skeleton h-4 w-72" />
+        <div className="skeleton h-4 w-60" />
+      </div>
+    );
   if (!runId) return <p className="text-sm">Chưa có lượt nghiên cứu từ khóa nào chạy xong.</p>;
 
   return (
@@ -56,8 +63,15 @@ function Clusters({ runId, onStarted }: { runId: number; onStarted: Started }) {
     }
   }
 
-  if (detail.error) return <p role="alert" className="text-sm">{detail.error}</p>;
-  if (!detail.data) return <p className="text-sm">Đang tải cụm...</p>;
+  if (detail.error) return <p role="alert" className="text-sm text-danger">{detail.error}</p>;
+  if (!detail.data)
+    return (
+      <div role="status" aria-label="Đang tải cụm" className="flex flex-col gap-2">
+        <div className="skeleton h-4 w-48" />
+        <div className="skeleton h-4 w-72" />
+        <div className="skeleton h-4 w-60" />
+      </div>
+    );
   if (!clusterId) return <p className="text-sm">Lượt này không có cụm nào.</p>;
 
   return (
@@ -72,7 +86,7 @@ function Clusters({ runId, onStarted }: { runId: number; onStarted: Started }) {
       <button type="button" className={submit} disabled={state.busy} onClick={start}>
         {state.busy ? "Đang tạo..." : "Tìm & phân tích"}
       </button>
-      {state.error && <p role="alert" className="w-full text-sm">{state.error}</p>}
+      {state.error && <p role="alert" className="w-full text-sm text-danger">{state.error}</p>}
     </>
   );
 }

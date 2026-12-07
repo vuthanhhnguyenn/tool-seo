@@ -41,5 +41,5 @@ export function downloadCsv(detail: RunDetailDto) {
   const url = URL.createObjectURL(new Blob([toCsv(detail)], { type: "text/csv;charset=utf-8" }));
   const link = Object.assign(document.createElement("a"), { href: url, download: `tu-khoa-luot-${detail.run.id}.csv` });
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

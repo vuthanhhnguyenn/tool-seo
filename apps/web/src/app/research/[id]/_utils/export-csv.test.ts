@@ -57,8 +57,8 @@ describe("toCsv", () => {
       ),
     );
     expect(rows.slice(1)).toEqual([
-      "Thùng carton ship hàng,thùng carton,Chính,Transactional,Giữ,,9,AI đề xuất,",
-      "Thùng carton ship hàng,thùng carton nhỏ,Phụ,Transactional,Giữ,320,9,AI đề xuất,",
+      "Thùng carton ship hàng,thùng carton,Chính,Mua hàng (Transactional),Giữ,,9,AI đề xuất,",
+      "Thùng carton ship hàng,thùng carton nhỏ,Phụ,Mua hàng (Transactional),Giữ,320,9,AI đề xuất,",
       ",bị loại,,,Loại,,,AI đề xuất,Khác ngành",
     ]);
   });
