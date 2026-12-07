@@ -21,7 +21,8 @@ TOOL = "tra_ket_qua"
 ATTEMPTS = 3
 WAITS = (1, 3)
 # The models think before answering and that counts against max_tokens.
-THINKING_HEADROOM = 2000
+# Claude thinks longer on the rewriting tasks, the others answer at once.
+HEADROOM_CLAUDE, HEADROOM_OTHER = 4000, 2000
 
 
 # planning: the outline; writing: drafting Vietnamese prose and copy; polish: fixing and editing that draft;
@@ -85,13 +86,14 @@ class Llm:
             user = f"{user}\n\n{prompt.task}"
         # Everything up to here is the same from call to call, so it is cached.
         system[-1]["cache_control"] = {"type": "ephemeral"}
+        model = self.model_for(task)
         request = {
-            "model": self.model_for(task),
-            "max_tokens": max_tokens + THINKING_HEADROOM,
+            "model": model,
+            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_OTHER),
             "system": system,
             "messages": [{"role": "user", "content": user}],
         }
-        if not request["model"].startswith("claude"):
+        if not model.startswith("claude"):
             # Left on, these models spend the whole output limit thinking and answer nothing.
             request["thinking"] = {"type": "disabled"}
         elif self.effort:

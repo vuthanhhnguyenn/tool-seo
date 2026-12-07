@@ -38,3 +38,8 @@ def locked_sse(store: Store, article_id: int, events: Callable[[], Iterator[str]
     """Streams events while holding the article, so two writers never interleave."""
     acquire(store, article_id)
     return _Locked(events(), lambda: store.unlock(article_id))
+
+
+def sse(events: Iterator[str]) -> StreamingResponse:
+    """Streams events without holding the article: the endpoint saves nothing, so autosave keeps working."""
+    return StreamingResponse(events, media_type="text/event-stream", headers=HEADERS)

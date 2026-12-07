@@ -80,7 +80,7 @@ def test_json_call_caches_the_fixed_part_and_logs_usage(store):
     sent = client.sent[0]
     assert [b.get("cache_control") for b in sent["system"]] == [None, None, {"type": "ephemeral"}]
     assert sent["tool_choice"] == {"type": "auto"} and "temperature" not in sent
-    assert sent["output_config"] == {"effort": "low"} and sent["max_tokens"] == 2500
+    assert sent["output_config"] == {"effort": "low"} and sent["max_tokens"] == 4500
     row = store.calls()[0]
     assert (row["task"], row["cache_read_tokens"], row["prompt_version"], row["ok"]) == ("outline", 900, "abc12345", 1)
 
@@ -175,6 +175,14 @@ def test_thinking_is_off_for_models_other_than_claude():
     assert draft["thinking"] == {"type": "disabled"} and "output_config" not in draft
     outline = llm._request("outline", prompt, [], "u", 100)
     assert "thinking" not in outline and outline["output_config"] == {"effort": "low"}
+
+
+def test_claude_calls_leave_more_room_for_thinking():
+    prompt = Prompt("p", "x", "v")
+    claude = Llm(None, None, {"planning": "claude-m", "writing": "claude-m", "polish": "claude-haiku-5-5", "light": "l"})
+    qwen = Llm(None, None, {"planning": "claude-m", "writing": "qwen3.8-flash", "polish": "qwen3.8-flash", "light": "l"})
+    assert claude._request("section-fix", prompt, [], "u", 100)["max_tokens"] == 100 + 4000
+    assert qwen._request("section-fix", prompt, [], "u", 100)["max_tokens"] == 100 + 2000
 
 
 def test_the_client_sends_the_headers_opencode_needs():
