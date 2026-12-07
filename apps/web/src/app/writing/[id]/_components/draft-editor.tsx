@@ -98,9 +98,17 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
       if (name === "section_start") setLive((l) => ({ ...l, [index]: { text: "", state: "writing" } }));
       if (name === "delta") setLive((l) => ({ ...l, [index]: { state: "writing", text: (l[index]?.text ?? "") + (p.text ?? "") } }));
       if (name === "section_end") setLive((l) => ({ ...l, [index]: { text: l[index]?.text ?? "", state: p.complete ? "done" : "incomplete" } }));
-      if (name === "report") setReport(RuleReportSchema.parse(p.report));
+      if (name === "report") {
+        const r = RuleReportSchema.safeParse(p.report);
+        if (r.success) setReport(r.data);
+        else setError("Dữ liệu chấm bài từ máy chủ không hợp lệ. Hãy bấm chấm lại.");
+      }
       if (name === "error") failure = p.message ?? "AI lỗi, hãy thử lại";
-      if (name === "done") final = ArticleDetailSchema.parse(p.detail);
+      if (name === "done") {
+        const d = ArticleDetailSchema.safeParse(p.detail);
+        if (d.success) final = d.data;
+        else failure = "Dữ liệu bài viết từ máy chủ không hợp lệ. Hãy tải lại trang.";
+      }
     });
     setMessage("");
     const done = final as ArticleDetail | null;
@@ -212,7 +220,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
           </button>
         )}
         {finding.level !== "H" && (
-          <button type="button" className={button} onClick={() => skip(finding)}>
+          <button type="button" className={button} disabled={stream.busy} onClick={() => skip(finding)}>
             Bỏ qua
           </button>
         )}
@@ -269,6 +277,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
             disabled={stream.busy}
             onClick={() => (!doc || window.confirm("Viết lại cả bài? Bản hiện tại vẫn còn trong lịch sử.")) && write("draft/generate", {})}
           >
+            {stream.busy && <span className="spinner" aria-hidden="true" />}
             {doc ? "Viết lại cả bài" : "Viết bài"}
           </button>
           {doc && (

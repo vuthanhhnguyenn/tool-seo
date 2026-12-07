@@ -47,7 +47,13 @@ export function VersionsDrawer({ articleId, close, restored }: Props) {
     <SidePanel title="Lịch sử phiên bản" close={close}>
       {list.error && <Problem message={list.error} retry={list.reload} />}
       {error && <Problem message={error} />}
-      {!list.data && !list.error && <p className="text-muted">Đang tải...</p>}
+      {!list.data && !list.error && (
+        <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+          <div className="skeleton h-4 w-48" />
+          <div className="skeleton h-4 w-72" />
+          <div className="skeleton h-4 w-60" />
+        </div>
+      )}
       <ul className="flex flex-col gap-2">
         {list.data?.map((v) => (
           <li key={v.id} className="flex flex-col gap-2 rounded-lg border border-line p-2">
