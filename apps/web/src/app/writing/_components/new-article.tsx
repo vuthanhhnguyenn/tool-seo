@@ -9,11 +9,12 @@ import {
   type ArticleDetail,
   type Intent,
 } from "@seo/shared";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
-import { Card, field, Problem, primary } from "../../_components/ui";
+import { button, Card, field, Problem, primary } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
 import { StyleFields } from "./style-fields";
 
@@ -98,6 +99,9 @@ export function NewArticle() {
           <button type="button" onClick={() => router.push(`/writing/${created.id}`)} className={primary}>
             Tiếp tục mở bài viết
           </button>
+          <Link href="/writing" className={button}>
+            Về danh sách bài
+          </Link>
         </div>
       </Card>
     );
@@ -106,81 +110,89 @@ export function NewArticle() {
   return (
     <Card title="Tạo bài viết mới">
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Từ khóa chính</span>
-          <input
-            type="text"
-            value={focusKeyword}
-            onChange={(e) => setFocusKeyword(e.target.value)}
-            placeholder="Ví dụ: thùng carton chuyển nhà"
-            className={field}
-            required
-          />
-        </label>
+        <fieldset className="grid gap-3 md:col-span-2 md:grid-cols-2">
+          <legend className="mb-2 text-sm font-semibold">Từ khóa và kiểu bài</legend>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Nhóm sản phẩm</span>
-          <select value={currentGroup ?? ""} onChange={(e) => setGroupId(Number(e.target.value))} className={field}>
-            {!groups.data && <option value="">Đang tải nhóm…</option>}
-            {groups.data?.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Từ khóa chính</span>
+            <input
+              type="text"
+              value={focusKeyword}
+              onChange={(e) => setFocusKeyword(e.target.value)}
+              placeholder="Ví dụ: thùng carton chuyển nhà"
+              className={field}
+              required
+            />
+          </label>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Ý định tìm kiếm</span>
-          <select value={intent} onChange={(e) => setIntent(e.target.value as Intent)} className={field}>
-            {(Object.keys(INTENT) as Intent[]).map((key) => (
-              <option key={key} value={key}>
-                {INTENT[key]}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Nhóm sản phẩm</span>
+            <select value={currentGroup ?? ""} onChange={(e) => setGroupId(Number(e.target.value))} className={field}>
+              {!groups.data && <option value="">Đang tải nhóm…</option>}
+              {groups.data?.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Kiểu bài</span>
-          <select value={pageType} onChange={(e) => setPageType(e.target.value as ArticleCreate["pageType"])} className={field}>
-            <option value="blog">Bài blog</option>
-            <option value="product">Trang sản phẩm</option>
-          </select>
-        </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Ý định tìm kiếm</span>
+            <select value={intent} onChange={(e) => setIntent(e.target.value as Intent)} className={field}>
+              {(Object.keys(INTENT) as Intent[]).map((key) => (
+                <option key={key} value={key}>
+                  {INTENT[key]}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Từ khóa phụ (mỗi dòng một từ)</span>
-          <textarea
-            rows={4}
-            value={secondaryText}
-            onChange={(e) => setSecondaryText(e.target.value)}
-            placeholder="thùng carton dọn nhà&#10;mua thùng carton chuyển nhà"
-            className={field}
-          />
-        </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Kiểu bài</span>
+            <select value={pageType} onChange={(e) => setPageType(e.target.value as ArticleCreate["pageType"])} className={field}>
+              <option value="blog">Bài blog</option>
+              <option value="product">Trang sản phẩm</option>
+            </select>
+          </label>
+        </fieldset>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Câu hỏi thường gặp (PAA, mỗi dòng một câu)</span>
-          <textarea
-            rows={4}
-            value={questionsText}
-            onChange={(e) => setQuestionsText(e.target.value)}
-            placeholder="Chuyển nhà nên dùng thùng carton mấy lớp?"
-            className={field}
-          />
-        </label>
+        <fieldset className="grid gap-3 md:col-span-2 md:grid-cols-2">
+          <legend className="mb-2 text-sm font-semibold">Nội dung gợi ý cho AI</legend>
 
-        <label className="flex flex-col gap-1 text-sm md:col-span-2">
-          <span className="font-medium">Ghi chú thêm</span>
-          <textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Yêu cầu riêng cho dàn ý hoặc bài viết (nếu có)"
-            className={field}
-          />
-        </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Từ khóa phụ (mỗi dòng một từ)</span>
+            <textarea
+              rows={4}
+              value={secondaryText}
+              onChange={(e) => setSecondaryText(e.target.value)}
+              placeholder="thùng carton dọn nhà&#10;mua thùng carton chuyển nhà"
+              className={field}
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Câu hỏi thường gặp (PAA, mỗi dòng một câu)</span>
+            <textarea
+              rows={4}
+              value={questionsText}
+              onChange={(e) => setQuestionsText(e.target.value)}
+              placeholder="Chuyển nhà nên dùng thùng carton mấy lớp?"
+              className={field}
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm md:col-span-2">
+            <span className="font-medium">Ghi chú thêm</span>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Yêu cầu riêng cho dàn ý hoặc bài viết (nếu có)"
+              className={field}
+            />
+          </label>
+        </fieldset>
 
         <StyleFields value={style} onChange={setStyle} />
 

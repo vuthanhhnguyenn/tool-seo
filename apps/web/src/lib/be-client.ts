@@ -43,7 +43,7 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
       }
       if (networkFailure) {
         throw new Error(
-          "Không kết nối được backend. Kiểm tra API đang chạy tại http://localhost:4000, Redis và cấu hình BE_API_KEY.",
+          "Không kết nối được máy chủ dữ liệu. Hãy kiểm tra backend đang chạy rồi thử lại.",
         );
       }
       throw cause;

@@ -44,6 +44,6 @@ export function seoCheck(doc: DraftDoc, focus: string): SeoItem[] {
     item("one-h1", "Chỉ có một H1 (là tiêu đề)", title.trim() !== "" && !extraH1),
     item("heading-order", "Mục đầu tiên là H2", sections[0]?.level !== 3),
     item("words", "Số từ", all.length > 0, `${all.length} từ`),
-    item("density", "Mật độ từ khóa 0,5–2,5%", between(density, 0.5, 2.5), `${density.toFixed(1)}% (${count} lần)`),
+    item("density", "Mật độ từ khóa 0,5–2,5%", between(density, 0.5, 2.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),
   ];
 }
