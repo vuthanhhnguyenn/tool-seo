@@ -59,7 +59,12 @@ export function DataPanels() {
 function SyncPanel({ done }: { done: () => void }) {
   const [state, setState] = useState<{ busy?: boolean; message?: string; error?: string }>({});
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    alive.current = true; // StrictMode mounts twice; the cleanup below must not stick
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   async function sync() {
     setState({ busy: true, message: "Đang đồng bộ..." });
