@@ -677,11 +677,30 @@ export const ReferenceOutlineOptionSchema = z.object({
   targetAudience: z.string().min(1),
   summary: z.string().min(1),
   titleOptions: z.array(z.string().min(1)).min(1).max(5),
+  metaDescription: z.string().min(1).optional(),
+  slug: z.string().min(1).optional(),
   suggestedH1: z.string().min(1),
   sections: z.array(ReferenceOutlineSectionSchema),
 });
 export type ReferenceOutlineOption = z.infer<
   typeof ReferenceOutlineOptionSchema
+>;
+
+export const ReferenceOutlineRuleReportSchema = z.object({
+  passed: z.boolean(),
+  rounds: z.number().int().min(0),
+  ruleSetVersion: z.string(),
+  findings: z.array(
+    z.object({
+      ruleId: z.string(),
+      level: z.enum(["H", "B", "W"]),
+      quote: z.string().optional(),
+      message: z.string(),
+    }),
+  ),
+});
+export type ReferenceOutlineRuleReport = z.infer<
+  typeof ReferenceOutlineRuleReportSchema
 >;
 
 export const ReferenceOutlinePayloadSchema = z.object({
@@ -690,6 +709,7 @@ export const ReferenceOutlinePayloadSchema = z.object({
   suggestedH1: z.string().min(1),
   sections: z.array(ReferenceOutlineSectionSchema),
   options: z.array(ReferenceOutlineOptionSchema).optional(),
+  ruleReport: ReferenceOutlineRuleReportSchema.optional(),
 });
 export type ReferenceOutlinePayload = z.infer<
   typeof ReferenceOutlinePayloadSchema
@@ -706,3 +726,51 @@ export const ReferenceOutlineDtoSchema = z.object({
   updatedAt: z.string(),
 });
 export type ReferenceOutlineDto = z.infer<typeof ReferenceOutlineDtoSchema>;
+
+export const UpdateReferenceOutlineOptionSchema = z.object({
+  optionId: z.string().min(1),
+  titleOptions: z.array(z.string().trim().min(1)).min(1).max(5).optional(),
+  metaDescription: z.string().trim().min(1).optional(),
+  slug: z.string().trim().min(1).optional(),
+  suggestedH1: z.string().trim().min(1).optional(),
+  summary: z.string().trim().min(1).optional(),
+  sections: z.array(ReferenceOutlineSectionSchema).optional(),
+});
+export type UpdateReferenceOutlineOption = z.infer<
+  typeof UpdateReferenceOutlineOptionSchema
+>;
+
+export const AiEditReferenceOutlineTargetSchema = z.enum([
+  "seo_meta",
+  "h1",
+  "section",
+]);
+export type AiEditReferenceOutlineTarget = z.infer<
+  typeof AiEditReferenceOutlineTargetSchema
+>;
+
+export const AiEditReferenceOutlineSchema = z.object({
+  optionId: z.string().min(1),
+  target: AiEditReferenceOutlineTargetSchema,
+  sectionId: z.string().min(1).optional(),
+  instruction: z
+    .string()
+    .trim()
+    .min(3, "Nhập yêu cầu chỉnh sửa tối thiểu 3 ký tự")
+    .max(500),
+});
+export type AiEditReferenceOutline = z.infer<
+  typeof AiEditReferenceOutlineSchema
+>;
+
+export const AiEditReferenceOutlineResultSchema = z.object({
+  optionId: z.string().min(1),
+  target: AiEditReferenceOutlineTargetSchema,
+  sectionId: z.string().nullable(),
+  proposedOption: ReferenceOutlineOptionSchema,
+  ruleReport: ReferenceOutlineRuleReportSchema,
+  note: z.string(),
+});
+export type AiEditReferenceOutlineResult = z.infer<
+  typeof AiEditReferenceOutlineResultSchema
+>;

@@ -2,6 +2,7 @@
 
 import {
   AddManualCandidatesResultSchema,
+  AiEditReferenceOutlineResultSchema,
   ApprovedKeywordHandoffSchema,
   CandidateListSchema,
   CompetitorRunSchema,
@@ -11,10 +12,13 @@ import {
   JobStatusSchema,
   MAX_COMPETITOR_URLS_PER_RUN,
   PageClassificationSchema,
+  ReferenceOutlineDtoSchema,
   ReviewEstimateSchema,
   ReviewStartedSchema,
   effective,
   isEdited,
+  type AiEditReferenceOutlineResult,
+  type AiEditReferenceOutlineTarget,
   type ApprovedKeywordHandoff,
   type CandidateDecision,
   type CompetitorWorkspace,
@@ -24,12 +28,16 @@ import {
   type PageKind,
   type RecommendationLabel,
   type ReferenceOutlineDto,
+  type ReferenceOutlineGroup,
+  type ReferenceOutlineOption,
+  type ReferenceOutlineSection,
   type ReviewEstimate,
 } from "@seo/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { FromResearch } from "./from-research";
+import { SendToWritingModal } from "./send-to-writing-modal";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
   CALL_STATUS_LABELS,
@@ -171,6 +179,10 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sendWritingCtx, setSendWritingCtx] = useState<{
+    option: ReferenceOutlineOption | null;
+    title: string | null;
+  } | null>(null);
 
   const runsList = useLoad(
     CompetitorRunsResponseSchema,
@@ -574,6 +586,9 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               onGoApproved={() => setActiveTab("approved")}
               onError={setProblem}
               onNotice={setNotice}
+              onSendToWriting={(option, title) =>
+                setSendWritingCtx({ option, title })
+              }
             />
           ) : (
             <ApprovedTab
@@ -582,10 +597,31 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               onUpdated={refresh}
               onError={setProblem}
               onNotice={setNotice}
+              onSendToWriting={() => {
+                const opts = wsData.referenceOutline
+                  ? normalizeOutlineOptions(wsData.referenceOutline)
+                  : [];
+                const opt = opts[0] ?? null;
+                setSendWritingCtx({
+                  option: opt,
+                  title: opt?.titleOptions[0] ?? null,
+                });
+              }}
             />
           )}
         </div>
       </div>
+
+      {wsData && (
+        <SendToWritingModal
+          open={sendWritingCtx !== null}
+          onClose={() => setSendWritingCtx(null)}
+          focusKeyword={wsData.run.focusKeyword}
+          approvedKeywords={approvedItems}
+          activeOption={sendWritingCtx?.option ?? null}
+          selectedTitle={sendWritingCtx?.title ?? null}
+        />
+      )}
     </div>
   );
 }
@@ -1979,6 +2015,7 @@ function ReferenceOutlineTab({
   onGoApproved,
   onError,
   onNotice,
+  onSendToWriting,
 }: {
   runId: number;
   outline: ReferenceOutlineDto | null;
@@ -1989,6 +2026,10 @@ function ReferenceOutlineTab({
   onGoApproved: () => void;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
+  onSendToWriting: (
+    option: ReferenceOutlineOption,
+    selectedTitle: string | null,
+  ) => void;
 }) {
   const [selectedOptionIdx, setSelectedOptionIdx] = useState(0);
   const [selectedTitleByOpt, setSelectedTitleByOpt] = useState<
@@ -1997,6 +2038,39 @@ function ReferenceOutlineTab({
   const [excludedSectionIds, setExcludedSectionIds] = useState<string[]>([]);
   const [generating, setGenerating] = useState(false);
   const [approving, setApproving] = useState(false);
+
+  // Manual inline edit states
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editingSeoMeta, setEditingSeoMeta] = useState(false);
+  const [draftTitles, setDraftTitles] = useState<string[]>([]);
+  const [draftSlug, setDraftSlug] = useState("");
+  const [draftMeta, setDraftMeta] = useState("");
+
+  const [editingH1, setEditingH1] = useState(false);
+  const [draftH1, setDraftH1] = useState("");
+  const [draftSummary, setDraftSummary] = useState("");
+
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [draftSecTag, setDraftSecTag] = useState<"h2" | "h3">("h2");
+  const [draftSecHeading, setDraftSecHeading] = useState("");
+  const [draftSecReason, setDraftSecReason] = useState("");
+  const [draftSecGroup, setDraftSecGroup] =
+    useState<ReferenceOutlineGroup>("opportunity");
+
+  const [addingSection, setAddingSection] = useState(false);
+  const [newSecTag, setNewSecTag] = useState<"h2" | "h3">("h2");
+  const [newSecHeading, setNewSecHeading] = useState("");
+  const [newSecReason, setNewSecReason] = useState("");
+
+  // Localized AI edit states
+  const [aiEditTarget, setAiEditTarget] = useState<{
+    target: AiEditReferenceOutlineTarget;
+    sectionId?: string;
+  } | null>(null);
+  const [aiInstruction, setAiInstruction] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiPreview, setAiPreview] =
+    useState<AiEditReferenceOutlineResult | null>(null);
 
   const candidateById = useMemo(
     () => new Map(candidates.map((c) => [c.id, c])),
@@ -2066,6 +2140,95 @@ function ReferenceOutlineTab({
     } finally {
       setApproving(false);
     }
+  }
+
+  async function saveOptionPatch(
+    patch: {
+      titleOptions?: string[];
+      slug?: string;
+      metaDescription?: string;
+      suggestedH1?: string;
+      summary?: string;
+      sections?: ReferenceOutlineSection[];
+    },
+    successMsg: string,
+  ) {
+    if (!activeOption) return;
+    setSavingEdit(true);
+    try {
+      await callBe(
+        ReferenceOutlineDtoSchema,
+        `competitors/runs/${runId}/reference-outline`,
+        jsonBody("PATCH", { optionId: activeOption.id, ...patch }),
+      );
+      setEditingSeoMeta(false);
+      setEditingH1(false);
+      setEditingSectionId(null);
+      setAddingSection(false);
+      setAiEditTarget(null);
+      setAiPreview(null);
+      setAiInstruction("");
+      onNotice(successMsg);
+      onUpdated();
+    } catch (cause) {
+      onError(errorMessage(cause));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function runAiEdit() {
+    if (!activeOption || !aiEditTarget) return;
+    if (aiInstruction.trim().length < 3) {
+      onError("Vui lòng nhập yêu cầu chỉnh sửa tối thiểu 3 ký tự.");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const res = await callBe(
+        AiEditReferenceOutlineResultSchema,
+        `competitors/runs/${runId}/reference-outline/ai-edit`,
+        jsonBody("POST", {
+          optionId: activeOption.id,
+          target: aiEditTarget.target,
+          sectionId: aiEditTarget.sectionId,
+          instruction: aiInstruction.trim(),
+        }),
+      );
+      setAiPreview(res);
+    } catch (cause) {
+      onError(errorMessage(cause));
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  function openAiEdit(
+    target: AiEditReferenceOutlineTarget,
+    sectionId?: string,
+  ) {
+    setEditingSeoMeta(false);
+    setEditingH1(false);
+    setEditingSectionId(null);
+    setAiEditTarget({ target, sectionId });
+    setAiInstruction("");
+    setAiPreview(null);
+  }
+
+  async function moveSection(secIdx: number, dir: -1 | 1) {
+    if (!activeOption) return;
+    const nextIdx = secIdx + dir;
+    if (nextIdx < 0 || nextIdx >= activeOption.sections.length) return;
+    const next = [...activeOption.sections];
+    const [moved] = next.splice(secIdx, 1);
+    next.splice(nextIdx, 0, moved);
+    await saveOptionPatch({ sections: next }, "Đã đổi vị trí mục dàn ý.");
+  }
+
+  async function deleteSection(secId: string) {
+    if (!activeOption) return;
+    const next = activeOption.sections.filter((s) => s.id !== secId);
+    await saveOptionPatch({ sections: next }, "Đã xóa mục khỏi dàn ý.");
   }
 
   if (!outline || !activeOption) {
@@ -2154,8 +2317,8 @@ function ReferenceOutlineTab({
         </div>
       </section>
 
-      {/* Selected option detail + 3 Title SEO choices */}
-      <section className="rounded-xl border border-line bg-surface p-5">
+      {/* Block 1: Google SEO Metadata (Rank Math: Title SEO, Slug, Meta Description + SERP Preview) */}
+      <section className="rounded-xl border border-[#e1e4ed] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -2167,23 +2330,256 @@ function ReferenceOutlineTab({
                 {outline.model}
               </span>
             </div>
-            <h3 className="mt-2 text-base font-semibold text-text">
-              H1 tham khảo: {activeOption.suggestedH1}
+            <h3 className="mt-2 text-base font-semibold text-[#1f2230]">
+              1. Cấu hình SEO trên Google (Rank Math)
             </h3>
-            <p className="mt-1 text-sm text-text">
-              {activeOption.summary}
+            <p className="mt-0.5 text-xs text-[#737687]">
+              Title SEO, Slug và Meta description là phần hiển thị ngoài kết quả tìm kiếm Google (tách biệt với thẻ H1 bên trong bài viết).
             </p>
           </div>
-          <button
-            type="button"
-            className={primaryBtn}
-            disabled={approving || linkedCandidateIds.length === 0}
-            onClick={() => void approveByOutline()}
-          >
-            {approving
-              ? "Đang duyệt..."
-              : `Chốt & duyệt ${linkedCandidateIds.length} từ khóa theo phương án này`}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs font-medium text-[#292c3c] hover:bg-[#f4f6fb]"
+              onClick={() => {
+                setAiEditTarget(null);
+                setAiPreview(null);
+                setDraftTitles([...activeOption.titleOptions]);
+                setDraftSlug(activeOption.slug ?? "");
+                setDraftMeta(activeOption.metaDescription ?? "");
+                setEditingSeoMeta((v) => !v);
+              }}
+            >
+              {editingSeoMeta ? "Đóng sửa SEO" : "Sửa tay SEO"}
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border border-[#cfd5fb] bg-[#eef1ff] px-3 py-1.5 text-xs font-medium text-[#4556d6] hover:bg-[#e3e8ff]"
+              onClick={() => openAiEdit("seo_meta")}
+            >
+              AI sửa SEO
+            </button>
+            <button
+              type="button"
+              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              onClick={() => onSendToWriting(activeOption, activeTitle)}
+            >
+              Chuyển sang Viết bài →
+            </button>
+            <button
+              type="button"
+              className={primaryBtn}
+              disabled={approving || linkedCandidateIds.length === 0}
+              onClick={() => void approveByOutline()}
+            >
+              {approving
+                ? "Đang duyệt..."
+                : `Chốt & duyệt ${linkedCandidateIds.length} từ khóa theo phương án này`}
+            </button>
+          </div>
+        </div>
+
+        {/* Inline manual edit for Google SEO (Title / Slug / Meta) */}
+        {editingSeoMeta && (
+          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-4">
+            <p className="text-xs font-semibold text-[#292c3c]">
+              Chỉnh sửa trực tiếp Title SEO, Slug &amp; Meta description
+            </p>
+            <div className="flex flex-col gap-2">
+              {draftTitles.map((t, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <span className="w-14 shrink-0 text-xs text-[#737687]">
+                    Title {idx + 1}
+                  </span>
+                  <input
+                    type="text"
+                    value={t}
+                    onChange={(e) =>
+                      setDraftTitles((prev) =>
+                        prev.map((x, i) => (i === idx ? e.target.value : x)),
+                      )
+                    }
+                    className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                  />
+                  <span className="w-16 shrink-0 text-right text-[11px] text-[#737687]">
+                    {t.length} ký tự
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#55596a]">
+                  Slug (≤ 60 ký tự · {draftSlug.length} ký tự)
+                </label>
+                <input
+                  type="text"
+                  value={draftSlug}
+                  onChange={(e) => setDraftSlug(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#55596a]">
+                  Meta description (120–160 ký tự · {draftMeta.length} ký tự)
+                </label>
+                <textarea
+                  rows={2}
+                  value={draftMeta}
+                  onChange={(e) => setDraftMeta(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                onClick={() => setEditingSeoMeta(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={savingEdit}
+                className={primaryBtn}
+                onClick={() =>
+                  void saveOptionPatch(
+                    {
+                      titleOptions: draftTitles
+                        .map((t) => t.trim())
+                        .filter(Boolean),
+                      slug: draftSlug.trim() || undefined,
+                      metaDescription: draftMeta.trim() || undefined,
+                    },
+                    "Đã lưu cấu hình SEO & kiểm tra lại Rule.",
+                  )
+                }
+              >
+                {savingEdit ? "Đang lưu..." : "Lưu & kiểm tra Rule"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* AI edit panel for Google SEO */}
+        {aiEditTarget?.target === "seo_meta" && (
+          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-4">
+            <p className="text-xs font-semibold text-[#4556d6]">
+              Nhờ AI viết lại Title SEO, Slug &amp; Meta description theo ý bạn
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                value={aiInstruction}
+                onChange={(e) => setAiInstruction(e.target.value)}
+                placeholder="VD: Nhấn mạnh giao nhanh tại Hà Nội, viết tự nhiên hơn..."
+                className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+              />
+              <button
+                type="button"
+                disabled={aiLoading}
+                className={primaryBtn}
+                onClick={() => void runAiEdit()}
+              >
+                {aiLoading ? "AI đang sửa..." : "Gửi AI sửa"}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                onClick={() => {
+                  setAiEditTarget(null);
+                  setAiPreview(null);
+                }}
+              >
+                Hủy
+              </button>
+            </div>
+            {aiPreview?.target === "seo_meta" && (
+              <div className="rounded-lg border border-[#dbe0f5] bg-white p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#1f2230]">
+                    Đề xuất mới từ AI: {aiPreview.note}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      aiPreview.ruleReport.passed
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {aiPreview.ruleReport.passed
+                      ? "Đạt rule"
+                      : `${aiPreview.ruleReport.findings.length} lưu ý rule`}
+                  </span>
+                </div>
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-[#292c3c]">
+                  {aiPreview.proposedOption.titleOptions.map((t, i) => (
+                    <li key={i}>
+                      {t} <span className="text-[#737687]">({t.length} ký tự)</span>
+                    </li>
+                  ))}
+                </ul>
+                {aiPreview.proposedOption.slug && (
+                  <p className="mt-2 font-mono text-[#383b4a]">
+                    Slug: /{aiPreview.proposedOption.slug}
+                  </p>
+                )}
+                {aiPreview.proposedOption.metaDescription && (
+                  <p className="mt-1 text-[#383b4a]">
+                    Meta: {aiPreview.proposedOption.metaDescription} (
+                    {aiPreview.proposedOption.metaDescription.length} ký tự)
+                  </p>
+                )}
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                    onClick={() => setAiPreview(null)}
+                  >
+                    Bỏ qua
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingEdit}
+                    className={primaryBtn}
+                    onClick={() =>
+                      void saveOptionPatch(
+                        {
+                          titleOptions: aiPreview.proposedOption.titleOptions,
+                          slug: aiPreview.proposedOption.slug,
+                          metaDescription:
+                            aiPreview.proposedOption.metaDescription,
+                        },
+                        "Đã áp dụng đề xuất SEO từ AI & kiểm tra lại Rule.",
+                      )
+                    }
+                  >
+                    {savingEdit ? "Đang lưu..." : "Áp dụng & Lưu"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Google SERP Preview */}
+        <div className="mt-4 rounded-lg border border-[#dfe3ee] bg-white p-4 shadow-xs">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-[#737687]">
+            Xem trước hiển thị trên Google
+          </p>
+          <p className="mt-1.5 truncate text-xs text-[#202124]">
+            https://hupuna.com
+            <span className="text-[#5f6368]">
+              /{activeOption.slug ?? "duong-dan-bai-viet"}
+            </span>
+          </p>
+          <p className="mt-0.5 text-base font-medium leading-snug text-[#1a0dab]">
+            {activeTitle || activeOption.suggestedH1}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#4d5156]">
+            {activeOption.metaDescription ?? activeOption.summary}
+          </p>
         </div>
 
         {/* 3 Title SEO options */}
@@ -2213,7 +2609,7 @@ function ReferenceOutlineTab({
           <div className="mt-2.5 flex flex-col gap-2">
             {activeOption.titleOptions.map((title, tIdx) => {
               const len = title.length;
-              const ideal = len >= 45 && len <= 65;
+              const ideal = len >= 50 && len <= 60;
               return (
                 <label
                   key={tIdx}
@@ -2251,11 +2647,269 @@ function ReferenceOutlineTab({
             })}
           </div>
         </div>
+
+        {/* Slug & Meta Description (OL-03, OL-19) */}
+        {(activeOption.slug || activeOption.metaDescription) && (
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {activeOption.slug && (
+              <div className="rounded-lg border border-[#e8eaf0] bg-[#fafbfe] p-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#292c3c]">
+                    Slug đề xuất (≤ 60 ký tự)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        activeOption.slug.length <= 60
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {activeOption.slug.length} ký tự
+                    </span>
+                    <button
+                      type="button"
+                      className="font-medium text-[#5264ed] hover:underline"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(
+                          activeOption.slug ?? "",
+                        );
+                        onNotice(`Đã sao chép Slug: "${activeOption.slug}"`);
+                      }}
+                    >
+                      Sao chép
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 break-all font-mono text-xs text-[#383b4a]">
+                  /{activeOption.slug}
+                </p>
+              </div>
+            )}
+
+            {activeOption.metaDescription && (
+              <div className="rounded-lg border border-[#e8eaf0] bg-[#fafbfe] p-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#292c3c]">
+                    Meta description (120–160 ký tự)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        activeOption.metaDescription.length >= 120 &&
+                        activeOption.metaDescription.length <= 160
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {activeOption.metaDescription.length} ký tự
+                    </span>
+                    <button
+                      type="button"
+                      className="font-medium text-[#5264ed] hover:underline"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(
+                          activeOption.metaDescription ?? "",
+                        );
+                        onNotice("Đã sao chép Meta description.");
+                      }}
+                    >
+                      Sao chép
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-xs leading-5 text-[#383b4a]">
+                  {activeOption.metaDescription}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
-      {/* Sections list for active option */}
-      <div className="flex flex-col gap-2.5">
-        {activeOption.sections.map((sec) => {
+      {/* Block 2: On-page Content Outline (H1 -> H2 -> H3) */}
+      <section className="flex flex-col gap-3 rounded-xl border border-[#e1e4ed] bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eceef5] pb-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#737687]">
+              2. Dàn ý nội dung trên trang (On-page: H1 → H2 → H3)
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="rounded bg-[#1f2230] px-2 py-0.5 font-mono text-xs font-bold text-white">
+                H1
+              </span>
+              <h3 className="text-base font-bold text-[#1f2230]">
+                {activeOption.suggestedH1}
+              </h3>
+            </div>
+            <p className="mt-1.5 text-sm text-[#55596a]">
+              {activeOption.summary}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1 text-xs font-medium text-[#292c3c] hover:bg-[#f4f6fb]"
+              onClick={() => {
+                setAiEditTarget(null);
+                setAiPreview(null);
+                setDraftH1(activeOption.suggestedH1);
+                setDraftSummary(activeOption.summary);
+                setEditingH1((v) => !v);
+              }}
+            >
+              {editingH1 ? "Đóng" : "Sửa H1"}
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border border-[#cfd5fb] bg-[#eef1ff] px-2.5 py-1 text-xs font-medium text-[#4556d6] hover:bg-[#e3e8ff]"
+              onClick={() => openAiEdit("h1")}
+            >
+              AI sửa H1
+            </button>
+            <button
+              type="button"
+              className="text-xs font-medium text-[#5264ed] hover:underline"
+              onClick={() => {
+                void navigator.clipboard?.writeText(activeOption.suggestedH1);
+                onNotice(`Đã sao chép H1: "${activeOption.suggestedH1}"`);
+              }}
+            >
+              Sao chép H1
+            </button>
+          </div>
+        </div>
+
+        {/* Manual edit H1 */}
+        {editingH1 && (
+          <div className="flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3.5">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#55596a]">
+                Tiêu đề H1
+              </label>
+              <input
+                type="text"
+                value={draftH1}
+                onChange={(e) => setDraftH1(e.target.value)}
+                className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#55596a]">
+                Định hướng / Tóm tắt bài viết
+              </label>
+              <textarea
+                rows={2}
+                value={draftSummary}
+                onChange={(e) => setDraftSummary(e.target.value)}
+                className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                onClick={() => setEditingH1(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={savingEdit}
+                className={primaryBtn}
+                onClick={() =>
+                  void saveOptionPatch(
+                    {
+                      suggestedH1: draftH1.trim(),
+                      summary: draftSummary.trim(),
+                    },
+                    "Đã lưu H1 & kiểm tra lại Rule.",
+                  )
+                }
+              >
+                {savingEdit ? "Đang lưu..." : "Lưu H1"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* AI edit H1 */}
+        {aiEditTarget?.target === "h1" && (
+          <div className="flex flex-col gap-3 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3.5">
+            <p className="text-xs font-semibold text-[#4556d6]">
+              Nhờ AI viết lại H1 &amp; tóm tắt bài theo ý bạn
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                value={aiInstruction}
+                onChange={(e) => setAiInstruction(e.target.value)}
+                placeholder="VD: Viết H1 ngắn gọn, tự nhiên hơn cho khách hàng B2B..."
+                className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+              />
+              <button
+                type="button"
+                disabled={aiLoading}
+                className={primaryBtn}
+                onClick={() => void runAiEdit()}
+              >
+                {aiLoading ? "AI đang sửa..." : "Gửi AI sửa"}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                onClick={() => {
+                  setAiEditTarget(null);
+                  setAiPreview(null);
+                }}
+              >
+                Hủy
+              </button>
+            </div>
+            {aiPreview?.target === "h1" && (
+              <div className="rounded-lg border border-[#dbe0f5] bg-white p-3 text-xs">
+                <p className="font-semibold text-[#1f2230]">
+                  Đề xuất H1 mới: {aiPreview.proposedOption.suggestedH1}
+                </p>
+                <p className="mt-1 text-[#55596a]">
+                  {aiPreview.proposedOption.summary}
+                </p>
+                <p className="mt-1 text-[11px] text-[#737687]">
+                  Ghi chú AI: {aiPreview.note}
+                </p>
+                <div className="mt-2.5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                    onClick={() => setAiPreview(null)}
+                  >
+                    Bỏ qua
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingEdit}
+                    className={primaryBtn}
+                    onClick={() =>
+                      void saveOptionPatch(
+                        {
+                          suggestedH1: aiPreview.proposedOption.suggestedH1,
+                          summary: aiPreview.proposedOption.summary,
+                        },
+                        "Đã áp dụng H1 mới từ AI.",
+                      )
+                    }
+                  >
+                    Áp dụng &amp; Lưu
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Sections list (H2/H3) for active option */}
+        <div className="flex flex-col gap-2.5">
+        {activeOption.sections.map((sec, secIdx) => {
           const checked = !excludedSectionIds.includes(sec.id);
           const groupBadge =
             sec.group === "mandatory"
@@ -2288,20 +2942,268 @@ function ReferenceOutlineTab({
                   }
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-xs font-semibold uppercase text-accent">
-                      {sec.tag}
-                    </span>
-                    <h3 className="text-sm font-semibold text-text">
-                      {sec.heading}
-                    </h3>
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${groupBadge}`}
-                    >
-                      {OUTLINE_GROUP_LABELS[sec.group]}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-[#eef1ff] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#4556d6]">
+                        {sec.tag}
+                      </span>
+                      <h3 className="text-sm font-semibold text-[#1f2230]">
+                        {sec.heading}
+                      </h3>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${groupBadge}`}
+                      >
+                        {OUTLINE_GROUP_LABELS[sec.group]}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <button
+                        type="button"
+                        className="rounded border border-[#d6dae6] bg-white px-2 py-0.5 text-[#383b4a] hover:bg-[#f4f6fb]"
+                        onClick={() => {
+                          setAiEditTarget(null);
+                          setAiPreview(null);
+                          setEditingSectionId(
+                            editingSectionId === sec.id ? null : sec.id,
+                          );
+                          setDraftSecTag(sec.tag);
+                          setDraftSecHeading(sec.heading);
+                          setDraftSecReason(sec.reason);
+                          setDraftSecGroup(sec.group);
+                        }}
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-[#cfd5fb] bg-[#eef1ff] px-2 py-0.5 font-medium text-[#4556d6] hover:bg-[#e3e8ff]"
+                        onClick={() => openAiEdit("section", sec.id)}
+                      >
+                        AI sửa mục này
+                      </button>
+                      <button
+                        type="button"
+                        title="Đưa lên"
+                        disabled={savingEdit || secIdx === 0}
+                        className="rounded border border-[#e1e4ed] px-1.5 py-0.5 text-[#55596a] hover:bg-[#f4f6fb] disabled:opacity-40"
+                        onClick={() => void moveSection(secIdx, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        title="Đưa xuống"
+                        disabled={
+                          savingEdit ||
+                          secIdx === activeOption.sections.length - 1
+                        }
+                        className="rounded border border-[#e1e4ed] px-1.5 py-0.5 text-[#55596a] hover:bg-[#f4f6fb] disabled:opacity-40"
+                        onClick={() => void moveSection(secIdx, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        title="Xóa mục"
+                        disabled={savingEdit}
+                        className="rounded border border-red-200 px-1.5 py-0.5 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                        onClick={() => void deleteSection(sec.id)}
+                      >
+                        Xóa
+                      </button>
+                    </div>
                   </div>
                   <p className="mt-1 text-xs text-text">{sec.reason}</p>
+
+                  {/* Manual inline edit for this section */}
+                  {editingSectionId === sec.id && (
+                    <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3">
+                      <div className="flex flex-wrap gap-2">
+                        <select
+                          value={draftSecTag}
+                          onChange={(e) =>
+                            setDraftSecTag(e.target.value as "h2" | "h3")
+                          }
+                          className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
+                        >
+                          <option value="h2">H2</option>
+                          <option value="h3">H3</option>
+                        </select>
+                        <select
+                          value={draftSecGroup}
+                          onChange={(e) =>
+                            setDraftSecGroup(
+                              e.target.value as ReferenceOutlineGroup,
+                            )
+                          }
+                          className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="mandatory">Mục bắt buộc</option>
+                          <option value="opportunity">Điểm khác biệt</option>
+                          <option value="faq">Câu hỏi thường gặp</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={draftSecHeading}
+                          onChange={(e) => setDraftSecHeading(e.target.value)}
+                          placeholder="Tiêu đề mục..."
+                          className="min-w-[220px] flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={draftSecReason}
+                        onChange={(e) => setDraftSecReason(e.target.value)}
+                        placeholder="Ý triển khai / lý do..."
+                        className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                          onClick={() => setEditingSectionId(null)}
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingEdit || !draftSecHeading.trim()}
+                          className={primaryBtn}
+                          onClick={() => {
+                            const nextSections = activeOption.sections.map(
+                              (s) =>
+                                s.id === sec.id
+                                  ? {
+                                      ...s,
+                                      tag: draftSecTag,
+                                      group: draftSecGroup,
+                                      heading: draftSecHeading.trim(),
+                                      reason:
+                                        draftSecReason.trim() || s.reason,
+                                    }
+                                  : s,
+                            );
+                            void saveOptionPatch(
+                              { sections: nextSections },
+                              `Đã cập nhật mục "${draftSecHeading.trim()}".`,
+                            );
+                          }}
+                        >
+                          {savingEdit ? "Đang lưu..." : "Lưu mục"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Localized AI edit for this section */}
+                  {aiEditTarget?.target === "section" &&
+                    aiEditTarget.sectionId === sec.id && (
+                      <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3">
+                        <p className="text-xs font-semibold text-[#4556d6]">
+                          Nhờ AI chỉnh sửa riêng mục này
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            type="text"
+                            value={aiInstruction}
+                            onChange={(e) => setAiInstruction(e.target.value)}
+                            placeholder="VD: Viết cụ thể hơn hoặc tách thành 1 H2 và 2 H3 về độ dày & khổ cuộn..."
+                            className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={aiLoading}
+                            className={primaryBtn}
+                            onClick={() => void runAiEdit()}
+                          >
+                            {aiLoading ? "AI đang sửa..." : "Gửi AI sửa"}
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                            onClick={() => {
+                              setAiEditTarget(null);
+                              setAiPreview(null);
+                            }}
+                          >
+                            Hủy
+                          </button>
+                        </div>
+
+                        {aiPreview?.target === "section" &&
+                          aiPreview.sectionId === sec.id && (
+                            <div className="rounded-lg border border-[#dbe0f5] bg-white p-3 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-[#1f2230]">
+                                  Đề xuất mới từ AI: {aiPreview.note}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                    aiPreview.ruleReport.passed
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : "bg-amber-100 text-amber-800"
+                                  }`}
+                                >
+                                  {aiPreview.ruleReport.passed
+                                    ? "Đạt rule"
+                                    : `${aiPreview.ruleReport.findings.length} lưu ý rule`}
+                                </span>
+                              </div>
+                              <div className="mt-2 space-y-1.5">
+                                {aiPreview.proposedOption.sections
+                                  .filter(
+                                    (s) =>
+                                      s.id === sec.id ||
+                                      s.id.startsWith(`${sec.id}-sub-`),
+                                  )
+                                  .map((ps) => (
+                                    <div
+                                      key={ps.id}
+                                      className={`rounded border border-[#e8eaf0] bg-[#fafbfe] p-2 ${
+                                        ps.tag === "h3" ? "ml-4" : ""
+                                      }`}
+                                    >
+                                      <span className="mr-1.5 rounded bg-[#eef1ff] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#4556d6]">
+                                        {ps.tag}
+                                      </span>
+                                      <span className="font-semibold text-[#1f2230]">
+                                        {ps.heading}
+                                      </span>
+                                      <p className="mt-0.5 text-[#55596a]">
+                                        {ps.reason}
+                                      </p>
+                                    </div>
+                                  ))}
+                              </div>
+                              <div className="mt-3 flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                                  onClick={() => setAiPreview(null)}
+                                >
+                                  Bỏ qua
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingEdit}
+                                  className={primaryBtn}
+                                  onClick={() =>
+                                    void saveOptionPatch(
+                                      {
+                                        sections:
+                                          aiPreview.proposedOption.sections,
+                                      },
+                                      "Đã áp dụng mục mới từ AI & kiểm tra lại Rule.",
+                                    )
+                                  }
+                                >
+                                  {savingEdit ? "Đang lưu..." : "Áp dụng & Lưu"}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                      </div>
+                    )}
 
                   {sec.candidateIds.length > 0 && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
@@ -2348,7 +3250,86 @@ function ReferenceOutlineTab({
             </article>
           );
         })}
-      </div>
+        </div>
+
+        {/* Add new H2/H3 section */}
+        {addingSection ? (
+          <div className="mt-2 flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3.5">
+            <p className="text-xs font-semibold text-[#292c3c]">
+              Thêm mục H2 / H3 mới vào dàn ý
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={newSecTag}
+                onChange={(e) => setNewSecTag(e.target.value as "h2" | "h3")}
+                className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
+              >
+                <option value="h2">H2</option>
+                <option value="h3">H3</option>
+              </select>
+              <input
+                type="text"
+                value={newSecHeading}
+                onChange={(e) => setNewSecHeading(e.target.value)}
+                placeholder="Nhập tiêu đề mục mới..."
+                className="min-w-[220px] flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+              />
+            </div>
+            <input
+              type="text"
+              value={newSecReason}
+              onChange={(e) => setNewSecReason(e.target.value)}
+              placeholder="Ghi chú ý triển khai (VD: Hướng dẫn cách chọn độ dày phù hợp)..."
+              className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                onClick={() => setAddingSection(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={savingEdit || !newSecHeading.trim()}
+                className={primaryBtn}
+                onClick={() => {
+                  const newSec: ReferenceOutlineSection = {
+                    id: `${activeOption.id}-custom-${Date.now()}`,
+                    tag: newSecTag,
+                    heading: newSecHeading.trim(),
+                    group: "opportunity",
+                    reason:
+                      newSecReason.trim() ||
+                      "Mục bổ sung thủ công theo định hướng biên tập.",
+                    candidateIds: [],
+                    evidenceUrls: [],
+                  };
+                  setNewSecHeading("");
+                  setNewSecReason("");
+                  void saveOptionPatch(
+                    { sections: [...activeOption.sections, newSec] },
+                    `Đã thêm mục "${newSec.heading}" vào dàn ý.`,
+                  );
+                }}
+              >
+                {savingEdit ? "Đang thêm..." : "Thêm vào dàn ý"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="pt-1">
+            <button
+              type="button"
+              className="rounded-lg border border-dashed border-[#c5cbe0] bg-[#fafbfe] px-3.5 py-2 text-xs font-medium text-[#4556d6] hover:bg-[#eef1ff]"
+              onClick={() => setAddingSection(true)}
+            >
+              + Thêm mục H2 / H3 mới
+            </button>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -2359,12 +3340,14 @@ function ApprovedTab({
   onUpdated,
   onError,
   onNotice,
+  onSendToWriting,
 }: {
   runId: number;
   approved: KeywordCandidateDto[];
   onUpdated: () => void;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
+  onSendToWriting: () => void;
 }) {
   const [handoff, setHandoff] = useState<ApprovedKeywordHandoff | null>(null);
   const [loadingHandoff, setLoadingHandoff] = useState(false);
@@ -2414,16 +3397,25 @@ function ApprovedTab({
             sau này.
           </p>
         </div>
-        <button
-          type="button"
-          className={secondaryBtn}
-          disabled={loadingHandoff || approved.length === 0}
-          onClick={() => void loadHandoff()}
-        >
-          {loadingHandoff
-            ? "Đang tải..."
-            : "Xem JSON đã duyệt cho dàn ý"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            onClick={onSendToWriting}
+          >
+            Chuyển sang Viết bài →
+          </button>
+          <button
+            type="button"
+            className={secondaryBtn}
+            disabled={loadingHandoff || approved.length === 0}
+            onClick={() => void loadHandoff()}
+          >
+            {loadingHandoff
+              ? "Đang tải handoff..."
+              : "Xem JSON handoff cho Outline"}
+          </button>
+        </div>
       </div>
 
       {approved.length === 0 ? (

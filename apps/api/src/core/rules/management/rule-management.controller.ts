@@ -1,0 +1,142 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ManagedRuleLevelSchema,
+  ResetRuleOverrideSchema,
+  RollbackRuleAuditSchema,
+  RuleAuditTargetSchema,
+  RuleModuleSchema,
+  UpdatePhraseGroupSchema,
+  UpdateRuleOverrideSchema,
+} from '@seo/shared';
+import { CurrentUser } from '../../auth/current-user.decorator';
+import { parse } from '../../common/parse';
+import { RuleManagementService } from './rule-management.service';
+
+@Controller('rules/manage')
+export class RuleManagementController {
+  constructor(private readonly service: RuleManagementService) {}
+
+  @Get('rules')
+  listRules(
+    @Query('module') moduleRaw?: string,
+    @Query('level') levelRaw?: string,
+    @Query('q') q?: string,
+    @Query('days') daysRaw?: string,
+  ) {
+    const module = moduleRaw ? parse(RuleModuleSchema, moduleRaw) : undefined;
+    const level = levelRaw
+      ? parse(ManagedRuleLevelSchema, levelRaw)
+      : undefined;
+    const days = daysRaw ? Number(daysRaw) : 30;
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      throw new BadRequestException('days phải là số nguyên từ 1 đến 365');
+    }
+    return this.service.listRules({ module, level, q, days });
+  }
+
+  @Patch('rules/:key')
+  updateRule(
+    @Param('key') key: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: string,
+  ) {
+    return this.service.updateRule(
+      decodeURIComponent(key),
+      parse(UpdateRuleOverrideSchema, body),
+      actor,
+    );
+  }
+
+  @Post('rules/:key/reset')
+  resetRule(
+    @Param('key') key: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: string,
+  ) {
+    const { reason } = parse(ResetRuleOverrideSchema, body);
+    return this.service.resetRule(decodeURIComponent(key), reason, actor);
+  }
+
+  @Get('phrases')
+  listPhrases() {
+    return this.service.listPhraseGroups();
+  }
+
+  @Patch('phrases/:groupKey')
+  updatePhraseGroup(
+    @Param('groupKey') groupKey: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: string,
+  ) {
+    return this.service.updatePhraseGroup(
+      groupKey,
+      parse(UpdatePhraseGroupSchema, body),
+      actor,
+    );
+  }
+
+  @Post('phrases/:groupKey/reset')
+  resetPhraseGroup(
+    @Param('groupKey') groupKey: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: string,
+  ) {
+    const { reason } = parse(ResetRuleOverrideSchema, body);
+    return this.service.resetPhraseGroup(groupKey, reason, actor);
+  }
+
+  @Get('health')
+  health(@Query('days') daysRaw = '30') {
+    const days = Number(daysRaw);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      throw new BadRequestException('days phải là số nguyên từ 1 đến 365');
+    }
+    return this.service.healthSummary(days);
+  }
+
+  @Get('audit-logs')
+  auditLogs(
+    @Query('targetType') targetTypeRaw?: string,
+    @Query('targetKey') targetKey?: string,
+    @Query('limit') limitRaw = '30',
+    @Query('offset') offsetRaw = '0',
+  ) {
+    const limit = Number(limitRaw);
+    const offset = Number(offsetRaw);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset phải là số nguyên không âm');
+    }
+    const targetType = targetTypeRaw
+      ? parse(RuleAuditTargetSchema, targetTypeRaw)
+      : undefined;
+    return this.service.listAuditLogs({
+      targetType,
+      targetKey: targetKey?.trim() || undefined,
+      limit,
+      offset,
+    });
+  }
+
+  @Post('audit-logs/:id/rollback')
+  rollback(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+    @CurrentUser() actor: string,
+  ) {
+    const { reason } = parse(RollbackRuleAuditSchema, body);
+    return this.service.rollbackAudit(id, reason, actor);
+  }
+}
