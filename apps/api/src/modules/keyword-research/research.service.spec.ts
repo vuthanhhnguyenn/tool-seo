@@ -78,6 +78,19 @@ describe('ResearchRepo', () => {
   });
 });
 
+describe('Run written before the new product switch', () => {
+  it('reads newProduct as false', async () => {
+    const { repo, db } = await memoryRepo();
+    const run = await repo.createRun(['a'], 36, false, 'u');
+    await db
+      .collection<{ _id: number; [key: string]: any }>('research_runs')
+      .updateOne({ _id: run }, { $unset: { newProduct: '' } });
+
+    expect((await repo.run(run))!.newProduct).toBe(false);
+    expect((await repo.runs())[0].newProduct).toBe(false);
+  });
+});
+
 describe('Keyword location', () => {
   async function oneKeyword() {
     const { repo, db } = await memoryRepo();

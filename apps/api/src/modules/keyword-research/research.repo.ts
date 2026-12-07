@@ -70,12 +70,17 @@ export class ResearchRepo {
 
   async run(id: number): Promise<RunRow | undefined> {
     const doc = await this.runCol.findOne({ _id: id });
-    return doc ? fromDoc(doc) : undefined;
+    return doc ? this.withNewProduct(fromDoc(doc)) : undefined;
   }
 
   async runs(): Promise<RunRow[]> {
     const docs = await this.runCol.find().sort({ _id: 1 }).toArray();
-    return docs.map(fromDoc).reverse();
+    return docs.map((doc) => this.withNewProduct(fromDoc(doc))).reverse();
+  }
+
+  /** Runs written before the new product switch existed read as switched off. */
+  private withNewProduct(row: RunRow): RunRow {
+    return { ...row, newProduct: row.newProduct ?? false };
   }
 
   async setStatus(
