@@ -2123,7 +2123,7 @@ function ReferenceOutlineTab({
         </div>
       </section>
 
-      {/* Selected option detail + 3 Title SEO choices */}
+      {/* Block 1: Google SEO Metadata (Rank Math: Title SEO, Slug, Meta Description + SERP Preview) */}
       <section className="rounded-xl border border-[#e1e4ed] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -2137,10 +2137,10 @@ function ReferenceOutlineTab({
               </span>
             </div>
             <h3 className="mt-2 text-base font-semibold text-[#1f2230]">
-              H1 tham khảo: {activeOption.suggestedH1}
+              1. Cấu hình SEO trên Google (Rank Math)
             </h3>
-            <p className="mt-1 text-sm text-[#55596a]">
-              {activeOption.summary}
+            <p className="mt-0.5 text-xs text-[#737687]">
+              Title SEO, Slug và Meta description là phần hiển thị ngoài kết quả tìm kiếm Google (tách biệt với thẻ H1 bên trong bài viết).
             </p>
           </div>
           <button
@@ -2153,6 +2153,25 @@ function ReferenceOutlineTab({
               ? "Đang duyệt..."
               : `Chốt & duyệt ${linkedCandidateIds.length} từ khóa theo phương án này`}
           </button>
+        </div>
+
+        {/* Google SERP Preview */}
+        <div className="mt-4 rounded-lg border border-[#dfe3ee] bg-white p-4 shadow-xs">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-[#737687]">
+            Xem trước hiển thị trên Google
+          </p>
+          <p className="mt-1.5 truncate text-xs text-[#202124]">
+            https://hupuna.com
+            <span className="text-[#5f6368]">
+              /{activeOption.slug ?? "duong-dan-bai-viet"}
+            </span>
+          </p>
+          <p className="mt-0.5 text-base font-medium leading-snug text-[#1a0dab]">
+            {activeTitle || activeOption.suggestedH1}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#4d5156]">
+            {activeOption.metaDescription ?? activeOption.summary}
+          </p>
         </div>
 
         {/* 3 Title SEO options */}
@@ -2294,8 +2313,39 @@ function ReferenceOutlineTab({
         )}
       </section>
 
-      {/* Sections list for active option */}
-      <div className="flex flex-col gap-2.5">
+      {/* Block 2: On-page Content Outline (H1 -> H2 -> H3) */}
+      <section className="flex flex-col gap-3 rounded-xl border border-[#e1e4ed] bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eceef5] pb-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#737687]">
+              2. Dàn ý nội dung trên trang (On-page: H1 → H2 → H3)
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="rounded bg-[#1f2230] px-2 py-0.5 font-mono text-xs font-bold text-white">
+                H1
+              </span>
+              <h3 className="text-base font-bold text-[#1f2230]">
+                {activeOption.suggestedH1}
+              </h3>
+            </div>
+            <p className="mt-1.5 text-sm text-[#55596a]">
+              {activeOption.summary}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="text-xs font-medium text-[#5264ed] hover:underline"
+            onClick={() => {
+              void navigator.clipboard?.writeText(activeOption.suggestedH1);
+              onNotice(`Đã sao chép H1: "${activeOption.suggestedH1}"`);
+            }}
+          >
+            Sao chép H1
+          </button>
+        </div>
+
+        {/* Sections list (H2/H3) for active option */}
+        <div className="flex flex-col gap-2.5">
         {activeOption.sections.map((sec) => {
           const checked = !excludedSectionIds.includes(sec.id);
           const groupBadge =
@@ -2389,7 +2439,8 @@ function ReferenceOutlineTab({
             </article>
           );
         })}
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

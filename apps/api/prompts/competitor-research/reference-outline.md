@@ -10,11 +10,11 @@ Yêu cầu bắt buộc cho mỗi phương án trong `options` (2 đến 3 phư�
 - `targetAudience`: đối tượng người đọc chính (ngắn gọn).
 - `summary`: 1–2 câu giải thích mục tiêu trang này và điểm khác biệt của Hupuna.
 - `titleOptions` (`OL-01`, `OL-02`): **đúng 3 phương án Title SEO tiếng Việt đa dạng**:
-  - Mỗi title dài **50–60 ký tự**, **MỞ ĐẦU bằng nguyên văn từ khóa gốc** (`{{seed}}`).
-  - Viết kiểu câu, KHÔNG emoji, KHÔNG dấu "!", KHÔNG viết hoa toàn bộ, KHÔNG năm nếu không cần, KHÔNG từ tuyệt đối (nhất, số 1, hàng đầu, hoàn hảo), KHÔNG giật tít.
-- `metaDescription` (`OL-03`): **120–160 ký tự**, có chứa nguyên văn từ khóa gốc, nói rõ người đọc nhận được gì, KHÔNG dùng `"click ngay"` hay `"xem ngay"`.
+  - Mỗi title dài **50–60 ký tự**, **MỞ ĐẦU bằng từ khóa gốc** (`{{seed}}`).
+  - Viết hoa chuẩn tiếng Việt kiểu câu: **LUÔN viết hoa chữ cái đầu tiên** và **viết hoa đúng từ viết tắt/tên riêng** (`PE`, `PVC`, `OPP`, `BOPP`, `POF`, `B2B`, `SEO`, `Hupuna`, `Việt Nam` — ví dụ `"Màng PE quấn hàng..."`, KHÔNG viết `"màng pe..."` kể cả khi từ khóa gốc viết thường). KHÔNG emoji, KHÔNG dấu "!", KHÔNG viết hoa toàn bộ, KHÔNG năm nếu không cần, KHÔNG từ tuyệt đối (nhất, số 1, hàng đầu, hoàn hảo), KHÔNG giật tít.
+- `metaDescription` (`OL-03`): **120–160 ký tự**, viết hoa chuẩn chữ cái đầu câu và từ viết tắt (`PE`, `Hupuna`...), có chứa từ khóa gốc, nói rõ người đọc nhận được gì, KHÔNG dùng `"click ngay"` hay `"xem ngay"`.
 - `slug` (`OL-19`): chữ thường không dấu, nối bằng dấu gạch ngang `-`, dài **≤ 60 ký tự**, có chứa từ khóa gốc dạng không dấu gạch nối (ví dụ `mang-pe-quan-hang`).
-- `suggestedH1`: 1 tiêu đề H1 tự nhiên khớp phương án.
+- `suggestedH1`: 1 tiêu đề H1 tự nhiên cho phần đầu bài viết trên website (viết hoa chuẩn chữ cái đầu và từ viết tắt `PE`, `Hupuna`...), khớp phương án.
 - `sections` (`OL-04`, `OL-05`, `OL-11`, `OL-12`, `OL-13`, `OL-15`, `OL-17`):
   - Có **từ 4 đến 8 mục `h2`**. Chỉ dùng `h3` khi một `h2` có **từ 2 `h3` trở lên** (CẤM 1 `h2` chỉ có 1 `h3` lẻ).
   - Từ khóa gốc xuất hiện ở **tối đa 2 mục `h2`**.
