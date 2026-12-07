@@ -78,7 +78,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <nav aria-label="Cụm từ khóa" className="card hidden max-h-[75vh] flex-col gap-1 overflow-y-auto lg:flex">
+      <nav aria-label="Cụm từ khóa" className="card hidden max-h-[75vh] flex-col gap-1 overflow-y-auto lg:sticky lg:top-4 lg:flex">
         {SIDE.map(([id, label]) => (
           <NavItem key={String(id)} label={label} count={count(id)} active={shown === id} onClick={() => go(id)} />
         ))}
@@ -184,12 +184,14 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             {rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">{search || chips.length ? "Không có từ nào khớp bộ lọc." : "Không có từ nào."}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="table-scroll">
                 <table className="table">
                   <thead>
                     <tr>
                       <th className="check">
-                        <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => setPicked(e.target.checked ? rows.map((k) => k.id) : [])} />
+                        <label className="check-hit">
+                          <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => setPicked(e.target.checked ? rows.map((k) => k.id) : [])} />
+                        </label>
                       </th>
                       <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
                         <button type="button" onClick={() => order("text")}>Từ khóa{arrow("text")}</button>
@@ -207,9 +209,11 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                       const [tone, text] = PROOF[proof(k)];
                       const head = current && effective(current.cluster.headKeywordId) === k.id;
                       return (
-                        <tr key={k.id} className="row-link" onClick={() => setWord(k.id)}>
+                        <tr key={k.id} className={`row-link ${picked.includes(k.id) ? "bg-accent/10" : ""}`} onClick={() => setWord(k.id)}>
                           <td className="check" onClick={(e) => e.stopPropagation()}>
-                            <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
+                            <label className="check-hit">
+                              <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
+                            </label>
                           </td>
                           <td>
                             <button type="button" className="text-left font-medium" onClick={() => setWord(k.id)}>
@@ -222,7 +226,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                               {status === "review" && k.reason ? ` · ${k.reason}` : ""}
                             </div>
                           </td>
-                          <td className="num">{k.volume ?? <span className="text-muted">chưa có số</span>}</td>
+                          <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
                           <td>{tone && <span className={tone}>{text}</span>}</td>
                           {shown === "review" && (
                             <td onClick={(e) => e.stopPropagation()}>
@@ -319,7 +323,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
         <h2 className="text-base font-semibold break-words">{effective(c.name)}</h2>
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
-          <span>Tổng lượt tìm: {row.volume ?? "chưa có số"}</span>
+          <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
           <span>Hạng Hupuna: {c.ownPosition ?? "—"}</span>
           {!done ? <span className="badge">Cụm dự kiến</span> : !checked && <span className="badge badge-orange">Chưa kiểm chứng</span>}
           {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}

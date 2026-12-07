@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { field, primary } from "../_components/ui";
 
 export function LoginForm() {
   const router = useRouter();
@@ -36,18 +37,18 @@ export function LoginForm() {
       <h1 className="text-xl font-semibold">Đăng nhập</h1>
       <label className="flex flex-col gap-1 text-sm">
         Tài khoản
-        <input name="email" type="text" autoComplete="username" required className="rounded border px-3 py-2" />
+        <input name="email" type="text" autoComplete="username" required className={field} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Mật khẩu
-        <input name="password" type="password" required className="rounded border px-3 py-2" />
+        <input name="password" type="password" required className={field} />
       </label>
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
-      <button type="submit" disabled={pending} className="rounded border px-3 py-2 font-medium disabled:opacity-50">
+      <button type="submit" disabled={pending} className={primary}>
         {pending ? "Đang đăng nhập..." : "Đăng nhập"}
       </button>
     </form>

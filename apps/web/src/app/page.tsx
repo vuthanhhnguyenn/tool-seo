@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { isAuthEnabled } from "@/lib/auth-config";
 import { getSession } from "@/lib/get-session";
@@ -27,6 +28,13 @@ export default function HomePage() {
           <UserMenu />
         </Suspense>
       </header>
+      <p className="text-sm text-muted">Chọn một bước để bắt đầu:</p>
+      <nav aria-label="Các bước chính" className="flex flex-col gap-3">
+        <Link href="/writing" className="card font-semibold">Viết bài — tạo bài chuẩn SEO từ một từ khóa</Link>
+        <Link href="/research" className="card font-semibold">Nghiên cứu từ khóa — từ vài từ gốc tới danh sách cụm nên viết</Link>
+        <Link href="/competitors" className="card font-semibold">Nghiên cứu đối thủ — xem top Google và duyệt từ khóa đề xuất</Link>
+        <Link href="/data" className="card font-semibold">Dữ liệu — đồng bộ website và thông tin công ty</Link>
+      </nav>
     </main>
   );
 }
