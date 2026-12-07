@@ -163,6 +163,15 @@ function ErrorBanner({
   );
 }
 
+const STORAGE_KEY = "competitor_workspace_state_v1";
+const RUNNING_RUN_STATUSES = new Set([
+  "serp_loading",
+  "domain_loading",
+  "queued",
+  "crawling",
+  "analyzing",
+]);
+
 export function CompetitorDashboard({ initialRunId = null, initialJobId = null }: { initialRunId?: number | null; initialJobId?: string | null }) {
   const [mode, setMode] = useState<"keyword" | "domain" | "research">("keyword");
   const [query, setQuery] = useState("");
@@ -172,6 +181,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     id: string;
     label: string;
   } | null>(initialJobId ? { id: initialJobId, label: "Lấy SERP & phân tích đối thủ" } : null);
+  const [hydratedState, setHydratedState] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -207,6 +217,65 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     reloadWorkspace();
     reloadCandidates();
   }, [reloadRuns, reloadWorkspace, reloadCandidates]);
+
+  // Khôi phục runId, tab và job đang chạy từ sessionStorage khi quay lại từ trang khác
+  useEffect(() => {
+    const id = globalThis.setTimeout(() => {
+      try {
+        const raw = globalThis.sessionStorage?.getItem(STORAGE_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw) as {
+            runId?: number | null;
+            activeTab?: TabId;
+            jobState?: { id: string; label: string } | null;
+          };
+          if (!initialRunId && typeof saved.runId === "number") {
+            setRunId(saved.runId);
+          }
+          if (saved.activeTab) {
+            setActiveTab(saved.activeTab);
+          }
+          if (!initialJobId && saved.jobState?.id) {
+            setJobState(saved.jobState);
+          }
+        }
+      } catch {
+        // Bỏ qua nếu sessionStorage lỗi
+      } finally {
+        setHydratedState(true);
+      }
+    }, 0);
+    return () => globalThis.clearTimeout(id);
+  }, [initialRunId, initialJobId]);
+
+  // Lưu trạng thái hiện tại để không bị mất khi chuyển sang mục khác rồi quay lại
+  useEffect(() => {
+    if (!hydratedState) return;
+    try {
+      globalThis.sessionStorage?.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ runId, activeTab, jobState }),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [hydratedState, runId, activeTab, jobState]);
+
+  const backendRunning = Boolean(
+    workspace.data &&
+      (RUNNING_RUN_STATUSES.has(workspace.data.run.status) ||
+        workspace.data.latestRound?.status === "queued" ||
+        workspace.data.latestRound?.status === "running"),
+  );
+
+  // Tự động poll khi backend vẫn đang chạy ngầm (kể cả khi mất jobState trên trình duyệt)
+  useEffect(() => {
+    if (!backendRunning || jobState) return;
+    const timer = globalThis.setInterval(() => {
+      refresh();
+    }, 2500);
+    return () => globalThis.clearInterval(timer);
+  }, [backendRunning, jobState, refresh]);
 
   const handleJobFinished = useCallback(
     (completed: boolean, result?: unknown) => {
@@ -399,6 +468,28 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               label={jobState.label}
               onFinished={handleJobFinished}
             />
+          </div>
+        )}
+
+        {!jobState && backendRunning && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6dcff] bg-[#f6f8ff] px-4 py-3 text-sm text-[#383b4a]">
+            <span>
+              Hệ thống vẫn đang xử lý ngầm (
+              <strong>
+                {workspace.data?.latestRound?.status === "running" ||
+                workspace.data?.latestRound?.status === "queued"
+                  ? "Đánh giá bằng nhiều AI"
+                  : RUN_STATUS_LABELS[workspace.data?.run.status ?? "analyzing"]}
+              </strong>
+              ). Trang sẽ tự động cập nhật khi hoàn tất.
+            </span>
+            <button
+              type="button"
+              onClick={refresh}
+              className="text-xs font-medium text-[#5264ed] hover:underline"
+            >
+              Làm mới ngay
+            </button>
           </div>
         )}
 
