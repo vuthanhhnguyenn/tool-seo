@@ -27,10 +27,12 @@ import {
   type ReviewEstimate,
 } from "@seo/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { FromResearch } from "./from-research";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
+  CALL_STATUS_LABELS,
   CONSENSUS_LABELS,
   CONTENT_TYPE_LABELS,
   DECISION_LABELS,
@@ -38,6 +40,7 @@ import {
   OUTLINE_GROUP_LABELS,
   PAGE_KIND_LABELS,
   RECOMMENDATION_LABELS,
+  ROUND_STATUS_LABELS,
   RUN_STATUS_LABELS,
   SOURCE_LABELS,
   VERDICT_LABELS,
@@ -73,7 +76,7 @@ function JobProgressBar({
 }: {
   jobId: string;
   label: string;
-  onFinished: (completed: boolean, result?: unknown) => void;
+  onFinished: (completed: boolean, result?: unknown, error?: string) => void;
 }) {
   const active = useCallback(
     (job: { state: string }) =>
@@ -84,8 +87,9 @@ function JobProgressBar({
 
   useEffect(() => {
     if (job.data?.state === "completed") onFinished(true, job.data.result);
-    else if (job.data?.state === "failed") onFinished(false);
-  }, [job.data?.state, job.data?.result, onFinished]);
+    else if (job.data?.state === "failed")
+      onFinished(false, undefined, job.data.error);
+  }, [job.data?.state, job.data?.result, job.data?.error, onFinished]);
 
   if (job.error) return <ErrorBanner message={job.error} retry={job.reload} />;
   if (!job.data)
@@ -197,7 +201,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   }, [reloadRuns, reloadWorkspace, reloadCandidates]);
 
   const handleJobFinished = useCallback(
-    (completed: boolean, result?: unknown) => {
+    (completed: boolean, result?: unknown, error?: string) => {
       if (
         completed &&
         typeof result === "object" &&
@@ -212,10 +216,15 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         refresh();
         return;
       }
+      if (!completed) {
+        setProblem(
+          `Tác vụ "${jobState?.label ?? "nền"}" thất bại.${error ? ` Lý do: ${error}` : ""}`,
+        );
+      }
       setJobState(null);
       refresh();
     },
-    [refresh],
+    [refresh, jobState?.label],
   );
 
   async function startResearch() {
@@ -449,9 +458,11 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           ).map(([id, label, count]) => (
             <button
               key={id}
+              id={`competitor-tab-${id}`}
               type="button"
               role="tab"
               aria-selected={activeTab === id}
+              aria-controls="competitor-tabpanel"
               className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
                 activeTab === id
                   ? "bg-accent text-white"
@@ -476,73 +487,104 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         </nav>
 
         {/* Main content area */}
-        {activeRunId === null ? (
-          <div className="rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
-            <p className="text-base font-medium text-text">
-              Nhập một từ khóa tiếng Việt hoặc domain đối thủ để bắt đầu
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              Hệ thống sẽ tự động lấy SERP, phân loại từng trang đối thủ, trích
-              xuất từ khóa ứng viên có nguồn và cho phép đánh giá bằng nhiều AI
-              độc lập.
-            </p>
-          </div>
-        ) : workspace.error ? (
-          <ErrorBanner message={workspace.error} retry={workspace.reload} />
-        ) : !wsData ? (
-          <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center text-sm text-muted">
-            Đang tải dữ liệu nghiên cứu...
-          </div>
-        ) : activeTab === "overview" ? (
-          <OverviewTab workspace={wsData} onGoTab={setActiveTab} />
-        ) : activeTab === "competitors" ? (
-          <CompetitorsTab
-            workspace={wsData}
-            onUpdated={refresh}
-            onError={setProblem}
-            onNotice={setNotice}
-          />
-        ) : activeTab === "candidates" ? (
-          <CandidatesTab
-            workspace={wsData}
-            candidates={candItems}
-            loading={!candidates.data && !candidates.error}
-            error={candidates.error}
-            retry={candidates.reload}
-            busy={jobState !== null}
-            onReviewStarted={(jobId) => {
-              setJobState({ id: jobId, label: "Đánh giá đa AI & tổng hợp dàn ý" });
-              refresh();
-            }}
-            onOpenOutline={() => setActiveTab("outline")}
-            onUpdated={refresh}
-            onError={setProblem}
-            onNotice={setNotice}
-          />
-        ) : activeTab === "outline" ? (
-          <ReferenceOutlineTab
-            runId={wsData.run.id}
-            outline={wsData.referenceOutline}
-            candidates={candItems}
-            busy={jobState !== null}
-            onOutlineStarted={(jobId) => {
-              setJobState({ id: jobId, label: "Tổng hợp dàn ý tham khảo" });
-              refresh();
-            }}
-            onUpdated={refresh}
-            onGoApproved={() => setActiveTab("approved")}
-            onError={setProblem}
-            onNotice={setNotice}
-          />
-        ) : (
-          <ApprovedTab
-            runId={wsData.run.id}
-            approved={approvedItems}
-            onUpdated={refresh}
-            onError={setProblem}
-            onNotice={setNotice}
-          />
-        )}
+        <div
+          id="competitor-tabpanel"
+          role="tabpanel"
+          aria-label="Nội dung mục đang chọn"
+        >
+          {activeRunId === null ? (
+            <div className="rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
+              <p className="text-base font-medium text-text">
+                Nhập một từ khóa tiếng Việt hoặc domain đối thủ để bắt đầu
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                Hệ thống sẽ tự động lấy SERP, phân loại từng trang đối thủ, trích
+                xuất từ khóa ứng viên có nguồn và cho phép đánh giá bằng nhiều AI
+                độc lập.
+              </p>
+            </div>
+          ) : workspace.error ? (
+            <div className="flex flex-col gap-2">
+              <ErrorBanner message={workspace.error} retry={workspace.reload} />
+              <p className="text-sm text-muted">
+                Lượt chạy không tồn tại hoặc đã bị xóa.{" "}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setRunId(null)}
+                >
+                  Chọn lượt khác
+                </button>{" "}
+                hoặc{" "}
+                <Link href="/competitors" className="link">
+                  về đầu danh sách lượt
+                </Link>
+                .
+              </p>
+            </div>
+          ) : !wsData ? (
+            <div className="rounded-xl border border-line bg-surface px-6 py-8">
+              <div
+                role="status"
+                aria-label="Đang tải dữ liệu nghiên cứu"
+                className="flex flex-col gap-2"
+              >
+                <div className="skeleton h-4 w-48" />
+                <div className="skeleton h-4 w-72" />
+                <div className="skeleton h-4 w-60" />
+              </div>
+            </div>
+          ) : activeTab === "overview" ? (
+            <OverviewTab workspace={wsData} onGoTab={setActiveTab} />
+          ) : activeTab === "competitors" ? (
+            <CompetitorsTab
+              workspace={wsData}
+              onUpdated={refresh}
+              onError={setProblem}
+              onNotice={setNotice}
+            />
+          ) : activeTab === "candidates" ? (
+            <CandidatesTab
+              workspace={wsData}
+              candidates={candItems}
+              loading={!candidates.data && !candidates.error}
+              error={candidates.error}
+              retry={candidates.reload}
+              busy={jobState !== null}
+              onReviewStarted={(jobId) => {
+                setJobState({ id: jobId, label: "Đánh giá đa AI & tổng hợp dàn ý" });
+                refresh();
+              }}
+              onOpenOutline={() => setActiveTab("outline")}
+              onUpdated={refresh}
+              onError={setProblem}
+              onNotice={setNotice}
+            />
+          ) : activeTab === "outline" ? (
+            <ReferenceOutlineTab
+              runId={wsData.run.id}
+              outline={wsData.referenceOutline}
+              candidates={candItems}
+              busy={jobState !== null}
+              onOutlineStarted={(jobId) => {
+                setJobState({ id: jobId, label: "Tổng hợp dàn ý tham khảo" });
+                refresh();
+              }}
+              onUpdated={refresh}
+              onGoApproved={() => setActiveTab("approved")}
+              onError={setProblem}
+              onNotice={setNotice}
+            />
+          ) : (
+            <ApprovedTab
+              runId={wsData.run.id}
+              approved={approvedItems}
+              onUpdated={refresh}
+              onError={setProblem}
+              onNotice={setNotice}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -666,7 +708,7 @@ function OverviewTab({
           <div className="mt-3 flex flex-col gap-2 text-sm">
             <p>
               Trạng thái vòng #{latestRound.id}:{" "}
-              <strong className="uppercase">{latestRound.status}</strong> ·{" "}
+              <strong>{ROUND_STATUS_LABELS[latestRound.status]}</strong> ·{" "}
               {latestRound.providers.map((p) => p.name).join(", ")} ·{" "}
               {latestRound.candidateCount} ứng viên
             </p>
@@ -683,8 +725,8 @@ function OverviewTab({
                       : "border-red-200 bg-red-50 text-red-700"
                   }`}
                 >
-                  {call.provider} (lô {call.batch + 1}): {call.status} ·{" "}
-                  {call.validItems} hợp lệ
+                  {call.provider} (lô {call.batch + 1}):{" "}
+                  {CALL_STATUS_LABELS[call.status]} · {call.validItems} hợp lệ
                   {call.error ? ` — ${call.error}` : ""}
                 </span>
               ))}
@@ -767,9 +809,9 @@ function CompetitorsTab({
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead className="bg-raised text-xs text-muted">
                 <tr>
-                  <th className="px-4 py-2.5 font-medium">Keyword</th>
+                  <th className="px-4 py-2.5 font-medium">Từ khóa</th>
                   <th className="px-4 py-2.5 font-medium">Vị trí</th>
-                  <th className="px-4 py-2.5 font-medium">Volume</th>
+                  <th className="px-4 py-2.5 font-medium">Lượt tìm</th>
                   <th className="px-4 py-2.5 font-medium">URL xếp hạng</th>
                   <th className="px-4 py-2.5 font-medium">Thời điểm lấy</th>
                 </tr>
@@ -795,7 +837,7 @@ function CompetitorsTab({
                       </a>
                     </td>
                     <td className="px-4 py-2.5 text-xs text-muted">
-                      {dk.fetchedAt.slice(0, 10)}
+                      {new Date(dk.fetchedAt).toLocaleDateString("vi-VN")}
                     </td>
                   </tr>
                 ))}
@@ -960,7 +1002,7 @@ function CompetitorsTab({
                         {cls && (
                           <span className="text-muted">
                             Độ tin cậy: {Math.round(cls.confidence * 100)}% (
-                            {cls.method === "ai" ? "AI hỗ trợ" : "Rule-based"})
+                            {cls.method === "ai" ? "AI hỗ trợ" : "Theo luật"})
                           </span>
                         )}
                         {edited && (
@@ -1010,7 +1052,7 @@ function CompetitorsTab({
                           })
                         }
                       >
-                        <option value="">Chưa rõ intent</option>
+                        <option value="">Chưa rõ ý định</option>
                         {ALL_INTENTS.map((i) => (
                           <option key={i} value={i}>
                             {INTENT_LABELS[i]}
@@ -1216,7 +1258,7 @@ function CandidatesTab({
     () => (showAll ? filteredAll : filteredAll.slice(0, SHORTLIST_CAP)),
     [filteredAll, showAll],
   );
-  const hiddenCount = candidates.length - visible.length;
+  const cappedCount = filteredAll.length - visible.length;
 
   async function loadEstimate() {
     setLoadingEstimate(true);
@@ -1423,7 +1465,9 @@ function CandidatesTab({
             workspace.latestRound.status === "failed") && (
             <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               Vòng đánh giá #{workspace.latestRound.id}:{" "}
-              <strong>{workspace.latestRound.status.toUpperCase()}</strong>
+              <strong>
+                {ROUND_STATUS_LABELS[workspace.latestRound.status]}
+              </strong>
               {workspace.latestRound.error
                 ? ` — ${workspace.latestRound.error}`
                 : ""}
@@ -1538,12 +1582,12 @@ function CandidatesTab({
         </div>
       </div>
 
-      {hiddenCount > 0 && (
+      {cappedCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-raised px-4 py-2 text-xs text-text">
           <span>
-            Đang rút gọn hiển thị top {visible.length}/{candidates.length} từ
-            khóa nổi bật (đã ẩn {hiddenCount} từ điểm thấp hoặc bị loại để dễ
-            xem).
+            Đang rút gọn còn top {visible.length}/{filteredAll.length} từ khóa
+            khớp bộ lọc (ẩn {cappedCount} từ khóa điểm thấp). Tổng cộng{" "}
+            {candidates.length} từ khóa.
           </span>
           <button
             type="button"
@@ -1554,7 +1598,7 @@ function CandidatesTab({
           </button>
         </div>
       )}
-      {showAll && candidates.length > SHORTLIST_CAP && (
+      {showAll && filteredAll.length > SHORTLIST_CAP && (
         <div className="flex justify-end">
           <button
             type="button"
@@ -1569,8 +1613,16 @@ function CandidatesTab({
       {error ? (
         <ErrorBanner message={error} retry={retry} />
       ) : loading ? (
-        <div className="rounded-xl border border-line bg-surface p-8 text-center text-sm text-muted">
-          Đang tải danh sách từ khóa ứng viên...
+        <div className="rounded-xl border border-line bg-surface p-8">
+          <div
+            role="status"
+            aria-label="Đang tải danh sách từ khóa ứng viên"
+            className="flex flex-col gap-2"
+          >
+            <div className="skeleton h-4 w-48" />
+            <div className="skeleton h-4 w-72" />
+            <div className="skeleton h-4 w-60" />
+          </div>
         </div>
       ) : visible.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-sm text-muted">
@@ -1592,7 +1644,7 @@ function CandidatesTab({
                   </label>
                 </th>
                 <th className="px-3 py-3 font-medium">Từ khóa</th>
-                <th className="px-3 py-3 font-medium">Intent &amp; Loại ND</th>
+                <th className="px-3 py-3 font-medium">Ý định &amp; Loại ND</th>
                 <th className="px-3 py-3 font-medium">Điểm &amp; Đồng thuận</th>
                 <th className="px-3 py-3 font-medium">Bằng chứng &amp; Số liệu</th>
                 <th className="px-3 py-3 font-medium">Quyết định</th>
@@ -1701,7 +1753,7 @@ function CandidatesTab({
                       )}
                     </td>
 
-                    <td className="px-3 py-3 text-xs">
+                    <td className="px-3 py-3 text-sm">
                       <div className="flex flex-col gap-1.5">
                         <select
                           aria-label={`Intent của ${kw}`}
@@ -1714,7 +1766,7 @@ function CandidatesTab({
                             })
                           }
                         >
-                          <option value="">Chưa rõ intent</option>
+                          <option value="">Chưa rõ ý định</option>
                           {ALL_INTENTS.map((i) => (
                             <option key={i} value={i}>
                               {INTENT_LABELS[i]}
@@ -1743,7 +1795,7 @@ function CandidatesTab({
                       </div>
                     </td>
 
-                    <td className="max-w-xs px-3 py-3 text-xs">
+                    <td className="max-w-xs px-3 py-3 text-sm">
                       {!c.consensus ? (
                         <span className="text-muted">Chưa đánh giá AI</span>
                       ) : (
@@ -1779,7 +1831,7 @@ function CandidatesTab({
                           {c.reviews.length > 0 && (
                             <details className="mt-1">
                               <summary className="cursor-pointer text-accent">
-                                Chi tiết {c.reviews.length} AI reviewer
+                                Chi tiết đánh giá của {c.reviews.length} AI
                               </summary>
                               <ul className="mt-1.5 space-y-1.5">
                                 {c.reviews.map((r) => (
@@ -1803,7 +1855,7 @@ function CandidatesTab({
                       )}
                     </td>
 
-                    <td className="max-w-xs px-3 py-3 text-xs">
+                    <td className="max-w-xs px-3 py-3 text-sm">
                       {c.evidence.length === 0 ? (
                         <span className="text-amber-700">
                           Không có bằng chứng nguồn
@@ -1854,18 +1906,18 @@ function CandidatesTab({
                         {vol || rank ? (
                           <span>
                             {vol
-                              ? `Vol: ${vol.value.toLocaleString("vi-VN")} (${vol.provider})`
+                              ? `Lượt tìm: ${vol.value.toLocaleString("vi-VN")} (${vol.provider})`
                               : ""}
                             {vol && rank ? " · " : ""}
                             {rank ? `Hạng #${rank.value} (${rank.provider})` : ""}
                           </span>
                         ) : (
-                          <span>Số liệu volume/hạng: chưa có dữ liệu</span>
+                          <span>Số liệu lượt tìm/hạng: chưa có dữ liệu</span>
                         )}
                       </div>
                     </td>
 
-                    <td className="px-3 py-3 text-xs">
+                    <td className="px-3 py-3 text-sm">
                       <div className="flex flex-col gap-1.5">
                         <span
                           className={`inline-block w-fit rounded-full px-2 py-0.5 font-medium ${
@@ -2358,8 +2410,8 @@ function ApprovedTab({
             Từ khóa đã duyệt ({approved.length})
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Chỉ những từ khóa bạn duyệt ở đây mới được đưa vào handoff cho bước
-            tạo outline sau này.
+            Chỉ những từ khóa bạn duyệt ở đây mới được đưa sang bước tạo dàn ý
+            sau này.
           </p>
         </div>
         <button
@@ -2369,8 +2421,8 @@ function ApprovedTab({
           onClick={() => void loadHandoff()}
         >
           {loadingHandoff
-            ? "Đang tải handoff..."
-            : "Xem JSON handoff cho Outline"}
+            ? "Đang tải..."
+            : "Xem JSON đã duyệt cho dàn ý"}
         </button>
       </div>
 
@@ -2385,7 +2437,7 @@ function ApprovedTab({
             <thead className="bg-raised text-xs text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">Từ khóa</th>
-                <th className="px-4 py-3 font-medium">Intent</th>
+                <th className="px-4 py-3 font-medium">Ý định</th>
                 <th className="px-4 py-3 font-medium">Loại nội dung</th>
                 <th className="px-4 py-3 font-medium">Điểm / Đồng thuận</th>
                 <th className="px-4 py-3 font-medium">Bằng chứng</th>
@@ -2402,24 +2454,26 @@ function ApprovedTab({
                     <td className="px-4 py-3 font-medium">
                       {effective(c.keyword)}
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-3 text-sm">
                       {intent ? INTENT_LABELS[intent] : "—"}
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-3 text-sm">
                       {ctype ? CONTENT_TYPE_LABELS[ctype] : "—"}
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-3 text-sm">
                       {c.consensus
-                        ? `${c.consensus.score ?? "—"}/100 · ${CONSENSUS_LABELS[c.consensus.state]}`
+                        ? c.consensus.score !== null
+                          ? `${c.consensus.score}/100 · ${CONSENSUS_LABELS[c.consensus.state]}`
+                          : `Chưa có điểm · ${CONSENSUS_LABELS[c.consensus.state]}`
                         : "Chưa đánh giá AI"}
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-3 text-sm">
                       {c.evidence.length} nguồn
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted">
+                    <td className="px-4 py-3 text-sm text-muted">
                       {c.decision.editedBy ?? "—"}
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-3 text-sm">
                       <button
                         type="button"
                         className="text-red-600 hover:underline disabled:opacity-50"
@@ -2441,7 +2495,7 @@ function ApprovedTab({
         <section className="rounded-xl border border-line bg-surface p-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
-              Payload handoff (`GET /competitors/runs/{runId}/approved-keywords`)
+              Dữ liệu từ khóa đã duyệt cho bước dàn ý (JSON)
             </h3>
             <button
               type="button"
