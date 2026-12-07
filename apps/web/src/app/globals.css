@@ -17,6 +17,7 @@
   --blue: #1d6fd1;
   --pink: #f2c8ed;
   --danger: #d61f42;
+  --hint-bg: #fff8e1;
   color-scheme: light;
 }
 
@@ -25,6 +26,7 @@
   --color-surface: var(--surface);
   --color-raised: var(--raised);
   --color-line: var(--line);
+  --color-text: var(--text);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
@@ -34,6 +36,7 @@
   --color-blue: var(--blue);
   --color-pink: var(--pink);
   --color-danger: var(--danger);
+  --color-hint-bg: var(--hint-bg);
 }
 
 @layer base {
@@ -82,7 +85,7 @@
   }
   .btn:disabled {
     opacity: 0.5;
-    cursor: default;
+    cursor: not-allowed;
   }
   .btn-primary {
     background: var(--accent);
@@ -347,9 +350,135 @@
   }
   .hint {
     border-left: 3px solid var(--yellow);
-    background: #fff8e1;
+    background: var(--hint-bg);
     border-radius: 0.375rem;
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
+  }
+
+  /* --- Hiệu ứng tương tác (plan 2026-12-07) --- */
+  .btn,
+  .tabs button,
+  .menu > div button {
+    min-height: 2rem; /* 32px */
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--line);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--navy);
+    border-color: var(--navy);
+  }
+  .btn:active:not(:disabled),
+  .chip:active,
+  .tile:active,
+  .tabs button:active,
+  .link:active {
+    transform: translateY(1px);
+  }
+  .chip {
+    cursor: pointer;
+  }
+  .chip:hover,
+  .tile:hover {
+    border-color: var(--accent);
+  }
+  .field:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgb(6 83 159 / 0.18);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 1.125rem; /* 18px */
+    height: 1.125rem;
+    cursor: pointer;
+  }
+  .check-hit {
+    display: inline-flex;
+    padding: 0.25rem; /* 18 + 8 = 26px vùng bấm */
+    margin: -0.25rem;
+    cursor: pointer;
+  }
+  .table tbody tr:hover {
+    background: var(--raised);
+  }
+  .table-scroll {
+    max-height: 70vh;
+    overflow: auto;
+  }
+  .table-scroll .table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--raised) 25%, var(--line) 50%, var(--raised) 75%);
+    background-size: 200% 100%;
+    animation: skeleton-wave 1.4s ease-in-out infinite;
+    border-radius: 0.375rem;
+  }
+  @keyframes skeleton-wave {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  .spinner {
+    display: inline-block;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-right: 0.375rem;
+    vertical-align: -0.125em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 999px;
+    animation: spin 0.6s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .panel {
+    animation: panel-in 0.18s ease-out;
+  }
+  @keyframes panel-in {
+    from {
+      transform: translateX(1.5rem);
+      opacity: 0;
+    }
+  }
+  .menu > div {
+    animation: menu-in 0.15s ease-out;
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-0.25rem);
+    }
+  }
+  [role="tabpanel"],
+  [role="alert"] {
+    animation: fade-in 0.16s ease-out;
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
