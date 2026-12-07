@@ -362,6 +362,9 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                   disabled={isSubmitting || jobState !== null}
                   onClick={() => void startResearch()}
                 >
+                  {(isSubmitting || jobState !== null) && (
+                    <span className="spinner" aria-hidden="true" />
+                  )}
                   {jobState
                     ? "Đang xử lý..."
                     : isSubmitting
@@ -1131,6 +1134,15 @@ function CandidatesTab({
   const [importSource, setImportSource] = useState("Keyword Planner");
   const [importing, setImporting] = useState(false);
 
+  // Xóa chọn khi đổi bộ lọc để thao tác hàng loạt chỉ tác động tập đang hiện.
+  const selectionFilterKey = `${filterDecision}|${filterLabel}|${onlyNeedsReview}|${showAll}`;
+  const [lastSelectionFilterKey, setLastSelectionFilterKey] =
+    useState(selectionFilterKey);
+  if (lastSelectionFilterKey !== selectionFilterKey) {
+    setLastSelectionFilterKey(selectionFilterKey);
+    setSelectedIds([]);
+  }
+
   async function submitManualImport() {
     const parsed = parseManualKeywordLines(importText);
     if (parsed.length === 0) {
@@ -1281,12 +1293,11 @@ function CandidatesTab({
     }
   }
 
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((c) => selectedIds.includes(c.id));
+
   function toggleAllVisible() {
-    if (selectedIds.length === visible.length && visible.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(visible.map((c) => c.id));
-    }
+    setSelectedIds(allVisibleSelected ? [] : visible.map((c) => c.id));
   }
 
   return (
@@ -1571,14 +1582,14 @@ function CandidatesTab({
             <thead className="bg-raised text-xs text-muted">
               <tr>
                 <th className="w-10 px-3 py-3">
-                  <input
-                    type="checkbox"
-                    aria-label="Chọn tất cả"
-                    checked={
-                      visible.length > 0 && selectedIds.length === visible.length
-                    }
-                    onChange={toggleAllVisible}
-                  />
+                  <label className="check-hit">
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn tất cả"
+                      checked={allVisibleSelected}
+                      onChange={toggleAllVisible}
+                    />
+                  </label>
                 </th>
                 <th className="px-3 py-3 font-medium">Từ khóa</th>
                 <th className="px-3 py-3 font-medium">Intent &amp; Loại ND</th>
@@ -1606,18 +1617,20 @@ function CandidatesTab({
                     className="border-t border-line align-top hover:bg-raised"
                   >
                     <td className="px-3 py-3">
-                      <input
-                        type="checkbox"
-                        aria-label={`Chọn ${kw}`}
-                        checked={selectedIds.includes(c.id)}
-                        onChange={(e) =>
-                          setSelectedIds((ids) =>
-                            e.target.checked
-                              ? [...ids, c.id]
-                              : ids.filter((x) => x !== c.id),
-                          )
-                        }
-                      />
+                      <label className="check-hit">
+                        <input
+                          type="checkbox"
+                          aria-label={`Chọn ${kw}`}
+                          checked={selectedIds.includes(c.id)}
+                          onChange={(e) =>
+                            setSelectedIds((ids) =>
+                              e.target.checked
+                                ? [...ids, c.id]
+                                : ids.filter((x) => x !== c.id),
+                            )
+                          }
+                        />
+                      </label>
                     </td>
 
                     <td className="max-w-xs px-3 py-3">
@@ -1630,7 +1643,7 @@ function CandidatesTab({
                           />
                           <button
                             type="button"
-                            className="rounded bg-accent px-2 py-1 text-xs text-white"
+                            className="min-h-8 rounded bg-accent px-2 py-1 text-xs text-white"
                             disabled={saving || !editText.trim()}
                             onClick={() =>
                               void patchCandidate(c.id, {
@@ -1642,7 +1655,7 @@ function CandidatesTab({
                           </button>
                           <button
                             type="button"
-                            className="rounded border border-line px-2 py-1 text-xs"
+                            className="min-h-8 rounded border border-line px-2 py-1 text-xs"
                             onClick={() => setEditingId(null)}
                           >
                             Hủy
@@ -1674,7 +1687,8 @@ function CandidatesTab({
                             {edited && (
                               <button
                                 type="button"
-                                className="text-muted hover:underline"
+                                className="text-muted hover:underline disabled:opacity-50"
+                                disabled={saving}
                                 onClick={() =>
                                   void patchCandidate(c.id, { reset: true })
                                 }
@@ -1867,7 +1881,7 @@ function CandidatesTab({
                         <div className="flex gap-1.5">
                           <button
                             type="button"
-                            className="rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                            className="min-h-8 rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                             disabled={saving || dec === "approved"}
                             onClick={() =>
                               void patchCandidate(c.id, {
@@ -1879,7 +1893,7 @@ function CandidatesTab({
                           </button>
                           <button
                             type="button"
-                            className="rounded border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                            className="min-h-8 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
                             disabled={saving || dec === "rejected"}
                             onClick={() =>
                               void patchCandidate(c.id, {
@@ -2130,9 +2144,15 @@ function ReferenceOutlineTab({
             <button
               type="button"
               className="text-xs font-medium text-accent hover:underline"
-              onClick={() => {
-                void navigator.clipboard?.writeText(activeTitle);
-                onNotice(`Đã sao chép Title: "${activeTitle}"`);
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(activeTitle);
+                  onNotice(`Đã sao chép Title: "${activeTitle}"`);
+                } catch {
+                  onError(
+                    "Không sao chép được vào clipboard. Hãy bôi đen title và copy thủ công.",
+                  );
+                }
               }}
             >
               Sao chép Title đang chọn
@@ -2296,6 +2316,7 @@ function ApprovedTab({
 }) {
   const [handoff, setHandoff] = useState<ApprovedKeywordHandoff | null>(null);
   const [loadingHandoff, setLoadingHandoff] = useState(false);
+  const [removing, setRemoving] = useState<number | null>(null);
 
   async function loadHandoff() {
     setLoadingHandoff(true);
@@ -2313,6 +2334,7 @@ function ApprovedTab({
   }
 
   async function removeApproval(id: number) {
+    setRemoving(id);
     try {
       await callBe(
         anything,
@@ -2323,6 +2345,8 @@ function ApprovedTab({
       onUpdated();
     } catch (cause) {
       onError(errorMessage(cause));
+    } finally {
+      setRemoving(null);
     }
   }
 
@@ -2398,7 +2422,8 @@ function ApprovedTab({
                     <td className="px-4 py-3 text-xs">
                       <button
                         type="button"
-                        className="text-red-600 hover:underline"
+                        className="text-red-600 hover:underline disabled:opacity-50"
+                        disabled={removing === c.id}
                         onClick={() => void removeApproval(c.id)}
                       >
                         Bỏ duyệt
