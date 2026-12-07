@@ -70,7 +70,7 @@ PROMPT = Prompt("p", "Viết dàn ý", "abc12345")
 
 
 def llm(store, client):
-    return Llm(store, client, "claude-sonnet-5-5", effort="low", secret="secret-key", sleep=lambda s: None)
+    return Llm(store, client, {"planning": "claude-m", "writing": "claude-m", "polish": "claude-m", "light": "claude-m"}, effort="low", secret="secret-key", sleep=lambda s: None)
 
 
 def test_json_call_caches_the_fixed_part_and_logs_usage(store):
@@ -159,3 +159,28 @@ def test_the_task_instruction_follows_the_data_and_changes_the_version(store):
     sent = client.sent[0]
     assert sent["messages"][0]["content"] == f"dữ liệu\n\n{prompt.task}"
     assert sent["system"][0]["text"] == prompt.text and prompt.version != load_prompt("writer", task="faq").version
+
+
+def test_each_task_uses_the_model_that_suits_it():
+    llm = Llm(None, None, {"planning": "p", "writing": "w", "polish": "f", "light": "l"})
+    assert [llm.model_for(t) for t in ("outline", "outline-fix", "section", "edit", "title-ideas", "faq", "images")] == [
+        "p", "p", "w", "f", "w", "l", "l",
+    ]
+
+
+def test_thinking_is_off_for_models_other_than_claude():
+    llm = Llm(None, None, {"planning": "claude-haiku-5-5", "writing": "qwen3.8-flash", "polish": "p", "light": "l"})
+    prompt = Prompt("p", "x", "v")
+    draft = llm._request("section", prompt, [], "u", 100)
+    assert draft["thinking"] == {"type": "disabled"} and "output_config" not in draft
+    outline = llm._request("outline", prompt, [], "u", 100)
+    assert "thinking" not in outline and outline["output_config"] == {"effort": "low"}
+
+
+def test_the_client_sends_the_headers_opencode_needs():
+    from writer.config import Settings
+    from writer.llm import make_llm
+
+    client = make_llm(Settings(api_key="k" * 32, opencode_api_key="go-key"), None).client
+    assert client.default_headers["x-api-key"] == "go-key"
+    assert client.default_headers["x-opencode-session"].startswith("seo-writer-")

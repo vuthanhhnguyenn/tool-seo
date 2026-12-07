@@ -36,3 +36,20 @@ def test_errors_become_be_error():
 
     with pytest.raises(BeError):
         client(down).company()
+
+
+def test_sends_a_jwt_the_api_can_verify_when_a_secret_is_set():
+    from writer.be_client import sign_jwt
+
+    seen = {}
+
+    def handler(request):
+        seen["auth"] = request.headers.get("authorization")
+        return httpx.Response(200, json={})
+
+    be = BeClient("http://be", "k" * 32, httpx.Client(transport=httpx.MockTransport(handler)), auth_secret="s" * 32)
+    be.company()
+    assert seen["auth"].startswith("Bearer ")
+    # Fixed clock: the token is deterministic for a given secret.
+    assert sign_jwt("s" * 32, 0) == sign_jwt("s" * 32, 0)
+    assert sign_jwt("s" * 32, 0).count(".") == 2

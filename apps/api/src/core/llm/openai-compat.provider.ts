@@ -65,7 +65,8 @@ export class OpenAiCompatProvider implements LlmProvider {
         { role: 'user', content: req.prompt },
       ],
       temperature: req.temperature,
-      max_completion_tokens: req.maxOutputTokens,
+      max_completion_tokens:
+        req.maxOutputTokens + (this.cfg.thinkingHeadroom ?? 0),
       response_format: {
         type: 'json_schema',
         json_schema: {
@@ -75,6 +76,7 @@ export class OpenAiCompatProvider implements LlmProvider {
         },
       },
       ...this.cfg.extraBody,
+      ...this.cfg.modelBody?.[model],
     });
 
     for (let attempt = 0; ; attempt++) {
@@ -84,6 +86,7 @@ export class OpenAiCompatProvider implements LlmProvider {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.cfg.apiKey}`,
+          ...this.cfg.headers,
         },
         body,
       });

@@ -86,6 +86,27 @@ describe('OpenAiCompatProvider', () => {
       require_parameters: true,
     });
   });
+  it('sends the extra headers a provider asks for', async () => {
+    const f = fakeFetch([ok('{}')]);
+    await new OpenAiCompatProvider(
+      {
+        ...cfg,
+        name: 'opencode',
+        headers: { 'x-opencode-session': 's-1' },
+        thinkingHeadroom: 3000,
+      },
+      f.impl,
+      sleep,
+    ).generate(req);
+    expect(f.calls[0].init.headers).toMatchObject({
+      'x-opencode-session': 's-1',
+      Authorization: `Bearer ${KEY}`,
+    });
+    expect(JSON.parse(String(f.calls[0].init.body))).toMatchObject({
+      max_completion_tokens: 3100,
+    });
+  });
+
   it('honours retry-after on 429 then succeeds', async () => {
     const f = fakeFetch([
       new Response('{}', { status: 429, headers: { 'retry-after': '7' } }),

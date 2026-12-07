@@ -1,12 +1,35 @@
+import { randomUUID } from 'node:crypto';
 import type { Env } from '../config/env';
 import type { ProviderConfig } from './llm.type';
 
-/** Claude first, then Gemini, Groq, OpenRouter; a provider without key is skipped. */
+/** One id per process: OpenCode Go groups requests by it. */
+const OPENCODE_SESSION = `seo-api-${randomUUID()}`;
+
+/** OpenCode Go first, then Claude, Gemini, Groq, OpenRouter; a provider without key is skipped. */
 export function providersFromEnv(env: Env): ProviderConfig[] {
   const groqIsReasoning =
     /gpt-oss/i.test(env.GROQ_MODEL_LITE) &&
     /gpt-oss/i.test(env.GROQ_MODEL_WRITE);
   const all: ProviderConfig[] = [
+    {
+      name: 'opencode',
+      baseUrl: env.OPENCODE_BASE_URL,
+      apiKey: env.OPENCODE_API_KEY,
+      models: {
+        write: env.OPENCODE_MODEL_TEXT,
+        lite: env.OPENCODE_MODEL_TEXT,
+        cluster: env.OPENCODE_MODEL_REASONING,
+        judge: env.OPENCODE_MODEL_REASONING,
+      },
+      rpm: 30,
+      thinkingHeadroom: 3000,
+      // Left on, these models spend the whole output limit thinking and answer nothing.
+      modelBody: {
+        'deepseek-v4.1-flash': { thinking: { type: 'disabled' } },
+        'qwen3.8-flash': { enable_thinking: false },
+      },
+      headers: { 'x-opencode-session': OPENCODE_SESSION },
+    },
     {
       name: 'claude',
       baseUrl: env.CLAUDE_BASE_URL,
@@ -68,7 +91,7 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
   const usable = all.filter((p) => p.apiKey.trim());
   if (usable.length === 0)
     throw new Error(
-      'Chưa có API key AI nào (CLAUDE_API, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY)',
+      'Chưa có API key AI nào (OPENCODE_API_KEY, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY)',
     );
   return usable;
 }

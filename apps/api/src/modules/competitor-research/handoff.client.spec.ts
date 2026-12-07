@@ -41,6 +41,25 @@ describe('HandoffClient', () => {
     );
   });
 
+  it('sends a JWT when login is enabled', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: jest.fn().mockResolvedValue({ message: 'x' }),
+    });
+    const client = new HandoffClient({
+      ...env,
+      AUTH_ENABLED: true,
+      AUTH_SECRET: 'a-test-secret-of-at-least-32-characters',
+    });
+    await client.get(7).catch(() => undefined);
+
+    const init = (global.fetch as jest.Mock).mock.calls[0][1] as {
+      headers: Record<string, string>;
+    };
+    expect(init.headers.Authorization).toMatch(/^Bearer .+/);
+  });
+
   it('throws BadGatewayException when fetch rejects', async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
     const client = new HandoffClient(env);

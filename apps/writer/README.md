@@ -6,7 +6,7 @@ Từ thư mục gốc có thể chạy `npm run writer`. Prompt nằm trong `pro
 
 ```bash
 cd apps/writer
-cp .env.example .env   # điền API_KEY và CLAUDE_API
+cp .env.example .env   # điền API_KEY và OPENCODE_API_KEY
 uv sync
 uv run uvicorn --factory writer.main:create_app --host 127.0.0.1 --port 4100
 uv run pytest -q
