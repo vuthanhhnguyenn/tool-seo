@@ -21,8 +21,12 @@ export type BeRequest = {
   signal?: AbortSignal;
 };
 
-// Writing an article streams for minutes; everything else answers quickly.
-export const timeoutFor = (path: string[]) => (path[0] === "writing" ? 300_000 : 15_000);
+// Writing streams for minutes; synchronous AI edit calls may take 15-45s; everything else answers quickly.
+export const timeoutFor = (path: string[]) => {
+  if (path[0] === "writing") return 300_000;
+  if (path.includes("ai-edit")) return 60_000;
+  return 15_000;
+};
 
 const unreachable = () => Response.json({ code: "BE_UNREACHABLE", message: "Không kết nối được BE" }, { status: 502 });
 

@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import {
   AddManualCandidatesResultSchema,
   AddManualCandidatesSchema,
+  AiEditReferenceOutlineSchema,
   CandidateBulkDecisionSchema,
   CandidateEditSchema,
   CandidateListQuerySchema,
@@ -31,6 +32,7 @@ import {
   SelectCompetitorPagesSchema,
   SerpDiscoveryItemSchema,
   StartReviewSchema,
+  UpdateReferenceOutlineOptionSchema,
   type CreateJobResponse,
 } from '@seo/shared';
 import { CurrentUser } from '../../core/auth/current-user.decorator';
@@ -402,5 +404,27 @@ export class CompetitorController {
       },
     );
     return { jobId } satisfies CreateJobResponse;
+  }
+
+  @Patch('runs/:id/reference-outline')
+  updateReferenceOutline(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.referenceOutline.updateOption(
+      id,
+      parse(UpdateReferenceOutlineOptionSchema, body),
+    );
+  }
+
+  @Post('runs/:id/reference-outline/ai-edit')
+  aiEditReferenceOutline(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.referenceOutline.aiEditItem(
+      id,
+      parse(AiEditReferenceOutlineSchema, body),
+    );
   }
 }

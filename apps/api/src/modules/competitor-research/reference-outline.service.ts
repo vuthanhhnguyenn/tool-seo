@@ -8,11 +8,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AiEditReferenceOutlineResultSchema,
   ReferenceOutlineDtoSchema,
   ReferenceOutlineGroupSchema,
   ReferenceOutlinePayloadSchema,
   effective,
+  type AiEditReferenceOutline,
+  type AiEditReferenceOutlineResult,
   type ReferenceOutlineDto,
+  type ReferenceOutlineOption,
+  type UpdateReferenceOutlineOption,
 } from '@seo/shared';
 import type { Db } from 'mongodb';
 import { z } from 'zod';
@@ -31,6 +36,7 @@ import {
 import { competitorPreflightRules } from './rules/preflight.rules';
 
 const PROMPT_FILE = 'competitor-research/reference-outline.md';
+const EDIT_PROMPT_FILE = 'competitor-research/edit-outline-item.md';
 const PROMPTS_DIR = resolve(__dirname, '../../../prompts');
 const MAX_SHORTLIST = 20;
 const ruleCfg = loadRuleConfig();
@@ -61,6 +67,16 @@ const LlmOptionSchema = z.object({
 
 const LlmOutlineSchema = z.object({
   options: z.array(LlmOptionSchema).min(1).max(3),
+});
+
+const LlmEditItemSchema = z.object({
+  titleOptions: z.array(z.string().min(1)).min(1).max(5).nullable(),
+  metaDescription: z.string().min(1).nullable(),
+  slug: z.string().min(1).nullable(),
+  suggestedH1: z.string().min(1).nullable(),
+  summary: z.string().min(1).nullable(),
+  replacementSections: z.array(LlmSectionSchema).min(1).max(6).nullable(),
+  note: z.string().min(1),
 });
 
 @Injectable()
@@ -274,5 +290,275 @@ export class ReferenceOutlineService {
     });
 
     return ReferenceOutlineDtoSchema.parse(saved);
+  }
+
+  private resolveOptions(
+    existing: ReferenceOutlineDto,
+  ): ReferenceOutlineOption[] {
+    if (existing.outline.options && existing.outline.options.length > 0) {
+      return existing.outline.options;
+    }
+    return [
+      {
+        id: 'opt-1',
+        contentType: existing.outline.recommendedContentType,
+        angle: 'Phương án mặc định',
+        targetAudience: 'Khách hàng tìm kiếm sản phẩm',
+        summary: existing.outline.summary,
+        titleOptions: [existing.outline.suggestedH1],
+        suggestedH1: existing.outline.suggestedH1,
+        sections: existing.outline.sections,
+      },
+    ];
+  }
+
+  private async evaluateOptions(
+    runId: number,
+    seedKeyword: string,
+    options: ReferenceOutlineOption[],
+  ) {
+    const [pages, allCandidates, domainKeywords] = await Promise.all([
+      this.repo.pages(runId),
+      this.repo.candidates(runId),
+      this.repo.domainKeywords(runId),
+    ]);
+    const crawledPageCount = pages.filter(
+      (p) => Boolean(p.fetchedAt) && !p.crawlError,
+    ).length;
+    const allowedCandidateIds = new Set(allCandidates.map((c) => c.id));
+    const allowedUrls = new Set<string>([
+      ...pages.map((p) => p.url),
+      ...domainKeywords.map((dk) => dk.url),
+      ...allCandidates.flatMap((c) =>
+        c.evidence.map((e) => e.url).filter((u): u is string => Boolean(u)),
+      ),
+    ]);
+
+    return {
+      allowedCandidateIds,
+      allowedUrls,
+      report: await runRules(
+        referenceOutlineRules,
+        {
+          seedKeyword,
+          crawledPageCount,
+          allowedCandidateIds,
+          allowedUrls,
+          options,
+        },
+        loadRuleConfig(),
+      ),
+    };
+  }
+
+  /** Lưu thay đổi tay cho 1 phương án dàn ý và chạy lại bộ Rule kiểm duyệt ngay lập tức. */
+  async updateOption(
+    runId: number,
+    input: UpdateReferenceOutlineOption,
+  ): Promise<ReferenceOutlineDto> {
+    const run = await this.repo.run(runId);
+    if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
+    const existing = await this.repo.referenceOutline(runId);
+    if (!existing)
+      throw new NotFoundException(`Run ${runId} chưa có dàn ý tham khảo`);
+
+    const currentOptions = this.resolveOptions(existing);
+    const idx = currentOptions.findIndex((o) => o.id === input.optionId);
+    if (idx < 0)
+      throw new NotFoundException(
+        `Không tìm thấy phương án dàn ý "${input.optionId}"`,
+      );
+
+    const target = currentOptions[idx];
+    const updatedOption: ReferenceOutlineOption = {
+      ...target,
+      titleOptions: input.titleOptions ?? target.titleOptions,
+      metaDescription: input.metaDescription ?? target.metaDescription,
+      slug: input.slug ? input.slug.toLowerCase() : target.slug,
+      suggestedH1: input.suggestedH1 ?? target.suggestedH1,
+      summary: input.summary ?? target.summary,
+      sections: input.sections ?? target.sections,
+    };
+    const nextOptions = currentOptions.map((o, i) =>
+      i === idx ? updatedOption : o,
+    );
+
+    const { report } = await this.evaluateOptions(
+      runId,
+      run.focusKeyword,
+      nextOptions,
+    );
+    const primary = nextOptions[0];
+    const nextPayload = ReferenceOutlinePayloadSchema.parse({
+      recommendedContentType: primary.contentType,
+      summary: primary.summary,
+      suggestedH1: primary.suggestedH1,
+      sections: primary.sections,
+      options: nextOptions,
+      ruleReport: {
+        passed: report.passed,
+        rounds: existing.outline.ruleReport?.rounds ?? 0,
+        ruleSetVersion: report.ruleSetVersion,
+        findings: report.findings,
+      },
+    });
+
+    const saved = await this.repo.saveReferenceOutline({
+      runId,
+      roundId: existing.roundId,
+      outline: nextPayload,
+      model: existing.model,
+      promptVersion: existing.promptVersion,
+    });
+    return ReferenceOutlineDtoSchema.parse(saved);
+  }
+
+  /** Nhờ AI sửa cục bộ 1 phần (seo_meta / h1 / 1 mục H2-H3) theo yêu cầu, trả bản preview kèm rule check. */
+  async aiEditItem(
+    runId: number,
+    input: AiEditReferenceOutline,
+  ): Promise<AiEditReferenceOutlineResult> {
+    const run = await this.repo.run(runId);
+    if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
+    const existing = await this.repo.referenceOutline(runId);
+    if (!existing)
+      throw new NotFoundException(`Run ${runId} chưa có dàn ý tham khảo`);
+
+    const currentOptions = this.resolveOptions(existing);
+    const optIdx = currentOptions.findIndex((o) => o.id === input.optionId);
+    if (optIdx < 0)
+      throw new NotFoundException(
+        `Không tìm thấy phương án dàn ý "${input.optionId}"`,
+      );
+    const option = currentOptions[optIdx];
+
+    let targetSectionIdx = -1;
+    if (input.target === 'section') {
+      if (!input.sectionId)
+        throw new BadRequestException(
+          'Cần truyền sectionId khi sửa từng mục dàn ý',
+        );
+      targetSectionIdx = option.sections.findIndex(
+        (s) => s.id === input.sectionId,
+      );
+      if (targetSectionIdx < 0)
+        throw new NotFoundException(
+          `Không tìm thấy mục dàn ý "${input.sectionId}"`,
+        );
+    }
+
+    const company = this.catalog.company();
+    const catalogContext = JSON.stringify({
+      brand: company.brand || 'Hupuna',
+      productGroups: this.catalog
+        .groups()
+        .slice(0, 20)
+        .map((g) => g.name),
+      sampleProducts: this.catalog
+        .products()
+        .slice(0, 30)
+        .map((p) => p.name),
+    });
+
+    const contextPayload = {
+      angle: option.angle,
+      targetAudience: option.targetAudience,
+      currentSeoMeta: {
+        titleOptions: option.titleOptions,
+        slug: option.slug ?? null,
+        metaDescription: option.metaDescription ?? null,
+      },
+      currentH1: {
+        suggestedH1: option.suggestedH1,
+        summary: option.summary,
+      },
+      targetSection:
+        targetSectionIdx >= 0 ? option.sections[targetSectionIdx] : null,
+      surroundingHeadings: option.sections.map((s) => ({
+        id: s.id,
+        tag: s.tag,
+        heading: s.heading,
+      })),
+    };
+
+    const aiOut = await this.ai.call({
+      task: 'competitor_reference_outline_edit',
+      tier: 'lite',
+      promptFile: EDIT_PROMPT_FILE,
+      vars: {
+        seed: run.focusKeyword,
+        contentType: option.contentType,
+        target: input.target,
+        catalog: catalogContext,
+        context: JSON.stringify(contextPayload),
+        instruction: input.instruction,
+      },
+      schema: LlmEditItemSchema,
+      temperature: 0.25,
+      maxOutputTokens: 1600,
+    });
+
+    const { allowedCandidateIds, allowedUrls } = await this.evaluateOptions(
+      runId,
+      run.focusKeyword,
+      currentOptions,
+    );
+
+    let proposedOption: ReferenceOutlineOption = { ...option };
+    if (input.target === 'seo_meta') {
+      proposedOption = {
+        ...option,
+        titleOptions:
+          aiOut.titleOptions && aiOut.titleOptions.length > 0
+            ? [...new Set(aiOut.titleOptions.map((t) => t.trim()))].slice(0, 5)
+            : option.titleOptions,
+        metaDescription:
+          aiOut.metaDescription?.trim() || option.metaDescription,
+        slug: aiOut.slug?.trim().toLowerCase() || option.slug,
+      };
+    } else if (input.target === 'h1') {
+      proposedOption = {
+        ...option,
+        suggestedH1: aiOut.suggestedH1?.trim() || option.suggestedH1,
+        summary: aiOut.summary?.trim() || option.summary,
+      };
+    } else if (input.target === 'section' && targetSectionIdx >= 0) {
+      const orig = option.sections[targetSectionIdx];
+      const replacements = (aiOut.replacementSections ?? [orig]).map(
+        (sec, i) => ({
+          ...sec,
+          id: i === 0 ? orig.id : `${orig.id}-sub-${i}`,
+          candidateIds: [
+            ...new Set(
+              sec.candidateIds.filter((id) => allowedCandidateIds.has(id)),
+            ),
+          ],
+          evidenceUrls: [
+            ...new Set(sec.evidenceUrls.filter((u) => allowedUrls.has(u))),
+          ],
+        }),
+      );
+      const nextSections = [...option.sections];
+      nextSections.splice(targetSectionIdx, 1, ...replacements);
+      proposedOption = { ...option, sections: nextSections };
+    }
+
+    const { report } = await this.evaluateOptions(runId, run.focusKeyword, [
+      proposedOption,
+    ]);
+
+    return AiEditReferenceOutlineResultSchema.parse({
+      optionId: option.id,
+      target: input.target,
+      sectionId: input.sectionId ?? null,
+      proposedOption,
+      ruleReport: {
+        passed: report.passed,
+        rounds: 0,
+        ruleSetVersion: report.ruleSetVersion,
+        findings: report.findings,
+      },
+      note: aiOut.note,
+    });
   }
 }
