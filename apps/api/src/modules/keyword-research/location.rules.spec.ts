@@ -45,11 +45,7 @@ const cases: [string, LocationInput, boolean][] = [
   ['LO-02', input([verdict(), verdict({ id: 7 })]), false],
   ['LO-03', input([verdict()]), true],
   ['LO-03', input([verdict({ reason: 'vì phù hợp' })]), false],
-  [
-    'LO-03',
-    input([verdict({ reason: 'Một câu. Hai câu. Ba câu.' })]),
-    false,
-  ],
+  ['LO-03', input([verdict({ reason: 'Một câu. Hai câu. Ba câu.' })]), false],
   [
     'LO-03',
     input([verdict({ location: null, matchedText: null, reason: '' })]),

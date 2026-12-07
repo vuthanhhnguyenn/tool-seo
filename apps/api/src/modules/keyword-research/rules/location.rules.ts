@@ -25,7 +25,8 @@ const rule = (
   id,
   level: 'B',
   enforce: ['C'],
-  check: (i): Finding[] => check(i).map((f) => ({ ruleId: id, level: 'B', ...f })),
+  check: (i): Finding[] =>
+    check(i).map((f) => ({ ruleId: id, level: 'B', ...f })),
 });
 
 const each = (
