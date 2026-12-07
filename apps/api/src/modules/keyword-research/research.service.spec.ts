@@ -80,7 +80,9 @@ describe('Keyword location', () => {
   async function oneKeyword() {
     const { repo, db } = await memoryRepo();
     const run = await repo.createRun(['a'], 36, false, 'u');
-    await repo.addKeywords(run, [{ text: 'thùng carton tại Hà Nội', source: 'seed' }]);
+    await repo.addKeywords(run, [
+      { text: 'thùng carton tại Hà Nội', source: 'seed' },
+    ]);
     const [k] = await repo.keywords(run);
     return { repo, db, run, k, service: new ResearchService(repo) };
   }
