@@ -38,9 +38,20 @@ export type RuleConfig = z.infer<typeof fileSchema> & {
   voice: { self: 'Hupuna'; reader: 'bạn' };
 };
 
-export function loadRuleConfig(
+import { getRuntimePhraseOverrides } from '../management/rule-runtime';
+
+export function loadDefaultRuleConfig(
   path = join(__dirname, 'phrases.vi.json'),
 ): RuleConfig {
   const data = fileSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
   return { ...data, voice: { self: 'Hupuna', reader: 'bạn' } };
+}
+
+export function loadRuleConfig(
+  path = join(__dirname, 'phrases.vi.json'),
+): RuleConfig {
+  const base = loadDefaultRuleConfig(path);
+  const overrides = getRuntimePhraseOverrides();
+  if (Object.keys(overrides).length === 0) return base;
+  return { ...base, ...overrides };
 }

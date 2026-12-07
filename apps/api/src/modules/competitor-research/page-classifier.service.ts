@@ -8,13 +8,17 @@ import {
 } from '@seo/shared';
 import { z } from 'zod';
 import { AiCallService } from '../../core/llm/ai-call.service';
+import { loadRuleConfig } from '../../core/rules/config/rule-config';
+import { runRules } from '../../core/rules/engine/runner';
 import { CompetitorRepo } from './competitor.repo';
 import {
   classifyPageByRules,
   type PageClassificationResult,
 } from './page-classifier';
+import { classifyRules } from './rules/classify.rules';
 
 const PROMPT_FILE = 'competitor-research/classify-pages.md';
+const ruleCfg = loadRuleConfig();
 
 const AiClassifySchema = z.object({
   items: z.array(
@@ -119,9 +123,21 @@ export class PageClassifierService {
           temperature: 0.1,
           maxOutputTokens: 2000,
         });
-        const validIds = new Set(ambiguousPages.map((p) => p.pageId));
+        const inputPageIds = ambiguousPages.map((p) => p.pageId);
+        const ruleCheck = await runRules(
+          classifyRules,
+          { inputPageIds, items: aiOut.items },
+          ruleCfg,
+        );
+        const rejectedIds = new Set(
+          ruleCheck.findings
+            .filter((f) => f.level === 'H' || f.level === 'B')
+            .map((f) => Number(f.quote)),
+        );
+        const validIds = new Set(inputPageIds);
         for (const item of aiOut.items) {
-          if (!validIds.has(item.pageId)) continue;
+          if (!validIds.has(item.pageId) || rejectedIds.has(item.pageId))
+            continue;
           const prev = results.get(item.pageId);
           if (!prev) continue;
           results.set(item.pageId, {

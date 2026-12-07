@@ -2045,6 +2045,38 @@ function ReferenceOutlineTab({
               So sánh các kiểu trang khác nhau (danh mục, bài blog, trang sản
               phẩm) rồi chọn phương án + Title phù hợp nhất.
             </p>
+            {outline.outline.ruleReport && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-medium ${
+                    outline.outline.ruleReport.passed
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {outline.outline.ruleReport.passed
+                    ? "Đã kiểm duyệt rule · Đạt"
+                    : `Kiểm duyệt rule · còn ${outline.outline.ruleReport.findings.length} lưu ý`}
+                  {outline.outline.ruleReport.rounds > 0
+                    ? ` (tự sửa ${outline.outline.ruleReport.rounds} vòng)`
+                    : ""}
+                </span>
+                {outline.outline.ruleReport.findings.length > 0 && (
+                  <details className="text-[#55596a]">
+                    <summary className="cursor-pointer text-[#5264ed]">
+                      Xem chi tiết ({outline.outline.ruleReport.findings.length})
+                    </summary>
+                    <ul className="mt-1 space-y-1">
+                      {outline.outline.ruleReport.findings.map((f, idx) => (
+                        <li key={idx}>
+                          <strong>[{f.ruleId}]</strong> {f.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -2144,7 +2176,7 @@ function ReferenceOutlineTab({
           <div className="mt-2.5 flex flex-col gap-2">
             {activeOption.titleOptions.map((title, tIdx) => {
               const len = title.length;
-              const ideal = len >= 45 && len <= 65;
+              const ideal = len >= 50 && len <= 60;
               return (
                 <label
                   key={tIdx}
@@ -2182,6 +2214,84 @@ function ReferenceOutlineTab({
             })}
           </div>
         </div>
+
+        {/* Slug & Meta Description (OL-03, OL-19) */}
+        {(activeOption.slug || activeOption.metaDescription) && (
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {activeOption.slug && (
+              <div className="rounded-lg border border-[#e8eaf0] bg-[#fafbfe] p-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#292c3c]">
+                    Slug đề xuất (≤ 60 ký tự)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        activeOption.slug.length <= 60
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {activeOption.slug.length} ký tự
+                    </span>
+                    <button
+                      type="button"
+                      className="font-medium text-[#5264ed] hover:underline"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(
+                          activeOption.slug ?? "",
+                        );
+                        onNotice(`Đã sao chép Slug: "${activeOption.slug}"`);
+                      }}
+                    >
+                      Sao chép
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 break-all font-mono text-xs text-[#383b4a]">
+                  /{activeOption.slug}
+                </p>
+              </div>
+            )}
+
+            {activeOption.metaDescription && (
+              <div className="rounded-lg border border-[#e8eaf0] bg-[#fafbfe] p-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#292c3c]">
+                    Meta description (120–160 ký tự)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        activeOption.metaDescription.length >= 120 &&
+                        activeOption.metaDescription.length <= 160
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {activeOption.metaDescription.length} ký tự
+                    </span>
+                    <button
+                      type="button"
+                      className="font-medium text-[#5264ed] hover:underline"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(
+                          activeOption.metaDescription ?? "",
+                        );
+                        onNotice("Đã sao chép Meta description.");
+                      }}
+                    >
+                      Sao chép
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-xs leading-5 text-[#383b4a]">
+                  {activeOption.metaDescription}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Sections list for active option */}

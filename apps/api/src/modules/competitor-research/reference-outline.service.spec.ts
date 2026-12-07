@@ -53,10 +53,13 @@ describe('ReferenceOutlineService', () => {
             targetAudience: 'Shop online & kho hàng',
             summary: 'Tổng hợp quy cách hộp carton Hupuna.',
             titleOptions: [
-              'Hộp carton đóng hàng giá xưởng đủ kích thước',
-              'Mua hộp carton đóng hàng ship COD bền nhẹ Hupuna',
-              'Bảng quy cách hộp carton đóng hàng 3 lớp, 5 lớp',
+              'Hộp carton đóng hàng giá xưởng đủ kích thước cho shop',
+              'Hộp carton đóng hàng ship COD bền nhẹ quy cách rõ ràng',
+              'Hộp carton đóng hàng 3 lớp, 5 lớp cho kho và shop lẻ',
             ],
+            metaDescription:
+              'Tổng hợp hộp carton đóng hàng 3 lớp, 5 lớp đủ kích thước cho shop online và kho vận. Xem quy cách sóng giấy, cách chọn hộp phù hợp tại Hupuna.',
+            slug: 'hop-carton-dong-hang-du-kich-thuoc',
             suggestedH1: 'Hộp carton đóng hàng đủ kích thước',
             sections: [
               {
@@ -80,10 +83,13 @@ describe('ReferenceOutlineService', () => {
             targetAudience: 'Chủ shop mới bắt đầu đóng gói',
             summary: 'Hướng dẫn chọn kích thước và sóng giấy phù hợp.',
             titleOptions: [
-              'Hộp carton đóng hàng: Cách chọn kích thước chuẩn',
-              'Cách chọn hộp carton đóng hàng không bị móp méo',
-              'So sánh hộp carton 3 lớp và 5 lớp khi đóng hàng',
+              'Hộp carton đóng hàng: cách chọn kích thước chuẩn nhất',
+              'Hộp carton đóng hàng không bị móp méo khi vận chuyển',
+              'Hộp carton đóng hàng 3 lớp hay 5 lớp phù hợp với bạn',
             ],
+            metaDescription:
+              'Hướng dẫn chọn hộp carton đóng hàng đúng kích thước và độ dày sóng giấy giúp bảo vệ sản phẩm tốt, tối ưu chi phí đóng gói cho shop online.',
+            slug: 'cach-chon-hop-carton-dong-hang',
             suggestedH1: 'Hướng dẫn chọn hộp carton đóng hàng chuẩn',
             sections: [
               {

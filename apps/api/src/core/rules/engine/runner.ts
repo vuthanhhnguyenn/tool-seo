@@ -1,4 +1,9 @@
 import type { RuleConfig } from '../config/rule-config';
+import {
+  getRuleRuntimeOverride,
+  getRuntimePhraseOverrides,
+  recordRuntimeRuleExecution,
+} from '../management/rule-runtime';
 import { ruleSetVersion } from './rule-set';
 import type { Finding, Rule, RuleReport } from './types';
 
@@ -21,29 +26,59 @@ export async function runRules<I>(
   cfg: RuleConfig,
   timeoutMs = 5000,
 ): Promise<RuleReport> {
+  const phraseOverrides = getRuntimePhraseOverrides();
+  const effectiveCfg =
+    Object.keys(phraseOverrides).length > 0
+      ? ({ ...cfg, ...phraseOverrides } as RuleConfig)
+      : cfg;
+
   const findings: Finding[] = [];
+  const checkedRuleIds: string[] = [];
+
   for (const rule of rules) {
     if (!rule.check) continue;
+    const override = getRuleRuntimeOverride(rule.id);
+    if (override && !override.enabled) continue;
+
+    checkedRuleIds.push(rule.id);
+    const effectiveLevel = override?.level ?? rule.level;
     const check = rule.check;
     try {
+      const emitted = await withTimeout(
+        Promise.resolve().then(() => check(input, effectiveCfg)),
+        timeoutMs,
+      );
       findings.push(
-        ...(await withTimeout(
-          Promise.resolve().then(() => check(input, cfg)),
-          timeoutMs,
-        )),
+        ...(override
+          ? emitted.map((f) => ({ ...f, level: effectiveLevel }))
+          : emitted),
       );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       findings.push({
         ruleId: rule.id,
-        level: rule.level === 'H' ? 'H' : 'B',
+        level: effectiveLevel === 'H' ? 'H' : 'B',
         message: `CHECK_ERROR: ${reason}`,
       });
     }
   }
+
+  const passed = !findings.some(blocks);
+  if (checkedRuleIds.length > 0) {
+    recordRuntimeRuleExecution({
+      ruleIds: checkedRuleIds,
+      findings: findings.map((f) => ({
+        ruleId: f.ruleId,
+        level: f.level,
+        message: f.message,
+      })),
+      passed,
+    });
+  }
+
   return {
-    ruleSetVersion: ruleSetVersion(rules as Rule<unknown>[], cfg),
-    passed: !findings.some(blocks),
+    ruleSetVersion: ruleSetVersion(rules as Rule<unknown>[], effectiveCfg),
+    passed,
     findings,
   };
 }

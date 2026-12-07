@@ -20,11 +20,20 @@ import { CatalogService } from '../../core/catalog/catalog.service';
 import { CORE, type AiCallDoc } from '../../core/db/collections';
 import { MONGO } from '../../core/db/mongo.module';
 import { AiCallService } from '../../core/llm/ai-call.service';
+import { loadRuleConfig } from '../../core/rules/config/rule-config';
+import { runWithFixes } from '../../core/rules/engine/fix-loop';
+import { runRules } from '../../core/rules/engine/runner';
 import { CompetitorRepo } from './competitor.repo';
+import {
+  referenceOutlineRules,
+  type ReferenceOutlineRuleInput,
+} from './rules/outline.rules';
+import { competitorPreflightRules } from './rules/preflight.rules';
 
 const PROMPT_FILE = 'competitor-research/reference-outline.md';
 const PROMPTS_DIR = resolve(__dirname, '../../../prompts');
 const MAX_SHORTLIST = 20;
+const ruleCfg = loadRuleConfig();
 
 // Clean schema without JSON Schema `format: "uri"` so strict validators (Groq/OpenRouter) accept it reliably.
 const LlmSectionSchema = z.object({
@@ -44,6 +53,8 @@ const LlmOptionSchema = z.object({
   targetAudience: z.string().min(1),
   summary: z.string().min(1),
   titleOptions: z.array(z.string().min(1)).min(1).max(5),
+  metaDescription: z.string().min(1),
+  slug: z.string().min(1),
   suggestedH1: z.string().min(1),
   sections: z.array(LlmSectionSchema),
 });
@@ -94,9 +105,29 @@ export class ReferenceOutlineService {
       })
       .slice(0, MAX_SHORTLIST);
 
+    const pages = await this.repo.pages(runId);
+    const crawledPageCount = pages.filter(
+      (p) => Boolean(p.fetchedAt) && !p.crawlError,
+    ).length;
+
+    const preflight = await runRules(
+      competitorPreflightRules,
+      {
+        productCount: this.catalog.products().length,
+        crawledPageCount,
+        promptFiles: [PROMPT_FILE],
+      },
+      ruleCfg,
+    );
+    if (!preflight.passed) {
+      throw new BadRequestException(
+        preflight.findings.map((f) => `${f.ruleId}: ${f.message}`).join('; '),
+      );
+    }
+
     const allowedCandidateIds = new Set(allCandidates.map((c) => c.id));
     const allowedUrls = new Set<string>([
-      ...(await this.repo.pages(runId)).map((p) => p.url),
+      ...pages.map((p) => p.url),
       ...(await this.repo.domainKeywords(runId)).map((dk) => dk.url),
       ...allCandidates.flatMap((c) =>
         c.evidence.map((e) => e.url).filter((u): u is string => Boolean(u)),
@@ -147,48 +178,83 @@ export class ReferenceOutlineService {
       .digest('hex')
       .slice(0, 12);
 
-    const raw = await this.ai.call({
-      task: 'competitor_reference_outline',
-      tier: 'lite',
-      promptFile: PROMPT_FILE,
-      vars: {
-        seed: run.focusKeyword,
-        catalog: catalogContext,
-        candidates: JSON.stringify(candidatePayload),
-        competitorTopics: JSON.stringify(topics),
-      },
-      schema: LlmOutlineSchema,
-      temperature: 0.25,
-      maxOutputTokens: 3500,
+    const askOutline = async (
+      errors: string,
+    ): Promise<ReferenceOutlineRuleInput> => {
+      const raw = await this.ai.call({
+        task: 'competitor_reference_outline',
+        tier: 'lite',
+        promptFile: PROMPT_FILE,
+        vars: {
+          seed: run.focusKeyword,
+          catalog: catalogContext,
+          candidates: JSON.stringify(candidatePayload),
+          competitorTopics: JSON.stringify(topics),
+          errors: errors || '(không có)',
+        },
+        schema: LlmOutlineSchema,
+        temperature: 0.25,
+        maxOutputTokens: 3500,
+      });
+
+      const options = raw.options.map((opt, optIdx) => ({
+        ...opt,
+        id: opt.id || `opt-${optIdx + 1}`,
+        titleOptions: [
+          ...new Set(opt.titleOptions.map((t) => t.trim()).filter(Boolean)),
+        ].slice(0, 5),
+        metaDescription: opt.metaDescription.trim(),
+        slug: opt.slug.trim().toLowerCase(),
+        sections: opt.sections.map((sec, secIdx) => ({
+          ...sec,
+          id: sec.id || `opt-${optIdx + 1}-sec-${secIdx + 1}`,
+          candidateIds: [
+            ...new Set(
+              sec.candidateIds.filter((id) => allowedCandidateIds.has(id)),
+            ),
+          ],
+          evidenceUrls: [
+            ...new Set(sec.evidenceUrls.filter((u) => allowedUrls.has(u))),
+          ],
+        })),
+      }));
+
+      return {
+        seedKeyword: run.focusKeyword,
+        crawledPageCount,
+        allowedCandidateIds,
+        allowedUrls,
+        options,
+      };
+    };
+
+    const { output, report, rounds } = await runWithFixes({
+      input: await askOutline(''),
+      rules: referenceOutlineRules,
+      judgeIds: [],
+      cfg: ruleCfg,
+      textOf: () => '',
+      judgeFn: () => Promise.resolve([]),
+      fix: (_prev, findings) =>
+        askOutline(findings.map((f) => `${f.ruleId}: ${f.message}`).join('\n')),
+      maxFixes: 2,
     });
 
-    const sanitizedOptions = raw.options.map((opt, optIdx) => ({
-      ...opt,
-      id: opt.id || `opt-${optIdx + 1}`,
-      titleOptions: [
-        ...new Set(opt.titleOptions.map((t) => t.trim()).filter(Boolean)),
-      ].slice(0, 5),
-      sections: opt.sections.map((sec, secIdx) => ({
-        ...sec,
-        id: sec.id || `opt-${optIdx + 1}-sec-${secIdx + 1}`,
-        candidateIds: [
-          ...new Set(
-            sec.candidateIds.filter((id) => allowedCandidateIds.has(id)),
-          ),
-        ],
-        evidenceUrls: [
-          ...new Set(sec.evidenceUrls.filter((u) => allowedUrls.has(u))),
-        ],
-      })),
-    }));
-
+    const sanitizedOptions = output.options;
     const primary = sanitizedOptions[0];
+    const allFindings = [...preflight.findings, ...report.findings];
     const sanitized = ReferenceOutlinePayloadSchema.parse({
       recommendedContentType: primary.contentType,
       summary: primary.summary,
       suggestedH1: primary.suggestedH1,
       sections: primary.sections,
       options: sanitizedOptions,
+      ruleReport: {
+        passed: report.passed,
+        rounds,
+        ruleSetVersion: report.ruleSetVersion,
+        findings: allFindings,
+      },
     });
 
     const latestCall = await this.db

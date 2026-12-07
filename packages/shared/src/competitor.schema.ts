@@ -677,11 +677,30 @@ export const ReferenceOutlineOptionSchema = z.object({
   targetAudience: z.string().min(1),
   summary: z.string().min(1),
   titleOptions: z.array(z.string().min(1)).min(1).max(5),
+  metaDescription: z.string().min(1).optional(),
+  slug: z.string().min(1).optional(),
   suggestedH1: z.string().min(1),
   sections: z.array(ReferenceOutlineSectionSchema),
 });
 export type ReferenceOutlineOption = z.infer<
   typeof ReferenceOutlineOptionSchema
+>;
+
+export const ReferenceOutlineRuleReportSchema = z.object({
+  passed: z.boolean(),
+  rounds: z.number().int().min(0),
+  ruleSetVersion: z.string(),
+  findings: z.array(
+    z.object({
+      ruleId: z.string(),
+      level: z.enum(["H", "B", "W"]),
+      quote: z.string().optional(),
+      message: z.string(),
+    }),
+  ),
+});
+export type ReferenceOutlineRuleReport = z.infer<
+  typeof ReferenceOutlineRuleReportSchema
 >;
 
 export const ReferenceOutlinePayloadSchema = z.object({
@@ -690,6 +709,7 @@ export const ReferenceOutlinePayloadSchema = z.object({
   suggestedH1: z.string().min(1),
   sections: z.array(ReferenceOutlineSectionSchema),
   options: z.array(ReferenceOutlineOptionSchema).optional(),
+  ruleReport: ReferenceOutlineRuleReportSchema.optional(),
 });
 export type ReferenceOutlinePayload = z.infer<
   typeof ReferenceOutlinePayloadSchema
