@@ -9,7 +9,7 @@ import {
   SyncResultSchema,
   type CompanyInfo,
 } from "@seo/shared";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
 import { Card, field, Problem, primary } from "../../_components/ui";
@@ -27,7 +27,13 @@ export function DataPanels() {
       <CompanyForm />
       <Card title="Sản phẩm">
         {groups.error && <Problem message={groups.error} retry={groups.reload} />}
-        {!groups.data && !groups.error && <p>Đang tải...</p>}
+        {!groups.data && !groups.error && (
+          <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+            <div className="skeleton h-4 w-48" />
+            <div className="skeleton h-4 w-72" />
+            <div className="skeleton h-4 w-60" />
+          </div>
+        )}
         {groups.data?.length === 0 && <p>Chưa có dữ liệu. Bấm Đồng bộ website.</p>}
         {groups.data && groups.data.length > 0 && (
           <select
@@ -52,14 +58,18 @@ export function DataPanels() {
 
 function SyncPanel({ done }: { done: () => void }) {
   const [state, setState] = useState<{ busy?: boolean; message?: string; error?: string }>({});
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
 
   async function sync() {
     setState({ busy: true, message: "Đang đồng bộ..." });
     try {
       const { jobId } = await callBe(CreateJobResponseSchema, "catalog/sync", { method: "POST" });
-      for (;;) {
+      for (let i = 0; i < 150; i++) {
         await new Promise((r) => setTimeout(r, WAIT_MS));
+        if (!alive.current) return;
         const job = await callBe(JobStatusSchema, `jobs/${jobId}`);
+        if (!alive.current) return;
         if (job.state === "failed") throw new Error(job.error ?? "Đồng bộ lỗi");
         if (job.state === "completed") {
           const r = SyncResultSchema.parse(job.result);
@@ -69,6 +79,7 @@ function SyncPanel({ done }: { done: () => void }) {
         }
         setState({ busy: true, message: `Đang đồng bộ ${job.progress}%` });
       }
+      throw new Error("Đồng bộ chạy quá 5 phút, hãy kiểm tra lại job ở backend rồi thử lại.");
     } catch (cause) {
       setState({ error: errorMessage(cause) });
     }
@@ -78,7 +89,8 @@ function SyncPanel({ done }: { done: () => void }) {
     <Card title="Website công ty">
       <p className="text-sm">Đồng bộ lại khi website đổi. Không tốn điểm.</p>
       <button type="button" className={`${primary} self-start`} onClick={sync} disabled={state.busy}>
-        Đồng bộ website
+        {state.busy && <span className="spinner" aria-hidden="true" />}
+        {state.busy ? "Đang đồng bộ..." : "Đồng bộ website"}
       </button>
       {state.message && <p className="text-sm">{state.message}</p>}
       {state.error && <Problem message={state.error} />}
@@ -91,7 +103,13 @@ function CompanyForm() {
   return (
     <Card title="Thông tin công ty">
       {error && <Problem message={error} retry={reload} />}
-      {!data && !error && <p>Đang tải...</p>}
+      {!data && !error && (
+        <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+          <div className="skeleton h-4 w-48" />
+          <div className="skeleton h-4 w-72" />
+          <div className="skeleton h-4 w-60" />
+        </div>
+      )}
       {data && <CompanyFields initial={data} />}
     </Card>
   );
@@ -102,19 +120,23 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
   const [contact, setContact] = useState(initial.contact);
   const [areas, setAreas] = useState(initial.deliveryAreas.join("\n"));
   const [rivals, setRivals] = useState(initial.competitors.join("\n"));
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    setBusy(true);
     try {
       await callBe(
         CompanyInfoSchema,
         "settings/company",
         jsonBody("PUT", { brand, contact, deliveryAreas: areas.split("\n"), competitors: rivals.split("\n") }),
       );
-      setMessage("Đã lưu");
+      setMessage({ text: "Đã lưu", ok: true });
     } catch (cause) {
-      setMessage(errorMessage(cause));
+      setMessage({ text: errorMessage(cause), ok: false });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -137,10 +159,15 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
         Đối thủ cần loại (tùy chọn)
         <textarea className={field} rows={4} value={rivals} onChange={(e) => setRivals(e.target.value)} />
       </label>
-      <button type="submit" className={`${primary} justify-self-start`}>
-        Lưu
+      <button type="submit" className={`${primary} justify-self-start`} disabled={busy}>
+        {busy && <span className="spinner" aria-hidden="true" />}
+        {busy ? "Đang lưu..." : "Lưu"}
       </button>
-      {message && <p className="text-sm">{message}</p>}
+      {message && (
+        <p role={message.ok ? "status" : "alert"} className={`text-sm ${message.ok ? "" : "text-danger"}`}>
+          {message.text}
+        </p>
+      )}
     </form>
   );
 }
@@ -148,7 +175,14 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
 function ProductList({ groupId }: { groupId: number }) {
   const { data, error, reload } = useLoad(Products, `catalog/products?groupId=${groupId}`);
   if (error) return <Problem message={error} retry={reload} />;
-  if (!data) return <p>Đang tải...</p>;
+  if (!data)
+    return (
+      <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+        <div className="skeleton h-4 w-48" />
+        <div className="skeleton h-4 w-72" />
+        <div className="skeleton h-4 w-60" />
+      </div>
+    );
   if (data.length === 0) return <p>Nhóm này chưa có sản phẩm.</p>;
   return (
     <div className="overflow-x-auto">
