@@ -2,14 +2,17 @@
 
 import { CompetitorRunsResponseSchema, effective, isEdited, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
+import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
 import { button, field, primary } from "../../../_components/ui";
-import { INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
+import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
-import { CHIPS, inView, proof, visible, type Chip, type Proof, type Sort, type View } from "../_utils/workspace";
+import { locationRows } from "../_utils/locations";
+import { CHIPS, inView, keyToView, proof, viewToKey, visible, type Chip, type Proof, type Sort, type View } from "../_utils/workspace";
 import { ClusterPanel } from "./cluster-panel";
 import { CompetitorButton } from "./competitor-button";
 import { KeywordPanel } from "./keyword-panel";
+import { LocationGather } from "./location-gather";
 import type { Send, SendMany } from "./run-view";
 
 const PROOF: Record<Proof, [string, string]> = {
@@ -33,9 +36,9 @@ function subGroups(groups: ProductGroupDto[], root: number) {
   return groups.filter((g) => ids.includes(g.id));
 }
 
-type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany };
+type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany; reload: () => void };
 
-export function Workspace({ detail, groups, view, show, send, sendMany }: Props) {
+export function Workspace({ detail, groups, view, show, send, sendMany, reload }: Props) {
   const [picked, setPicked] = useState<number[]>([]);
   const [chips, setChips] = useState<Chip[]>([]);
   const [search, setSearch] = useState("");
@@ -45,9 +48,12 @@ export function Workspace({ detail, groups, view, show, send, sendMany }: Props)
   const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=100&offset=0");
 
   const clusters = clusterRows(detail);
-  // A cluster that disappeared (merged, rerun) falls back to the full list.
+  const places = locationRows(detail.keywords);
+  // A cluster or place that disappeared (merged, rerun, all words moved) falls back to the full list.
   const current = typeof view === "number" ? clusters.find((r) => r.cluster.id === view) : undefined;
-  const shown: View = typeof view === "number" && !current ? "all" : view;
+  const emptyPlace = typeof view === "object" && !detail.keywords.some((k) => inView(k, view));
+  const shown: View = (typeof view === "number" && !current) || emptyPlace ? "all" : view;
+  const viewKey = viewToKey(shown);
   const rows = visible(detail.keywords, shown, chips, search, sort);
   // Only rows on screen are changed, so a filter never hides part of a bulk edit.
   const chosen = rows.filter((k) => picked.includes(k.id));
@@ -89,21 +95,50 @@ export function Workspace({ detail, groups, view, show, send, sendMany }: Props)
             onClick={() => go(r.cluster.id)}
           />
         ))}
+        <p className="mt-3 px-2 text-xs font-semibold text-muted uppercase">Địa điểm</p>
+        {!places.gathered ? (
+          <NavItem label="Chưa gom địa điểm" count={places.pending} active={viewKey === viewToKey({ location: null })} onClick={() => go({ location: null })} />
+        ) : (
+          <>
+            {places.places.map((p) => (
+              <NavItem key={p.name} label={p.name} count={p.count} active={viewKey === viewToKey({ location: p.name })} onClick={() => go({ location: p.name })} />
+            ))}
+            {places.none > 0 && (
+              <NavItem label="Không có địa điểm" count={places.none} active={viewKey === viewToKey({ location: "" })} onClick={() => go({ location: "" })} />
+            )}
+            {places.pending > 0 && (
+              <NavItem label="Chưa gom" count={places.pending} active={viewKey === viewToKey({ location: null })} onClick={() => go({ location: null })} />
+            )}
+          </>
+        )}
         <NavItem label="Ghi chú" count={detail.run.notes.length} active={shown === "notes"} onClick={() => go("notes")} />
       </nav>
 
       <section className="card flex min-w-0 flex-col gap-3">
-        <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={String(shown)} onChange={(e) => go(Number(e.target.value) || (e.target.value as View))}>
+        <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={viewKey} onChange={(e) => go(keyToView(e.target.value))}>
           {SIDE.map(([id, label]) => (
-            <option key={String(id)} value={String(id)}>
+            <option key={String(id)} value={viewToKey(id)}>
               {label} ({count(id)})
             </option>
           ))}
           {clusters.map((r) => (
-            <option key={r.cluster.id} value={r.cluster.id}>
+            <option key={r.cluster.id} value={viewToKey(r.cluster.id)}>
               {effective(r.cluster.name)} ({r.members.length})
             </option>
           ))}
+          {!places.gathered ? (
+            <option value={viewToKey({ location: null })}>Chưa gom địa điểm ({places.pending})</option>
+          ) : (
+            <>
+              {places.places.map((p) => (
+                <option key={p.name} value={viewToKey({ location: p.name })}>
+                  {p.name} ({p.count})
+                </option>
+              ))}
+              {places.none > 0 && <option value={viewToKey({ location: "" })}>Không có địa điểm ({places.none})</option>}
+              {places.pending > 0 && <option value={viewToKey({ location: null })}>Chưa gom ({places.pending})</option>}
+            </>
+          )}
           <option value="notes">Ghi chú ({detail.run.notes.length})</option>
         </select>
 
@@ -134,6 +169,9 @@ export function Workspace({ detail, groups, view, show, send, sendMany }: Props)
           )
         ) : (
           <>
+            {typeof shown === "object" && (
+              <LocationGather runId={detail.run.id} gathered={places.gathered} busy={BUSY.includes(detail.run.status)} onFinished={reload} />
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <input type="search" aria-label="Tìm từ khóa" placeholder="Tìm từ khóa" className={`${field} min-w-40 flex-1`} value={search} onChange={(e) => setSearch(e.target.value)} />
               {CHIPS.map(([id, label, hint]) => (
@@ -237,7 +275,17 @@ export function Workspace({ detail, groups, view, show, send, sendMany }: Props)
           </>
         )}
       </section>
-      {selectedWord && <KeywordPanel keyword={selectedWord} groups={subGroups(groups, detail.run.groupId)} send={send} close={() => setWord(null)} />}
+      {selectedWord && (
+        <KeywordPanel
+          key={selectedWord.id}
+          keyword={selectedWord}
+          groups={subGroups(groups, detail.run.groupId)}
+          competitors={competitors.data?.items ?? []}
+          places={places.places.map((p) => p.name)}
+          send={send}
+          close={() => setWord(null)}
+        />
+      )}
       {selectedCluster && <ClusterPanel key={selectedCluster.id} cluster={selectedCluster} send={send} close={() => setEditing(null)} />}
     </div>
   );
@@ -292,7 +340,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
               ))}
             </select>
           )}
-          <CompetitorButton clusterId={c.id} existing={competitorRun} />
+          <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
         </div>
       )}
     </header>

@@ -2173,7 +2173,7 @@ function ReferenceOutlineTab({
         <p className="mt-2 text-sm text-[#737687]">
           Dàn ý tham khảo sẽ được tự động tổng hợp (2–3 phương án kiểu trang kèm
           3 phương án Title mỗi trang) ngay sau khi chạy “Đánh giá bằng nhiều
-          AI”, hoặc bạn có thể bấm tạo ngay.
+          AI”.
         </p>
         <button
           type="button"
@@ -2204,42 +2204,6 @@ function ReferenceOutlineTab({
             <h2 className="text-sm font-semibold text-[#1f2230]">
               Chọn hướng triển khai trang ({options.length} phương án)
             </h2>
-            <p className="mt-0.5 text-xs text-[#686b7a]">
-              So sánh các kiểu trang khác nhau (danh mục, bài blog, trang sản
-              phẩm) rồi chọn phương án + Title phù hợp nhất.
-            </p>
-            {outline.outline.ruleReport && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span
-                  className={`rounded-full px-2.5 py-0.5 font-medium ${
-                    outline.outline.ruleReport.passed
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-amber-100 text-amber-800"
-                  }`}
-                >
-                  {outline.outline.ruleReport.passed
-                    ? "Đã kiểm duyệt rule · Đạt"
-                    : `Kiểm duyệt rule · còn ${outline.outline.ruleReport.findings.length} lưu ý`}
-                  {outline.outline.ruleReport.rounds > 0
-                    ? ` (tự sửa ${outline.outline.ruleReport.rounds} vòng)`
-                    : ""}
-                </span>
-                {outline.outline.ruleReport.findings.length > 0 && (
-                  <details className="text-[#55596a]">
-                    <summary className="cursor-pointer text-[#5264ed]">
-                      Xem chi tiết ({outline.outline.ruleReport.findings.length})
-                    </summary>
-                    <ul className="mt-1 space-y-1">
-                      {outline.outline.ruleReport.findings.map((f, idx) => (
-                        <li key={idx}>
-                          <strong>[{f.ruleId}]</strong> {f.message}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </div>
-            )}
           </div>
           <button
             type="button"

@@ -44,6 +44,7 @@ export const KeywordEditSchema = z.object({
   status: KeywordStatusSchema.optional(),
   groupId: z.number().int().nullable().optional(),
   clusterId: z.number().int().nullable().optional(),
+  location: z.string().trim().max(100, "Địa điểm tối đa 100 ký tự").optional(),
   reset: z.boolean().optional(),
 });
 export type KeywordEdit = z.infer<typeof KeywordEditSchema>;
@@ -108,6 +109,8 @@ export const KeywordSchema = z.object({
   status: editable(KeywordStatusSchema),
   groupId: editable(z.number().nullable()),
   clusterId: editable(z.number().nullable()),
+  /** `ai: null` = not grouped yet, `ai: ""` = read by AI and no location found. */
+  location: editable(z.string().nullable()),
   dropReason: z.string().nullable(),
   confidence: z.number().nullable(),
   reason: z.string().nullable(),
