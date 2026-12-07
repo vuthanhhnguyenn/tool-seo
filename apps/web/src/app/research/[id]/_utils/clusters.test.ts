@@ -11,6 +11,7 @@ const keyword = (id: number, cluster: number, volume: number | null = null): Key
   status: ed("keep" as const),
   groupId: ed(null),
   clusterId: ed<number | null>(cluster),
+  location: ed<string | null>(null),
   dropReason: null,
   confidence: null,
   reason: null,

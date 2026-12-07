@@ -4,11 +4,12 @@ import { RESEARCH_QUEUE } from '../../core/jobs/queues';
 import { ClusterService } from './cluster.service';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
+import { LocationService } from './location.service';
 import { ResearchRepo } from './research.repo';
 import { SerpStepService } from './serp-step.service';
 
 export type ResearchJob =
-  | { runId: number; step: 'collect' | 'filter' | 'cluster' }
+  | { runId: number; step: 'collect' | 'filter' | 'cluster' | 'locations' }
   | { runId: number; step: 'search'; lookups: number };
 
 @Processor(RESEARCH_QUEUE)
@@ -19,6 +20,7 @@ export class ResearchProcessor extends WorkerHost {
     private readonly filterer: FilterService,
     private readonly searcher: SerpStepService,
     private readonly clusterer: ClusterService,
+    private readonly locator: LocationService,
   ) {
     super();
   }
@@ -34,6 +36,8 @@ export class ResearchProcessor extends WorkerHost {
         await this.filterer.filter(data.runId);
       } else if (data.step === 'filter') {
         await this.filterer.filter(data.runId);
+      } else if (data.step === 'locations') {
+        await this.locator.gather(data.runId, (p) => job.updateProgress(p));
       } else {
         if (
           data.step === 'search' &&
@@ -45,8 +49,11 @@ export class ResearchProcessor extends WorkerHost {
         await this.clusterer.cluster(data.runId);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      await this.repo.setStatus(data.runId, 'failed', message);
+      // Gom địa điểm tự giữ lỗi trong ghi chú của run, run không đổi trạng thái.
+      if (data.step !== 'locations') {
+        const message = error instanceof Error ? error.message : String(error);
+        await this.repo.setStatus(data.runId, 'failed', message);
+      }
       throw error;
     }
     await job.updateProgress(100);

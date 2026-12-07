@@ -1,6 +1,6 @@
 import type { ClusterDto, KeywordDto } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { lostOnRecluster, proof, visible } from "./workspace";
+import { inView, keyToView, lostOnRecluster, proof, viewToKey, visible, type View } from "./workspace";
 
 const value = <T,>(ai: T) => ({ ai, edited: null, editedBy: null, editedAt: null });
 const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): KeywordDto => ({
@@ -10,6 +10,7 @@ const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): Keywor
   status: value("keep" as const),
   groupId: value(null),
   clusterId: value(1),
+  location: value<string | null>(null),
   dropReason: null,
   confidence: null,
   reason: null,
@@ -30,6 +31,34 @@ describe("keyword workspace", () => {
   it("filters quiet words and sorts unknown volume below zero", () => {
     expect(visible(list, 1, ["quiet"], "", { by: "volume", down: true }).map((k) => k.id)).toEqual([2, 3]);
     expect(visible(list, "drop", [], "", null).map((k) => k.id)).toEqual([4]);
+  });
+
+  it("keeps only the words of the chosen location", () => {
+    const places = [
+      word(1, "a", { location: value("Hà Nội") }),
+      word(2, "b", { location: value("Hà Nội") }),
+      word(3, "c", { location: value("Bình Dương") }),
+      word(4, "d", { location: value("Hà Nội"), status: value("drop" as const) }),
+    ];
+    expect(visible(places, { location: "Hà Nội" }, [], "", null).map((k) => k.id)).toEqual([1, 2]);
+    expect(inView(places[3], { location: "Hà Nội" })).toBe(false);
+  });
+
+  it("tells words with no place from words not gathered yet", () => {
+    const places = [
+      word(1, "a", { location: value("Hà Nội") }),
+      word(2, "b", { location: value("") }),
+      word(3, "c", { location: value(null) }),
+    ];
+    expect(visible(places, { location: "" }, [], "", null).map((k) => k.id)).toEqual([2]);
+    expect(visible(places, { location: null }, [], "", null).map((k) => k.id)).toEqual([3]);
+  });
+
+  it("round-trips every view through its key", () => {
+    const views: View[] = ["all", 7, { location: "Hà Nội" }, { location: "" }, { location: null }];
+    for (const v of views) expect(keyToView(viewToKey(v))).toEqual(v);
+    expect(keyToView("all")).toBe("all");
+    expect(keyToView("7")).toBe(7);
   });
 
   it("counts the edits that grouping again would overwrite", () => {

@@ -11,6 +11,7 @@ import {
   type Editable,
   effective,
   type KeywordEdit,
+  type RunStatus,
 } from '@seo/shared';
 import { normKey } from './keyword';
 import { parsePlannerCsv } from './planner-csv';
@@ -79,6 +80,7 @@ export class ResearchService {
       status: apply(k.status, edit.status, reset, user),
       groupId: apply(k.groupId, edit.groupId, reset, user),
       clusterId: apply(k.clusterId, edit.clusterId, reset, user),
+      location: apply(k.location, edit.location, reset, user),
     });
     const moved = effective((await this.repo.keyword(id))!.clusterId);
     if (from !== null && from !== moved) await this.replaceHead(from, id, user);
@@ -178,5 +180,21 @@ export class ResearchService {
         confidence: null,
         reason: null,
       });
+  }
+
+  /** Refuses to gather locations while another step is still running. */
+  async prepareLocations(runId: number): Promise<void> {
+    const run = await this.repo.run(runId);
+    if (!run) throw new NotFoundException(`Không có lượt chạy ${runId}`);
+    const busy: RunStatus[] = [
+      'collecting',
+      'filtering',
+      'searching',
+      'clustering',
+    ];
+    if (busy.includes(run.status))
+      throw new ConflictException(
+        'Lượt chạy đang chạy, đợi xong rồi gom địa điểm',
+      );
   }
 }

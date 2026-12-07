@@ -1,3 +1,5 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { RunStatus } from '@seo/shared';
 import { effective } from '@seo/shared';
 import { aiValue } from './research.repo';
 import { ResearchService } from './research.service';
@@ -76,6 +78,62 @@ describe('ResearchRepo', () => {
   });
 });
 
+describe('Run written before the new product switch', () => {
+  it('reads newProduct as false', async () => {
+    const { repo, db } = await memoryRepo();
+    const run = await repo.createRun(['a'], 36, false, 'u');
+    await db
+      .collection<{ _id: number; [key: string]: any }>('research_runs')
+      .updateOne({ _id: run }, { $unset: { newProduct: '' } });
+
+    expect((await repo.run(run))!.newProduct).toBe(false);
+    expect((await repo.runs())[0].newProduct).toBe(false);
+  });
+});
+
+describe('Keyword location', () => {
+  async function oneKeyword() {
+    const { repo, db } = await memoryRepo();
+    const run = await repo.createRun(['a'], 36, false, 'u');
+    await repo.addKeywords(run, [
+      { text: 'thùng carton tại Hà Nội', source: 'seed' },
+    ]);
+    const [k] = await repo.keywords(run);
+    return { repo, db, run, k, service: new ResearchService(repo) };
+  }
+
+  it('starts a new keyword as not grouped yet', async () => {
+    const { k } = await oneKeyword();
+    expect(k.location.ai).toBeNull();
+  });
+
+  it('reads a location even when the row predates the field', async () => {
+    const { repo, db, run, k } = await oneKeyword();
+    await db
+      .collection<{ _id: number; [key: string]: any }>('keywords')
+      .updateOne({ _id: k.id }, { $unset: { location: '' } });
+
+    expect((await repo.keywords(run))[0].location.ai).toBeNull();
+    expect((await repo.keyword(k.id))!.location.ai).toBeNull();
+  });
+
+  it('edits an empty location and resets both back to the AI value', async () => {
+    const { repo, k, service } = await oneKeyword();
+
+    await service.editKeyword(k.id, { location: 'Hà Nội' }, 'u');
+    const edited = (await repo.keyword(k.id))!.location;
+    expect(effective(edited)).toBe('Hà Nội');
+    expect(edited.edited).toBe('Hà Nội');
+    expect(edited.editedBy).toBe('u');
+
+    await service.editKeyword(k.id, { location: '' }, 'u');
+    expect((await repo.keyword(k.id))!.location.edited).toBe('');
+
+    await service.editKeyword(k.id, { reset: true }, 'u');
+    expect((await repo.keyword(k.id))!.location.edited).toBeNull();
+  });
+});
+
 describe('ResearchService.editKeyword', () => {
   it('gives the old cluster a new head when its head moves away', async () => {
     const w = await world();
@@ -90,6 +148,44 @@ describe('ResearchService.editKeyword', () => {
     await w.service.editKeyword(w.low.id, { clusterId: w.second }, 'u');
     expect(effective((await w.repo.cluster(w.first))!.headKeywordId)).toBe(
       w.head.id,
+    );
+  });
+});
+
+describe('ResearchService.prepareLocations', () => {
+  async function runAt(status: RunStatus) {
+    const w = await world();
+    await w.repo.setStatus(w.run, status);
+    return w;
+  }
+
+  const busy: RunStatus[] = [
+    'collecting',
+    'filtering',
+    'searching',
+    'clustering',
+  ];
+
+  it('refuses while another step is running', async () => {
+    for (const status of busy) {
+      const w = await runAt(status);
+      await expect(w.service.prepareLocations(w.run)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    }
+  });
+
+  it('allows idle statuses', async () => {
+    for (const status of ['awaiting_budget', 'done', 'failed'] as const) {
+      const w = await runAt(status);
+      await expect(w.service.prepareLocations(w.run)).resolves.toBeUndefined();
+    }
+  });
+
+  it('does not know a missing run', async () => {
+    const { service } = await world();
+    await expect(service.prepareLocations(999)).rejects.toBeInstanceOf(
+      NotFoundException,
     );
   });
 });
