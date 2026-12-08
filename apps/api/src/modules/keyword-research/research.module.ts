@@ -5,6 +5,7 @@ import { CatalogModule } from '../../core/catalog/catalog.module';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
 import {
   IDEAS_SOURCE,
+  KEYWORD_TOOL,
   SearchModule,
   VOLUME_SOURCE,
   VOLUME_STORE,
@@ -26,6 +27,7 @@ import { FilterService } from './filter.service';
 import { GroupService } from './group.service';
 import { LocationService } from './location.service';
 import { SuggestClient } from '../../core/search/suggest.client';
+import { KeywordToolClient } from '../../core/search/keywordtool.client';
 import { ResearchController } from './research.controller';
 import { ResearchProcessor } from './research.processor';
 import { ResearchRepo } from './research.repo';
@@ -51,6 +53,7 @@ import { SerpStepService } from './serp-step.service';
         IDEAS_SOURCE,
         VOLUME_STORE,
         SuggestClient,
+        KEYWORD_TOOL,
       ],
       useFactory: (
         r: ResearchRepo,
@@ -59,7 +62,8 @@ import { SerpStepService } from './serp-step.service';
         ideas: IdeasSource,
         store: VolumeStore,
         suggest: SuggestClient,
-      ) => new CollectService(r, catalog, ai, ideas, store, suggest),
+        tool: KeywordToolClient | null,
+      ) => new CollectService(r, catalog, ai, ideas, store, suggest, tool),
     },
     GroupService,
     FilterService,

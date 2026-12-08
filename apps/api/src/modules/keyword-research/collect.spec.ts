@@ -331,3 +331,49 @@ describe('KW-07: AI chỉ được đề xuất đúng chủ đề của từ g�
     ).resolves.toEqual(['màng pe quấn hàng']);
   });
 });
+
+describe('CollectService with Keyword Tool ideas', () => {
+  const run = async (suggestions: jest.Mock) => {
+    const { repo } = await memoryRepo();
+    const call = jest.fn().mockResolvedValue({ variants: [] });
+    const service = new CollectService(
+      repo,
+      fakeCatalog(),
+      { call } as never,
+      null,
+      null,
+      null,
+      { suggestions },
+    );
+    const id = await repo.createRun(['thùng carton'], 36, false, 'dev');
+    await service.collect(id);
+    return {
+      words: (await repo.keywords(id)).map((k) => [k.text, k.volume]),
+      notes: (await repo.run(id))!.notes.join(' '),
+    };
+  };
+
+  it('adds the ideas that name the seed product, with their volume', async () => {
+    const { words, notes } = await run(
+      jest.fn().mockResolvedValue([
+        { text: 'thùng carton chuyển nhà', volume: 480 },
+        { text: 'băng keo trong', volume: 900 },
+        { text: 'thùng carton đựng hồ sơ', volume: null },
+      ]),
+    );
+    expect(words).toEqual([
+      ['thùng carton', null],
+      ['thùng carton chuyển nhà', 480],
+      ['thùng carton đựng hồ sơ', null],
+    ]);
+    expect(notes).toContain('Keyword Tool gợi ý 3 từ, giữ 2 từ');
+  });
+
+  it('keeps the run going when Keyword Tool fails', async () => {
+    const { words, notes } = await run(
+      jest.fn().mockRejectedValue(new Error('limit reached')),
+    );
+    expect(words).toHaveLength(1);
+    expect(notes).toContain('limit reached');
+  });
+});

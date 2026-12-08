@@ -7,7 +7,7 @@ import { AiCallService } from '../../core/llm/ai-call.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runWithFixes } from '../../core/rules/engine/fix-loop';
 import { runRules } from '../../core/rules/engine/runner';
-import { type ExpandInput, expandRules } from './rules/expand.rules';
+import { type ExpandInput, expandRules, onTopic } from './rules/expand.rules';
 import { preflightRules } from './rules/preflight.rules';
 import { dedupe, newProductFlag, normKey } from './keyword';
 import { aiValue, ResearchRepo } from './research.repo';
@@ -17,6 +17,10 @@ import type {
   SuggestSource,
 } from '../../core/search/suggest.client';
 import type { IdeasSource, VolumeStore } from '../../core/search/volume';
+import type {
+  KeywordIdea,
+  KeywordToolClient,
+} from '../../core/search/keywordtool.client';
 
 const PROMPTS = ['keyword-research/kw-expand.md'];
 const NO_AREA = 'Chưa có. Vì vậy không sinh từ theo địa danh.';
@@ -29,6 +33,8 @@ const MAX_IDEAS = 50;
 const MAX_QUIET_IDEAS = 50;
 const MAX_SUGGESTIONS = 150;
 const MAX_ADDITIONS = 20;
+/** Keyword Tool returns hundreds per seed; each kept word is judged by the AI. */
+const MAX_TOOL_IDEAS = 100;
 const SUFFIXES = ['', ' giá', ' mua', ' loại'];
 const SOURCES = [
   ['google', 'Google'],
@@ -60,7 +66,50 @@ export class CollectService {
     private readonly ideaSource: IdeasSource | null = null,
     private readonly volumeStore: VolumeStore | null = null,
     private readonly suggest: Pick<SuggestClient, 'query'> | null = null,
+    private readonly tool: Pick<KeywordToolClient, 'suggestions'> | null = null,
   ) {}
+
+  /** Google autocomplete ideas from Keyword Tool that still name a seed product. */
+  private async fromTool(
+    runId: number,
+    seeds: string[],
+  ): Promise<KeywordIdea[]> {
+    if (!this.tool) return [];
+    const found = new Map<string, KeywordIdea>();
+    let total = 0;
+    // One seed at a time: the free access is counted per call.
+    for (const seed of seeds) {
+      try {
+        const ideas = await this.tool.suggestions(seed);
+        total += ideas.length;
+        for (const idea of ideas) {
+          const key = normKey(idea.text);
+          if (!found.has(key) && onTopic(idea.text, seeds.join(',')))
+            found.set(key, idea);
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        await this.repo.note(runId, `Không lấy được Keyword Tool: ${reason}`);
+      }
+    }
+    // Words with a volume first, then in the order they came.
+    const kept = [...found.values()]
+      .sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1))
+      .slice(0, MAX_TOOL_IDEAS);
+    if (total)
+      await this.repo.note(
+        runId,
+        `Keyword Tool gợi ý ${total} từ, giữ ${kept.length} từ đúng chủ đề`,
+      );
+    const fetchedAt = new Date().toISOString();
+    for (const i of kept)
+      if (i.volume !== null)
+        await this.volumeStore?.write(i.text.toLowerCase(), {
+          volume: i.volume,
+          fetchedAt,
+        });
+    return kept;
+  }
 
   /** Keyword ideas from Google Ads with their volume, low and unknown ones included. */
   private async fromAds(
@@ -266,6 +315,17 @@ export class CollectService {
       await onKeywordsSaved?.();
       return items;
     });
+    const toolPromise = this.fromTool(runId, run.seeds).then(async (items) => {
+      await save(
+        items.map((i) => ({
+          text: i.text,
+          source: 'suggest' as const,
+          seenIn: ['google' as const],
+        })),
+      );
+      await onKeywordsSaved?.();
+      return items;
+    });
     const aiPromise = this.fromAi(
       runId,
       run.seeds,
@@ -273,10 +333,11 @@ export class CollectService {
       products,
       run.newProduct,
     );
-    const [suggested, ads, additions] = await Promise.all([
+    const [suggested, ads, additions, fromTool] = await Promise.all([
       suggestedPromise,
       adsPromise,
       aiPromise,
+      toolPromise,
     ]);
     const seenByKey = new Map(
       suggested.map((s) => [normKey(s.text), s.seenIn]),
@@ -314,7 +375,13 @@ export class CollectService {
     await onKeywordsSaved?.();
 
     const unseenKeys = new Set(unseen.map((k) => normKey(k.text)));
-    const volumeOf = new Map([...ads].map(([t, v]) => [normKey(t), v]));
+    // Google Ads numbers win over Keyword Tool's when both know a word.
+    const volumeOf = new Map([
+      ...fromTool.map((i) => [normKey(i.text), i.volume] as const),
+      ...[...ads]
+        .filter(([, v]) => v !== null)
+        .map(([t, v]) => [normKey(t), v] as const),
+    ]);
     for (const k of await this.repo.keywords(runId)) {
       const volume = volumeOf.get(normKey(k.text));
       if (volume !== undefined && volume !== null)

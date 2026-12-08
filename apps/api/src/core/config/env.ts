@@ -29,6 +29,8 @@ const envSchema = z
     GEEKFLARE_API_KEY: z.string().default(''),
     DATAFORSEO_LOGIN: z.string().default(''),
     DATAFORSEO_PASSWORD: z.string().default(''),
+    // Free keyword ideas over MCP. Empty = not used.
+    KEYWORDTOOL_MCP_URL: z.string().default(''),
     // OpenCode Go: the first provider tried. Empty key = skipped.
     OPENCODE_API_KEY: z.string().default(''),
     OPENCODE_BASE_URL: z.string().default('https://opencode.ai/zen/go/v1'),

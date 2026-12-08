@@ -76,6 +76,12 @@ const topics = (seed: string): string[][] =>
     })
     .filter((t) => t.length > 0);
 
+/** Whether a keyword still names the product of one of the seeds. */
+export function onTopic(text: string, seed: string): boolean {
+  const have = new Set(normKey(text).split(' '));
+  return topics(seed).some((t) => t.every((w) => have.has(w)));
+}
+
 const perVariant = (
   id: string,
   check: (v: Variant, i: ExpandInput) => string | null,
@@ -134,12 +140,11 @@ export const expandRules: Rule<ExpandInput>[] = [
     return place ? `Địa danh "${place}" ngoài khu vực giao hàng` : null;
   }),
   // A variant must still name the product of a seed, in any order.
-  perVariant('KW-07', (v, i) => {
-    const have = new Set(normKey(v.text).split(' '));
-    return topics(i.seed).some((t) => t.every((w) => have.has(w)))
+  perVariant('KW-07', (v, i) =>
+    onTopic(v.text, i.seed)
       ? null
-      : `Lạc chủ đề: phải chứa đủ các từ của từ gốc "${i.seed}"`;
-  }),
+      : `Lạc chủ đề: phải chứa đủ các từ của từ gốc "${i.seed}"`,
+  ),
   perVariant('KW-06', (v) => {
     const length = words(v.text).length;
     return length >= 2 && length <= 8 ? null : 'Từ khóa phải dài 2 đến 8 từ';

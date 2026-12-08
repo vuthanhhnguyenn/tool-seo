@@ -7,6 +7,7 @@ import { DataForSeoClient } from './dataforseo.client';
 import type { VolumeStore } from './volume';
 import { SuggestClient, type SuggestStore } from './suggest.client';
 import { GeekflareClient } from './geekflare.client';
+import { KeywordToolClient } from './keywordtool.client';
 import { type SerpStore, SerpService } from './serp.service';
 
 export function mongoSerpStore(db: Db): SerpStore {
@@ -27,6 +28,7 @@ export function mongoSerpStore(db: Db): SerpStore {
 export const VOLUME_SOURCE = 'VOLUME_SOURCE';
 export const VOLUME_STORE = 'VOLUME_STORE';
 export const IDEAS_SOURCE = 'IDEAS_SOURCE';
+export const KEYWORD_TOOL = 'KEYWORD_TOOL';
 
 /** One settings document per keyword, so a paid number survives its run. */
 export function mongoVolumeStore(db: Db): VolumeStore {
@@ -76,6 +78,18 @@ export function mongoSuggestStore(db: Db): SuggestStore {
     { provide: VOLUME_STORE, inject: [MONGO], useFactory: mongoVolumeStore },
     { provide: IDEAS_SOURCE, useExisting: VOLUME_SOURCE },
     {
+      provide: KEYWORD_TOOL,
+      inject: [ENV, MONGO],
+      useFactory: (env: Env, db: Db) =>
+        env.KEYWORDTOOL_MCP_URL
+          ? new KeywordToolClient(
+              env.KEYWORDTOOL_MCP_URL,
+              // Same settings collection and entry shape as the suggestions.
+              mongoSuggestStore(db) as never,
+            )
+          : null,
+    },
+    {
       provide: SuggestClient,
       inject: [MONGO],
       useFactory: (db: Db) => new SuggestClient(mongoSuggestStore(db)),
@@ -96,6 +110,7 @@ export function mongoSuggestStore(db: Db): SuggestStore {
     VOLUME_SOURCE,
     VOLUME_STORE,
     IDEAS_SOURCE,
+    KEYWORD_TOOL,
   ],
 })
 export class SearchModule {}

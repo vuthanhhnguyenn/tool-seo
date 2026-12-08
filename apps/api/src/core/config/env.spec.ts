@@ -16,6 +16,7 @@ describe('loadEnv', () => {
       GEEKFLARE_API_KEY: '',
       DATAFORSEO_LOGIN: '',
       DATAFORSEO_PASSWORD: '',
+      KEYWORDTOOL_MCP_URL: '',
       OPENCODE_API_KEY: '',
       OPENCODE_BASE_URL: 'https://opencode.ai/zen/go/v1',
       OPENCODE_MODEL_REASONING: 'claude-haiku-5-5',
