@@ -41,7 +41,7 @@ def test_parts_stream_in_order_without_markers_and_claims_are_saved(client, llm,
         {"sentence": "Mở bài về thùng.", "sourceId": "SP-1"}, {"sentence": "Mục một dày.", "sourceId": "SP-1"},
     ]
     assert (draft["incomplete"], got[-1][1]["detail"]["status"]) == ([], "draft")
-    assert be.article_calls[0]["useJudge"] is True
+    assert len(be.article_calls) == 1 and be.article_calls[0]["useJudge"] is False
     cached = {json.dumps(c, ensure_ascii=False) for _, _, c in llm.asked}
     assert len(cached) == 1  # the cached block is the same for every part
 
@@ -56,28 +56,16 @@ def test_a_cut_part_is_marked_incomplete_and_not_rewritten(client, llm, store, b
     assert llm.streams == [] and len(llm.asked) == 3
 
 
-def test_only_the_part_holding_the_quote_is_rewritten(client, llm, store, be):
+def test_writing_checks_with_code_only_and_rewrites_nothing(client, llm, store, be):
     article = ready(client, llm, store)
-    llm.streams = [["Mở."], ["Câu sai ở đây."], ["Mục hai."], ["Câu đúng ⟦SP-1⟧."]]
-    be.article_reports = [report("B", quote="câu  SAI ở"), report()]
-    detail = generate(client, article)[-1][1]["detail"]
-    assert [s["text"] for s in detail["draft"]["draft"]["sections"]] == ["Câu đúng.", "Mục hai."]
-    assert detail["draft"]["draft"]["claims"] == [{"sentence": "Câu đúng.", "sourceId": "SP-1"}]
-    assert detail["draftReport"]["passed"]
-
-
-def test_a_worse_rewrite_is_dropped_and_unmatched_findings_are_left(client, llm, store, be):
-    article = ready(client, llm, store)
-    llm.streams = [["Mở."], ["Câu sai."], ["Mục hai."], ["Còn tệ hơn."]]
-    be.article_reports = [report("B", quote="Câu sai"), report("B", "H", quote="tệ")]
-    detail = generate(client, article)[-1][1]["detail"]
-    assert detail["draft"]["draft"]["sections"][0]["text"] == "Câu sai."
-    assert len(llm.asked) == 4
-    llm.streams = [["Mở."], ["Một."], ["Hai."]]
-    be.article_reports = [report("B", quote="không có trong bài")]
-    llm.asked.clear()
-    generate(client, article)
-    assert len(llm.asked) == 3
+    llm.streams = [list(p) for p in PARTS]
+    be.article_reports = [report("B", quote="Mục một dày.")]
+    got = generate(client, article)
+    assert "section-fix" not in [t for t, *_ in llm.asked]
+    detail = got[-1][1]["detail"]
+    assert detail["draftReport"]["passed"] is False
+    assert [f["quote"] for f in detail["draftReport"]["findings"]] == ["Mục một dày."]
+    assert store.get_article(article)["draft_version_id"] is not None
 
 
 def test_service_down_stops_at_the_first_part(client, llm, store):
@@ -163,15 +151,3 @@ def test_a_heading_written_inside_a_part_never_reaches_the_article(client, llm, 
     ]
     draft = generate(client, article)[-1][1]["detail"]["draft"]["draft"]
     assert [s["text"] for s in draft["sections"]] == ["Đoạn dẫn.", "Ý đầu.\n\nÝ sau."]
-
-
-def test_every_ai_judged_check_asks_the_judge_even_with_code_findings(client, llm, store, be):
-    article = ready(client, llm, store)
-    llm.streams = [list(p) for p in PARTS]
-    generate(client, article)
-    client.post(f"/writing/articles/{article}/draft/check", json={"useJudge": True}, headers=HEADERS)
-    events(client.post(f"/writing/articles/{article}/draft/fix", json={"ruleId": None, "quote": None}, headers=HEADERS))
-    judged = [c for c in be.article_calls if c["useJudge"]]
-    assert len(judged) >= 3
-    # Otherwise code findings keep the judge away, and a judge finding can never be fixed or compared.
-    assert all(c["forceJudge"] for c in judged)

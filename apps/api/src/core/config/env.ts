@@ -29,6 +29,13 @@ const envSchema = z
     GEEKFLARE_API_KEY: z.string().default(''),
     DATAFORSEO_LOGIN: z.string().default(''),
     DATAFORSEO_PASSWORD: z.string().default(''),
+    // OpenCode Go: the first provider tried. Empty key = skipped.
+    OPENCODE_API_KEY: z.string().default(''),
+    OPENCODE_BASE_URL: z.string().default('https://opencode.ai/zen/go/v1'),
+    // cluster and judge tiers: few calls that need judgement.
+    OPENCODE_MODEL_REASONING: z.string().default('claude-haiku-5-5'),
+    // lite and write tiers: many simple calls, run with thinking off.
+    OPENCODE_MODEL_TEXT: z.string().default('deepseek-v4.1-flash'),
     CLAUDE_API: z.string().default(''),
     CLAUDE_BASE_URL: z.string().default('https://hhtechapi.com'),
     CLAUDE_MODEL_WRITE: z.string().default('claude-haiku-5-5'),

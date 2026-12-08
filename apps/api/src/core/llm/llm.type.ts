@@ -36,7 +36,7 @@ export class LlmError extends Error {
 }
 
 export type ProviderConfig = {
-  name: 'claude' | 'gemini' | 'groq' | 'openrouter';
+  name: 'opencode' | 'claude' | 'gemini' | 'groq' | 'openrouter';
   baseUrl: string;
   apiKey: string;
   models: Record<ModelTier, string>;
@@ -44,4 +44,10 @@ export type ProviderConfig = {
   tpm?: number;
   rpd?: number;
   extraBody?: object;
+  /** Extra body fields for one model only, keyed by model name. */
+  modelBody?: Record<string, object>;
+  /** Added to the output limit for models whose thinking counts against it. */
+  thinkingHeadroom?: number;
+  /** Extra request headers, e.g. the session id OpenCode Go asks for. */
+  headers?: Record<string, string>;
 };

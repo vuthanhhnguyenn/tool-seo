@@ -43,6 +43,7 @@ export function BudgetGate({ runId, send }: { runId: number; send: Send }) {
             />
             <span>= {lookups * 2} điểm</span>
           </label>
+          {busy && <span className="spinner" aria-hidden="true" />}
           <button
             type="button"
             className={`${primary} self-start`}

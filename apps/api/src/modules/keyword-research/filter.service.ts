@@ -158,7 +158,7 @@ export class FilterService {
     const ask = async (errors: string): Promise<FilterInput> => {
       const out = await this.ai.call({
         task: 'kw-filter',
-        tier: 'lite',
+        tier: 'cluster',
         promptFile: 'keyword-research/kw-filter.md',
         vars: {
           tu_khoa: batch.map((k) => `${k.id}: ${k.text}`).join('\n'),

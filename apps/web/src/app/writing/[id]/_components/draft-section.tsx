@@ -2,7 +2,9 @@
 
 import type { ArticleSource } from "@seo/shared";
 import { useState } from "react";
-import { button, field } from "../../../_components/ui";
+import { button, field, primary } from "../../../_components/ui";
+import type { FixProposal } from "../_utils/proposals";
+import { DiffView } from "./diff-view";
 import { SelectionMenu, type EditAction, type Preview } from "./selection-menu";
 
 export type LivePart = { text: string; state: "writing" | "done" | "incomplete" };
@@ -17,6 +19,10 @@ type Props = {
   live?: LivePart;
   busy: boolean;
   preview: Preview | null;
+  /** A rewrite that fixes rule findings, waiting for the user to accept or discard. */
+  fix?: FixProposal | null;
+  acceptFix?: () => void;
+  discardFix?: () => void;
   change: (text: string) => void;
   rewrite: () => void;
   edit: (selection: string, action: EditAction, instruction: string | null) => void;
@@ -28,7 +34,7 @@ type Props = {
 };
 
 export function DraftSection(props: Props) {
-  const { title, badge, text, sourceIds, incomplete, live, busy, preview } = props;
+  const { title, badge, text, sourceIds, incomplete, live, busy, preview, fix } = props;
   const [selection, setSelection] = useState("");
   const [asked, setAsked] = useState("");
   const [menu, setMenu] = useState(false);
@@ -53,7 +59,7 @@ export function DraftSection(props: Props) {
       <header className="flex flex-wrap items-center gap-2">
         <span className="badge badge-blue">{badge}</span>
         <h2 className="flex-1 font-semibold">{title}</h2>
-        {live?.state === "writing" && <span className="badge badge-orange progress-busy">Đang viết…</span>}
+        {live?.state === "writing" && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
         {unfinished && <span className="badge badge-danger">Chưa xong, hãy viết lại</span>}
       </header>
       {props.extra}
@@ -71,6 +77,27 @@ export function DraftSection(props: Props) {
           onChange={(e) => props.change(e.target.value)}
           onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
         />
+      )}
+      {fix && !live && (
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="font-medium">Đề xuất sửa lỗi (chưa lưu)</p>
+          <ul className="flex flex-col gap-1 text-muted">
+            {fix.findings.map((finding, i) => (
+              <li key={`${finding.ruleId}-${i}`}>
+                <span className="text-muted">{finding.ruleId}</span> {finding.message}
+              </li>
+            ))}
+          </ul>
+          <DiffView before={fix.before} after={fix.text} />
+          <div className="flex gap-2">
+            <button type="button" className={primary} onClick={props.acceptFix}>
+              Nhận
+            </button>
+            <button type="button" className={button} onClick={props.discardFix}>
+              Bỏ
+            </button>
+          </div>
+        </div>
       )}
       <footer className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={busy} onClick={props.rewrite}>

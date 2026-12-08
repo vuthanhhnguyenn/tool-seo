@@ -88,7 +88,7 @@ describe('MultiAiReviewService', () => {
     const est = await svc.estimate(run.id);
     expect(est.independent).toBe(true);
     expect(est.providers.map((p) => p.name)).toEqual(['claude', 'groq']);
-    expect(est.missingProviders).toEqual(['gemini', 'openrouter']);
+    expect(est.missingProviders).toEqual(['opencode', 'gemini', 'openrouter']);
 
     const round = await repo.createReviewRound({
       runId: run.id,

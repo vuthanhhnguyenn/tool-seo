@@ -421,6 +421,7 @@ export function SendToWritingModal({
                 disabled={busy || !kw.trim()}
                 className="rounded-lg bg-[#5264ed] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4153db] disabled:opacity-50"
               >
+                {busy && <span className="spinner" aria-hidden="true" />}
                 {busy ? "Đang tạo bài..." : "Tạo bài viết & Mở trang Viết bài"}
               </button>
             </div>

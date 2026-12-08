@@ -53,7 +53,7 @@ Mở http://localhost:3000.
 
 Phần Viết bài cần thêm dịch vụ Python:
 
-- Chép `apps/writer/.env.example` thành `apps/writer/.env`, điền `API_KEY` giống `apps/api/.env` và `CLAUDE_API`.
+- Chép `apps/writer/.env.example` thành `apps/writer/.env`, điền `API_KEY` giống `apps/api/.env` và `OPENCODE_API_KEY` (key OpenCode Go).
 - Ở cửa sổ khác: `npm run writer` (nghe ở `127.0.0.1:4100`, web gọi qua Nest).
 
 Chưa chạy thì trang Viết bài báo "Dịch vụ viết bài chưa chạy".

@@ -25,15 +25,45 @@ import { Ideas } from "./ideas";
 import { RulePanel } from "./rule-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SeoPanel } from "./seo-panel";
+import { addProposal, dropProposal, type FixProposal, type FixProposals } from "../_utils/proposals";
 
 const Sources = ArticleSourceSchema.array();
 const INTRO = -1;
 
 type Claims = DraftDoc["draft"]["claims"];
 type Proposal = Preview & { index: number; claims: Claims };
+type Skips = ArticleDetail["skips"];
 
 const sameSkip = (finding: FindingDto, skip: { ruleId: string; quote: string | null }) => skip.ruleId === finding.ruleId && (skip.quote ?? "") === (finding.quote ?? "");
 const addClaims = (claims: Claims, more: Claims) => [...claims, ...more.filter((m) => !claims.some((c) => c.sentence === m.sentence && c.sourceId === m.sourceId))];
+
+const fixable = (finding: FindingDto) => (finding.level === "H" || finding.level === "B") && Boolean(finding.quote);
+/** Findings the AI cannot rewrite (no quote to work with), still open for the user to fix by hand. */
+const manualCount = (report: RuleReportDto | null, skips: Skips) =>
+  report ? report.findings.filter((f) => (f.level === "H" || f.level === "B") && !f.quote && !skips.some((s) => sameSkip(f, s))).length : 0;
+const needsFixes = (report: RuleReportDto | null, skips: Skips) => Boolean(report?.findings.some((f) => fixable(f) && !skips.some((s) => sameSkip(f, s))));
+
+/** Replaces one part of the document and keeps its claims. */
+function withText(doc: DraftDoc, index: number, text: string, claims?: Claims): DraftDoc {
+  const draft = index === INTRO ? { ...doc.draft, intro: text } : { ...doc.draft, sections: doc.draft.sections.map((s, i) => (i === index ? { ...s, text } : s)) };
+  return {
+    ...doc,
+    draft: claims ? { ...draft, claims: addClaims(draft.claims, claims) } : draft,
+    incomplete: doc.incomplete.filter((i) => i !== index || !text.trim()),
+  };
+}
+
+/** The editor remounts after a whole-article write; this asks for fixes once the new one is up. */
+let pendingFixes: { articleId: number; versionId: number | null } | null = null;
+function askFixesAfterRemount(articleId: number, versionId: number | null) {
+  pendingFixes = { articleId, versionId };
+}
+function fixesPending(articleId: number, versionId: number | null) {
+  return pendingFixes?.articleId === articleId && pendingFixes.versionId === versionId;
+}
+function clearPendingFixes(articleId: number, versionId: number | null) {
+  if (fixesPending(articleId, versionId)) pendingFixes = null;
+}
 
 type Props = {
   detail: ArticleDetail;
@@ -50,10 +80,17 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   const [report, setReport] = useState(detail.draftReport);
   const [live, setLive] = useState<Record<number, LivePart>>({});
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [fixes, setFixes] = useState<FixProposals>({});
   const [message, setMessage] = useState("");
+  const [fixMessage, setFixMessage] = useState("");
+  const [manual, setManual] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [fixError, setFixError] = useState<string | null>(null);
   const stream = useStream();
+  const fixStream = useStream();
   const sourceCache = useRef<ArticleSource[] | null>(null);
+  const docRef = useRef<DraftDoc | null>(detail.draft);
+  const reportRef = useRef<RuleReportDto | null>(detail.draftReport);
 
   const save = useCallback(
     async (next: DraftDoc) => {
@@ -71,17 +108,74 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   );
   const autosave = useAutosave(save);
   const stop = stream.abort;
+  const stopFixes = fixStream.abort;
   useEffect(() => stop, [stop]);
+  useEffect(() => stopFixes, [stopFixes]);
+  useEffect(() => {
+    reportRef.current = report;
+  }, [report]);
 
   function change(next: DraftDoc) {
+    docRef.current = next;
     setDoc(next);
     autosave.schedule(next);
   }
+
+  function textAt(index: number) {
+    const current = docRef.current;
+    if (!current) return "";
+    return index === INTRO ? current.draft.intro : (current.draft.sections[index]?.text ?? "");
+  }
+
+  /** Asks the writer for rewrites that fix rule findings; nothing is saved until the user accepts. */
+  async function askFixes(body: { ruleId: string | null; quote: string | null }) {
+    setFixError(null);
+    setManual(0);
+    if (!(await autosave.flush())) return;
+    const current = docRef.current;
+    if (!current) return;
+    // What each part held when the AI read it: a proposal only applies to that same text.
+    const before = new Map<number, string>([[INTRO, current.draft.intro], ...current.draft.sections.map((s, i) => [i, s.text] as [number, string])]);
+    setFixMessage("");
+    await fixStream.run(`${base}/draft/fix`, body, (name, data) => {
+      const p = data as { message?: string; sectionIndex?: number; text?: string; claims?: Claims; findings?: FixProposal["findings"] };
+      if (name === "status") setFixMessage(p.message ?? "");
+      if (name === "proposal" && typeof p.sectionIndex === "number" && typeof p.text === "string") {
+        const index = p.sectionIndex;
+        const read = before.get(index);
+        if (read === undefined) return;
+        const item: FixProposal = { text: p.text, claims: p.claims ?? [], findings: p.findings ?? [], before: read };
+        setFixes((all) => addProposal(all, index, item, textAt(index)));
+      }
+      if (name === "error") setFixError(p.message ?? "AI lỗi, hãy thử lại");
+    });
+    setFixMessage("");
+    setManual(manualCount(reportRef.current, detail.skips));
+  }
+
+  // A whole-article write remounts the editor; keep asking for its fixes after that.
+  const askAllFixes = useRef(() => {});
+  useEffect(() => {
+    askAllFixes.current = () => void askFixes({ ruleId: null, quote: null });
+  });
+  useEffect(() => {
+    if (!fixesPending(detail.id, detail.draftVersionId)) return;
+    const timer = setTimeout(() => {
+      clearPendingFixes(detail.id, detail.draftVersionId);
+      askAllFixes.current();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [detail.id, detail.draftVersionId]);
 
   /** Runs one streamed writing job and then reloads the article from what the writer saved. */
   async function write(path: string, body: unknown) {
     setError(null);
     setProposal(null);
+    fixStream.abort();
+    setFixes({});
+    setManual(0);
+    setFixError(null);
+    setFixMessage("");
     if (!(await autosave.flush())) return;
     setLive({});
     setMessage("Đang bắt đầu…");
@@ -113,7 +207,10 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
     setMessage("");
     const done = final as ArticleDetail | null;
     const unchanged = note.startsWith("Không có đoạn nào") ? note : "";
-    if (done) return replace(done, unchanged);
+    if (done) {
+      if (path === "draft/generate" && needsFixes(done.draftReport, done.skips)) askFixesAfterRemount(done.id, done.draftVersionId);
+      return replace(done, unchanged);
+    }
     // Stopped or failed: the writer keeps what it had written, so show that.
     await reload(failure);
   }
@@ -157,12 +254,24 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
 
   function setText(index: number, text: string, claims?: Claims) {
     if (!doc) return;
-    const draft = index === INTRO ? { ...doc.draft, intro: text } : { ...doc.draft, sections: doc.draft.sections.map((s, i) => (i === index ? { ...s, text } : s)) };
-    change({
-      ...doc,
-      draft: claims ? { ...draft, claims: addClaims(draft.claims, claims) } : draft,
-      incomplete: doc.incomplete.filter((i) => i !== index || !text.trim()),
-    });
+    setFixes((all) => dropProposal(all, index));
+    change(withText(doc, index, text, claims));
+  }
+
+  function acceptFix(index: number) {
+    const fix = fixes[index];
+    if (!fix) return;
+    setText(index, fix.text, fix.claims);
+  }
+
+  /** One save for every proposal: applying them one by one would write over the same stale document. */
+  function acceptAllFixes() {
+    if (!doc) return;
+    const usable = Object.entries(fixes)
+      .map(([key, fix]) => [Number(key), fix] as const)
+      .filter(([index, fix]) => (index === INTRO ? doc.draft.intro : (doc.draft.sections[index]?.text ?? "")) === fix.before);
+    setFixes({});
+    if (usable.length > 0) change(usable.reduce((next, [index, fix]) => withText(next, index, fix.text, fix.claims), doc));
   }
 
   async function loadSources() {
@@ -215,7 +324,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
     return (
       <>
         {finding.quote && (
-          <button type="button" className={button} disabled={stream.busy} onClick={() => write("draft/fix", { ruleId: finding.ruleId, quote: finding.quote })}>
+          <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => askFixes({ ruleId: finding.ruleId, quote: finding.quote ?? null })}>
             AI sửa
           </button>
         )}
@@ -232,6 +341,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   const sections = doc?.draft.sections ?? detail.outline?.outline.sections.map((s) => ({ heading: s.heading, level: s.level, sourceIds: s.sourceIds, text: "" })) ?? [];
   const introSources = [...new Set(sections.flatMap((s) => s.sourceIds))];
   const writing = Object.keys(live).length > 0;
+  const fixCount = Object.keys(fixes).length;
 
   function part(index: number) {
     const section = index === INTRO ? null : sections[index];
@@ -246,6 +356,9 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
         live={live[index]}
         busy={stream.busy || !doc}
         preview={proposal?.index === index ? proposal : null}
+        fix={fixes[index] ?? null}
+        acceptFix={() => acceptFix(index)}
+        discardFix={() => setFixes((all) => dropProposal(all, index))}
         change={(text) => setText(index, text)}
         rewrite={() => window.confirm("Viết lại mục này? Bản hiện tại vẫn còn trong lịch sử.") && write(`draft/sections/${index}/regenerate`, {})}
         edit={(selection, action, instruction) => aiEdit(index, selection, action, instruction)}
@@ -281,8 +394,8 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
             {doc ? "Viết lại cả bài" : "Viết bài"}
           </button>
           {doc && (
-            <button type="button" className={button} disabled={stream.busy} onClick={() => write("draft/fix", { ruleId: null, quote: null })}>
-              Tự sửa tất cả lỗi
+            <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => askFixes({ ruleId: null, quote: null })}>
+              Đề xuất sửa lỗi
             </button>
           )}
           {stream.busy && (
@@ -291,15 +404,33 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
             </button>
           )}
           <span role="status" className="ml-auto text-sm text-muted">
-            {stream.busy ? message : doc ? SAVE_LABEL[autosave.state] : ""}
+            {stream.busy ? message : fixStream.busy ? fixMessage : doc ? SAVE_LABEL[autosave.state] : ""}
           </span>
         </div>
+        {fixStream.busy && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="badge badge-orange progress-busy">
+              <span className="spinner" aria-hidden="true" />
+              AI đang nghĩ đề xuất sửa…
+            </span>
+            <button type="button" className={button} onClick={fixStream.abort}>
+              Dừng
+            </button>
+          </div>
+        )}
+        {fixCount >= 2 && (
+          <button type="button" className={`${primary} self-start`} onClick={acceptAllFixes}>
+            Nhận tất cả ({fixCount})
+          </button>
+        )}
+        {!fixStream.busy && manual > 0 && <p className="text-sm text-muted">{manual} lỗi cần sửa tay, xem bảng quy tắc.</p>}
         {stream.busy && (
           <div className="progress">
             <div className="progress-fill progress-busy" style={{ width: "100%" }} />
           </div>
         )}
         {error && <Problem message={error} />}
+        {fixError && <Problem message={fixError} />}
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">

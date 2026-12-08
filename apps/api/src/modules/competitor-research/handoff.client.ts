@@ -1,5 +1,9 @@
 import { Inject, Injectable, BadGatewayException } from '@nestjs/common';
-import { ClusterHandoffSchema, type ClusterHandoff } from '@seo/shared';
+import {
+  ClusterHandoffSchema,
+  signJwt,
+  type ClusterHandoff,
+} from '@seo/shared';
 import { ENV, type Env } from '../../core/config/env';
 
 @Injectable()
@@ -8,10 +12,21 @@ export class HandoffClient {
 
   async get(clusterId: number): Promise<ClusterHandoff> {
     const base = `http://127.0.0.1:${this.env.PORT}`;
+    // The handoff endpoint is behind the same guard as every route, so with
+    // login on this internal call must carry a JWT too.
+    const headers: Record<string, string> = { 'x-api-key': this.env.API_KEY };
+    if (this.env.AUTH_ENABLED) {
+      const now = Math.floor(Date.now() / 1000);
+      const jwt = await signJwt(
+        { sub: 'internal-handoff', iat: now, exp: now + 60, iss: 'seo-tool' },
+        this.env.AUTH_SECRET,
+      );
+      headers.Authorization = `Bearer ${jwt}`;
+    }
     let response: Response;
     try {
       response = await fetch(`${base}/research/clusters/${clusterId}/handoff`, {
-        headers: { 'x-api-key': this.env.API_KEY },
+        headers,
         signal: AbortSignal.timeout(30_000),
       });
     } catch {

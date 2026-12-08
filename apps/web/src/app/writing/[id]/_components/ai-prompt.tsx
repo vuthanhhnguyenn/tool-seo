@@ -71,6 +71,7 @@ export function AiPrompt({ articleId, doc, target, setTarget, before, accept }: 
         ))}
       </div>
       <button type="button" className={`${primary} self-start`} disabled={busy || !text.trim()} onClick={send}>
+        {busy && <span className="spinner" aria-hidden="true" />}
         {busy ? "AI đang sửa…" : "Gửi yêu cầu"}
       </button>
       {error && <Problem message={error} />}

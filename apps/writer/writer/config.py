@@ -8,8 +8,15 @@ class Settings(BaseSettings):
     writer_port: int = 4100
     api_key: str = Field(min_length=32)
     be_url: str = "http://127.0.0.1:4000"
-    claude_api: str = ""
-    claude_base_url: str = "https://hhtechapi.com"
-    writer_model: str = "claude-sonnet-5-5"
+    # Same value as the API's AUTH_SECRET; set it when the API has login on.
+    auth_secret: str = ""
+    # OpenCode Go, read through its Anthropic-style endpoint (<base>/v1/messages).
+    opencode_api_key: str = ""
+    opencode_base_url: str = "https://opencode.ai/zen/go"
+    # Each task uses the model that suits it (see TASK_KIND in llm.py).
+    model_planning: str = "claude-haiku-5-5"
+    model_writing: str = "qwen3.8-flash"
+    model_polish: str = "claude-haiku-5-5"
+    model_light: str = "deepseek-v4.1-flash"
     writer_effort: str = "low"
     database_path: str = "./data/writer.db"

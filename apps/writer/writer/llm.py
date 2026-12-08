@@ -1,12 +1,13 @@
-"""Calls to Claude: structured answers, streamed text, caching, retries and the call log.
+"""Calls to the model: structured answers, streamed text, retries and the call log.
 
-No sampling parameters and no forced tool choice: Sonnet 5.5 rejects both on the
-first-party API, so requests stay portable if the base URL changes.
+Talks to OpenCode Go through its Anthropic-style endpoint. No sampling parameters
+and no forced tool choice, so requests stay portable between providers.
 """
 
 import json
 import re
 import time
+import uuid
 from collections.abc import Callable, Iterator
 
 import anthropic
@@ -19,8 +20,19 @@ from writer.store import Store
 TOOL = "tra_ket_qua"
 ATTEMPTS = 3
 WAITS = (1, 3)
-# Sonnet 5.5 thinks before answering and that counts against max_tokens.
-THINKING_HEADROOM = 2000
+# The models think before answering and that counts against max_tokens.
+# Claude thinks longer on the rewriting tasks, the others answer at once.
+HEADROOM_CLAUDE, HEADROOM_OTHER = 4000, 2000
+
+
+# planning: the outline; writing: drafting Vietnamese prose and copy; polish: fixing and editing that draft;
+# light: short, simple answers.
+TASK_KIND = {
+    "outline": "planning", "outline-fix": "planning", "outline-edit": "planning", "outline-edit-section": "planning",
+    "section": "writing", "section-fix": "polish", "edit": "polish",
+    "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
+    "faq": "light", "images": "light",
+}
 
 
 class LlmError(Exception):
@@ -54,9 +66,9 @@ def _parse_answer(content) -> object:
 
 
 class Llm:
-    def __init__(self, store: Store, client, model: str, effort: str = "low", secret: str = "",
+    def __init__(self, store: Store, client, models: dict[str, str], effort: str = "low", secret: str = "",
                  sleep: Callable[[float], None] = time.sleep):
-        self.store, self.client, self.model = store, client, model
+        self.store, self.client, self.models = store, client, models
         self.effort, self.secret, self.sleep = effort, secret, sleep
 
     def _scrub(self, error: Exception) -> str:
@@ -65,25 +77,32 @@ class Llm:
             text = text.replace(self.secret, "***")
         return text[:300]
 
-    def _request(self, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
+    def model_for(self, task: str) -> str:
+        return self.models[TASK_KIND.get(task, "planning")]
+
+    def _request(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
         system = [{"type": "text", "text": t} for t in [prompt.text, *cached]]
         if prompt.task:
             user = f"{user}\n\n{prompt.task}"
         # Everything up to here is the same from call to call, so it is cached.
         system[-1]["cache_control"] = {"type": "ephemeral"}
+        model = self.model_for(task)
         request = {
-            "model": self.model,
-            "max_tokens": max_tokens + THINKING_HEADROOM,
+            "model": model,
+            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_OTHER),
             "system": system,
             "messages": [{"role": "user", "content": user}],
         }
-        if self.effort:
+        if not model.startswith("claude"):
+            # Left on, these models spend the whole output limit thinking and answer nothing.
+            request["thinking"] = {"type": "disabled"}
+        elif self.effort:
             request["output_config"] = {"effort": self.effort}
         return request
 
-    def _log(self, task: str, prompt: Prompt, usage, ok: bool, error: str | None) -> None:
+    def _log(self, task: str, model: str, prompt: Prompt, usage, ok: bool, error: str | None) -> None:
         self.store.log_call(
-            task, self.model, prompt.version,
+            task, model, prompt.version,
             getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
             getattr(usage, "cache_read_input_tokens", None), getattr(usage, "cache_creation_input_tokens", None),
             ok, error,
@@ -101,7 +120,7 @@ class Llm:
                     self.sleep(WAITS[attempt])
                     continue
                 message = self._scrub(error)
-                self._log(task, prompt, None, False, message)
+                self._log(task, request["model"], prompt, None, False, message)
                 raise LlmError(f"Không gọi được Claude: {message}") from None
 
     def json_call(self, task: str, prompt: Prompt, cached: list[str], user: str,
@@ -110,7 +129,7 @@ class Llm:
         question = f"{user}\n\n{load_prompt('tool-call').text}"
         content, problem = question, ""
         for _ in range(2):
-            request = self._request(prompt, cached, content, max_tokens)
+            request = self._request(task, prompt, cached, content, max_tokens)
             request |= {"tools": [tool], "tool_choice": {"type": "auto"}}
             answer = self._create(task, prompt, request)
             try:
@@ -119,16 +138,16 @@ class Llm:
                 result = schema.model_validate(_parse_answer(answer.content))
             except (ValidationError, ValueError) as error:
                 problem = str(error)[:600]
-                self._log(task, prompt, answer.usage, False, problem)
+                self._log(task, request["model"], prompt, answer.usage, False, problem)
                 content = f"{question}\n\n{load_prompt('retry').text}\n<loi>{problem}</loi>"
                 continue
-            self._log(task, prompt, answer.usage, True, None)
+            self._log(task, request["model"], prompt, answer.usage, True, None)
             return result
         raise LlmError(f"Claude trả lời sai cấu trúc: {problem}")
 
     def stream_text(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> Iterator[str]:
         """Yields text as it arrives. Closing the generator closes the call to Claude."""
-        request = self._request(prompt, cached, user, max_tokens)
+        request = self._request(task, prompt, cached, user, max_tokens)
         for attempt in range(ATTEMPTS):
             started = False
             try:
@@ -144,11 +163,11 @@ class Llm:
                     self.sleep(WAITS[attempt])
                     continue
                 message = self._scrub(error)
-                self._log(task, prompt, None, False, message)
+                self._log(task, request["model"], prompt, None, False, message)
                 kind = LlmIncomplete if started else LlmError
                 raise kind(f"Claude ngắt giữa chừng: {message}" if started else f"Không gọi được Claude: {message}") from None
             finished = final.stop_reason == "end_turn"
-            self._log(task, prompt, final.usage, finished, None if finished else f"stop: {final.stop_reason}")
+            self._log(task, request["model"], prompt, final.usage, finished, None if finished else f"stop: {final.stop_reason}")
             if not finished:
                 raise LlmIncomplete(f"Claude dừng trước khi viết xong ({final.stop_reason})")
             return
@@ -156,8 +175,14 @@ class Llm:
 
 def make_llm(settings: Settings, store: Store) -> Llm:
     client = anthropic.Anthropic(
-        auth_token=settings.claude_api, base_url=settings.claude_base_url,
+        api_key=settings.opencode_api_key, base_url=settings.opencode_base_url,
+        # OpenCode Go groups requests by this header; one id per process is enough.
+        # The endpoint reads x-api-key; the SDK alone only sends Authorization.
+        default_headers={"x-api-key": settings.opencode_api_key,
+                         "x-opencode-session": f"seo-writer-{uuid.uuid4()}"},
         # Retries are handled here, so the log shows what really happened.
         max_retries=0, timeout=120.0,
     )
-    return Llm(store, client, settings.writer_model, settings.writer_effort, settings.claude_api)
+    return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
+                "light": settings.model_light},
+               settings.writer_effort, settings.opencode_api_key)

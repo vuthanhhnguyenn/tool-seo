@@ -84,6 +84,7 @@ function Clusters({ runId, onStarted }: { runId: number; onStarted: Started }) {
         ))}
       </select>
       <button type="button" className={submit} disabled={state.busy} onClick={start}>
+        {state.busy && <span className="spinner" aria-hidden="true" />}
         {state.busy ? "Đang tạo..." : "Tìm & phân tích"}
       </button>
       {state.error && <p role="alert" className="w-full text-sm text-danger">{state.error}</p>}

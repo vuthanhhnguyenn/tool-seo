@@ -1,6 +1,7 @@
-"""Step 12: the user's edits, AI edits of a passage, repairing findings, skips and versions."""
+"""Step 12: the user's edits, AI edits of a passage, proposals for findings, skips and versions."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from writer import views
 from writer.be_client import BeError
@@ -10,10 +11,14 @@ from writer.draft_service import DraftService, current_draft
 from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
 from writer.models import DraftDoc, Skip
-from writer.outline_service import current_outline, dump, fixable
-from writer.parts import DisplayFilter, allowed_ids, assemble, heading_of, parts_of
+from writer.outline_service import current_outline, dump, findings_text, fixable
+from writer.parts import INTRO, DisplayFilter, Part, allowed_ids, heading_of, make_part, parts_of
 from writer.prompts import load_prompt
 from writer.sse import event
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.casefold().split())
 
 
 def _sentences(text: str) -> set[str]:
@@ -110,6 +115,7 @@ class EditService(DraftService):
         return report
 
     def fix(self, article_id: int, rule_id: str | None, quote: str | None, user: str) -> Iterator[str]:
+        """Streams one proposal per section that holds a finding. Nothing is saved."""
         try:
             article = views.require_article(self.store, article_id)
             outline = current_outline(self.store, article)["content"]
@@ -117,8 +123,7 @@ class EditService(DraftService):
             draft_doc = version["content"]
             sources, brief, cached = self._facts(article, outline)
             yield event("status", {"message": "Đang chấm rule"})
-            # The baseline includes the judge, so a rewrite is compared like with like.
-            report = self.check(outline, draft_doc, sources, True)
+            report = self.check(outline, draft_doc, sources, False)
             stored = (version["report"] or {"findings": []})["findings"]
             if rule_id is None:
                 skipped = article["skips"]
@@ -127,19 +132,55 @@ class EditService(DraftService):
                 wanted = [f for f in report["findings"] if same_finding(f, rule_id, quote)]
                 wanted = wanted or [f for f in stored if same_finding(f, rule_id, quote)]
             parts = parts_of(draft_doc)
-            fixed = parts
-            if wanted:
-                fixed, report = yield from self.repair(article, outline, brief, sources, cached, parts, draft_doc["faq"], report, only=wanted, head=draft_doc["draft"])
-            yield event("report", {"report": report})
-            if fixed == parts:
-                self.store.set_report(version["id"], report)
-                yield event("status", {"message": "Không có đoạn nào được thay đổi"})
-            else:
-                new_doc = assemble(outline, fixed, draft_doc["faq"], draft_doc["draft"])
-                self._save(article_id, new_doc, report, "ai", "AI sửa lỗi rule", user)
-            yield event("done", {"detail": dump(views.detail(self.store, article_id))})
+            targets: dict[int, list[dict]] = {}
+            for finding in wanted:
+                if needle := _norm(finding.get("quote") or ""):
+                    holder = next((p for p in parts if p.complete and needle in _norm(p.text)), None)
+                    if holder:
+                        targets.setdefault(holder.index, []).append(finding)
+            if not targets:
+                yield event("status", {"message": "Không có đoạn nào cần sửa"})
+                return
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                jobs = {
+                    pool.submit(self._rewrite, outline, index, cached,
+                                self._fix_question(article, brief, outline, parts, index, findings)): (index, findings)
+                    for index, findings in targets.items()
+                }
+                for job in as_completed(jobs):
+                    index, findings = jobs[job]
+                    part = job.result()
+                    if part and part.complete:
+                        yield event("proposal", {
+                            "sectionIndex": index, "text": part.text, "claims": part.claims,
+                            "findings": [{"ruleId": f["ruleId"], "message": f["message"], "quote": f.get("quote")} for f in findings],
+                        })
+                    else:
+                        yield event("status", {"message": f"AI bị ngắt giữa chừng, không đề xuất sửa mục {heading_of(outline, index)}"})
         except (LlmError, BeError, ApiError) as error:
             yield event("error", {"message": str(error)})
+
+    def _fix_question(self, article: dict, brief: dict, doc: dict, parts: list[Part], index: int, findings: list[dict]) -> str:
+        current = next(p for p in parts if p.index == index)
+        return "\n".join([
+            *self._question(article, brief, doc, index, ""),
+            tagged("du_lieu", "Nội dung hiện tại:\n" + current.text),
+            tagged("loi", findings_text(findings)),
+        ])
+
+    def _rewrite(self, doc: dict, index: int, cached: list[str], question: str) -> Part | None:
+        """One section rewrite outside the streaming loop. None when nothing could be written."""
+        target = 200 if index == INTRO else doc["outline"]["sections"][index]["targetWords"]
+        raw, complete = "", True
+        try:
+            for chunk in self.llm.stream_text("section-fix", load_prompt("writer", task="section-fix"), cached, question, target * 3 + 200):
+                raw += chunk
+        except LlmIncomplete:
+            complete = False
+        except LlmError:
+            return None
+        others = {s["heading"].strip().casefold() for i, s in enumerate(doc["outline"]["sections"]) if i != index}
+        return make_part(index, raw, set(allowed_ids(doc, index)), complete, others)
 
     def add_skip(self, article_id: int, skip: Skip) -> None:
         article = views.require_article(self.store, article_id)

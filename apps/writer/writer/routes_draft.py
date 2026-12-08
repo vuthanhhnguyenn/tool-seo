@@ -11,7 +11,7 @@ from writer.edit_service import EditService
 from writer.export_service import ExportService
 from writer.models import ArticleDetail, DraftAiEdit, DraftDoc, ExportPackage, Skip, VersionSummary
 from writer.routes_articles import User, _held
-from writer.sse import locked_sse
+from writer.sse import locked_sse, sse
 
 router = APIRouter(prefix="/writing/articles/{article_id}")
 
@@ -81,7 +81,8 @@ def check_draft(request: Request, article_id: int, body: JudgeChoice, user: str 
 def fix_draft(request: Request, article_id: int, body: FindingRef, user: str = User):
     service = _edits(request)
     current_draft(service.store, views.require_article(service.store, article_id))
-    return locked_sse(service.store, article_id, lambda: service.fix(article_id, body.ruleId, body.quote, user))
+    # No article lock: proposals are not saved, so autosave keeps working while they stream.
+    return sse(service.fix(article_id, body.ruleId, body.quote, user))
 
 
 @router.post("/skips")

@@ -33,7 +33,13 @@ const PROMPT_FILE = 'competitor-research/review-candidates.md';
 const PROMPTS_DIR = resolve(__dirname, '../../../prompts');
 export const REVIEW_BATCH_SIZE = 6;
 export const MAX_REVIEW_CANDIDATES = 18;
-const ALL_PROVIDER_NAMES = ['claude', 'gemini', 'groq', 'openrouter'] as const;
+const ALL_PROVIDER_NAMES = [
+  'opencode',
+  'claude',
+  'gemini',
+  'groq',
+  'openrouter',
+] as const;
 const ruleCfg = loadRuleConfig();
 
 const BatchItemSchema = z.object({
@@ -96,7 +102,7 @@ export class MultiAiReviewService {
     let warning: string;
     if (configured.length === 0) {
       warning =
-        'Chưa cấu hình API key AI nào (CLAUDE_API, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY) trong apps/api/.env.';
+        'Chưa cấu hình API key AI nào (OPENCODE_API_KEY, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY) trong apps/api/.env.';
     } else if (configured.length === 1) {
       warning = `Chỉ có 1 provider (${configured[0].name}) được cấu hình; dự kiến chấm nhanh top ${candidateCount}/${allCandidates.length} từ (${plannedCalls} lượt) + 1 lượt tổng hợp dàn ý. Kết quả sẽ là partial.`;
     } else {

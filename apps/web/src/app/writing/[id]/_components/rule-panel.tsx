@@ -39,6 +39,7 @@ export function RulePanel({ report, judge, actions }: Props) {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Kiểm tra quy tắc</h2>
         <button type="button" className={button} disabled={busy} onClick={run}>
+          {busy && <span className="spinner" aria-hidden="true" />}
           {busy ? "AI đang chấm…" : "Chấm kỹ (AI)"}
         </button>
       </header>

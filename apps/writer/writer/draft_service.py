@@ -1,4 +1,4 @@
-"""Step 11: the article is written part by part, streamed, checked and repaired."""
+"""Step 11: the article is written part by part, streamed, checked and saved."""
 
 from collections.abc import Iterator
 
@@ -10,22 +10,17 @@ from writer.citations import strip_markers_for_display
 from writer.context import article_context, render_sources, request_data, tagged
 from writer.errors import ApiError
 from writer.llm import Llm, LlmError, LlmIncomplete
-from writer.outline_service import blocking, current_outline, dump, findings_text, fixable
+from writer.outline_service import current_outline, dump
 from writer.parts import INTRO, DisplayFilter, Part, allowed_ids, assemble, heading_of, make_part, parts_of
 from writer.prompts import load_prompt
 from writer.sse import event
 from writer.store import Store
 
-MAX_FIXES = 2
 WRITABLE = ("writing", "draft", "approved")
 
 
 class FaqAnswers(BaseModel):
     answers: list[str]
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.casefold().split())
 
 
 def current_draft(store: Store, article: dict) -> dict:
@@ -147,8 +142,8 @@ class DraftService:
                 yield event("section_end", {"index": index, "complete": part.complete})
             faq = self._faq(article, doc, cached)
             yield event("status", {"message": "Đang chấm rule"})
-            report = self.check(doc, assemble(doc, parts, faq), sources, True)
-            parts, report = yield from self.repair(article, doc, brief, sources, cached, parts, faq, report)
+            # Code rules only: the judge runs on "Chấm kỹ (AI)" and rewriting is not done here.
+            report = self.check(doc, assemble(doc, parts, faq), sources, False)
             yield event("report", {"report": report})
             saved = True
             self._save(article_id, assemble(doc, parts, faq), report, "ai", "AI viết bài", user)
@@ -158,40 +153,6 @@ class DraftService:
             yield event("error", {"message": str(error)})
         finally:
             rescue()
-
-    def repair(self, article: dict, doc: dict, brief: dict, sources: list[dict], cached: list[str],
-               parts: list[Part], faq: list[dict], report: dict, only: list[dict] | None = None,
-               head: dict | None = None) -> Iterator[str]:
-        """Rewrites only the parts that hold a finding. Returns (parts, report)."""
-        for round_ in range(1, MAX_FIXES + 1):
-            problems = fixable(report) if only is None else only
-            targets: dict[int, list[dict]] = {}
-            for finding in problems:
-                if quote := _norm(finding.get("quote") or ""):
-                    holder = next((p for p in parts if p.complete and quote in _norm(p.text)), None)
-                    if holder:
-                        targets.setdefault(holder.index, []).append(finding)
-            if not targets:
-                break
-            candidate = {p.index: p for p in parts}
-            for index, findings in targets.items():
-                yield event("status", {"message": f"AI đang sửa mục {heading_of(doc, index)} ({round_}/{MAX_FIXES})"})
-                question = "\n".join([
-                    *self._question(article, brief, doc, index, ""),
-                    tagged("du_lieu", "Nội dung hiện tại:\n" + candidate[index].text),
-                    tagged("loi", findings_text(findings)),
-                ])
-                part, _ = yield from self._write("section-fix", doc, index, cached, question)
-                if part.complete:
-                    candidate[index] = part
-                yield event("section_end", {"index": index, "complete": part.complete})
-            rewritten = [candidate[p.index] for p in parts]
-            new_report = self.check(doc, assemble(doc, rewritten, faq, head), sources, True)
-            if len(blocking(new_report)) >= len(blocking(report)):
-                yield event("status", {"message": "Bản sửa không tốt hơn, giữ bản cũ"})
-                break
-            parts, report, only = rewritten, new_report, None
-        return parts, report
 
     def regenerate(self, article_id: int, index: int, user: str) -> Iterator[str]:
         try:
