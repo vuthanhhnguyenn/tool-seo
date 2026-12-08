@@ -21,7 +21,7 @@ import type { IdeasSource, VolumeStore } from '../../core/search/volume';
 const PROMPTS = ['keyword-research/kw-expand.md'];
 const NO_AREA = 'Chưa có. Vì vậy không sinh từ theo địa danh.';
 const answer = z.object({
-  variants: z.array(z.object({ text: z.string(), basedOn: z.string() })),
+  variants: z.array(z.object({ text: z.string() })),
 });
 const cfg = loadRuleConfig();
 const MAX_IDEAS = 50;
@@ -41,7 +41,7 @@ export type CatalogReaderPort = Pick<
   'products' | 'groups' | 'company'
 >;
 
-/** Product names and attributes: the only facts variants may be built on. */
+/** Product names and attributes, shown to the AI as reference. */
 export function productFacts(
   products: ReturnType<CatalogReaderPort['products']>,
 ): string[] {

@@ -40,11 +40,7 @@ const input = (
   extra: Partial<ExpandInput> = {},
 ): ExpandInput => ({
   seed: 'thùng carton',
-  variants: texts.map((text) => ({
-    text,
-    basedOn: 'sóng B',
-    source: 'ai' as const,
-  })),
+  variants: texts.map((text) => ({ text, source: 'ai' as const })),
   productFacts: ['Hộp carton 20x15x10cm sóng B', 'Màu sắc: Nâu'],
   deliveryAreas: ['Hải Phòng'],
   competitors: ['Bao Bì ABC'],
@@ -52,19 +48,11 @@ const input = (
 });
 const many = Array.from({ length: 51 }, (_, i) => `thùng carton loại ${i}`);
 const cases: [string, ExpandInput, boolean][] = [
-  ['KW-01', input(['thùng carton sóng B']), true],
-  [
-    'KW-01',
-    input([], {
-      variants: [{ text: 'thùng nhựa', basedOn: 'nhựa dẻo', source: 'ai' }],
-    }),
-    false,
-  ],
   ['KW-02', input(['thùng carton']), true],
   [
     'KW-02',
     input([], {
-      variants: [{ text: 'a', basedOn: 'sóng B', source: 'doan' as never }],
+      variants: [{ text: 'a', source: 'doan' as never }],
     }),
     false,
   ],
@@ -91,7 +79,7 @@ describe('expand rules', () => {
 });
 
 describe('CollectService', () => {
-  const variant = (text: string, basedOn = 'sóng B') => ({ text, basedOn });
+  const variant = (text: string) => ({ text });
   const make = async (call: jest.Mock, products = fakeCatalog().products) => {
     const { repo } = await memoryRepo();
     const service = new CollectService(repo, { ...fakeCatalog(), products }, {
@@ -103,7 +91,7 @@ describe('CollectService', () => {
 
   it('saves seeds and good variants, drops what still fails', async () => {
     const call = jest.fn().mockResolvedValue({
-      variants: [variant('thùng carton sóng B'), variant('thùng gỗ', 'gỗ')],
+      variants: [variant('thùng carton sóng B'), variant('thùng gỗ')],
     });
     const { repo, service, run } = await make(call);
     await service.collect(run);
@@ -208,8 +196,8 @@ describe('CollectService with Google Ads ideas', () => {
     const { repo } = await memoryRepo();
     const call = jest.fn().mockResolvedValue({
       variants: [
-        { text: 'thùng carton sóng B', basedOn: 'sóng B' },
-        { text: 'thùng carton nâu', basedOn: 'Nâu' },
+        { text: 'thùng carton sóng B' },
+        { text: 'thùng carton nâu' },
       ],
     });
     const query = jest.fn((q: string) =>
@@ -305,5 +293,47 @@ describe('CollectService with Google Ads ideas', () => {
     releaseAds();
     releaseAi();
     await pending;
+  });
+});
+
+describe('KW-07: AI chỉ được đề xuất đúng chủ đề của từ gốc', () => {
+  const rejected = async (seed: string, texts: string[]) => {
+    const rule = expandRules.find((r) => r.id === 'KW-07');
+    const found = await rule?.check?.(
+      input(texts, { seed }),
+      {} as never,
+    );
+    return found?.map((f) => f.quote);
+  };
+
+  it('rejects other products found on run 17', async () => {
+    const off = [
+      'băng dính đóng gói',
+      'băng keo in logo',
+      'dụng cụ cắt băng keo',
+      'đóng gói hàng ship cod',
+      'màng pet là gì',
+    ];
+    await expect(rejected('màng pe', off)).resolves.toEqual(off);
+  });
+
+  it('keeps variants that still name the product, accents or not', async () => {
+    await expect(
+      rejected('màng pe', [
+        'màng co pe giá sỉ',
+        'mang pe quan pallet',
+        'cuộn màng bọc hàng pe',
+      ]),
+    ).resolves.toEqual([]);
+  });
+
+  it('ignores buying words in the seed and accepts any of several seeds', async () => {
+    await expect(
+      rejected('giá thùng carton, mua băng keo', [
+        'thùng carton đựng hồ sơ',
+        'băng keo trong bản to',
+        'màng pe quấn hàng',
+      ]),
+    ).resolves.toEqual(['màng pe quấn hàng']);
   });
 });

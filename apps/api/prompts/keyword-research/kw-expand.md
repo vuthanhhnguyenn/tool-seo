@@ -6,15 +6,15 @@ Từ khóa gốc:
 Từ đã tìm được từ gợi ý tìm kiếm thật:
 {{da_co}}
 
-Sản phẩm thật của công ty (nguồn duy nhất về thuộc tính):
+Sản phẩm công ty (chỉ để tham khảo: danh sách này thiếu và có thể thừa):
 {{san_pham}}
 
 Khu vực giao hàng:
 {{khu_vuc}}
 
 Phát triển sản phẩm mới: {{san_pham_moi}}
-- "tắt": chỉ đề xuất từ cho sản phẩm có trong danh sách sản phẩm thật ở trên.
-- "bật": được đề xuất từ cho sản phẩm gần nhóm hàng hiện có mà công ty chưa bán. Vẫn phải dựa vào một cụm chép nguyên văn ở phần sản phẩm hoặc khu vực giao hàng; không tự nghĩ quy cách, chất liệu, giá của sản phẩm đó.
+- "tắt": ưu tiên nhu cầu quanh các hàng đang bán.
+- "bật": được đề xuất cả quy cách, công dụng công ty chưa bán, miễn vẫn là sản phẩm của từ gốc.
 
 Lỗi của lần sinh trước, nếu có:
 {{loi}}
@@ -23,11 +23,12 @@ Lỗi của lần sinh trước, nếu có:
 
 Luật:
 - Viết như người thật gõ vào ô tìm kiếm: ngắn, chữ thường, tiếng Việt có dấu, 2 đến 8 từ, cùng giọng với các từ đã tìm được.
-- Mỗi từ phải giữ đúng nhu cầu của từ gốc. Từ gốc nói về một loại hàng thì không chuyển sang loại hàng khác.
+- Mỗi từ phải giữ đúng nhu cầu của từ gốc. Từ gốc nói về một loại hàng thì không chuyển sang loại hàng khác, kể cả hàng đi kèm hay phụ kiện, kể cả khi phát triển sản phẩm mới.
+- Mỗi từ phải chứa đủ các chữ gọi tên sản phẩm của từ gốc (thứ tự tùy ý, được chen chữ khác). Ví dụ từ gốc "màng pe": "màng co pe giá sỉ" đạt; "băng keo trong", "đóng gói hàng cod" không đạt.
 - Không nhân khuôn: các kiểu "giá …", "nơi mua …", "cách chọn …", "so sánh …", "… cho <món hàng>" mỗi kiểu tối đa 2 từ trong cả danh sách.
 - Không chêm tiếng Anh khi có từ tiếng Việt.
-- Mỗi mục gồm "text" (từ khóa) và "basedOn" (một cụm chép NGUYÊN VĂN từ phần sản phẩm hoặc khu vực giao hàng mà từ khóa dựa vào).
-- Không tự nghĩ thuộc tính, kích thước, chất liệu không có trong sản phẩm.
+- Mỗi mục gồm "text" (từ khóa).
+- Dùng hiểu biết thật về sản phẩm của từ gốc; chỉ đưa quy cách, công dụng mà người mua thật sự hay hỏi, không ghép chữ cho đủ số.
 - Không ghi con số giá, không ghi khuyến mãi, không ghi tên công ty khác.
 - Chỉ dùng địa danh có trong khu vực giao hàng.
 - Không lặp lại từ đã có, kể cả bản không dấu. Không đưa lượt tìm kiếm.

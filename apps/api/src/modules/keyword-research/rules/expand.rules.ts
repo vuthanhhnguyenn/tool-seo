@@ -4,7 +4,7 @@ import { normKey } from '../keyword';
 import { words } from '../../../core/rules/text/normalize';
 import type { Finding, Rule } from '../../../core/rules/engine/types';
 
-export type Variant = { text: string; basedOn: string; source: KeywordSource };
+export type Variant = { text: string; source: KeywordSource };
 export type ExpandInput = {
   seed: string;
   variants: Variant[];
@@ -58,6 +58,24 @@ const PLACES = [
 const has = (text: string, phrase: string) =>
   ` ${normKey(text)} `.includes(` ${normKey(phrase)} `);
 
+// Words of a seed that say what the buyer wants to do, not which product it is.
+const INTENT_WORDS = new Set(
+  'gia mua ban si le re loai noi o dau cach nao tot nhat bao nhieu la gi cua cho'.split(
+    ' ',
+  ),
+);
+
+/** The product words of each seed ("giá màng PE" → màng, pe). */
+const topics = (seed: string): string[][] =>
+  seed
+    .split(',')
+    .map((s) => normKey(s).split(' ').filter(Boolean))
+    .map((all) => {
+      const product = all.filter((w) => !INTENT_WORDS.has(w));
+      return product.length ? product : all;
+    })
+    .filter((t) => t.length > 0);
+
 const perVariant = (
   id: string,
   check: (v: Variant, i: ExpandInput) => string | null,
@@ -75,15 +93,6 @@ const perVariant = (
 });
 
 export const expandRules: Rule<ExpandInput>[] = [
-  perVariant('KW-01', (v, i) => {
-    const base = normKey(v.basedOn);
-    const known = [...i.productFacts, ...i.deliveryAreas].some((f) =>
-      normKey(f).includes(base),
-    );
-    return base.length >= 2 && known
-      ? null
-      : `"${v.basedOn}" không có trong catalog hoặc khu vực giao hàng`;
-  }),
   perVariant('KW-02', (v) =>
     KeywordSourceSchema.safeParse(v.source).success
       ? null
@@ -123,6 +132,13 @@ export const expandRules: Rule<ExpandInput>[] = [
         !i.deliveryAreas.some((a) => has(a, p)),
     );
     return place ? `Địa danh "${place}" ngoài khu vực giao hàng` : null;
+  }),
+  // A variant must still name the product of a seed, in any order.
+  perVariant('KW-07', (v, i) => {
+    const have = new Set(normKey(v.text).split(' '));
+    return topics(i.seed).some((t) => t.every((w) => have.has(w)))
+      ? null
+      : `Lạc chủ đề: phải chứa đủ các từ của từ gốc "${i.seed}"`;
   }),
   perVariant('KW-06', (v) => {
     const length = words(v.text).length;
