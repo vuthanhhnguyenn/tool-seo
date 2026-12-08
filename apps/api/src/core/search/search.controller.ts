@@ -6,16 +6,14 @@ import { SuggestClient } from './suggest.client';
 /** The writer asks for at most six prefixes: the main keyword and four common ones. */
 const SuggestBody = z.object({
   queries: z
-    .array(
-      z.string().trim().min(1, { message: 'Từ khóa không được để trống' }),
-    )
+    .array(z.string().trim().min(1, { message: 'Từ khóa không được để trống' }))
     .min(1, { message: 'Cần ít nhất một từ khóa' })
     .max(6, { message: 'Chỉ nhận tối đa 6 từ khóa' }),
 });
 
 @Controller()
 export class SearchController {
-  constructor(private readonly client: Pick<SuggestClient, 'query'>) {}
+  constructor(private readonly client: SuggestClient) {}
 
   /**
    * Google and DuckDuckGo suggestions, merged in query order and deduplicated.

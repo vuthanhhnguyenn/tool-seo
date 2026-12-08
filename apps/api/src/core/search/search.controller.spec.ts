@@ -16,9 +16,7 @@ describe('SearchController', () => {
           }
         : { google: null, ddg: null },
     );
-    await expect(
-      c.suggest({ queries: ['màng pe'] }),
-    ).resolves.toEqual({
+    await expect(c.suggest({ queries: ['màng pe'] })).resolves.toEqual({
       suggestions: ['màng pe', 'màng pe giá', 'màng pe khổ lớn'],
     });
   });
@@ -31,22 +29,27 @@ describe('SearchController', () => {
     await expect(
       c.suggest({ queries: ['màng pe', 'băng keo'] }),
     ).resolves.toEqual({
-      suggestions: ['màng pe giá', 'màng pe mua', 'băng keo giá', 'băng keo mua'],
+      suggestions: [
+        'màng pe giá',
+        'màng pe mua',
+        'băng keo giá',
+        'băng keo mua',
+      ],
     });
   });
 
   it('still answers from the other source when one is unavailable', async () => {
     const c = controller(() => ({ google: null, ddg: ['màng pe'] }));
-    await expect(
-      c.suggest({ queries: ['màng pe'] }),
-    ).resolves.toEqual({ suggestions: ['màng pe'] });
+    await expect(c.suggest({ queries: ['màng pe'] })).resolves.toEqual({
+      suggestions: ['màng pe'],
+    });
   });
 
   it('answers with an empty list when both sources are unavailable', async () => {
     const c = controller(() => ({ google: null, ddg: null }));
-    await expect(
-      c.suggest({ queries: ['màng pe'] }),
-    ).resolves.toEqual({ suggestions: [] });
+    await expect(c.suggest({ queries: ['màng pe'] })).resolves.toEqual({
+      suggestions: [],
+    });
   });
 
   it('rejects more than six queries with 400', async () => {
