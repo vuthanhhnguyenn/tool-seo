@@ -109,7 +109,8 @@ def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str 
 def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     store = request.app.state.store
     a = views.require_article(store, article_id)
-    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes", "style")
+    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes", "style",
+            "facts", "competitor_run_id")
     copy = store.create_article({k: a[k] for k in keys}, user)
     outline = views.version_of(store, a["outline_version_id"])
     if outline:

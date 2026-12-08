@@ -77,3 +77,18 @@ def test_keyword_set_without_suggestions():
     got = build_keyword_set(a, None, [], None)
     assert [k["keyword"] for k in got["longTail"]] == ["Thùng carton 5 lớp có bền không?"]
     assert got["longTail"][0] == {"keyword": "Thùng carton 5 lớp có bền không?", "source": "paa", "volume": None}
+
+
+def test_long_tail_needs_every_product_word():
+    def kept(focus, *phrases):
+        a = article(focus_keyword=focus)
+        return [k["keyword"] for k in build_keyword_set(a, None, list(phrases), None)["longTail"]]
+
+    assert kept(
+        "màng pe",
+        "giá màng pe quấn pallet",
+        "màng co pof bọc thực phẩm",
+        "cách chọn màng bọc hàng",
+    ) == ["giá màng pe quấn pallet"]
+    # Từ chỉ ý định ("giá") không bắt buộc phải có trong cụm.
+    assert kept("giá màng pe", "mua màng pe ở đâu") == ["mua màng pe ở đâu"]

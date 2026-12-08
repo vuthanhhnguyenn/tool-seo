@@ -25,3 +25,13 @@ def test_facts_saved_and_returned(client):
     assert client.put("/writing/articles/999/facts", json={"facts": "x"}, headers=HEADERS).status_code == 404
     assert client.put(f"/writing/articles/{made['id']}/facts", json={"facts": "x" * 2001},
                       headers=HEADERS).status_code == 422
+
+
+def test_duplicate_keeps_facts_and_competitor_run(client):
+    made = client.post(
+        "/writing/articles",
+        json={"focusKeyword": "thùng carton", "groupId": 36, "facts": "Giao trong 2 ngày", "competitorRunId": 7},
+        headers=HEADERS,
+    ).json()
+    copy = client.post(f"/writing/articles/{made['id']}/duplicate", headers=HEADERS).json()
+    assert (copy["facts"], copy["competitorRunId"]) == ("Giao trong 2 ngày", 7)

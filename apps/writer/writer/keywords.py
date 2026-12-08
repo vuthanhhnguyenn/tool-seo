@@ -6,8 +6,8 @@ import unicodedata
 LONG_TAIL_LIMIT = 15
 LSI_LIMIT = 20
 SEMANTIC_LIMIT = 18
-# Từ ngắn hơn dễ khớp nhầm, không dùng để so.
-MIN_WORD = 3
+# Từ chỉ ý định, không phải tên sản phẩm. Giống luật KW-07 của nghiên cứu từ khóa.
+INTENT_WORDS = set("gia mua ban si le re loai noi o dau cach nao tot nhat bao nhieu la gi cua cho".split())
 
 # Câu hỏi cụ thể: bắt đầu bằng một trong các cụm này hoặc kết thúc bằng dấu hỏi.
 QUESTION_STARTS = (
@@ -36,13 +36,14 @@ def _is_long_tail(phrase: str) -> bool:
     return len(phrase.split()) >= 4 or _is_question(phrase)
 
 
-def _focus_words(focus: str) -> list[str]:
-    return [w for w in dict.fromkeys(re.findall(r"[a-z0-9]+", deaccent(focus))) if len(w) >= MIN_WORD]
+def _product_words(focus: str) -> set[str]:
+    """Các từ sản phẩm của từ khóa chính ("giá màng PE" → mang, pe)."""
+    words = set(_key(focus).split())
+    return words - INTENT_WORDS or words
 
 
-def _has_focus_word(phrase: str, focus_words: list[str]) -> bool:
-    tokens = set(re.findall(r"[a-z0-9]+", deaccent(phrase)))
-    return any(word in tokens for word in focus_words)
+def _on_topic(phrase: str, product_words: set[str]) -> bool:
+    return product_words <= set(_key(phrase).split())
 
 
 def _pack_items(pack: dict | None, kind: str, limit: int) -> list[dict]:
@@ -58,7 +59,7 @@ def _pack_items(pack: dict | None, kind: str, limit: int) -> list[dict]:
 
 def build_keyword_set(article: dict, report: dict | None, suggestions: list[str], pack: dict | None) -> dict:
     """Dựng bộ từ khóa: long-tail từ PAA, gợi ý tìm kiếm và từ khóa đối thủ; LSI và ngữ nghĩa từ pack đã tick."""
-    focus = _focus_words(article["focus_keyword"])
+    focus = _product_words(article["focus_keyword"])
     candidates: list[tuple[str, str, int | None]] = [
         *((question, "paa", None) for question in article.get("questions", [])),
         *((s, "suggest", None) for s in suggestions or []),
@@ -67,7 +68,7 @@ def build_keyword_set(article: dict, report: dict | None, suggestions: list[str]
     merged: dict[str, dict] = {}
     for keyword, source, volume in candidates:
         text = " ".join(keyword.split())
-        if not text or not _is_long_tail(text) or not _has_focus_word(text, focus):
+        if not text or not _is_long_tail(text) or not _on_topic(text, focus):
             continue
         entry = merged.setdefault(_key(text), {"keyword": text, "volume": volume, "origins": []})
         if source not in entry["origins"]:
