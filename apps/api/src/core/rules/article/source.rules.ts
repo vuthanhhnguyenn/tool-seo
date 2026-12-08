@@ -1,4 +1,5 @@
-// Rules that compare article text with its assigned sources (spec §7 and §8 bước 11).
+// Rules that compare the article with the facts the user allowed and the
+// reference catalog (spec §4 and §7). No per-section sources anymore.
 import type { RuleConfig } from '../config/rule-config';
 import type { Finding, Level, Rule } from '../engine/types';
 import {
@@ -6,10 +7,11 @@ import {
   nfc,
   normalizeNumbers,
   sentences,
-  words,
 } from '../text/normalize';
-import { parts } from './article.type';
+import { fullText } from './article.type';
 import type { ArticleCheckInput } from './structure.rules';
+
+export type { ArticleCheckInput };
 
 type Out = { quote?: string; message: string };
 const rule = (
@@ -25,167 +27,148 @@ const rule = (
 });
 
 const short = (s: string) => s.trim().split(/\s+/).slice(0, 20).join(' ');
-const norm = (s: string) =>
-  words(s)
-    .map((w) => w.toLowerCase())
-    .join(' ');
-const COPY_RUN = 8;
+const FACTS_LABEL = 'Thông tin của Hupuna cho bài này';
 
-/** A listed phrase may appear only if the sources assigned to that part say it too. */
-const needsSource = (
+/** A listed phrase may appear only if the user's facts or the reference catalog say it too. */
+const needsBacking = (
   id: string,
   level: Level,
   pick: (c: RuleConfig) => string[],
   message: string,
 ) =>
-  rule(id, level, ({ draft, outline, sources }, cfg) =>
-    parts(draft, outline).flatMap((p) => {
-      const allowed = sources
-        .filter((s) => p.sourceIds.includes(s.id))
-        .map((s) => s.text)
-        .join('\n');
-      return sentences(p.text).flatMap((sentence) =>
-        pick(cfg)
-          .filter(
-            (x) => containsPhrase(sentence, x) && !containsPhrase(allowed, x),
-          )
-          .map((x) => ({
-            quote: short(sentence),
-            message: `${message}: "${x}"`,
-          })),
-      );
-    }),
-  );
+  rule(id, level, ({ draft, facts, catalogText }, cfg) => {
+    const allowed = `${facts}\n${catalogText}`;
+    return sentences(fullText(draft)).flatMap((sentence) =>
+      pick(cfg)
+        .filter(
+          (x) => containsPhrase(sentence, x) && !containsPhrase(allowed, x),
+        )
+        .map((x) => ({
+          quote: short(sentence),
+          message: `${message}: "${x}"`,
+        })),
+    );
+  });
 
-/** Sentences of each part, each marked when a valid claim backs it. */
-function cited({ draft, outline, sources }: ArticleCheckInput) {
-  return parts(draft, outline).map((p) => ({
-    heading: p.heading,
-    sentences: sentences(p.text).map((text) => ({
-      text,
-      backed: (draft.claims ?? []).some(
-        (c) =>
-          norm(c.sentence) === norm(text) &&
-          p.sourceIds.includes(c.sourceId) &&
-          sources.some((s) => s.id === c.sourceId),
-      ),
-    })),
-  }));
+/** Money in the text: a number with a currency, or a number right after the word "giá". */
+const MONEY =
+  /(\d+(?:[.,]\d+)*)\s*(đ|đồng|vnđ|vnd|k|nghìn|triệu)(?![\p{L}])/giu;
+const PRICE_AFTER_GIA =
+  /(?<![\p{L}\p{N}])giá(?![\p{L}])\s*[:-]?\s*(\d+(?:[.,]\d+)*)(?!\s*%)/giu;
+
+function moneyValues(text: string): { value: string; index: number }[] {
+  const out: { value: string; index: number }[] = [];
+  for (const m of nfc(text).matchAll(MONEY)) {
+    const value = normalizeNumbers(m[0])[0];
+    if (value) out.push({ value, index: m.index ?? 0 });
+  }
+  for (const m of nfc(text).matchAll(PRICE_AFTER_GIA)) {
+    const value = normalizeNumbers(m[1])[0];
+    if (value) out.push({ value, index: m.index ?? 0 });
+  }
+  return out;
+}
+
+/** A number with a physical unit, in canonical form ("5 mm" -> "5mm", "17 micron" -> "17µm"). */
+const SPEC_UNIT =
+  /(\d+(?:[.,]\d+)*)\s*(m2|micron|micromet|micrômet|mic|µm|μm|um|mm|cm|dm|km|kg|gram|gr|mg|gsm|g|lớp|cuộn|tấn|lít|m)(?![\p{L}])/giu;
+const UNIT_ALIAS: Record<string, string> = {
+  micron: 'µm',
+  micromet: 'µm',
+  micrômet: 'µm',
+  µm: 'µm',
+  μm: 'µm',
+  um: 'µm',
+};
+
+function specTokens(text: string): string[] {
+  const out: string[] = [];
+  for (const m of nfc(text).matchAll(SPEC_UNIT)) {
+    let n = m[1];
+    n = /^\d{1,3}(\.\d{3})+$/.test(n)
+      ? n.replace(/\./g, '')
+      : n.replace(',', '.');
+    const unit = UNIT_ALIAS[m[2].toLowerCase()] ?? m[2].toLowerCase();
+    out.push(n + unit);
+  }
+  return out;
 }
 
 export const sourceRules: Rule<ArticleCheckInput>[] = [
-  needsSource(
+  needsBacking(
     'G-01',
     'H',
     (c) => c.commitments,
-    'Cam kết hoặc chứng nhận không có trong nguồn',
+    `Cam kết hoặc chính sách không có trong "${FACTS_LABEL}"`,
   ),
-  needsSource(
+  needsBacking(
     'WR-29',
-    'H',
+    'W',
     (c) => c.safetyClaims,
-    'Tuyên bố an toàn, y tế, môi trường không có trong nguồn',
+    'Tuyên bố an toàn, y tế, môi trường không có trong thông tin hay catalog',
   ),
-  needsSource(
+  needsBacking(
     'WR-21',
-    'H',
+    'W',
     (c) => c.storyClaims,
-    'Chuyện khách hàng hoặc thử nghiệm không có trong nguồn',
+    'Chuyện khách hàng hoặc thử nghiệm không có trong thông tin hay catalog',
   ),
-  needsSource('WR-26', 'B', (c) => c.estimates, 'Ước đoán thay dữ liệu'),
-  rule('G-02', 'H', ({ draft, sources }) => {
-    const known = new Set(sources.map((s) => s.id));
-    const used = [
-      ...draft.sections.flatMap((s) => s.sourceIds),
-      ...(draft.claims ?? []).map((c) => c.sourceId),
-    ];
-    return [...new Set(used)]
-      .filter((id) => !known.has(id))
-      .map((id) => ({ quote: id, message: `Nguồn "${id}" không tồn tại` }));
-  }),
-  rule('G-10', 'H', ({ draft, outline, sources }) => {
-    const open = new Set(
-      sources
-        .filter((s) => !s.confidential)
-        .flatMap((s) => normalizeNumbers(s.text)),
-    );
-    const secret = sources.filter((s) => s.confidential);
-    const copied = (sentence: string) => {
-      const w = norm(sentence).split(' ');
-      return secret.some((s) => {
-        const hay = ` ${norm(s.text)} `;
-        return w.some(
-          (_x, i) =>
-            i + COPY_RUN <= w.length &&
-            hay.includes(` ${w.slice(i, i + COPY_RUN).join(' ')} `),
-        );
-      });
-    };
-    const leaked = (sentence: string) =>
-      normalizeNumbers(sentence).some(
-        (n) =>
-          !open.has(n) &&
-          secret.some((s) => normalizeNumbers(s.text).includes(n)),
-      );
-    return parts(draft, outline).flatMap((p) =>
-      sentences(p.text)
-        .filter((x) => copied(x) || leaked(x))
-        .map((x) => ({
-          quote: short(x),
-          message: 'Lấy từ tài liệu gắn nhãn nội bộ',
-        })),
-    );
-  }),
-  rule('WR-20', 'B', ({ draft, outline, sources }) => {
-    const all = new Set(sources.flatMap((s) => normalizeNumbers(s.text)));
-    return parts(draft, outline).flatMap((p) =>
-      sentences(p.text)
-        .filter((s) => normalizeNumbers(s).some((n) => !all.has(n)))
-        .map((s) => ({
+  needsBacking('WR-26', 'W', (c) => c.estimates, 'Ước đoán thay dữ liệu'),
+  rule('WR-60', 'H', ({ draft, facts }) => {
+    const allowed = new Set(normalizeNumbers(facts));
+    const out: Out[] = [];
+    for (const s of sentences(fullText(draft))) {
+      for (const { value } of moneyValues(s)) {
+        const bare = value.replace(/[^\d.]/g, '');
+        if (allowed.has(value) || (bare && allowed.has(bare))) continue;
+        out.push({
           quote: short(s),
-          message: 'Câu có số liệu không có nguồn, cần người duyệt',
-        })),
-    );
+          message: `Giá không có trong "${FACTS_LABEL}": "${value}"`,
+        });
+        break;
+      }
+    }
+    return out;
   }),
-  rule('WR-22', 'B', (i) => {
-    const all = cited(i).flatMap((p) => p.sentences);
-    const unbacked = all
-      .filter((s) => normalizeNumbers(s.text).length > 0 && !s.backed)
-      .map((s) => ({
-        quote: short(s.text),
-        message: 'Câu có dữ kiện chưa kèm id nguồn hợp lệ',
-      }));
-    const stray = (i.draft.claims ?? [])
-      .filter((c) => !all.some((s) => norm(s.text) === norm(c.sentence)))
-      .map((c) => ({
-        quote: short(c.sentence),
-        message: 'Dẫn nguồn cho câu không có trong bài',
-      }));
-    return [...unbacked, ...stray];
+  rule('WR-61', 'H', ({ draft, facts }, cfg) => {
+    const out: Out[] = [];
+    for (const s of sentences(fullText(draft))) {
+      const low = nfc(s).toLowerCase();
+      if (!low.includes('hupuna')) continue;
+      const hits = new Set<string>();
+      const scale =
+        /\d+(?:[.,]\d+)*\s*(?:năm|khách hàng|khách|nhân viên)/iu.exec(low);
+      if (scale) hits.add(scale[0].trim());
+      for (const w of ['kho', 'nhà máy', 'chứng nhận'])
+        if (containsPhrase(low, w)) hits.add(w);
+      for (const p of cfg.superlatives) if (containsPhrase(low, p)) hits.add(p);
+      for (const h of hits)
+        if (!containsPhrase(facts, h))
+          out.push({
+            quote: short(s),
+            message: `Tuyên bố về Hupuna không có trong "${FACTS_LABEL}": "${h}"`,
+          });
+    }
+    return out;
   }),
-  rule('WR-15', 'B', (i) =>
-    cited(i)
-      .filter(
-        (p) => p.heading !== 'mở bài' && !p.sentences.some((s) => s.backed),
-      )
-      .map((p) => ({
-        quote: p.heading,
-        message: 'Mục không có chi tiết nào lấy từ nguồn',
-      })),
-  ),
-  rule('WR-37', 'B', (i, cfg) =>
-    cited(i).flatMap((p) =>
-      p.sentences
-        .filter((s) => !s.backed)
-        .flatMap((s) =>
-          cfg.dataOnly
-            .filter((x) => containsPhrase(nfc(s.text), x))
-            .slice(0, 1)
-            .map((x) => ({
-              quote: short(s.text),
-              message: `"${x}" chỉ dùng khi cùng câu có dữ kiện từ nguồn`,
-            })),
-        ),
-    ),
-  ),
+  rule('WR-62', 'W', ({ draft, facts, catalogText }) => {
+    const allowed = new Set([
+      ...normalizeNumbers(facts),
+      ...specTokens(facts),
+      ...normalizeNumbers(catalogText),
+      ...specTokens(catalogText),
+    ]);
+    const out: Out[] = [];
+    for (const s of sentences(fullText(draft))) {
+      const tokens = specTokens(s).filter((t) => !allowed.has(t));
+      if (tokens.length === 0) continue;
+      out.push({
+        quote: short(s),
+        message: `Thông số cần người duyệt kiểm (không có trong catalog tham khảo): ${tokens
+          .map((t) => `"${t}"`)
+          .join(', ')}`,
+      });
+    }
+    return out;
+  }),
 ];

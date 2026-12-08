@@ -3,18 +3,19 @@ import type { RuleConfig } from '../config/rule-config';
 import type { Finding, Level, Rule } from '../engine/types';
 import { containsPhrase, nfc, sentences, words } from '../text/normalize';
 import { type ArticleDraft, paragraphs } from './article.type';
+import type { ArticleCheckInput } from './structure.rules';
 
 type Out = { quote?: string; message: string };
 const rule = (
   id: string,
   level: Level,
   check: (a: ArticleDraft, cfg: RuleConfig) => Out[],
-): Rule<ArticleDraft> => ({
+): Rule<ArticleCheckInput> => ({
   id,
   level,
   enforce: ['C'],
-  check: (a, cfg): Finding[] =>
-    check(a, cfg).map((f) => ({ ruleId: id, level, ...f })),
+  check: (i, cfg): Finding[] =>
+    check(i.draft, cfg).map((f) => ({ ruleId: id, level, ...f })),
 });
 
 const short = (s: string) => s.trim().split(/\s+/).slice(0, 20).join(' ');
@@ -59,13 +60,13 @@ function shortLists(text: string): string[] {
   return out;
 }
 
-export const styleRules: Rule<ArticleDraft>[] = [
-  rule('WR-07', 'B', (a) =>
+export const styleRules: Rule<ArticleCheckInput>[] = [
+  rule('WR-07', 'W', (a) =>
     blocksOf(a)
       .flatMap(shortLists)
       .map((s) => ({ quote: short(s), message: SHORT_LIST })),
   ),
-  rule('WR-12', 'B', (a) =>
+  rule('WR-12', 'W', (a) =>
     blocksOf(a)
       .map((t) => sentences(t)[0] ?? '')
       .filter((s) => s.endsWith('?'))
@@ -76,13 +77,14 @@ export const styleRules: Rule<ArticleDraft>[] = [
   ),
   phrases(
     'WR-28',
-    'B',
+    'W',
     (c) => c.competitorComparisons,
     'So sánh với hàng hoặc đơn vị khác',
   ),
-  phrases('WR-44', 'B', (c) => c.closingLines, 'Dòng chốt lặp ý'),
-  phrases('G-10', 'H', (c) => c.internalTerms, 'Thông tin nội bộ'),
-  rule('G-11', 'B', (a) =>
+  phrases('WR-44', 'W', (c) => c.closingLines, 'Dòng chốt lặp ý'),
+  // Was G-10, which two different rules shared; the internal-terms one keeps the meaning at H (spec §7).
+  phrases('G-20', 'H', (c) => c.internalTerms, 'Thông tin nội bộ'),
+  rule('G-11', 'W', (a) =>
     allSentences(a)
       .filter((s) => words(s).length >= 6 && !VIETNAMESE.test(nfc(s)))
       .map((s) => ({
@@ -90,7 +92,7 @@ export const styleRules: Rule<ArticleDraft>[] = [
         message: 'Câu không có dấu tiếng Việt',
       })),
   ),
-  rule('G-19', 'B', (a, cfg) => {
+  rule('G-19', 'W', (a, cfg) => {
     // English in parentheses is allowed as a gloss.
     const text = paragraphs(a)
       .join('\n')

@@ -1,4 +1,4 @@
-// Code-checked writing rules (spec §8, bước 11, groups C, D, E, G) plus G-09 and G-16.
+// Code-checked writing rules (spec §7, groups C, D, E, G) plus G-09 and G-16.
 import type { RuleConfig } from '../config/rule-config';
 import type { Finding, Level, Rule } from '../engine/types';
 import {
@@ -8,7 +8,8 @@ import {
   sentences,
   words,
 } from '../text/normalize';
-import { type ArticleDraft, fullText, paragraphs } from './article.type';
+import { fullText, paragraphs } from './article.type';
+import type { ArticleCheckInput } from './structure.rules';
 
 const MAX_QUOTE_WORDS = 20;
 
@@ -28,17 +29,21 @@ const short = (s: string) =>
   s.trim().split(/\s+/).slice(0, MAX_QUOTE_WORDS).join(' ');
 
 type Check = (
-  a: ArticleDraft,
+  i: ArticleCheckInput,
   cfg: RuleConfig,
   text: string,
 ) => { quote?: string; message: string }[];
 
-const rule = (id: string, level: Level, check: Check): Rule<ArticleDraft> => ({
+const rule = (
+  id: string,
+  level: Level,
+  check: Check,
+): Rule<ArticleCheckInput> => ({
   id,
   level,
   enforce: ['C'],
-  check: (a, cfg): Finding[] =>
-    check(a, cfg, fullText(a)).map((f) => ({ ruleId: id, level, ...f })),
+  check: (i, cfg): Finding[] =>
+    check(i, cfg, fullText(i.draft)).map((f) => ({ ruleId: id, level, ...f })),
 });
 
 /** One finding per listed phrase found in the text. */
@@ -48,12 +53,12 @@ const phraseRule = (
   pick: (c: RuleConfig) => string[],
   message: string,
 ) =>
-  rule(id, level, (_a, cfg, text) =>
+  rule(id, level, (_i, cfg, text) =>
     pick(cfg).flatMap((p) =>
       findPhrase(text, p)
         .slice(0, 1)
-        .map((i) => ({
-          quote: quoteAt(text, i),
+        .map((idx) => ({
+          quote: quoteAt(text, idx),
           message: `${message}: "${p}"`,
         })),
     ),
@@ -66,8 +71,8 @@ function sentenceStarts(text: string): string[] {
   return sentences(text).map((s) => s.toLowerCase());
 }
 
-export const surfaceRules: Rule<ArticleDraft>[] = [
-  rule('WR-04', 'H', (_a, _c, text) => {
+export const surfaceRules: Rule<ArticleCheckInput>[] = [
+  rule('WR-04', 'W', (_i, _c, text) => {
     const out: { quote?: string; message: string }[] = [];
     const m = PICTO.exec(text);
     if (m)
@@ -81,13 +86,13 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
   }),
   phraseRule(
     'WR-05',
-    'H',
+    'W',
     (c) => c.selfReference,
     'Câu nói về chính bài viết hoặc phần thừa',
   ),
-  rule('WR-06', 'B', (_a, _c, text) => {
+  rule('WR-06', 'W', (i, _c, text) => {
     const out: { quote?: string; message: string }[] = [];
-    for (const p of paragraphs(_a)) {
+    for (const p of paragraphs(i.draft)) {
       if ((p.match(/\*\*[^*]+\*\*|<strong>/g) ?? []).length > 1)
         out.push({ quote: short(p), message: 'In đậm quá 1 cụm trong đoạn' });
     }
@@ -99,23 +104,23 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
       });
     return out;
   }),
-  rule('WR-08', 'B', (a, cfg, text) => {
+  rule('WR-08', 'W', (i, cfg, text) => {
     const out = cfg.banned.flatMap((p) =>
       findPhrase(text, p)
         .slice(0, 1)
-        .map((i) => ({
-          quote: quoteAt(text, i),
+        .map((idx) => ({
+          quote: quoteAt(text, idx),
           message: `Cụm sáo rỗng: "${p}"`,
         })),
     );
-    const first = paragraphs(a)[0] ?? '';
+    const first = paragraphs(i.draft)[0] ?? '';
     for (const p of cfg.openingOnly) {
       if (nfc(first).toLowerCase().startsWith(nfc(p).toLowerCase()))
         out.push({ quote: short(first), message: `Mở bài sáo: "${p}"` });
     }
     return out;
   }),
-  rule('WR-09', 'B', (_a, _c, text) => {
+  rule('WR-09', 'W', (_i, _c, text) => {
     const m = /[—–]|(?<=\p{L}) - (?=\p{L})/u.exec(text);
     return m
       ? [
@@ -126,7 +131,7 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
         ]
       : [];
   }),
-  rule('WR-10', 'B', (_a, cfg, text) => {
+  rule('WR-10', 'W', (_i, cfg, text) => {
     const hits = cfg.contrasts.flatMap((p) => findPhrase(text, p));
     return hits.length > 1
       ? [
@@ -137,79 +142,41 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
         ]
       : [];
   }),
-  rule('WR-13', 'B', (_a, _c, text) => {
-    const lens = sentences(text).map((s) => words(s).length);
-    for (let i = 0; i + 4 <= lens.length; i++) {
-      const win = lens.slice(i, i + 4);
-      const mean = win.reduce((x, y) => x + y, 0) / 4;
-      if (win.every((l) => Math.abs(l - mean) <= mean * 0.2)) {
-        return [
-          {
-            quote: short(sentences(text)[i]),
-            message: '4 câu liền nhau dài gần bằng nhau',
-          },
-        ];
-      }
-    }
-    return [];
-  }),
-  rule('WR-14', 'H', (_a, cfg, text) => {
-    const out = cfg.superlatives.flatMap((p) =>
+  rule('WR-14', 'W', (_i, cfg, text) =>
+    cfg.superlatives.flatMap((p) =>
       findPhrase(text, p)
         .slice(0, 1)
-        .map((i) => ({
-          quote: quoteAt(text, i),
+        .map((idx) => ({
+          quote: quoteAt(text, idx),
           message: `Từ tuyệt đối không có chứng minh: "${p}"`,
         })),
-    );
-    const t = nfc(text).toLowerCase();
-    for (const i of findPhrase(t, 'nhất')) {
-      const window = t.slice(Math.max(0, i - 12), i + 16);
-      if (cfg.superlativeAllow.some((ok) => containsPhrase(window, ok)))
-        continue;
-      if (
-        cfg.superlatives.some(
-          (p) => p.includes('nhất') && containsPhrase(window, p),
-        )
-      )
-        continue;
-      out.push({
-        quote: quoteAt(text, i),
-        message: 'Dạng so sánh nhất không có chứng minh',
-      });
-    }
-    return out;
-  }),
-  rule('WR-16', 'B', (_a, _c, text) =>
+    ),
+  ),
+  rule('WR-16', 'W', (_i, _c, text) =>
     SELF.flatMap((p) =>
       findPhrase(text, p)
         .slice(0, 1)
-        .map((i) => ({
-          quote: quoteAt(text, i),
+        .map((idx) => ({
+          quote: quoteAt(text, idx),
           message: `Sai xưng hô "${p}": xưng Hupuna, gọi bạn`,
         })),
     ),
   ),
-  rule('WR-17', 'B', (a, _c, text) => {
-    const all = words(text);
-    const kw = words(a.focusKeyword).length;
-    const occ = findPhrase(text, a.focusKeyword).length;
+  // Onpage checklist (CLAUDE.md): the keyword must open and close the article. Blocks at H.
+  rule('WR-17', 'H', (i, _c, text) => {
     const out: { message: string }[] = [];
-    if (!containsPhrase(all.slice(0, 100).join(' '), a.focusKeyword))
+    if (
+      !containsPhrase(words(text).slice(0, 100).join(' '), i.draft.focusKeyword)
+    )
       out.push({ message: 'Từ khóa chính không có trong 100 từ đầu' });
-    const last = paragraphs(a).at(-1) ?? '';
-    if (!containsPhrase(last, a.focusKeyword))
+    const last = paragraphs(i.draft).at(-1) ?? '';
+    if (!containsPhrase(last, i.draft.focusKeyword))
       out.push({ message: 'Từ khóa chính không có trong đoạn cuối' });
-    const density = all.length ? (occ * kw * 100) / all.length : 0;
-    if (density < 0.5 || density > 1.5)
-      out.push({
-        message: `Mật độ từ khóa ${density.toFixed(2)}%, cần 0.5–1.5%`,
-      });
     return out;
   }),
-  rule('WR-23', 'B', (a) => {
+  rule('WR-23', 'W', (i) => {
     const out: { quote?: string; message: string }[] = [];
-    for (const p of paragraphs(a)) {
+    for (const p of paragraphs(i.draft)) {
       const ss = sentences(p);
       if (ss.length > 4)
         out.push({
@@ -222,8 +189,8 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
     }
     return out;
   }),
-  phraseRule('WR-27', 'B', (c) => c.vagueAuthority, 'Viện dẫn mơ hồ'),
-  rule('WR-31', 'H', (_a, _c, text) => {
+  phraseRule('WR-27', 'W', (c) => c.vagueAuthority, 'Viện dẫn mơ hồ'),
+  rule('WR-31', 'H', (_i, _c, text) => {
     const m = /https?:\/\/|www\.|\b[\w-]+\.(?:vn|com|net|org)\b/i.exec(text);
     return m
       ? [
@@ -234,7 +201,7 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
         ]
       : [];
   }),
-  rule('WR-34', 'B', (_a, cfg, text) => {
+  rule('WR-34', 'W', (_i, cfg, text) => {
     const starts = sentenceStarts(text);
     const conn = cfg.connectors.map((c) => nfc(c).toLowerCase());
     const opener = (s: string) =>
@@ -248,10 +215,10 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
           message: `Từ nối "${c}" mở câu ${n} lần, tối đa 1`,
         });
     }
-    for (let i = 1; i < starts.length; i++) {
-      if (opener(starts[i]) && opener(starts[i - 1]))
+    for (let idx = 1; idx < starts.length; idx++) {
+      if (opener(starts[idx]) && opener(starts[idx - 1]))
         out.push({
-          quote: short(starts[i]),
+          quote: short(starts[idx]),
           message: 'Hai câu liền nhau cùng mở bằng từ nối',
         });
     }
@@ -259,67 +226,67 @@ export const surfaceRules: Rule<ArticleDraft>[] = [
   }),
   phraseRule(
     'WR-35',
-    'B',
+    'W',
     (c) => c.structures.filter((s) => s !== 'từ a đến z'),
     'Né "là/có" bằng cụm dài',
   ),
-  phraseRule('WR-38', 'B', () => ['từ a đến z'], 'Khoảng giả'),
-  rule('WR-39', 'B', (_a, _c, text) => {
+  phraseRule('WR-38', 'W', () => ['từ a đến z'], 'Khoảng giả'),
+  rule('WR-39', 'W', (_i, _c, text) => {
     const firsts = sentences(text).map((s) => words(s)[0]?.toLowerCase() ?? '');
-    for (let i = 2; i < firsts.length; i++) {
+    for (let idx = 2; idx < firsts.length; idx++) {
       if (
-        firsts[i] &&
-        firsts[i] === firsts[i - 1] &&
-        firsts[i] === firsts[i - 2]
+        firsts[idx] &&
+        firsts[idx] === firsts[idx - 1] &&
+        firsts[idx] === firsts[idx - 2]
       ) {
         return [
           {
-            quote: short(sentences(text)[i]),
-            message: `3 câu liền nhau cùng mở bằng "${firsts[i]}"`,
+            quote: short(sentences(text)[idx]),
+            message: `3 câu liền nhau cùng mở bằng "${firsts[idx]}"`,
           },
         ];
       }
     }
     return [];
   }),
-  phraseRule('WR-41', 'H', (c) => c.chatbot, 'Dư âm chatbot'),
-  phraseRule('WR-45', 'B', (c) => c.philosophy, 'Câu triết lý giả'),
-  phraseRule('WR-48', 'B', (c) => c.inflation, 'Phóng đại ý nghĩa'),
-  rule('WR-49', 'B', (a) =>
-    a.sections.flatMap((s) =>
-      (a.secondary[s.heading] ?? [])
+  phraseRule('WR-41', 'W', (c) => c.chatbot, 'Dư âm chatbot'),
+  phraseRule('WR-45', 'W', (c) => c.philosophy, 'Câu triết lý giả'),
+  phraseRule('WR-48', 'W', (c) => c.inflation, 'Phóng đại ý nghĩa'),
+  rule('WR-49', 'W', (i) =>
+    i.draft.sections.flatMap((s) =>
+      (i.draft.secondary[s.heading] ?? [])
         .filter((k) => !containsPhrase(s.text, k))
         .map((k) => ({
           message: `Mục "${s.heading}" thiếu từ khóa phụ "${k}"`,
         })),
     ),
   ),
-  rule('WR-50', 'B', (a) => {
-    const kws = [a.focusKeyword, ...Object.values(a.secondary).flat()];
-    return paragraphs(a).flatMap((p) =>
-      kws
-        .filter((k) => findPhrase(p, k).length > 2)
-        .map((k) => ({
-          quote: short(p),
-          message: `"${k}" lặp quá 2 lần trong một đoạn`,
-        })),
-    );
+  // Density split out of WR-17: advice, never a block (spec §7).
+  rule('WR-65', 'W', (i, _c, text) => {
+    const all = words(text);
+    const kw = words(i.draft.focusKeyword).length;
+    const occ = findPhrase(text, i.draft.focusKeyword).length;
+    const density = all.length ? (occ * kw * 100) / all.length : 0;
+    return density < 0.5 || density > 1.5
+      ? [{ message: `Mật độ từ khóa ${density.toFixed(2)}%, cần 0.5–1.5%` }]
+      : [];
   }),
-  rule('G-09', 'H', (_a, cfg, text) =>
+  rule('G-09', 'H', (_i, cfg, text) =>
     cfg.competitors.flatMap((n) =>
       findPhrase(text, n)
         .slice(0, 1)
-        .map((i) => ({
-          quote: quoteAt(text, i),
+        .map((idx) => ({
+          quote: quoteAt(text, idx),
           message: `Có tên đối thủ "${n}"`,
         })),
     ),
   ),
-  rule('G-16', 'H', (_a, _c, text) => {
+  rule('G-16', 'H', (i, _c, text) => {
     const m = /(?:\+84|\b0)(?:[\s.]?\d){9,10}\b|[\w.+-]+@[\w-]+\.[\w.]+/u.exec(
       text,
     );
-    return m
+    // The company's own contact channels are allowed when the facts carry them.
+    return m && !containsPhrase(i.facts, m[0])
       ? [
           {
             quote: quoteAt(text, m.index),
