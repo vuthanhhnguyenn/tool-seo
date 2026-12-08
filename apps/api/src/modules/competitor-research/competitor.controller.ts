@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -169,6 +170,11 @@ export class CompetitorController {
   @Get('runs/:id')
   detail(@Param('id', ParseIntPipe) id: number) {
     return this.service.detail(id);
+  }
+
+  @Delete('runs/:id')
+  deleteRun(@Param('id', ParseIntPipe) id: number) {
+    return this.service.deleteRun(id);
   }
 
   @Get('runs/:id/report')
