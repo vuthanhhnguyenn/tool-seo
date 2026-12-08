@@ -31,7 +31,7 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 | Trang đối thủ | Heading, độ dài, nội dung bài top | Fetch + parse HTML trang công khai |
 | Google Keyword Planner | Lượt tìm ước tính (dạng khoảng) | Người dùng upload file CSV, không bắt buộc |
 | Folder chung (chưa làm, spec riêng) | File, tài liệu nội bộ team đẩy vào để tool tham khảo | Đọc thư mục dùng chung |
-| LLM API (hiện dùng Claude Haiku 5.5 qua hhtechapi; adapter để đổi provider) | Lọc, phân cụm, phân tích đối thủ, dàn ý, viết, biên tập | API key qua env. Viết lớp adapter để đổi provider dễ |
+| LLM API (hiện dùng OpenCode Go, model chọn theo tác vụ; adapter để đổi provider) | Lọc, phân cụm, phân tích đối thủ, dàn ý, viết, biên tập | API key qua env. Viết lớp adapter để đổi provider dễ |
 
 Không scrape trang kết quả Google trực tiếp (vi phạm ToS, bị chặn). Luôn đi qua SERP API. Ngoại lệ duy nhất (chốt 2026-12-05, chấp nhận rủi ro bị chặn): endpoint gợi ý tìm kiếm của Google và DuckDuckGo, gọi qua `apps/api/src/core/search/suggest.client.ts`.
 Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
@@ -59,8 +59,8 @@ Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
 8. **Dữ liệu Google cho bài**: dùng lại cache bước 4 nếu có, không thì gọi SERP API. Xác định kiểu bài (blog hay trang sản phẩm) từ dạng trang top. PAA/related thành từ khóa phụ.
 9. **Đọc đối thủ**: fetch 5 bài top, lấy heading, độ dài. AI tìm: ý bài nào cũng có (bắt buộc), ý chưa ai có (cơ hội), chỗ đối thủ sai.
 10. **Dàn ý** (duyệt tùy chọn): AI đề xuất title, meta description, H2/H3, từ khóa phụ cho từng mục, điểm khác biệt. AI tự soát đủ ý bắt buộc từ bước 9. Trả 3 phương án title.
-11. **Viết bài**: AI viết từng mục theo dàn ý, mỗi lần gửi kèm đúng phần thông số sản phẩm liên quan. Sau đó một lượt AI biên tập: đối chiếu thông số với catalog, đánh dấu câu có số liệu không nguồn, thống nhất giọng văn.
-12. **Kiểm tra onpage**: rule engine (code, không phải AI) chấm checklist bên dưới. Mục fail thì gửi AI viết lại riêng mục đó. AI viết thêm FAQ (từ PAA) và alt ảnh.
+11. **Viết bài**: AI viết các mục song song theo dàn ý, mỗi mục chỉ nhận phạm vi của nó. Viết xong, code chấm rule ngay, rồi một lượt AI rà cả bài (lặp ý, lạc đề, dài dòng, mâu thuẫn, thiếu ý) đưa ra đề xuất để người dùng nhận hoặc bỏ.
+12. **Kiểm tra onpage**: rule engine (code, không phải AI) chấm checklist bên dưới. Mức H chặn duyệt (người dùng cho qua được, kèm lý do), mức W là gợi ý. Người dùng bấm "AI sửa" thì AI đề xuất sửa riêng đoạn lỗi. AI viết thêm FAQ (từ PAA) và alt ảnh. AI chấm kỹ (judge) chỉ chạy khi người dùng bấm.
 13. **Duyệt và xuất** (BẮT BUỘC có người duyệt): người dùng sửa, duyệt. Xuất HTML giữ heading + title SEO, meta description, focus keyword để dán vào Rank Math. AI đưa vài phương án title/meta và gợi ý ảnh cần chụp.
 
 Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bước 3, 4, 5, 10, lưu lý do), hoặc chỉ chạy C từ bước 7.
@@ -77,15 +77,15 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 
 ## Quy tắc bắt buộc với AI
 
-- AI KHÔNG được bịa: lượt tìm, giá, cam kết giao hàng, đổi trả, thông số. Các dữ liệu này chỉ lấy từ Keyword Planner, catalog, website. Thiếu thì đánh dấu "cần bổ sung", để trống.
-- Mọi thông số trong bài phải truy được về một bản ghi catalog. Lưu nguồn để bước biên tập kiểm tra.
+- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Không bao giờ bịa lượt tìm.
+- Catalog chỉ là tài liệu tham khảo: có thể thiếu hoặc thừa, không bắt bài viết phải trích nguồn theo catalog.
 - Mọi quyết định tự động của AI (lọc, phân cụm, keyword map, ưu tiên) phải lưu kèm lý do để hiện trên UI.
 - Output của LLM luôn yêu cầu JSON theo schema, validate (ví dụ zod) trước khi dùng. Retry khi parse lỗi.
 - Prompt để trong file riêng (ví dụ `prompts/`), không viết cứng rải rác trong code.
 - Dùng prompt caching / batch khi provider hỗ trợ để giảm chi phí.
 
-- Bộ máy RULE ở `apps/api/src/core/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/core/llm` (Claude kiểu Anthropic qua hhtechapi, dự phòng Groq rồi OpenRouter). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
-- Giai đoạn C nằm ở `apps/writer` (Python, FastAPI, Claude Sonnet 5.5, database riêng); Nest chuyển tiếp `/writing/*`. Phần chấm bằng code và AI (judge, Sonnet 5.5) vẫn ở Nest: writer gọi `/rules/check-outline` và `/rules/check`. Spec: `docs/superpowers/specs/2026-12-05-article-writer-design.md`.
+- Bộ máy RULE ở `apps/api/src/core/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/core/llm` (OpenCode Go trước, rồi Claude, Gemini, Groq, OpenRouter; bên nào trống key thì bỏ qua). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
+- Giai đoạn C nằm ở `apps/writer` (Python, FastAPI, OpenCode Go, model theo tác vụ trong `apps/writer/.env.example`, database riêng); Nest chuyển tiếp `/writing/*`. Phần chấm vẫn ở Nest: writer gọi `/rules/check-outline` và `/rules/check`. Spec: `docs/superpowers/specs/2026-12-08-writing-architecture-v2-design.md`.
 - Mọi bước có AI phải đi qua bộ RULE: `docs/superpowers/specs/2026-12-03-ai-rules-design.md` (bản nháp, chờ duyệt). Làm feature này sau base, trước giai đoạn C.
 
 ## Cấu trúc code (2 người làm)
