@@ -195,10 +195,7 @@ describe('CollectService with Google Ads ideas', () => {
   it('keeps AI words someone was seen typing and holds the others', async () => {
     const { repo } = await memoryRepo();
     const call = jest.fn().mockResolvedValue({
-      variants: [
-        { text: 'thùng carton sóng B' },
-        { text: 'thùng carton nâu' },
-      ],
+      variants: [{ text: 'thùng carton sóng B' }, { text: 'thùng carton nâu' }],
     });
     const query = jest.fn((q: string) =>
       Promise.resolve({
@@ -299,10 +296,7 @@ describe('CollectService with Google Ads ideas', () => {
 describe('KW-07: AI chỉ được đề xuất đúng chủ đề của từ gốc', () => {
   const rejected = async (seed: string, texts: string[]) => {
     const rule = expandRules.find((r) => r.id === 'KW-07');
-    const found = await rule?.check?.(
-      input(texts, { seed }),
-      {} as never,
-    );
+    const found = await rule?.check?.(input(texts, { seed }), {} as never);
     return found?.map((f) => f.quote);
   };
 
