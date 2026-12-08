@@ -82,8 +82,9 @@ def section_packet(doc: dict, index: int) -> str:
 
 
 class DraftService:
-    def __init__(self, store: Store, be: BeClient, llm: Llm, concurrency: int = 4):
+    def __init__(self, store: Store, be: BeClient, llm: Llm, concurrency: int = 4, knowledge_dir: str = "./data/knowledge"):
         self.store, self.be, self.llm = store, be, llm
+        self.knowledge_dir = knowledge_dir
         self.concurrency = max(1, concurrency)
 
     def approve_outline(self, article_id: int) -> None:
@@ -95,8 +96,8 @@ class DraftService:
         self.store.update_article(article_id, status="writing", approved_version_id=None)
 
     def _references(self, article: dict) -> tuple[list[dict], str, str]:
-        """Catalog tham khảo, văn bản catalog cho bộ rule, và dữ kiện mức 3."""
-        return reference(self.be, article)
+        """Tài liệu sản phẩm tham khảo, văn bản của chúng cho bộ rule, và dữ kiện mức 3."""
+        return reference(self.be, article, self.knowledge_dir)
 
     def _cached(self, article: dict, doc: dict) -> list[str]:
         """Phần giống nhau ở mọi lần gọi của một bài, để được cache."""

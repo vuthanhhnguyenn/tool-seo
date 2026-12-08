@@ -35,7 +35,7 @@ def _lines(values: list[str]) -> list[str]:
 
 def _outlines(request: Request) -> OutlineService:
     s = request.app.state
-    return OutlineService(s.store, s.be, s.llm)
+    return OutlineService(s.store, s.be, s.llm, s.settings.knowledge_dir)
 
 
 def _held(request: Request, article_id: int, job):

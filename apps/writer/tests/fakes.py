@@ -25,7 +25,6 @@ class FakeBe:
         self.outline_reports, self.article_reports = [], []
         self.outline_calls, self.article_calls = [], []
         self.posts = []
-        self.product_list = [{"id": 1, "name": "Hộp carton", "attributes": [], "description": "Dày 3 lớp"}]
         self.handoffs, self.reports, self.semantics = {}, {}, {}
         self.competitor_calls = []
         self.suggestions = []
@@ -33,11 +32,6 @@ class FakeBe:
 
     def company(self):
         return {"brand": "Hupuna", "contact": ""}
-
-    def products(self, group_id):
-        if isinstance(self.product_list, Exception):
-            raise self.product_list
-        return self.product_list
 
     def competitor_handoff(self, run_id):
         self.competitor_calls.append(("handoff", run_id))

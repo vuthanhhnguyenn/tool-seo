@@ -10,8 +10,6 @@ type Props = {
   detail: ArticleDetail;
   /** Null before the first outline exists: only the Hupuna facts box shows then. */
   doc: OutlineDoc | null;
-  /** Products of the article's group, loaded by the outline tab. */
-  products: { id: number; name: string }[];
   /** The article changed without remounting the tab (facts saved). */
   patch: (part: Partial<ArticleDetail>) => void;
   /** The Hupuna box, held by the tab so that "Tạo dàn ý" can save it. */
@@ -19,7 +17,7 @@ type Props = {
   setFacts: (value: string) => void;
 };
 
-export function BriefCard({ detail, doc, products, patch, facts, setFacts }: Props) {
+export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
   const brief = doc?.brief ?? null;
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -92,12 +90,15 @@ export function BriefCard({ detail, doc, products, patch, facts, setFacts }: Pro
         </div>
       )}
 
-      {products.length > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Sản phẩm catalog tham khảo ({products.length})</summary>
-          <p className="mt-1 text-muted">Khi lập dàn ý, tool tự chọn tối đa 12 sản phẩm sát từ khóa nhất trong nhóm.</p>
-          <p className="mt-1 max-h-32 overflow-y-auto">{products.map((p) => p.name).join(" · ")}</p>
-        </details>
+      {brief && (
+        <div className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Tài liệu sản phẩm tham khảo</span>
+          <p className="text-muted">
+            {brief.references.length > 0
+              ? `${brief.references.join(" · ")}. Tool chọn theo từ khóa của bài.`
+              : "Chưa có tài liệu sản phẩm cho từ khóa này: dàn ý chỉ dựa trên từ khóa và đối thủ."}
+          </p>
+        </div>
       )}
 
       <label className="flex flex-col gap-1 text-sm">

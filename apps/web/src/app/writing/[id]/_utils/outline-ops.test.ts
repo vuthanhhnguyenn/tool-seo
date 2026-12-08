@@ -33,6 +33,7 @@ const doc = (...levels: [string, 2 | 3][]): OutlineDoc => ({
     keywordSet: { longTail: [], lsi: [], semantic: [] },
     competitorHeadings: [],
     facts: "",
+    references: [],
   },
 });
 const shape = (d: OutlineDoc) => d.outline.sections.map((s) => `${s.heading}${s.level}`).join(" ");

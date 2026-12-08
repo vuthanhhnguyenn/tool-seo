@@ -38,7 +38,8 @@
       "hasContactChannel": false,
       "keywordSet": { "longTail": [], "lsi": [], "semantic": [] },
       "competitorHeadings": [],
-      "facts": ""
+      "facts": "",
+      "references": []
     }
   },
   "outlineReport": { "ruleSetVersion": "v1", "passed": false, "findings": [{ "ruleId": "OL-01", "level": "B", "message": "Title dài" }] },

@@ -55,9 +55,6 @@ class BeClient:
         except (httpx.HTTPError, ValueError) as error:
             raise BeError(f"Không đọc được {path}: {type(error).__name__}") from None
 
-    def products(self, group_id: int) -> list[dict]:
-        return self._call("GET", "/catalog/products", params={"groupId": group_id})
-
     def company(self) -> dict:
         return self._call("GET", "/settings/company")
 

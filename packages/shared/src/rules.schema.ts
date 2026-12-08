@@ -127,6 +127,8 @@ export const OutlineBriefSchema = z.object({
   competitorHeadings: z.array(z.string()).default([]),
   /** "Thông tin của Hupuna cho bài này": the only source for level-3 facts. */
   facts: z.string().default(""),
+  /** Product documents picked for the article (file names, without .md). */
+  references: z.array(z.string()).default([]),
 });
 
 export const OutlineCheckRequestSchema = z.object({

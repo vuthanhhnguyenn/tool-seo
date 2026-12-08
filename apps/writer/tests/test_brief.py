@@ -1,5 +1,6 @@
 """Brief theo đặc tả §6.2: dữ liệu đối thủ, catalog tham khảo và bộ từ khóa của bài."""
 
+import pytest
 from fakes import FakeBe  # noqa: F401  (fixture `be` là FakeBe)
 
 from writer.brief import UNREADABLE, build_brief
@@ -14,7 +15,16 @@ def article(**extra):
     } | extra
 
 
-def test_brief_uses_competitor_topics_and_headings(store, be):
+@pytest.fixture
+def knowledge(tmp_path):
+    folder = tmp_path / "tai-lieu"
+    folder.mkdir()
+    (folder / "hop-carton.md").write_text("Từ khóa: thùng carton, hộp carton\nThùng carton 3 lớp, dày 3 mm.", encoding="utf-8")
+    (folder / "bang-keo.md").write_text("Từ khóa: băng keo\nBăng keo trong, 4,7 cm.", encoding="utf-8")
+    return str(folder)
+
+
+def test_brief_uses_competitor_topics_and_headings(store, be, knowledge):
     be.handoffs[7] = {
         "mandatoryTopics": ["Cách dán băng keo cho thùng"],
         "opportunities": ["Thùng chống sốc cho đồ dễ vỡ"],
@@ -36,7 +46,7 @@ def test_brief_uses_competitor_topics_and_headings(store, be):
     ]}
     be.suggestions = ["cách chọn thùng carton đựng đồ"]
 
-    brief, catalog, catalog_text = build_brief(store, be, article(competitor_run_id=7), [])
+    brief, catalog, catalog_text = build_brief(store, be, article(competitor_run_id=7), [], knowledge)
 
     # Ý bắt buộc từ mandatoryTopics (Y1...), cơ hội đi kèm (O1...).
     assert brief["requiredIdeas"] == [
@@ -56,15 +66,15 @@ def test_brief_uses_competitor_topics_and_headings(store, be):
     assert (long_tail[0]["source"], long_tail[0]["volume"]) == ("competitor", 500)
     assert OutlineBrief.model_validate(brief)  # brief đúng hợp đồng OutlineBrief
 
-    assert catalog and set(catalog[0]) == {"name", "text"}  # catalog tham khảo, không còn id trích dẫn
-    assert "Hộp carton" in catalog_text
+    assert catalog and set(catalog[0]) == {"name", "text"}  # tài liệu tham khảo, không còn id trích dẫn
+    assert "Thùng carton 3 lớp" in catalog_text
     assert ("handoff", 7) in be.competitor_calls
     assert ("report", 7) in be.competitor_calls
     assert ("semantic", 7) in be.competitor_calls
 
 
-def test_brief_without_run(store, be):
-    brief, _, _ = build_brief(store, be, article(), ["Heading cũ"])
+def test_brief_without_run(store, be, knowledge):
+    brief, _, _ = build_brief(store, be, article(), ["Heading cũ"], knowledge)
     assert brief["requiredIdeas"] == []
     assert brief["competitorWordCounts"] == [] and brief["competitorHeadings"] == []
     assert brief["keywordSet"] == {"longTail": [], "lsi": [], "semantic": []}
@@ -77,9 +87,9 @@ def test_brief_without_run(store, be):
     assert OutlineBrief.model_validate(brief)
 
 
-def test_brief_when_handoff_404_or_409(store, be):
+def test_brief_when_handoff_404_or_409(store, be, knowledge):
     # Lượt bị xóa (404 ở cả hai đầu): brief vẫn dựng được, kèm một dòng trạng thái.
-    brief, _, _ = build_brief(store, be, article(competitor_run_id=9), [])
+    brief, _, _ = build_brief(store, be, article(competitor_run_id=9), [], knowledge)
     assert brief["competitorStatus"] == UNREADABLE
     assert brief["requiredIdeas"] == []
     assert brief["competitorWordCounts"] == [] and brief["competitorHeadings"] == []
@@ -89,30 +99,22 @@ def test_brief_when_handoff_404_or_409(store, be):
     # Handoff 409 (chưa có so sánh/insight) nhưng report đọc được: dùng phần report, không báo lỗi.
     be.handoffs[3] = None
     be.reports[3] = {"pages": [{"wordCount": 800}], "sections": [], "domainKeywords": []}
-    brief, _, _ = build_brief(store, be, article(competitor_run_id=3), [])
+    brief, _, _ = build_brief(store, be, article(competitor_run_id=3), [], knowledge)
     assert brief["requiredIdeas"] == []
     assert brief["competitorWordCounts"] == [800]
     assert "competitorStatus" not in brief
 
 
-def test_catalog_ranked_and_capped_at_12(store, be):
-    be.product_list = [
-        {"id": 1, "name": "Thùng carton nâu", "attributes": [], "description": "x" * 900},
-        *[
-            {"id": i, "name": f"Hộp giấy đựng {i}", "attributes": [], "description": ""}
-            for i in range(2, 13)
-        ],
-        {"id": 13, "name": "Thùng", "attributes": [], "description": ""},  # chỉ khớp 1 từ
-        {"id": 14, "name": "Băng keo trong", "attributes": [], "description": ""},  # 0 từ
-        {"id": 15, "name": "Màng PE", "attributes": [], "description": ""},  # 0 từ
-    ]
+def test_references_come_from_matching_files(store, be, knowledge):
+    # Tài liệu được chọn theo từ khóa chính và phụ; không có tài liệu khớp thì không có gì để tham khảo.
+    brief, docs, text = build_brief(store, be, article(), [], knowledge)
+    assert brief["references"] == ["hop-carton"]
+    assert docs == [{"name": "hop-carton", "text": "Thùng carton 3 lớp, dày 3 mm."}]
+    assert text == "hop-carton\nThùng carton 3 lớp, dày 3 mm."
 
-    brief, catalog, catalog_text = build_brief(store, be, article(secondary=["hộp giấy"]), [])
+    brief, _, _ = build_brief(store, be, article(focus_keyword="băng keo", secondary=["băng dính"]), [], knowledge)
+    assert brief["references"] == ["bang-keo"]
 
-    # 12 sản phẩm khớp 2 từ (không dấu) giữ nguyên thứ tự nhập; mô tả cắt 400 ký tự.
-    assert len(catalog) == 12
-    assert catalog[0]["name"] == "Thùng carton nâu"
-    assert catalog[0]["text"].endswith("x" * 400) and not catalog[0]["text"].endswith("x" * 401)
-    assert "Thùng" not in [c["name"] for c in catalog]
-    assert "Băng keo trong" not in [c["name"] for c in catalog]
-    assert f"Thùng carton nâu\n{'x' * 400}" in catalog_text
+    brief, docs, text = build_brief(store, be, article(focus_keyword="xốp nổ"), [], knowledge)
+    assert brief["references"] == [] and docs == [] and text == ""
+    assert OutlineBrief.model_validate(brief)

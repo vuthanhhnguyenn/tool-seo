@@ -1,9 +1,9 @@
 "use client"; // the outline tab: brief, keyword set, generate, edit, ask the AI, check, approve
 
-import { ArticleDetailSchema, OutlineSavedSchema, ProductNameSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { ArticleDetailSchema, OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody, useLoad } from "@/lib/use-load";
+import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem } from "../../../_components/ui";
 import { StyleFields } from "../../_components/style-fields";
@@ -17,8 +17,6 @@ import { OutlineSectionCard } from "./outline-section";
 import { RulePanel } from "./rule-panel";
 import { SkipActions } from "./skip-actions";
 import { TitleMeta } from "./title-meta";
-
-const Products = ProductNameSchema.array();
 
 type Props = {
   detail: ArticleDetail;
@@ -43,8 +41,6 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   const stream = useStream();
   const stop = stream.abort;
   useEffect(() => stop, [stop]);
-
-  const products = useLoad(Products, `catalog/products?groupId=${detail.groupId}`);
 
   const save = useCallback(
     async (next: OutlineDoc) => {
@@ -184,7 +180,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       </section>
 
       <fieldset disabled={stream.busy} className="flex flex-col gap-4">
-        <BriefCard detail={detail} doc={doc} products={products.data ?? []} patch={patch} facts={facts} setFacts={setFacts} />
+        <BriefCard detail={detail} doc={doc} patch={patch} facts={facts} setFacts={setFacts} />
         {doc && (
           <>
             <KeywordCard doc={doc} change={change} />
@@ -205,7 +201,6 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
                 <button type="button" className={`${button} self-start`} onClick={() => change(addSection(doc, doc.outline.sections.length - 1, 2))}>
                   Thêm mục cuối
                 </button>
-                {products.error && <Problem message={products.error} retry={products.reload} />}
 
                 <section className="card flex flex-col gap-2">
                   <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>

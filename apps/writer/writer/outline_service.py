@@ -68,8 +68,9 @@ def fill_semantic(brief: dict, answer: Outline) -> None:
 
 
 class OutlineService:
-    def __init__(self, store: Store, be: BeClient, llm: Llm):
+    def __init__(self, store: Store, be: BeClient, llm: Llm, knowledge_dir: str = "./data/knowledge"):
         self.store, self.be, self.llm = store, be, llm
+        self.knowledge_dir = knowledge_dir
 
     def _locked(self, article: dict) -> list[str]:
         version = views.version_of(self.store, article["outline_version_id"])
@@ -80,7 +81,7 @@ class OutlineService:
 
         `keywords` là bộ từ khóa đã lưu (người dùng có thể đã bỏ hoặc thêm chip): dùng nó thay bộ mới dựng.
         """
-        brief, catalog, catalog_text = build_brief(self.store, self.be, article, locked)
+        brief, catalog, catalog_text = build_brief(self.store, self.be, article, locked, self.knowledge_dir)
         if keywords is not None:
             brief["keywordSet"] = keywords
         facts = render_facts(article, self.be.company())
@@ -120,7 +121,7 @@ class OutlineService:
             lines.append("Nhóm ngữ nghĩa (giữ nguyên văn vào entities, chia cho terms):")
             lines += [f"- {item['keyword']}" for item in pack["semantic"]]
         else:
-            lines.append("Nhóm ngữ nghĩa chưa có: hãy tự đề xuất trong entities, lấy từ heading đối thủ, câu hỏi PAA, từ khóa phụ và catalog tham khảo.")
+            lines.append("Nhóm ngữ nghĩa chưa có: hãy tự đề xuất trong entities, lấy từ heading đối thủ, câu hỏi PAA, từ khóa phụ và tài liệu sản phẩm tham khảo.")
         return "\n".join(lines)
 
     def _check(self, article: dict, doc: dict, facts: str, catalog_text: str, judge: bool = False) -> dict:
@@ -155,6 +156,8 @@ class OutlineService:
             status = brief.pop("competitorStatus", None)
             if status:
                 yield event("status", {"message": status})
+            if not brief["references"]:
+                yield event("status", {"message": "Chưa có tài liệu sản phẩm cho từ khóa này"})
             question = self._question(article, brief)
             yield event("status", {"message": "AI đang lập dàn ý"})
             prompt = load_prompt("planner", task="outline")

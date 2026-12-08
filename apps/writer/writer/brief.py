@@ -1,18 +1,15 @@
-"""Brief lập dàn ý (đặc tả §6.2): đầu vào bài, dữ liệu đối thủ, catalog tham khảo và bộ từ khóa.
+"""Brief lập dàn ý (đặc tả §6.2): đầu vào bài, dữ liệu đối thủ, tài liệu sản phẩm tham khảo và bộ từ khóa.
 
 Toàn bộ chạy bằng code, không gọi AI. Lượt đối thủ bị xóa hoặc lỗi: brief vẫn dựng được và
 kèm dòng trạng thái trong `competitorStatus` (ngoài hợp đồng OutlineBrief, để bước lập dàn ý
 nói cho người dùng biết dàn ý chỉ dựa trên từ khóa).
 """
 
-import re
-
 from writer.be_client import BeError
 from writer.context import render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent
-from writer.sources import build_sources
+from writer.knowledge import load_knowledge
 
-CATALOG_LIMIT = 12
 COMPETITOR_HEADINGS_LIMIT = 40
 UNREADABLE = "Không đọc được phân tích đối thủ, dàn ý chỉ dựa trên từ khóa"
 SUGGEST_PREFIXES = ("giá", "cách", "loại", "mua")
@@ -23,27 +20,11 @@ def suggest_queries(focus: str) -> list[str]:
     return [focus, *[f"{prefix} {focus}" for prefix in SUGGEST_PREFIXES]]
 
 
-def _catalog(products: list[dict], article: dict) -> list[dict]:
-    """Sản phẩm của nhóm xếp theo số từ trùng với từ khóa chính và phụ (không dấu), tối đa 12."""
-    words = []
-    for source in (article["focus_keyword"], *article.get("secondary", [])):
-        for word in re.findall(r"[a-z0-9]+", deaccent(source)):
-            if len(word) >= 3 and word not in words:
-                words.append(word)
-
-    def score(entry: dict) -> int:
-        tokens = set(re.findall(r"[a-z0-9]+", deaccent(f"{entry['name']} {entry['text']}")))
-        return sum(word in tokens for word in words)
-
-    ranked = sorted(enumerate(build_sources(products)), key=lambda pair: (-score(pair[1]), pair[0]))
-    return [entry for _, entry in ranked[:CATALOG_LIMIT]]
-
-
-def reference(be, article: dict) -> tuple[list[dict], str, str]:
-    """Catalog tham khảo [{name, text}], văn bản của nó cho bộ rule, và dữ kiện mức 3 của bài."""
-    catalog = _catalog(be.products(article["group_id"]), article)
-    text = "\n".join(f"{entry['name']}\n{entry['text']}" for entry in catalog)
-    return catalog, text, render_facts(article, be.company())
+def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, str]:
+    """Tài liệu tham khảo [{name, text}], văn bản của nó cho bộ rule, và dữ kiện mức 3 của bài."""
+    docs = load_knowledge(knowledge_dir, [article["focus_keyword"], *article["secondary"]])
+    text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in docs)
+    return docs, text, render_facts(article, be.company())
 
 
 def _required_ideas(handoff: dict) -> list[dict]:
@@ -74,10 +55,10 @@ def _word_counts(report: dict) -> list[int]:
     return [page["wordCount"] for page in report.get("pages", []) if page.get("wordCount")]
 
 
-def build_brief(store, be, article: dict, locked: list[str]) -> tuple[dict, list[dict], str]:
-    """Dựng brief: trả về (brief theo OutlineBrief, catalog tham khảo [{name, text}], catalog_text)."""
+def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str) -> tuple[dict, list[dict], str]:
+    """Dựng brief: trả về (brief theo OutlineBrief, tài liệu tham khảo [{name, text}], văn bản của chúng)."""
     company = be.company()
-    catalog = _catalog(be.products(article["group_id"]), article)
+    docs, docs_text, _ = reference(be, article, knowledge_dir)
 
     handoff, report, unreadable = None, None, False
     run_id = article.get("competitor_run_id")
@@ -111,8 +92,8 @@ def build_brief(store, be, article: dict, locked: list[str]) -> tuple[dict, list
         "keywordSet": keyword_set,
         "competitorHeadings": _competitor_headings(report or {}),
         "facts": article.get("facts") or "",
+        "references": [doc["name"] for doc in docs],
     }
     if unreadable:
         brief["competitorStatus"] = UNREADABLE
-    catalog_text = "\n".join(f"{entry['name']}\n{entry['text']}" for entry in catalog)
-    return brief, catalog, catalog_text
+    return brief, docs, docs_text

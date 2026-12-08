@@ -123,6 +123,7 @@ class OutlineBrief(Camel):
     keyword_set: KeywordSet = Field(default_factory=KeywordSet)
     competitor_headings: list[str] = []
     facts: str = ""
+    references: list[str] = []
 
 
 class OutlineDoc(Camel):

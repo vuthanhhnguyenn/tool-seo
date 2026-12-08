@@ -22,3 +22,5 @@ class Settings(BaseSettings):
     # Số phần của một bài được viết cùng lúc.
     writer_concurrency: int = 4
     database_path: str = "./data/writer.db"
+    # Cleaned product documents, one markdown file each (see writer/knowledge.py).
+    knowledge_dir: str = "./data/knowledge"

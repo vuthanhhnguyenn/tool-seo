@@ -10,17 +10,6 @@ def client(handler):
     return BeClient("http://be", "k" * 32, httpx.Client(transport=httpx.MockTransport(handler)))
 
 
-def test_sends_the_key_and_reads_products():
-    seen = {}
-
-    def handler(request):
-        seen.update(url=str(request.url), key=request.headers["x-api-key"])
-        return httpx.Response(200, json=[{"id": 1}])
-
-    assert client(handler).products(36) == [{"id": 1}]
-    assert seen == {"url": "http://be/catalog/products?groupId=36", "key": "k" * 32}
-
-
 def test_posts_rule_checks():
     def handler(request):
         return httpx.Response(201, json={"passed": True, "path": request.url.path})
