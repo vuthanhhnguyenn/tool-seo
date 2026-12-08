@@ -142,6 +142,14 @@ def edit_outline(request: Request, article_id: int, body: OutlineAiEdit, user: s
     return _held(request, article_id, job)
 
 
+@router.post("/{article_id}/outline/fix")
+def fix_outline(request: Request, article_id: int, user: str = User):
+    """Nút "Sửa lỗi bằng AI" (§6.3): một lần outline-fix trên các lỗi đang có, lưu thành phiên bản mới."""
+    store = request.app.state.store
+    views.require_article(store, article_id)
+    return locked_sse(store, article_id, lambda: _outlines(request).fix(article_id, user))
+
+
 class IdeaRequest(BaseModel):
     field: Literal["title", "meta", "sapo"]
 
