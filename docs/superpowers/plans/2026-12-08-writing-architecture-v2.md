@@ -176,6 +176,20 @@
 - [ ] **Step 4: run** `uv run pytest -q`: PASS.
 - [ ] **Step 5: commit** `feat(writer): whole-article review as accept/discard proposals`
 
+### Task 10: let the user pass blocking findings (after Tasks 5–8)
+
+**Files:**
+- Modify: `apps/writer/writer/{edit_service,export_service,draft_service}.py`, `apps/web/src/app/writing/[id]/_components/{draft-editor,export-tab,outline-editor}.tsx` (or the files Tasks 5 and 7 moved this code into)
+- Test: `apps/writer/tests/test_{edit,export,draft}.py` and the matching web tests
+
+**Interfaces:** consumes the existing `skips` (`POST/DELETE /writing/articles/{id}/skips`, `{ruleId, quote, reason}`, reason ≥ 5 chars). Spec §6.7: every finding can be passed, H included.
+
+- [ ] **Step 1: failing tests**: an H finding can be skipped; an H finding of the current outline report can be skipped before any draft exists; approve succeeds when every H finding is skipped and fails with `BLOCKED` while one is not; drafting starts when every outline H finding is skipped; removing a skip returns an approved article to draft. Update any older test that asserts H cannot be skipped.
+- [ ] **Step 2: run** `cd apps/writer && uv run pytest -q`: FAIL.
+- [ ] **Step 3: implement.** One button label, "Cho qua", on H and W findings in the outline and article panels; passed findings show the reason and "Hủy cho qua"; the approve, export and write buttons count only findings not passed.
+- [ ] **Step 4: run** `cd apps/writer && uv run pytest -q && cd ../.. && npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web`: PASS.
+- [ ] **Step 5: commit** `feat(writing): pass blocking findings with a reason`
+
 ### Task 9: docs
 
 **Files:** Modify: `CLAUDE.md`, `apps/writer/README.md`, `apps/writer/.env.example`, `docs/setup.md`
@@ -195,8 +209,9 @@
 | 2 | 4 writer outline | opencode-go/glm-5.3 | deepseek-v4.1-flash | apps/writer/writer/{outline_service,ideas_service}.py, apps/writer/prompts/{planner,task-outline,task-outline-fix,task-outline-edit}.md, apps/writer/tests/test_outline.py | cd apps/writer && uv run pytest -q |
 | 2 | 5 web outline + forms | opencode-go/deepseek-v4.1-flash | glm-5.3 | apps/web/src/app/writing/[id]/_components/{brief-card,keyword-card,outline-editor,outline-section,editor}.tsx, apps/web/src/app/writing/[id]/_utils/{keyword-set,outline-ops}{,.test}.ts, apps/web/src/app/writing/_components/new-article.tsx, apps/web/src/app/competitors/_components/send-to-writing-modal.tsx | npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web |
 | 3 | 6 writer parallel drafting | opencode-go/glm-5.3 | deepseek-v4.1-flash | apps/writer/writer/{draft_service,parts,export_service,config,citations}.py, apps/writer/prompts/{writer,task-section,task-faq,task-intro}.md, apps/writer/tests/test_{draft,export}.py | cd apps/writer && uv run pytest -q |
-| 3 | 7 web draft tab | opencode-go/deepseek-v4.1-flash | glm-5.3 | apps/web/src/app/writing/[id]/_components/{draft-editor,draft-section,rule-panel,seo-panel}.tsx, apps/web/src/app/writing/[id]/_utils/{draft-stream,seo-check}{,.test}.ts | npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web |
+| 3 | 7 web draft tab | opencode-go/qwen4-max | minimax-m4 > glm-5.3 | apps/web/src/app/writing/[id]/_components/{draft-editor,draft-section,rule-panel,seo-panel}.tsx, apps/web/src/app/writing/[id]/_utils/{draft-stream,seo-check}{,.test}.ts | npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web |
 | 3 | 8 writer review endpoint | opencode-go/glm-5.3 | deepseek-v4.1-flash | apps/writer/writer/{edit_service,routes_draft}.py, apps/writer/prompts/task-review.md, apps/writer/tests/test_edit.py | cd apps/writer && uv run pytest -q |
+| 4 | 10 pass blocking findings | opencode-go/glm-5.3 | minimax-m4 > qwen4-max | apps/writer/writer/{edit_service,export_service,draft_service}.py, apps/web/src/app/writing/[id]/_components/{draft-editor,export-tab,outline-editor}.tsx, apps/writer/tests/test_{edit,export,draft}.py | cd apps/writer && uv run pytest -q && cd ../.. && npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web |
 | 4 | 9 docs | opencode-go/deepseek-v4.1-flash | glm-5.3 | CLAUDE.md, apps/writer/README.md, apps/writer/.env.example, docs/setup.md | grep check in Task 9 step 2 |
 
 Concurrency cap: 3
@@ -208,4 +223,5 @@ Decisions:
 - Phase "Brief và dàn ý" split into writer brief (Task 3), writer outline (Task 4, consumes 3) and web (Task 5); 4 and 5 run together because they share no file.
 - Phase "Viết song song" and "Rà cả bài": writer split into Task 6 (draft_service) and Task 8 (edit_service) which share no file; all web draft work is one task (Task 7) because both touch draft-editor.tsx.
 - Models per user: glm-5.3 for hard writer and rule work, deepseek-v4.1-flash for endpoint, web and docs; each falls back to the other.
+- 2026-12-08, user: Task 7 (web draft tab) needs a stronger model, so it moved to qwen4-max (fallback minimax-m4, then glm-5.3), not deepseek.
 - The model bake-off script ships in Task 3; choosing the writing model is the user's call after running it, not a task.
