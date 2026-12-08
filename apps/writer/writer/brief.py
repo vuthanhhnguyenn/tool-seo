@@ -8,7 +8,7 @@ nói cho người dùng biết dàn ý chỉ dựa trên từ khóa).
 import re
 
 from writer.be_client import BeError
-from writer.context import used_keywords
+from writer.context import render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent
 from writer.sources import build_sources
 
@@ -37,6 +37,13 @@ def _catalog(products: list[dict], article: dict) -> list[dict]:
 
     ranked = sorted(enumerate(build_sources(products)), key=lambda pair: (-score(pair[1]), pair[0]))
     return [entry for _, entry in ranked[:CATALOG_LIMIT]]
+
+
+def reference(be, article: dict) -> tuple[list[dict], str, str]:
+    """Catalog tham khảo [{name, text}], văn bản của nó cho bộ rule, và dữ kiện mức 3 của bài."""
+    catalog = _catalog(be.products(article["group_id"]), article)
+    text = "\n".join(f"{entry['name']}\n{entry['text']}" for entry in catalog)
+    return catalog, text, render_facts(article, be.company())
 
 
 def _required_ideas(handoff: dict) -> list[dict]:

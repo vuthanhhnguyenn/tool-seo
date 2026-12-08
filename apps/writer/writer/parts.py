@@ -1,53 +1,25 @@
-"""One part of an article (the intro or a section) and how its stream is shown."""
+"""Một phần của bài (mở bài hoặc một mục) và cách ghép các phần thành bài."""
 
 import re
 from dataclasses import dataclass
 
-from writer.citations import parse_markers
-
 INTRO = -1
+# Model không còn được yêu cầu dẫn nguồn; dấu ⟦...⟧ nếu lỡ viết thì bỏ.
 _MARKER = re.compile(r"[ \t]*⟦[^⟦⟧]*⟧")
 _HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+([^\n]*)(?:\n+|\Z)", re.MULTILINE)
-
-
-class DisplayFilter:
-    """Streams text to the browser without ever showing a source marker, even a split one."""
-
-    def __init__(self):
-        self.buffer = ""
-
-    def feed(self, chunk: str) -> str:
-        self.buffer += chunk
-        cut = len(self.buffer)
-        opened = self.buffer.rfind("⟦")
-        if opened != -1 and "⟧" not in self.buffer[opened:] and cut - opened < 60:
-            cut = opened
-        # Trailing spaces wait: the next thing may be a marker, which takes them with it.
-        cut = len(self.buffer[:cut].rstrip(" \t"))
-        head, self.buffer = self.buffer[:cut], self.buffer[cut:]
-        return self._clean(head)
-
-    def flush(self) -> str:
-        head, self.buffer = self.buffer, ""
-        return self._clean(re.sub(r"[ \t]*⟦[^⟧]*$", "", head)).rstrip()
-
-    @staticmethod
-    def _clean(text: str) -> str:
-        return _MARKER.sub("", text).replace("⟦", "").replace("⟧", "")
 
 
 @dataclass
 class Part:
     index: int
     text: str
-    claims: list[dict]
     complete: bool = True
 
 
 def _without_headings(raw: str, others: set[str]) -> str:
     """Headings come from the outline, so none written by the model stays.
 
-    Text under another section's heading is written in that section's own turn and is cut.
+    Text under another section's heading belongs to that section and is cut.
     """
     raw = re.sub(r"\A\s*#{1,6}[^\n]*(\n+|\Z)", "", raw)
     for found in _HEADING.finditer(raw):
@@ -57,20 +29,21 @@ def _without_headings(raw: str, others: set[str]) -> str:
     return _HEADING.sub("", raw)
 
 
-def make_part(index: int, raw: str, allowed: set[str], complete: bool, others: set[str] = frozenset()) -> Part:
-    raw = _without_headings(raw, others)
-    text, claims = parse_markers(raw, allowed)
-    return Part(index, text, claims, complete and bool(text))
+def clean_text(raw: str) -> str:
+    return _MARKER.sub("", raw).replace("⟦", "").replace("⟧", "").strip()
+
+
+def make_part(index: int, raw: str, complete: bool, others: set[str] = frozenset()) -> Part:
+    text = clean_text(_without_headings(raw, others))
+    return Part(index, text, complete and bool(text))
 
 
 def heading_of(doc: dict, index: int) -> str:
     return "Mở bài" if index == INTRO else doc["outline"]["sections"][index]["heading"]
 
 
-def allowed_ids(doc: dict, index: int) -> list[str]:
-    sections = doc["outline"]["sections"]
-    chosen = sections if index == INTRO else [sections[index]]
-    return list(dict.fromkeys(i for s in chosen for i in s.get("sourceIds", [])))
+def other_headings(doc: dict, index: int) -> set[str]:
+    return {s["heading"].strip().casefold() for i, s in enumerate(doc["outline"]["sections"]) if i != index}
 
 
 def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = None) -> dict:
@@ -92,10 +65,10 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
             "secondary": {s["heading"]: s["secondary"] for s in outline["sections"]},
             "intro": text[INTRO],
             "sections": [
-                {"heading": s["heading"], "level": s["level"], "text": text[i], "sourceIds": s.get("sourceIds", [])}
+                {"heading": s["heading"], "level": s["level"], "text": text[i], "sourceIds": []}
                 for i, s in enumerate(outline["sections"])
             ],
-            "claims": [c for i in indexes if i in by_index for c in by_index[i].claims],
+            "claims": [],
         },
         "faq": faq,
         "incomplete": [i for i in indexes if i not in by_index or not by_index[i].complete],
@@ -105,7 +78,4 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
 def parts_of(draft_doc: dict) -> list[Part]:
     draft = draft_doc["draft"]
     texts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
-    return [
-        Part(i, t, [c for c in draft["claims"] if c["sentence"] in t], i not in draft_doc["incomplete"])
-        for i, t in texts.items()
-    ]
+    return [Part(i, t, i not in draft_doc["incomplete"]) for i, t in texts.items()]

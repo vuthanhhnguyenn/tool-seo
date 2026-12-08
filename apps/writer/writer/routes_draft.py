@@ -3,8 +3,6 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from writer import views
-from writer.be_client import BeError
-from writer.context import article_context
 from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
@@ -18,7 +16,7 @@ router = APIRouter(prefix="/writing/articles/{article_id}")
 
 def _drafts(request: Request) -> DraftService:
     s = request.app.state
-    return DraftService(s.store, s.be, s.llm)
+    return DraftService(s.store, s.be, s.llm, s.settings.writer_concurrency)
 
 
 @router.post("/outline/approve")
@@ -54,7 +52,7 @@ class FindingRef(BaseModel):
 
 def _edits(request: Request) -> EditService:
     s = request.app.state
-    return EditService(s.store, s.be, s.llm)
+    return EditService(s.store, s.be, s.llm, s.settings.writer_concurrency)
 
 
 @router.put("/draft")
@@ -85,6 +83,14 @@ def fix_draft(request: Request, article_id: int, body: FindingRef, user: str = U
     return sse(service.fix(article_id, body.ruleId, body.quote, user))
 
 
+@router.post("/draft/review")
+def review_draft(request: Request, article_id: int, user: str = User):
+    service = _edits(request)
+    current_draft(service.store, views.require_article(service.store, article_id))
+    # No article lock, như draft/fix: không ghi gì nên autosave vẫn chạy.
+    return sse(service.review(article_id))
+
+
 @router.post("/skips")
 def add_skip(request: Request, article_id: int, body: Skip, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _edits(request).add_skip(article_id, body))
@@ -95,18 +101,6 @@ def add_skip(request: Request, article_id: int, body: Skip, user: str = User) ->
 def remove_skip(request: Request, article_id: int, ruleId: str, quote: str | None = None, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _edits(request).remove_skip(article_id, ruleId, quote))
     return views.detail(request.app.state.store, article_id)
-
-
-@router.get("/sources")
-def sources(request: Request, article_id: int, user: str = User) -> list[dict]:
-    """The facts the AI may use for this article, so the user can check a sentence against them."""
-    s = request.app.state
-    article = views.require_article(s.store, article_id)
-    try:
-        found, _, _ = article_context(s.store, s.be, article, [])
-    except BeError as error:
-        raise ApiError(502, "BE_ERROR", str(error)) from None
-    return [{"id": x["id"], "text": x["text"]} for x in found]
 
 
 @router.get("/versions")
@@ -134,7 +128,7 @@ class Approval(BaseModel):
 
 def _exports(request: Request) -> ExportService:
     s = request.app.state
-    return ExportService(s.store, s.be, s.llm)
+    return ExportService(s.store, s.be, s.llm, s.settings.writer_concurrency)
 
 
 @router.post("/approve")

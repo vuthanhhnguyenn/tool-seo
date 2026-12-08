@@ -1,5 +1,6 @@
 """Step 13: a person approves one version; only that version can be exported."""
 
+import json
 from html import escape
 
 import nh3
@@ -8,8 +9,8 @@ from pydantic import Field
 
 from writer import views
 from writer.context import tagged
-from writer.draft_service import current_draft
-from writer.edit_service import EditService, same_finding
+from writer.draft_service import current_draft, skipped
+from writer.edit_service import EditService
 from writer.errors import ApiError
 from writer.llm import LlmError
 from writer.models import Camel, ExportPackage, ImageIdea
@@ -39,6 +40,23 @@ def to_html(draft: dict, faq: list[dict]) -> tuple[str, str]:
     return _clean("\n".join(blocks)), _clean("\n".join(answers))
 
 
+def faq_schema(faq: list[dict]) -> str:
+    """JSON-LD FAQPage để dán vào WordPress khi muốn (đặc tả §6.7)."""
+    answered = [f for f in faq if f["answer"].strip()]
+    if not answered:
+        return ""
+    data = {
+        "@context": "https://schema.org", "@type": "FAQPage",
+        "mainEntity": [
+            {"@type": "Question", "name": f["question"], "acceptedAnswer": {"@type": "Answer", "text": f["answer"]}}
+            for f in answered
+        ],
+    }
+    # "<" được thoát để nội dung không đóng được thẻ script.
+    body = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    return f'<script type="application/ld+json">{body}</script>'
+
+
 class ExportService(EditService):
     def approve(self, article_id: int, version_id: int) -> None:
         article = views.require_article(self.store, article_id)
@@ -47,20 +65,13 @@ class ExportService(EditService):
             raise ApiError(409, "NOT_LATEST", "Bài đã có bản mới hơn, hãy tải lại rồi duyệt")
         if version["content"]["incomplete"]:
             raise ApiError(409, "INCOMPLETE", "Còn mục chưa viết xong")
-        report = version["report"]
-        if not (report and report.get("judged")):
-            outline = current_outline(self.store, article)["content"]
-            sources, _, _ = self._facts(article, outline)
-            report = self.check(outline, version["content"], sources, True)
-            self.store.set_report(version["id"], report)
-        if any(f["message"].startswith("CHECK_ERROR") for f in report["findings"]):
-            raise ApiError(409, "JUDGE_FAILED", "AI chấm bài đang lỗi, hãy duyệt lại sau")
-        open_findings = [
-            f for f in blocking(report)
-            if f["level"] == "H" or not any(same_finding(f, s["ruleId"], s["quote"]) for s in article["skips"])
-        ]
+        # Chấm lại bằng code; AI chấm chỉ chạy khi người dùng bấm "Chấm kỹ (AI)".
+        outline = current_outline(self.store, article)["content"]
+        report = self.check(article, outline, version["content"])
+        self.store.set_report(version["id"], report)
+        open_findings = [f for f in blocking(report) if not skipped(f, article["skips"])]
         if open_findings:
-            raise ApiError(409, "BLOCKED", f"Còn {len(open_findings)} lỗi cần sửa hoặc bỏ qua trước khi duyệt")
+            raise ApiError(409, "BLOCKED", f"Còn {len(open_findings)} lỗi cần sửa hoặc cho qua trước khi duyệt")
         self.store.update_article(article_id, status="approved", approved_version_id=version["id"])
 
     def export(self, article_id: int) -> ExportPackage:
@@ -73,14 +84,15 @@ class ExportService(EditService):
         return ExportPackage.model_validate({
             "title": draft["title"], "meta": draft["meta"], "slug": draft["slug"],
             "focusKeyword": draft["focusKeyword"], "secondaryKeywords": article["secondary"],
-            "html": html, "faq": content["faq"], "faqHtml": faq_html, "images": article["images"],
+            "html": html, "faq": content["faq"], "faqHtml": faq_html, "faqSchema": faq_schema(content["faq"]),
+            "images": article["images"],
         })
 
     def suggest_images(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)
         draft = current_draft(self.store, article)["content"]["draft"]
         outline = current_outline(self.store, article)["content"]
-        _, _, cached = self._facts(article, outline)
+        cached = self._cached(article, outline)
         lines = [f"Từ khóa chính: {draft['focusKeyword']}", f"Tiêu đề: {draft['title']}",
                  "Các mục: " + " | ".join(s["heading"] for s in draft["sections"])]
         try:

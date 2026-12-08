@@ -3,9 +3,7 @@
 import html
 import re
 
-MAX_PRODUCTS = 40
 DESCRIPTION_CHARS = 400
-LEGACY_DESCRIPTION_CHARS = 600
 
 
 def _plain(text: str) -> str:
@@ -27,20 +25,3 @@ def build_sources(products: list[dict]) -> list[dict]:
         {"name": _plain(p["name"]), "text": "\n".join(_product_lines(p, DESCRIPTION_CHARS))}
         for p in products
     ]
-
-
-def legacy_sources(products: list[dict], company: dict) -> list[dict]:
-    """Nguồn dạng cũ (id SP-x, CTY) cho các route và vòng chấm chưa sang brief v2; bỏ khi viết lại xong."""
-    sources = []
-    for p in sorted(products, key=lambda p: p["id"])[:MAX_PRODUCTS]:
-        sources.append({
-            "id": f"SP-{p['id']}",
-            "text": "\n".join([_plain(p["name"]), *_product_lines(p, LEGACY_DESCRIPTION_CHARS)]),
-            "internal": True,
-        })
-    if company.get("brand"):
-        lines = [f"Thương hiệu: {company['brand']}"]
-        if company.get("contact"):
-            lines.append(f"Liên hệ: {company['contact']}")
-        sources.append({"id": "CTY", "text": "\n".join(lines), "internal": True})
-    return sources

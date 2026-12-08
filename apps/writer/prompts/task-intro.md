@@ -1,0 +1,1 @@
+Viết mở bài, 60 đến 90 từ. Trả lời ngay ý chính của từ khóa và có nguyên văn từ khóa chính trong câu đầu hoặc câu thứ hai. Không giới thiệu "bài viết này", không liệt kê mục lục. Bài có ý định mua hàng: nêu vấn đề của người đọc, hậu quả, rồi hướng giải quyết.

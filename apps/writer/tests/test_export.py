@@ -1,3 +1,5 @@
+import json
+
 from fakes import HEADERS, report
 from test_edit import post, read, written
 from writer.export_service import to_html
@@ -7,50 +9,38 @@ def approve(client, article, version=None):
     return post(client, article, "approve", {"draftVersionId": version or read(client, article)["draftVersionId"]})
 
 
-def judged(*levels, quote=None):
-    return report(*levels, quote=quote) | {"judged": True}
-
-
 def test_only_the_latest_version_can_be_approved(client, llm, store, be):
-    article = written(client, llm, store, be, final=judged())
+    article = written(client, llm, store, be, final=report())
     got = approve(client, article, 999)
     assert (got.status_code, got.json()["code"]) == (409, "NOT_LATEST")
 
 
-def test_a_blocking_finding_refuses_approval_until_skipped(client, llm, store, be):
-    article = written(client, llm, store, be, final=judged("B", quote="Mục hai."))
+def test_a_blocking_finding_refuses_approval_until_passed(client, llm, store, be):
+    article = written(client, llm, store, be, final=report("H", quote="Mục hai."))
+    be.article_reports = [report("H", quote="Mục hai.")]
     got = approve(client, article)
     assert (got.status_code, got.json()["code"]) == (409, "BLOCKED")
     post(client, article, "skips", {"ruleId": "R-0", "quote": "Mục hai.", "reason": "chấp nhận được"})
+    be.article_reports = [report("H", quote="Mục hai.")]
     assert approve(client, article).json()["status"] == "approved"
 
 
-def test_a_version_the_judge_has_not_read_is_judged_at_approval(client, llm, store, be):
-    article = written(client, llm, store, be, final=report())
-    be.article_reports = [judged("B", quote="Mục hai.")]
-    assert approve(client, article).json()["code"] == "BLOCKED"
+def test_approve_does_not_call_judge(client, llm, store, be):
+    article = written(client, llm, store, be)
+    approve(client, article)
     asked = be.article_calls[-1]
-    assert (asked["useJudge"], asked["forceJudge"]) == (True, True)
-    assert read(client, article)["draftReport"]["findings"][0]["level"] == "B"
-
-
-def test_a_failed_judge_cannot_be_approved(client, llm, store, be):
-    article = written(client, llm, store, be, final=report())
-    failed = report("B") | {"judged": False}
-    failed["findings"][0]["message"] = "CHECK_ERROR: hết lượt"
-    be.article_reports = [failed]
-    assert approve(client, article).json()["code"] == "JUDGE_FAILED"
+    assert (asked["useJudge"], asked["forceJudge"]) == (False, False)
 
 
 def test_an_unfinished_part_refuses_approval(client, llm, store, be):
     from writer.llm import LlmIncomplete
 
-    article = written(client, llm, store, be, parts=[["Mở."], ["Một."], ["nửa", LlmIncomplete("x")]], final=judged())
+    article = written(client, llm, store, be, parts=[["Mở."], ["Một."], ["nửa", LlmIncomplete("x")]], final=report())
     assert approve(client, article).json()["code"] == "INCOMPLETE"
 
 
 def test_export_needs_an_approval_of_the_current_version(client, llm, store, be):
-    article = written(client, llm, store, be, final=judged())
+    article = written(client, llm, store, be, final=report())
     get = lambda: client.get(f"/writing/articles/{article}/export", headers=HEADERS)
     assert get().json()["code"] == "NOT_APPROVED"
     approve(client, article)
@@ -62,11 +52,22 @@ def test_export_needs_an_approval_of_the_current_version(client, llm, store, be)
 
 
 def test_removing_a_skip_withdraws_the_approval(client, llm, store, be):
-    article = written(client, llm, store, be, final=judged("B", quote="Mục hai."))
+    article = written(client, llm, store, be, final=report("H", quote="Mục hai."))
     post(client, article, "skips", {"ruleId": "R-0", "quote": "Mục hai.", "reason": "chấp nhận được"})
-    approve(client, article)
+    be.article_reports = [report("H", quote="Mục hai.")]
+    assert approve(client, article).json()["status"] == "approved"
     client.delete(f"/writing/articles/{article}/skips", params={"ruleId": "R-0", "quote": "Mục hai."}, headers=HEADERS)
     assert read(client, article)["status"] == "draft"
+
+
+def test_export_has_faq_schema():
+    from writer.export_service import faq_schema
+
+    script = faq_schema([{"question": "Có bền?", "answer": "Bền </script>."}, {"question": "Trống?", "answer": " "}])
+    assert script.startswith('<script type="application/ld+json">') and script.count("</script>") == 1
+    data = json.loads(script.split(">", 1)[1].rsplit("<", 1)[0])
+    assert data["@type"] == "FAQPage" and [q["name"] for q in data["mainEntity"]] == ["Có bền?"]
+    assert faq_schema([]) == ""
 
 
 def test_html_keeps_only_plain_tags():

@@ -1,7 +1,5 @@
 """Dữ kiện một bài được dùng, và cách đưa chúng vào prompt."""
 
-from writer.be_client import BeClient
-from writer.sources import legacy_sources
 from writer.store import Store
 from writer.style import style_lines, style_of
 
@@ -13,10 +11,6 @@ def safe(text: str) -> str:
 
 def tagged(tag: str, text: str) -> str:
     return f"<{tag}>\n{safe(text)}\n</{tag}>"
-
-
-def render_sources(sources: list[dict]) -> str:
-    return "\n".join(f'<nguon id="{s["id"]}">\n{safe(s["text"])}\n</nguon>' for s in sources) or "(không có nguồn)"
 
 
 def render_reference(catalog: list[dict]) -> str:
@@ -46,24 +40,6 @@ def used_keywords(store: Store, article_id: int) -> list[dict]:
         for a in store.list_articles(None, "approved")
         if a["id"] != article_id
     ]
-
-
-def article_context(store: Store, be: BeClient, article: dict, locked: list[str]) -> tuple[list[dict], dict, dict]:
-    """Nguồn và brief dạng cũ cho các vòng chưa sang brief v2 (viết song song, rà cả bài)."""
-    company = be.company()
-    sources = legacy_sources(be.products(article["group_id"]), company)
-    brief = {
-        "intent": article["intent"],
-        "pageType": article["page_type"],
-        "requiredIdeas": [],
-        "paa": article["questions"],
-        "secondaryKeywords": article["secondary"],
-        "competitorWordCounts": [],
-        "usedFocusKeywords": used_keywords(store, article["id"]),
-        "lockedHeadings": locked,
-        "hasContactChannel": bool(company.get("contact")),
-    }
-    return sources, brief, company
 
 
 def request_data(article: dict, brief: dict) -> str:
