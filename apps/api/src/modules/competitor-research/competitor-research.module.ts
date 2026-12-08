@@ -21,6 +21,7 @@ import { MultiAiReviewService } from './multi-ai-review.service';
 import { PageClassifierService } from './page-classifier.service';
 import { PageFetcherService } from './page-fetcher.service';
 import { ReferenceOutlineService } from './reference-outline.service';
+import { SemanticKeywordsService } from './semantic-keywords.service';
 import { SerpDiscoveryService } from './serp-discovery.service';
 
 @Module({
@@ -44,6 +45,7 @@ import { SerpDiscoveryService } from './serp-discovery.service';
     CandidateService,
     MultiAiReviewService,
     ReferenceOutlineService,
+    SemanticKeywordsService,
   ],
   exports: [CompetitorService],
 })

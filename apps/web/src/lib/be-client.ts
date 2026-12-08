@@ -8,7 +8,10 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
 
   for (let attempt = 0; attempt < attempts; attempt++) {
     const controller = new AbortController();
-    const timeoutMs = path.includes("ai-edit") ? 65000 : 30000;
+    const timeoutMs =
+      path.includes("ai-edit") || path.includes("semantic-keywords")
+        ? 65000
+        : 30000;
     const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(`/api/be/${path}`, {

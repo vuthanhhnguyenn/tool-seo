@@ -17,6 +17,7 @@ import {
   ReviewStartedSchema,
   effective,
   isEdited,
+  isLongTailKeyword,
   type AiEditReferenceOutlineResult,
   type AiEditReferenceOutlineTarget,
   type ApprovedKeywordHandoff,
@@ -37,6 +38,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { FromResearch } from "./from-research";
+import { SemanticKeywordsPanel } from "./semantic-keywords-panel";
 import { SendToWritingModal } from "./send-to-writing-modal";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
@@ -712,6 +714,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           approvedKeywords={approvedItems}
           activeOption={sendWritingCtx?.option ?? null}
           selectedTitle={sendWritingCtx?.title ?? null}
+          semanticItems={wsData.semanticKeywords?.items ?? []}
         />
       )}
     </div>
@@ -1286,6 +1289,8 @@ function CandidatesTab({
   onNotice: (msg: string) => void;
 }) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [subView, setSubView] = useState<"targets" | "semantic">("targets");
+  const [onlyLongTail, setOnlyLongTail] = useState(false);
   const [filterDecision, setFilterDecision] = useState<
     CandidateDecision | "all"
   >("all");
@@ -1358,6 +1363,8 @@ function CandidatesTab({
   const filteredAll = useMemo(
     () =>
       candidates.filter((c) => {
+        if (onlyLongTail && !isLongTailKeyword(effective(c.keyword)))
+          return false;
         if (filterDecision !== "all" && effective(c.decision) !== filterDecision)
           return false;
         if (filterLabel === "unreviewed" && c.consensus !== null) return false;
@@ -1379,7 +1386,14 @@ function CandidatesTab({
           return false;
         return true;
       }),
-    [candidates, filterDecision, filterLabel, onlyNeedsReview, showAll],
+    [
+      candidates,
+      filterDecision,
+      filterLabel,
+      onlyNeedsReview,
+      onlyLongTail,
+      showAll,
+    ],
   );
 
   const SHORTLIST_CAP = 25;
@@ -1471,8 +1485,60 @@ function CandidatesTab({
     setSelectedIds(allVisibleSelected ? [] : visible.map((c) => c.id));
   }
 
+  const longTailCount = useMemo(
+    () =>
+      candidates.filter((c) => isLongTailKeyword(effective(c.keyword))).length,
+    [candidates],
+  );
+  const semanticSelectedCount = useMemo(
+    () =>
+      (workspace.semanticKeywords?.items ?? []).filter((i) => i.selected)
+        .length,
+    [workspace.semanticKeywords],
+  );
+
   return (
     <div className="flex flex-col gap-4">
+      {/* Sub-view switch: Target & Long-tail vs LSI & Semantic */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2">
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSubView("targets")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              subView === "targets"
+                ? "bg-accent text-white"
+                : "text-text hover:bg-raised"
+            }`}
+          >
+            Từ khóa mục tiêu &amp; Long-tail ({candidates.length} ·{" "}
+            {longTailCount} long-tail)
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView("semantic")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              subView === "semantic"
+                ? "bg-accent text-white"
+                : "text-text hover:bg-raised"
+            }`}
+          >
+            Từ khóa ngữ nghĩa: LSI &amp; Semantic ({semanticSelectedCount} đã
+            chọn)
+          </button>
+        </div>
+      </div>
+
+      {subView === "semantic" ? (
+        <SemanticKeywordsPanel
+          runId={workspace.run.id}
+          initialPack={workspace.semanticKeywords ?? null}
+          onUpdated={onUpdated}
+          onError={onError}
+          onNotice={onNotice}
+        />
+      ) : (
+        <>
       {/* Multi-AI Review Action Bar & Cost Warning */}
       <section className="rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1647,6 +1713,15 @@ function CandidatesTab({
               onChange={(e) => setOnlyNeedsReview(e.target.checked)}
             />
             Chỉ hiện “Cần người duyệt”
+          </label>
+
+          <label className="flex items-center gap-2 text-xs text-text">
+            <input
+              type="checkbox"
+              checked={onlyLongTail}
+              onChange={(e) => setOnlyLongTail(e.target.checked)}
+            />
+            Chỉ hiện Long-tail ({longTailCount})
           </label>
         </div>
 
@@ -1850,6 +1925,11 @@ function CandidatesTab({
                             <span className="font-medium text-text">
                               {kw}
                             </span>
+                            {isLongTailKeyword(kw) && (
+                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                Long-tail
+                              </span>
+                            )}
                             {edited && (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                                 đã sửa
@@ -2095,6 +2175,8 @@ function CandidatesTab({
             </tbody>
           </table>
         </div>
+      )}
+        </>
       )}
     </div>
   );

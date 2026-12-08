@@ -194,6 +194,12 @@ export class ReferenceOutlineService {
       .digest('hex')
       .slice(0, 12);
 
+    const semanticPack = (await this.repo.semanticKeywords?.(runId)) ?? null;
+    const selectedSemantic = (semanticPack?.items ?? [])
+      .filter((i) => i.selected)
+      .slice(0, 20)
+      .map((i) => ({ term: i.term, kind: i.kind, category: i.category }));
+
     const askOutline = async (
       errors: string,
     ): Promise<ReferenceOutlineRuleInput> => {
@@ -205,7 +211,10 @@ export class ReferenceOutlineService {
           seed: run.focusKeyword,
           catalog: catalogContext,
           candidates: JSON.stringify(candidatePayload),
-          competitorTopics: JSON.stringify(topics),
+          competitorTopics: JSON.stringify({
+            topics,
+            lsiAndSemanticKeywords: selectedSemantic,
+          }),
           errors: errors || '(không có)',
         },
         schema: LlmOutlineSchema,

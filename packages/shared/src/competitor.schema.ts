@@ -614,6 +614,10 @@ export const CompetitorWorkspaceSchema = z.object({
   classifications: z.array(PageClassificationSchema),
   latestRound: ReviewRoundSchema.nullable(),
   referenceOutline: z.lazy(() => ReferenceOutlineDtoSchema).nullable(),
+  semanticKeywords: z
+    .lazy(() => SemanticKeywordPackSchema)
+    .nullable()
+    .optional(),
   candidateStats: z.object({
     total: z.number().int().min(0),
     approved: z.number().int().min(0),
@@ -775,3 +779,63 @@ export const AiEditReferenceOutlineResultSchema = z.object({
 export type AiEditReferenceOutlineResult = z.infer<
   typeof AiEditReferenceOutlineResultSchema
 >;
+
+export const SemanticKeywordKindSchema = z.enum(["lsi", "semantic"]);
+export type SemanticKeywordKind = z.infer<typeof SemanticKeywordKindSchema>;
+
+export const SemanticKeywordCategorySchema = z.enum([
+  "spec_material",
+  "application",
+  "benefit_feature",
+  "synonym_context",
+]);
+export type SemanticKeywordCategory = z.infer<
+  typeof SemanticKeywordCategorySchema
+>;
+
+export const SemanticKeywordItemSchema = z.object({
+  id: z.string().min(1),
+  term: z.string().trim().min(1).max(120),
+  normalizedKey: z.string().min(1),
+  kind: SemanticKeywordKindSchema,
+  category: SemanticKeywordCategorySchema,
+  pageCount: z.number().int().min(0),
+  totalPages: z.number().int().min(0),
+  selected: z.boolean(),
+  source: z.enum(["rule", "ai", "manual"]),
+  reason: z.string().nullable().optional(),
+  sampleUrls: z.array(z.string()).default([]),
+});
+export type SemanticKeywordItem = z.infer<typeof SemanticKeywordItemSchema>;
+
+export const SemanticKeywordPackSchema = z.object({
+  runId: z.number().int().positive(),
+  items: z.array(SemanticKeywordItemSchema),
+  model: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type SemanticKeywordPack = z.infer<typeof SemanticKeywordPackSchema>;
+
+export const UpdateSemanticKeywordsSchema = z.object({
+  selectedIds: z.array(z.string().min(1)).optional(),
+  addManual: z
+    .array(
+      z.object({
+        term: z.string().trim().min(1).max(120),
+        kind: SemanticKeywordKindSchema.default("semantic"),
+        category: SemanticKeywordCategorySchema.default("synonym_context"),
+      }),
+    )
+    .max(50)
+    .optional(),
+  removeIds: z.array(z.string().min(1)).optional(),
+});
+export type UpdateSemanticKeywords = z.infer<
+  typeof UpdateSemanticKeywordsSchema
+>;
+
+/** Nhận diện nhanh từ khóa đuôi dài (Long-tail): từ 4 từ trở lên (tránh từ khóa gốc ngắn). */
+export function isLongTailKeyword(keyword: string): boolean {
+  const words = keyword.trim().split(/\s+/).filter(Boolean);
+  return words.length >= 4;
+}
