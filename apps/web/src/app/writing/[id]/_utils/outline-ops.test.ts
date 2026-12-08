@@ -1,6 +1,20 @@
 import type { OutlineDoc } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { addFaq, addSection, duplicateSection, moveSection, removeFaq, removeSection, setLevel, setTitle, updateSection } from "./outline-ops";
+import {
+  addFaq,
+  addMustCover,
+  addSection,
+  addTerm,
+  duplicateSection,
+  moveSection,
+  removeFaq,
+  removeMustCover,
+  removeSection,
+  removeTerm,
+  setLevel,
+  setTitle,
+  updateSection,
+} from "./outline-ops";
 
 const section = (heading: string, level: 2 | 3 = 2) => ({ heading, level, angle: "g", mustCover: [], secondary: [], terms: [], needsData: [], targetWords: 200 });
 const doc = (...levels: [string, 2 | 3][]): OutlineDoc => ({
@@ -49,5 +63,22 @@ describe("outline operations", () => {
     const titled = setTitle(base, 2, "mới");
     expect([titled.chosenTitle, titled.outline.titles[2], base.outline.titles[2]]).toEqual([2, "mới", "c"]);
     expect(removeFaq(addFaq(base), 0).outline.faq).toEqual([""]);
+  });
+  it("adds and removes a mustCover chip without touching other sections", () => {
+    const withIdea = addMustCover(base, 1, "  nêu độ dày  ");
+    expect(withIdea.outline.sections[1].mustCover).toEqual(["nêu độ dày"]);
+    expect(withIdea.outline.sections[0].mustCover).toEqual([]);
+    expect(addMustCover(withIdea, 1, "nêu độ dày")).toBe(withIdea);
+    expect(addMustCover(withIdea, 1, "   ")).toBe(withIdea);
+    expect(removeMustCover(withIdea, 1, "nêu độ dày").outline.sections[1].mustCover).toEqual([]);
+    expect(base.outline.sections[1].mustCover).toEqual([]);
+  });
+  it("adds and removes a terms chip without touching other sections", () => {
+    const withTerm = addTerm(base, 2, "sóng B");
+    expect(withTerm.outline.sections[2].terms).toEqual(["sóng B"]);
+    expect(withTerm.outline.sections[1].terms).toEqual([]);
+    expect(addTerm(withTerm, 2, "sóng B")).toBe(withTerm);
+    expect(removeTerm(withTerm, 2, "sóng B").outline.sections[2].terms).toEqual([]);
+    expect(base.outline.sections[2].terms).toEqual([]);
   });
 });

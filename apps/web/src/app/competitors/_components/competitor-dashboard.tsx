@@ -715,6 +715,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           activeOption={sendWritingCtx?.option ?? null}
           selectedTitle={sendWritingCtx?.title ?? null}
           semanticItems={wsData.semanticKeywords?.items ?? []}
+          competitorRunId={wsData.run.id}
         />
       )}
     </div>

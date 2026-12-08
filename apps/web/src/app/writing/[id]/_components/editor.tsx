@@ -104,7 +104,7 @@ export function Editor({ articleId }: { articleId: number }) {
       </div>
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"}>
-        <OutlineEditor key={generation} detail={detail} replace={replace} saved={saved} approved={approved} />
+        <OutlineEditor key={generation} detail={detail} replace={replace} patch={patch} saved={saved} approved={approved} />
       </div>
       {hasDraftTab(detail) && (
         <div hidden={tab !== "draft"}>

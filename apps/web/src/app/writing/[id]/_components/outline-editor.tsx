@@ -1,6 +1,6 @@
-"use client"; // the outline tab: generate, edit, ask the AI, check, approve
+"use client"; // the outline tab: brief, keyword set, generate, edit, ask the AI, check, approve
 
-import { ArticleDetailSchema, CompanyInfoSchema, OutlineSavedSchema, ProductNameSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { ArticleDetailSchema, OutlineSavedSchema, ProductNameSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
@@ -10,23 +10,25 @@ import { StyleFields } from "../../_components/style-fields";
 import { addFaq, addSection, removeFaq, updateFaq } from "../_utils/outline-ops";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { AiPrompt } from "./ai-prompt";
-import { OutlineSectionCard, type SourceOption } from "./outline-section";
+import { BriefCard } from "./brief-card";
+import { KeywordCard } from "./keyword-card";
+import { OutlineSectionCard } from "./outline-section";
 import { RulePanel } from "./rule-panel";
 import { TitleMeta } from "./title-meta";
 
 const Products = ProductNameSchema.array();
-// The writer gives the AI at most this many products, lowest ids first.
-const MAX_SOURCES = 40;
 
 type Props = {
   detail: ArticleDetail;
   /** The article changed as a whole (generated, approved). */
   replace: (next: ArticleDetail) => void;
+  /** A field of the article changed without remounting the tab (facts saved). */
+  patch: (part: Partial<ArticleDetail>) => void;
   saved: (doc: OutlineDoc, report: RuleReportDto, versionId: number) => void;
   approved: (next: ArticleDetail) => void;
 };
 
-export function OutlineEditor({ detail, replace, saved, approved }: Props) {
+export function OutlineEditor({ detail, replace, patch, saved, approved }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.outline);
   const [report, setReport] = useState(detail.outlineReport);
@@ -40,14 +42,6 @@ export function OutlineEditor({ detail, replace, saved, approved }: Props) {
   useEffect(() => stop, [stop]);
 
   const products = useLoad(Products, `catalog/products?groupId=${detail.groupId}`);
-  const company = useLoad(CompanyInfoSchema, "settings/company");
-  const sources: SourceOption[] = [
-    ...(products.data ?? [])
-      .toSorted((a, b) => a.id - b.id)
-      .slice(0, MAX_SOURCES)
-      .map((p) => ({ id: `SP-${p.id}`, label: p.name })),
-    ...(company.data?.brand ? [{ id: "CTY", label: "Thông tin công ty" }] : []),
-  ];
 
   const save = useCallback(
     async (next: OutlineDoc) => {
@@ -70,6 +64,28 @@ export function OutlineEditor({ detail, replace, saved, approved }: Props) {
     autosave.schedule(next);
   }
 
+  /** One SSE run of an outline step: status lines, then the whole article back. */
+  async function runOutline(path: string, start: string) {
+    setError(null);
+    setMessage(start);
+    await stream.run(`${base}/${path}`, {}, (name, data) => {
+      const payload = data as { message?: string; detail?: unknown };
+      if (name === "status") setMessage(payload.message ?? "");
+      if (name === "error") setError(payload.message ?? "AI lỗi, hãy thử lại");
+      if (name !== "done") return;
+      const d = ArticleDetailSchema.safeParse(payload.detail);
+      if (d.success) {
+        replace(d.data);
+        return;
+      }
+      // A step that only saves a version still leaves the article readable.
+      void callBe(ArticleDetailSchema, base)
+        .then(replace)
+        .catch(() => setError("Dữ liệu dàn ý từ máy chủ không hợp lệ. Hãy tải lại trang."));
+    });
+    setMessage("");
+  }
+
   async function generate() {
     if (doc && !window.confirm("Tạo lại dàn ý? Dàn ý hiện tại vẫn còn trong lịch sử phiên bản.")) return;
     setError(null);
@@ -80,18 +96,19 @@ export function OutlineEditor({ detail, replace, saved, approved }: Props) {
       setError(errorMessage(cause));
       return;
     }
-    setMessage("Đang bắt đầu…");
-    await stream.run(`${base}/outline/generate`, {}, (name, data) => {
-      const payload = data as { message?: string; detail?: unknown };
-      if (name === "status") setMessage(payload.message ?? "");
-      if (name === "error") setError(payload.message ?? "AI lỗi, hãy thử lại");
-      if (name === "done") {
-        const d = ArticleDetailSchema.safeParse(payload.detail);
-        if (d.success) replace(d.data);
-        else setError("Dữ liệu dàn ý từ máy chủ không hợp lệ. Hãy tải lại trang.");
-      }
-    });
-    setMessage("");
+    await runOutline("outline/generate", "Đang bắt đầu…");
+  }
+
+  /** "Sửa lỗi bằng AI": one pass on the current findings, saved as a new version. */
+  async function fixByAi() {
+    setError(null);
+    try {
+      if (!(await autosave.flush())) return;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return;
+    }
+    await runOutline("outline/fix", "Đang sửa lỗi bằng AI…");
   }
 
   async function approve() {
@@ -132,6 +149,11 @@ export function OutlineEditor({ detail, replace, saved, approved }: Props) {
               Duyệt dàn ý và viết bài
             </button>
           )}
+          {doc && blocked && (
+            <button type="button" className={button} disabled={stream.busy} onClick={fixByAi}>
+              Sửa lỗi bằng AI
+            </button>
+          )}
           {stream.busy && (
             <button type="button" className={button} onClick={stream.abort}>
               Dừng
@@ -156,40 +178,54 @@ export function OutlineEditor({ detail, replace, saved, approved }: Props) {
         </details>
       </section>
 
-      {doc && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <fieldset disabled={stream.busy} className="flex min-w-0 flex-col gap-4">
-            <TitleMeta articleId={detail.id} doc={doc} change={change} before={autosave.flush} />
-            {doc.outline.sections.map((_, i) => (
-              <OutlineSectionCard key={i} doc={doc} index={i} sources={sources} change={change} rewrite={rewrite} />
-            ))}
-            <button type="button" className={`${button} self-start`} onClick={() => change(addSection(doc, doc.outline.sections.length - 1, 2))}>
-              Thêm mục cuối
-            </button>
-            {products.error && <Problem message={products.error} retry={products.reload} />}
+      <fieldset disabled={stream.busy} className="flex flex-col gap-4">
+        <BriefCard detail={detail} doc={doc} products={products.data ?? []} patch={patch} />
+        {doc && (
+          <>
+            <KeywordCard doc={doc} change={change} />
 
-            <section className="card flex flex-col gap-2">
-              <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>
-              {doc.outline.faq.map((q, i) => (
-                <div key={i} className="flex gap-2">
-                  <input type="text" aria-label={`Câu hỏi ${i + 1}`} className={`${field} flex-1`} value={q} onChange={(e) => change(updateFaq(doc, i, e.target.value))} />
-                  <button type="button" className={button} onClick={() => change(removeFaq(doc, i))}>
-                    Xóa
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+              <div className="flex min-w-0 flex-col gap-4">
+                <TitleMeta articleId={detail.id} doc={doc} change={change} before={autosave.flush} />
+                {doc.outline.sections.map((section, i) => (
+                  <OutlineSectionCard
+                    key={i}
+                    doc={doc}
+                    index={i}
+                    findings={(report?.findings ?? []).filter((f) => f.quote === section.heading)}
+                    change={change}
+                    rewrite={rewrite}
+                  />
+                ))}
+                <button type="button" className={`${button} self-start`} onClick={() => change(addSection(doc, doc.outline.sections.length - 1, 2))}>
+                  Thêm mục cuối
+                </button>
+                {products.error && <Problem message={products.error} retry={products.reload} />}
+
+                <section className="card flex flex-col gap-2">
+                  <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>
+                  {doc.outline.faq.map((q, i) => (
+                    <div key={i} className="flex gap-2">
+                      <input type="text" aria-label={`Câu hỏi ${i + 1}`} className={`${field} flex-1`} value={q} onChange={(e) => change(updateFaq(doc, i, e.target.value))} />
+                      <button type="button" className={button} onClick={() => change(removeFaq(doc, i))}>
+                        Xóa
+                      </button>
+                    </div>
+                  ))}
+                  <button type="button" className={`${button} self-start`} onClick={() => change(addFaq(doc))}>
+                    Thêm câu hỏi
                   </button>
-                </div>
-              ))}
-              <button type="button" className={`${button} self-start`} onClick={() => change(addFaq(doc))}>
-                Thêm câu hỏi
-              </button>
-            </section>
-          </fieldset>
+                </section>
+              </div>
 
-          <aside className="flex flex-col gap-4">
-            <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
-            <RulePanel report={report} judge={judge} />
-          </aside>
-        </div>
-      )}
+              <aside className="flex flex-col gap-4">
+                <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
+                <RulePanel report={report} judge={judge} />
+              </aside>
+            </div>
+          </>
+        )}
+      </fieldset>
     </div>
   );
 }

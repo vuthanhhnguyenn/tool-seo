@@ -41,6 +41,29 @@ export function setLevel(doc: OutlineDoc, index: number, level: 2 | 3): OutlineD
   return index === 0 && level === 3 ? doc : updateSection(doc, index, { level });
 }
 
+/** Chip lists of one section: "Phải nói" (`mustCover`), `terms`, `needsData`. */
+type ChipList = "mustCover" | "terms" | "needsData";
+
+function addChip(doc: OutlineDoc, index: number, list: ChipList, text: string): OutlineDoc {
+  const value = text.trim();
+  const current = doc.outline.sections[index]?.[list];
+  if (!value || !current || current.includes(value)) return doc;
+  return updateSection(doc, index, { [list]: [...current, value] });
+}
+
+function removeChip(doc: OutlineDoc, index: number, list: ChipList, text: string): OutlineDoc {
+  const current = doc.outline.sections[index]?.[list];
+  if (!current) return doc;
+  return updateSection(doc, index, { [list]: current.filter((x) => x !== text) });
+}
+
+export const addMustCover = (doc: OutlineDoc, index: number, text: string): OutlineDoc => addChip(doc, index, "mustCover", text);
+export const removeMustCover = (doc: OutlineDoc, index: number, text: string): OutlineDoc => removeChip(doc, index, "mustCover", text);
+export const addTerm = (doc: OutlineDoc, index: number, text: string): OutlineDoc => addChip(doc, index, "terms", text);
+export const removeTerm = (doc: OutlineDoc, index: number, text: string): OutlineDoc => removeChip(doc, index, "terms", text);
+export const addNeedsData = (doc: OutlineDoc, index: number, text: string): OutlineDoc => addChip(doc, index, "needsData", text);
+export const removeNeedsData = (doc: OutlineDoc, index: number, text: string): OutlineDoc => removeChip(doc, index, "needsData", text);
+
 export function setTitle(doc: OutlineDoc, chosen: 0 | 1 | 2, text: string): OutlineDoc {
   const titles: [string, string, string] = [...doc.outline.titles];
   titles[chosen] = text;
@@ -56,7 +79,14 @@ export const updateFaq = (doc: OutlineDoc, index: number, text: string): Outline
 export function outlineText(doc: OutlineDoc): string {
   const o = doc.outline;
   const sections = o.sections.map((s) =>
-    [`H${s.level}: ${s.heading}`, `Mục tiêu: ${s.angle ?? s.goal ?? ""}`, `Từ khóa phụ: ${s.secondary.join("; ") || "(không)"}`, `Nguồn: ${(s.sourceIds ?? []).join(", ") || "(không)"} · ${s.targetWords} từ`].join("\n"),
+    [
+      `H${s.level}: ${s.heading}`,
+      `Mục này nói gì: ${s.angle ?? s.goal ?? ""}`,
+      `Phải nói: ${s.mustCover.join("; ") || "(không)"}`,
+      `Từ khóa phụ: ${s.secondary.join("; ") || "(không)"}`,
+      `Cụm nên có: ${s.terms.join("; ") || "(không)"}`,
+      `Cần bổ sung: ${s.needsData.join("; ") || "(không)"} · ${s.targetWords} từ`,
+    ].join("\n"),
   );
   return [...o.titles.map((t, i) => `Tiêu đề ${i + 1}: ${t}`), `Meta: ${o.meta}`, `Slug: ${o.slug}`, ...sections, ...o.faq.map((q) => `Hỏi: ${q}`)].join("\n");
 }
