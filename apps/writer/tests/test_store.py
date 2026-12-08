@@ -1,4 +1,56 @@
+import sqlite3
+
 from writer.store import Store
+
+# The database shape before the writing v2 columns existed.
+OLD_SCHEMA = """
+CREATE TABLE articles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  focus_keyword TEXT NOT NULL,
+  secondary_json TEXT NOT NULL DEFAULT '[]',
+  questions_json TEXT NOT NULL DEFAULT '[]',
+  group_id INTEGER NOT NULL,
+  intent TEXT NOT NULL DEFAULT 'commercial',
+  page_type TEXT NOT NULL DEFAULT 'blog',
+  notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'new',
+  outline_version_id INTEGER,
+  draft_version_id INTEGER,
+  approved_version_id INTEGER,
+  skips_json TEXT NOT NULL DEFAULT '[]',
+  images_json TEXT NOT NULL DEFAULT '[]',
+  style_json TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE ai_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task TEXT NOT NULL,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  cache_read_tokens INTEGER,
+  cache_write_tokens INTEGER,
+  ok INTEGER NOT NULL,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+"""
+
+
+def test_columns_added_to_old_database(tmp_path):
+    path = str(tmp_path / "old.db")
+    db = sqlite3.connect(path)
+    db.executescript(OLD_SCHEMA)
+    db.close()
+    s = Store(path)
+    with s._db() as db:
+        article_columns = {r["name"] for r in db.execute("PRAGMA table_info(articles)")}
+        call_columns = {r["name"] for r in db.execute("PRAGMA table_info(ai_calls)")}
+    assert {"facts", "competitor_run_id"} <= article_columns
+    assert "duration_ms" in call_columns
 
 
 def test_article_versions_round_trip(tmp_path):

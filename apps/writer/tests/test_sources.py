@@ -32,6 +32,9 @@ ARTICLE = {"intent": "commercial", "page_type": "blog", "questions": ["giá?"], 
 def test_brief_matches_the_rule_contract():
     brief = build_brief(ARTICLE, {"contact": ""}, [{"keyword": "k", "url": "u"}], ["Heading"])
     parsed = OutlineBrief.model_validate(brief)
-    assert parsed.model_dump(by_alias=True, mode="json") == brief
+    # The v2 brief carries the keyword set and the article's own facts; build_brief fills them empty for now.
+    assert parsed.model_dump(by_alias=True, mode="json") == brief | {
+        "keywordSet": {"longTail": [], "lsi": [], "semantic": []}, "competitorHeadings": [], "facts": "",
+    }
     assert (brief["paa"], brief["lockedHeadings"], brief["hasContactChannel"]) == (["giá?"], ["Heading"], False)
     assert build_brief(ARTICLE, {"contact": "0900"}, [], [])["hasContactChannel"] is True

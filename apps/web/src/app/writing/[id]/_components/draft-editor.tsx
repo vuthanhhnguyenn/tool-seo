@@ -338,7 +338,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   }
 
   // While the first version is being written there is no document yet: the outline gives the shape.
-  const sections = doc?.draft.sections ?? detail.outline?.outline.sections.map((s) => ({ heading: s.heading, level: s.level, sourceIds: s.sourceIds, text: "" })) ?? [];
+  const sections = doc?.draft.sections ?? detail.outline?.outline.sections.map((s) => ({ heading: s.heading, level: s.level, sourceIds: s.sourceIds ?? [], text: "" })) ?? [];
   const introSources = [...new Set(sections.flatMap((s) => s.sourceIds))];
   const writing = Object.keys(live).length > 0;
   const fixCount = Object.keys(fixes).length;

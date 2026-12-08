@@ -2,9 +2,9 @@ import type { OutlineDoc } from "@seo/shared";
 import { describe, expect, it } from "vitest";
 import { addFaq, addSection, duplicateSection, moveSection, removeFaq, removeSection, setLevel, setTitle, updateSection } from "./outline-ops";
 
-const section = (heading: string, level: 2 | 3 = 2) => ({ heading, level, goal: "g", secondary: [], sourceIds: [], targetWords: 200 });
+const section = (heading: string, level: 2 | 3 = 2) => ({ heading, level, angle: "g", mustCover: [], secondary: [], terms: [], needsData: [], targetWords: 200 });
 const doc = (...levels: [string, 2 | 3][]): OutlineDoc => ({
-  outline: { titles: ["a", "b", "c"], meta: "m", slug: "s", focusKeyword: "k", sections: levels.map(([h, l]) => section(h, l)), faq: ["q"] },
+  outline: { titles: ["a", "b", "c"], meta: "m", slug: "s", focusKeyword: "k", reader: "", articleGoal: "", entities: [], sections: levels.map(([h, l]) => section(h, l)), faq: ["q"] },
   chosenTitle: 0,
   brief: {
     intent: "commercial",
@@ -16,6 +16,9 @@ const doc = (...levels: [string, 2 | 3][]): OutlineDoc => ({
     usedFocusKeywords: [],
     lockedHeadings: [],
     hasContactChannel: false,
+    keywordSet: { longTail: [], lsi: [], semantic: [] },
+    competitorHeadings: [],
+    facts: "",
   },
 });
 const shape = (d: OutlineDoc) => d.outline.sections.map((s) => `${s.heading}${s.level}`).join(" ");

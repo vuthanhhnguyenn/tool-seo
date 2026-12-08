@@ -69,7 +69,7 @@ class DraftService:
             position = " (mục đầu tiên)" if index == 0 else " (mục cuối)" if index == len(sections) - 1 else ""
             lines += [
                 f"Viết mục{position}: {s['heading']}",
-                f"Mục tiêu: {s['goal']}",
+                f"Mục tiêu: {s.get('angle') or s.get('goal', '')}",
                 f"Từ khóa phụ của mục: {'; '.join(s['secondary']) or '(không có)'}",
                 f"Độ dài dự kiến: {s['targetWords']} từ",
             ]

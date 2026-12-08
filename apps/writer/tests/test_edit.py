@@ -45,7 +45,8 @@ def test_a_claim_for_a_source_the_section_does_not_use_is_dropped(client, llm, s
     doc = read(client, article)["draft"]
     doc["draft"]["claims"].append({"sentence": "Mục hai.", "sourceId": "SP-9"})
     client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
-    assert [c["sourceId"] for c in read(client, article)["draft"]["draft"]["claims"]] == ["SP-1"]
+    # A v2 outline hands no source to any section, so every claim is dropped on save.
+    assert read(client, article)["draft"]["draft"]["claims"] == []
 
 
 def test_editing_a_cut_part_by_hand_completes_it(client, llm, store, be):
@@ -69,7 +70,7 @@ def test_ai_edit_replaces_only_the_selection_and_saves_nothing(client, llm, stor
     assert "⟦" not in "".join(d["text"] for n, d in got if n == "delta")
     name, proposal = got[-1]
     assert name == "proposal" and proposal["text"] == "Hộp dày 3 lớp. Bạn đóng gói nhanh, dày 3 lớp."
-    assert [c["sentence"] for c in proposal["claims"]] == ["Hộp dày 3 lớp.", "Bạn đóng gói nhanh, dày 3 lớp."]
+    assert proposal["claims"] == []
     assert "nhấn tốc độ" in llm.asked[0][1] and len(store.list_versions(article)) == versions
 
 
@@ -94,7 +95,7 @@ def test_fix_proposes_per_section_and_saves_nothing(client, llm, store, be):
     by_index = {p["sectionIndex"]: p for p in (d for n, d in got if n == "proposal")}
     assert set(by_index) == {0, 1}
     assert all(p["text"] == "Mục đã sửa." for p in by_index.values())
-    assert by_index[0]["claims"] == [{"sentence": "Mục đã sửa.", "sourceId": "SP-1"}]
+    assert by_index[0]["claims"] == []
     assert by_index[0]["findings"] == [{"ruleId": "R-0", "message": "lỗi 0", "quote": "Hộp dày 3 lớp"}]
     assert by_index[1]["findings"] == [{"ruleId": "R-1", "message": "lỗi 1", "quote": "Mục hai"}]
     assert (len(store.list_versions(article)), read(client, article)["draftVersionId"]) == before

@@ -70,7 +70,7 @@ def heading_of(doc: dict, index: int) -> str:
 def allowed_ids(doc: dict, index: int) -> list[str]:
     sections = doc["outline"]["sections"]
     chosen = sections if index == INTRO else [sections[index]]
-    return list(dict.fromkeys(i for s in chosen for i in s["sourceIds"]))
+    return list(dict.fromkeys(i for s in chosen for i in s.get("sourceIds", [])))
 
 
 def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = None) -> dict:
@@ -92,7 +92,7 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
             "secondary": {s["heading"]: s["secondary"] for s in outline["sections"]},
             "intro": text[INTRO],
             "sections": [
-                {"heading": s["heading"], "level": s["level"], "text": text[i], "sourceIds": s["sourceIds"]}
+                {"heading": s["heading"], "level": s["level"], "text": text[i], "sourceIds": s.get("sourceIds", [])}
                 for i, s in enumerate(outline["sections"])
             ],
             "claims": [c for i in indexes if i in by_index for c in by_index[i].claims],

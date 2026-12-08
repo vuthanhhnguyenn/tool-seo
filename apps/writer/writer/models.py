@@ -17,6 +17,8 @@ class Camel(BaseModel):
 
     # Fields that zod declares optional (not nullable): left out when empty.
     omit_when_none: ClassVar[tuple[str, ...]] = ()
+    # Legacy inputs the other side no longer wants in a save: removed from every dump.
+    drop_always: ClassVar[tuple[str, ...]] = ()
 
     @model_serializer(mode="wrap")
     def _drop_empty_optionals(self, handler):
@@ -25,6 +27,9 @@ class Camel(BaseModel):
             for key in (name, to_camel(name)):
                 if key in data and data[key] is None:
                     del data[key]
+        for name in self.drop_always:
+            for key in (name, to_camel(name)):
+                data.pop(key, None)
         return data
 
 
@@ -46,14 +51,29 @@ class RuleReport(Camel):
 
 class OutlineSection(Camel):
     omit_when_none = ("covers", "differentiator")
+    drop_always = ("goal", "source_ids")
     heading: str
     level: Literal[2, 3]
-    goal: str
+    """angle: one sentence — the question this section answers for the reader."""
+    angle: str
+    must_cover: list[str] = []
     secondary: list[str]
-    source_ids: list[str]
+    terms: list[str] = []
+    needs_data: list[str] = []
+    # Legacy inputs of outlines saved before the angle; accepted, dropped on dump.
+    goal: str | None = None
+    source_ids: list[str] | None = None
     target_words: int = Field(gt=0)
     covers: list[str] | None = None
     differentiator: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _angle_from_goal(cls, data):
+        """An old section carries its aim in `goal`; reading it back fills `angle`."""
+        if isinstance(data, dict) and data.get("angle") is None and isinstance(data.get("goal"), str):
+            return {**data, "angle": data["goal"]}
+        return data
 
 
 class Outline(Camel):
@@ -63,6 +83,9 @@ class Outline(Camel):
     focus_keyword: str
     sections: list[OutlineSection]
     faq: list[str]
+    reader: str = ""
+    article_goal: str = ""
+    entities: list[str] = []
 
 
 class RequiredIdea(Camel):
@@ -75,6 +98,18 @@ class UsedKeyword(Camel):
     url: str
 
 
+class KeywordItem(Camel):
+    keyword: str
+    source: Literal["seed", "paa", "suggest", "competitor", "heading", "ai", "user"]
+    volume: int | None = None
+
+
+class KeywordSet(Camel):
+    long_tail: list[KeywordItem] = []
+    lsi: list[KeywordItem] = []
+    semantic: list[KeywordItem] = []
+
+
 class OutlineBrief(Camel):
     intent: Intent
     page_type: PageType
@@ -85,6 +120,9 @@ class OutlineBrief(Camel):
     used_focus_keywords: list[UsedKeyword] = []
     locked_headings: list[str] = []
     has_contact_channel: bool = False
+    keyword_set: KeywordSet = Field(default_factory=KeywordSet)
+    competitor_headings: list[str] = []
+    facts: str = ""
 
 
 class OutlineDoc(Camel):
@@ -159,7 +197,16 @@ class ArticleCreate(Camel):
     intent: Intent = "commercial"
     page_type: PageType = "blog"
     notes: str = ""
+    """facts: "Thông tin của Hupuna cho bài này", the only source for level-3 facts."""
+    facts: str = Field(default="", max_length=2000)
+    competitor_run_id: int | None = None
     style: WritingStyle = WritingStyle()
+
+
+class ArticleFacts(Camel):
+    """The body of PUT /writing/articles/{id}/facts."""
+    facts: str = Field(max_length=2000)
+    competitor_run_id: int | None = None
 
 
 class ArticleSummary(Camel):
@@ -188,6 +235,8 @@ class ArticleDetail(Camel):
     intent: Intent
     page_type: PageType
     notes: str
+    facts: str = ""
+    competitor_run_id: int | None = None
     style: WritingStyle
     status: ArticleStatus
     outline: OutlineDoc | None
@@ -220,6 +269,20 @@ class DraftAiEdit(Camel):
         return self
 
 
+class ReviewEdit(Camel):
+    """One whole-article review edit proposed by the model."""
+    section_index: int
+    quote: str
+    replacement: str
+    reason: str
+    kind: Literal["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]
+
+
+class ReviewEdits(Camel):
+    """The answer of POST writing/articles/{id}/draft/review."""
+    edits: list[ReviewEdit] = Field(max_length=12)
+
+
 class ExportPackage(Camel):
     title: str
     meta: str
@@ -229,4 +292,5 @@ class ExportPackage(Camel):
     html: str
     faq: list[FaqItem]
     faq_html: str
+    faq_schema: str = ""
     images: list[ImageIdea]

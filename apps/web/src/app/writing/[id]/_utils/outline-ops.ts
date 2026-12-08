@@ -11,7 +11,7 @@ function withSections(doc: OutlineDoc, sections: Section[]): OutlineDoc {
   return withOutline(doc, { sections: fixed });
 }
 
-const blank = (level: 2 | 3): Section => ({ heading: "Mục mới", level, goal: "", secondary: [], sourceIds: [], targetWords: 200 });
+const blank = (level: 2 | 3): Section => ({ heading: "Mục mới", level, angle: "", mustCover: [], secondary: [], terms: [], needsData: [], targetWords: 200 });
 
 /** Inserts after `afterIndex`; -1 puts the section first. */
 export function addSection(doc: OutlineDoc, afterIndex: number, level: 2 | 3): OutlineDoc {
@@ -56,7 +56,7 @@ export const updateFaq = (doc: OutlineDoc, index: number, text: string): Outline
 export function outlineText(doc: OutlineDoc): string {
   const o = doc.outline;
   const sections = o.sections.map((s) =>
-    [`H${s.level}: ${s.heading}`, `Mục tiêu: ${s.goal}`, `Từ khóa phụ: ${s.secondary.join("; ") || "(không)"}`, `Nguồn: ${s.sourceIds.join(", ") || "(không)"} · ${s.targetWords} từ`].join("\n"),
+    [`H${s.level}: ${s.heading}`, `Mục tiêu: ${s.angle ?? s.goal ?? ""}`, `Từ khóa phụ: ${s.secondary.join("; ") || "(không)"}`, `Nguồn: ${(s.sourceIds ?? []).join(", ") || "(không)"} · ${s.targetWords} từ`].join("\n"),
   );
   return [...o.titles.map((t, i) => `Tiêu đề ${i + 1}: ${t}`), `Meta: ${o.meta}`, `Slug: ${o.slug}`, ...sections, ...o.faq.map((q) => `Hỏi: ${q}`)].join("\n");
 }

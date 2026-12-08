@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Post } from '@nestjs/common';
 import {
   ArticleCheckRequestSchema,
   OutlineCheckRequestSchema,
+  OutlineSchema,
 } from '@seo/shared';
 import type { z } from 'zod';
 import { fullText } from './article/article.type';
@@ -12,6 +13,10 @@ import type { Finding, RuleReport } from './engine/types';
 import { ARTICLE_JUDGE_IDS, OUTLINE_JUDGE_IDS } from './judge/judge';
 import { JudgeService } from './judge/judge.service';
 import { outlineText } from './outline/brief.rules';
+import type {
+  Outline as RulesOutline,
+  OutlineCheckInput,
+} from './outline/outline.type';
 import {
   articleSourceRules,
   articleTextRules,
@@ -37,6 +42,27 @@ function parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
   return parsed.data;
 }
 
+/** The v2 outline carries its aim in `angle`; until the rules are rewritten they still read `goal`. */
+function forRules(outline: z.infer<typeof OutlineSchema>): RulesOutline {
+  return {
+    titles: outline.titles,
+    meta: outline.meta,
+    slug: outline.slug,
+    focusKeyword: outline.focusKeyword,
+    faq: outline.faq,
+    sections: outline.sections.map((s) => ({
+      heading: s.heading,
+      level: s.level,
+      goal: s.goal ?? s.angle ?? '',
+      secondary: s.secondary,
+      sourceIds: s.sourceIds ?? [],
+      targetWords: s.targetWords,
+      covers: s.covers,
+      differentiator: s.differentiator,
+    })),
+  };
+}
+
 /** Try the rule set on a draft or an outline without running any generation step. */
 @Controller('rules')
 export class RulesController {
@@ -51,7 +77,7 @@ export class RulesController {
     if (req.outline) {
       const input: ArticleCheckInput = {
         draft: req.draft,
-        outline: req.outline,
+        outline: forRules(req.outline),
         sources: req.sources,
         competitorTexts: req.competitorTexts,
       };
@@ -94,13 +120,18 @@ export class RulesController {
   @Post('check-outline')
   async checkOutline(@Body() body: unknown): Promise<RuleReport> {
     const req = parse(OutlineCheckRequestSchema, body);
-    const code = await runRules(outlineStepRules, req, cfg);
+    const input: OutlineCheckInput = {
+      outline: forRules(req.outline),
+      brief: req.brief,
+      sources: req.sources,
+    };
+    const code = await runRules(outlineStepRules, input, cfg);
     const findings = [...code.findings];
     if (req.useJudge && code.passed)
       findings.push(
         ...(await this.judges.judge(
           OUTLINE_JUDGE_IDS,
-          outlineText(req),
+          outlineText(input),
           req.sources,
           code.ruleSetVersion,
         )),

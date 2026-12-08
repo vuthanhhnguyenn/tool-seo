@@ -25,7 +25,7 @@ def generate(client, article_id):
     return events(client.post(f"/writing/articles/{article_id}/draft/generate", headers=HEADERS))
 
 
-def test_parts_stream_in_order_without_markers_and_claims_are_saved(client, llm, store, be):
+def test_parts_stream_in_order_without_markers(client, llm, store, be):
     article = ready(client, llm, store)
     llm.streams = [list(p) for p in PARTS]
     got = generate(client, article)
@@ -37,9 +37,8 @@ def test_parts_stream_in_order_without_markers_and_claims_are_saved(client, llm,
     draft = got[-1][1]["detail"]["draft"]
     assert draft["draft"]["intro"] == "Mở bài về thùng. Hết."
     assert [s["text"] for s in draft["draft"]["sections"]] == ["Mục một dày.", "Mục hai."]
-    assert draft["draft"]["claims"] == [
-        {"sentence": "Mở bài về thùng.", "sourceId": "SP-1"}, {"sentence": "Mục một dày.", "sourceId": "SP-1"},
-    ]
+    # No per-section sources on a v2 outline, so no claims are produced any more.
+    assert draft["draft"]["claims"] == []
     assert (draft["incomplete"], got[-1][1]["detail"]["status"]) == ([], "draft")
     assert len(be.article_calls) == 1 and be.article_calls[0]["useJudge"] is False
     cached = {json.dumps(c, ensure_ascii=False) for _, _, c in llm.asked}
@@ -120,7 +119,7 @@ def test_one_part_can_be_written_again(client, llm, store, be):
     detail = got[-1][1]["detail"]
     assert detail["draft"]["draft"]["sections"][0]["text"] == "Một viết lại."
     assert detail["draft"]["incomplete"] == []
-    assert [c["sentence"] for c in detail["draft"]["draft"]["claims"]] == ["Hai."]
+    assert detail["draft"]["draft"]["claims"] == []
     assert be.article_calls[-1]["useJudge"] is False
 
 

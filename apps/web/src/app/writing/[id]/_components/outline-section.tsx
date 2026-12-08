@@ -22,7 +22,8 @@ export function OutlineSectionCard({ doc, index, sources, change, rewrite }: Pro
   const patch = (part: Partial<typeof section>) => change(updateSection(doc, index, part));
   const locked = doc.brief.lockedHeadings.includes(section.heading);
   // Ids the AI used that are no longer in the catalog stay listed, so they can be unticked.
-  const options = [...sources, ...section.sourceIds.filter((id) => !sources.some((s) => s.id === id)).map((id) => ({ id, label: "không còn trong nhóm" }))];
+  const ids = section.sourceIds ?? [];
+  const options = [...sources, ...ids.filter((id) => !sources.some((s) => s.id === id)).map((id) => ({ id, label: "không còn trong nhóm" }))];
 
   function addKeyword() {
     const text = keyword.trim();
@@ -64,7 +65,7 @@ export function OutlineSectionCard({ doc, index, sources, change, rewrite }: Pro
 
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Mục này nói gì</span>
-        <textarea rows={2} className={field} value={section.goal} onChange={(e) => patch({ goal: e.target.value })} />
+        <textarea rows={2} className={field} value={section.goal ?? section.angle ?? ""} onChange={(e) => patch({ goal: e.target.value })} />
       </label>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -103,15 +104,15 @@ export function OutlineSectionCard({ doc, index, sources, change, rewrite }: Pro
       </div>
 
       <details className="text-sm">
-        <summary className="cursor-pointer font-medium">Nguồn dữ liệu của mục ({section.sourceIds.length})</summary>
+        <summary className="cursor-pointer font-medium">Nguồn dữ liệu của mục ({ids.length})</summary>
         <ul className="mt-2 grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
           {options.map((s) => (
             <li key={s.id}>
               <label className="flex items-start gap-2">
                 <input
                   type="checkbox"
-                  checked={section.sourceIds.includes(s.id)}
-                  onChange={(e) => patch({ sourceIds: e.target.checked ? [...section.sourceIds, s.id] : section.sourceIds.filter((x) => x !== s.id) })}
+                  checked={ids.includes(s.id)}
+                  onChange={(e) => patch({ sourceIds: e.target.checked ? [...ids, s.id] : ids.filter((x) => x !== s.id) })}
                 />
                 <span>
                   {s.label} <span className="text-muted">({s.id})</span>
