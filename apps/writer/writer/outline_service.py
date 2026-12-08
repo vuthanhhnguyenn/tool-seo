@@ -75,11 +75,17 @@ class OutlineService:
         version = views.version_of(self.store, article["outline_version_id"])
         return version["content"]["brief"]["lockedHeadings"] if version else []
 
-    def _context(self, article: dict, locked: list[str]) -> tuple[dict, str, str, list[str]]:
-        """Brief v2 (§6.2) và hai khối cache: trả về (brief, facts cho bộ rule, catalog_text, cached)."""
+    def _context(self, article: dict, locked: list[str], keywords: dict | None = None) -> tuple[dict, str, str, list[str]]:
+        """Brief v2 (§6.2) và hai khối cache: trả về (brief, facts cho bộ rule, catalog_text, cached).
+
+        `keywords` là bộ từ khóa đã lưu (người dùng có thể đã bỏ hoặc thêm chip): dùng nó thay bộ mới dựng.
+        """
         brief, catalog, catalog_text = build_brief(self.store, self.be, article, locked)
+        if keywords is not None:
+            brief["keywordSet"] = keywords
         facts = render_facts(article, self.be.company())
-        cached = [tagged("tham_khao", render_reference(catalog)), tagged("thong_tin_hupuna", facts)]
+        # render_reference đã tự khử thẻ trong dữ liệu; bọc bằng tagged() sẽ làm hỏng thẻ <san_pham>.
+        cached = [f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>", tagged("thong_tin_hupuna", facts)]
         return brief, facts, catalog_text, cached
 
     def _question(self, article: dict, brief: dict) -> str:
@@ -142,7 +148,10 @@ class OutlineService:
         try:
             article = views.require_article(self.store, article_id)
             yield event("status", {"message": "Đang dựng brief"})
-            brief, facts, catalog_text, cached = self._context(article, self._locked(article))
+            previous = views.version_of(self.store, article["outline_version_id"])
+            # Người đã lưu dàn ý thì bộ từ khóa trên thẻ là của họ; bản AI chưa ai đụng thì dựng lại.
+            edited = previous["content"]["brief"]["keywordSet"] if previous and previous["author"] == "user" else None
+            brief, facts, catalog_text, cached = self._context(article, self._locked(article), edited)
             status = brief.pop("competitorStatus", None)
             if status:
                 yield event("status", {"message": status})
@@ -176,7 +185,8 @@ class OutlineService:
             problems = fixable(version["report"] or {"findings": []})
             if not problems:
                 raise ApiError(409, "NOTHING_TO_FIX", "Không có lỗi nào cần AI sửa")
-            brief, facts, catalog_text, cached = self._context(article, doc["brief"]["lockedHeadings"])
+            brief, facts, catalog_text, cached = self._context(
+                article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"])
             status = brief.pop("competitorStatus", None)
             if status:
                 yield event("status", {"message": status})
@@ -208,7 +218,7 @@ class OutlineService:
             # G-07: headings the user wrote or edited must survive later AI rewrites.
             locked = locked + [h for h in headings if h not in before]
         locked = [h for h in dict.fromkeys(locked) if h in headings]
-        brief, facts, catalog_text, _ = self._context(article, locked)
+        brief, facts, catalog_text, _ = self._context(article, locked, incoming["brief"]["keywordSet"])
         saved = {"outline": incoming["outline"] | {"focusKeyword": article["focus_keyword"]}, "chosenTitle": incoming["chosenTitle"], "brief": brief}
         report = self._check(article, saved, facts, catalog_text)
         version = self._save(article, saved, report, "user", "Người sửa dàn ý", user)
@@ -221,7 +231,8 @@ class OutlineService:
         sections = doc["outline"]["sections"]
         if index is not None and not 0 <= index < len(sections):
             raise ApiError(400, "BAD_SECTION", "Không có mục này")
-        brief, facts, catalog_text, cached = self._context(article, doc["brief"]["lockedHeadings"])
+        brief, facts, catalog_text, cached = self._context(
+            article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"])
         parts = [request_data(article, brief)]
         if index is None:
             parts.append(tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)))

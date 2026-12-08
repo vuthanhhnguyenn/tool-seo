@@ -233,3 +233,26 @@ def test_list_duplicate_and_delete(client, llm):
     assert [x["title"] for x in listed] == ["T1", "T1"]
     assert client.delete(f"/writing/articles/{copy['id']}", headers=HEADERS).status_code == 204
     assert client.get(f"/writing/articles/{copy['id']}", headers=HEADERS).json()["code"] == "NOT_FOUND"
+
+
+def test_keyword_card_edits_survive_save_ai_edit_fix_and_regenerate(client, be, llm):
+    a = create(client)
+    llm.answers = [outline("Mục một")]
+    be.outline_reports = [report("H")]
+    detail = generate(client, a["id"])[-1][1]["detail"]
+    doc = detail["outline"]
+    mine = {"longTail": [{"keyword": "thùng carton tôi tự thêm", "source": "user", "volume": None}],
+            "lsi": [], "semantic": []}
+    doc["brief"]["keywordSet"] = mine
+
+    client.put(f"/writing/articles/{a['id']}/outline", json=doc, headers=HEADERS)
+    assert client.get(f"/writing/articles/{a['id']}", headers=HEADERS).json()["outline"]["brief"]["keywordSet"] == mine
+
+    llm.answers = [outline("Mục một")]
+    proposal = client.post(f"/writing/articles/{a['id']}/outline/ai-edit",
+                           json={"instruction": "gọn hơn", "sectionIndex": None}, headers=HEADERS).json()["proposal"]
+    assert proposal["brief"]["keywordSet"] == mine
+
+    llm.answers = [outline("Mục một")]
+    assert generate(client, a["id"])[-1][1]["detail"]["outline"]["brief"]["keywordSet"] == mine
+    assert "thùng carton tôi tự thêm" in llm.asked[-1][1]
