@@ -176,6 +176,59 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
     expect(okFacts.findings.filter((f) => f.ruleId === 'WR-62')).toEqual([]);
   });
 
+  it('G-01 takes commitments from the facts only, never from the catalog', async () => {
+    const r = await report(
+      input({
+        text: 'Cuộn này bảo hành 12 tháng.',
+        catalogText: 'Sản phẩm bảo hành 12 tháng.',
+      }),
+    );
+    expect(r.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'G-01', level: 'H' }),
+    );
+  });
+
+  const ids = async (text: string, id: string) =>
+    (await report(input({ text }))).findings.filter((f) => f.ruleId === id);
+
+  it.each([
+    'Sản phẩm được đánh giá 5 sao.',
+    'Có thể đánh giá 3 tiêu chí khi chọn.',
+    'Màng chịu 5 nghìn lần kéo.',
+    'Xưởng cần 2 triệu sản phẩm mỗi năm.',
+  ])('WR-60 does not read a count as a price: %s', async (text) => {
+    expect(await ids(text, 'WR-60')).toEqual([]);
+  });
+
+  it.each([
+    'Giá 25000 một cuộn.',
+    'Chỉ 15k một cuộn.',
+    'Tổng cộng 3 triệu đồng.',
+    'Giá từ 2 triệu.',
+  ])('WR-60 still reads a price: %s', async (text) => {
+    expect(await ids(text, 'WR-60')).not.toEqual([]);
+  });
+
+  it.each([
+    'Hupuna có kho rộng 2.000 m2.',
+    'Nhà máy của Hupuna đặt tại Hà Nội.',
+    'Hupuna đạt chứng nhận ISO 9001.',
+    'Tổng kho Hupuna luôn đủ hàng.',
+    'Hupuna sở hữu hệ thống kho trải khắp miền Bắc.',
+  ])('WR-61 blocks owning a place or certificate: %s', async (text) => {
+    expect(await ids(text, 'WR-61')).not.toEqual([]);
+  });
+
+  it.each([
+    'Hupuna khuyên bạn cất băng keo trong kho khô ráo.',
+    'Thùng của Hupuna giúp xếp kho gọn hơn.',
+    'Hupuna giao thùng tới nhà máy của bạn.',
+    'Hupuna gợi ý kiểm tra chứng nhận của nhà cung cấp giấy.',
+    'Hupuna có khoảng vài mẫu để bạn chọn.',
+  ])('WR-61 lets an ordinary mention pass: %s', async (text) => {
+    expect(await ids(text, 'WR-61')).toEqual([]);
+  });
+
   it('the removed source rules are gone', () => {
     const ids = sourceRules.map((r) => r.id);
     for (const id of [

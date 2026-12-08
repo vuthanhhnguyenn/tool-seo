@@ -29,15 +29,19 @@ const rule = (
 const short = (s: string) => s.trim().split(/\s+/).slice(0, 20).join(' ');
 const FACTS_LABEL = 'Thông tin của Hupuna cho bài này';
 
-/** A listed phrase may appear only if the user's facts or the reference catalog say it too. */
+/**
+ * A listed phrase may appear only if the user's facts say it too, or, with
+ * `catalog`, the reference catalog.
+ */
 const needsBacking = (
   id: string,
   level: Level,
   pick: (c: RuleConfig) => string[],
   message: string,
+  catalog = true,
 ) =>
   rule(id, level, ({ draft, facts, catalogText }, cfg) => {
-    const allowed = `${facts}\n${catalogText}`;
+    const allowed = catalog ? `${facts}\n${catalogText}` : facts;
     return sentences(fullText(draft)).flatMap((sentence) =>
       pick(cfg)
         .filter(
@@ -50,11 +54,14 @@ const needsBacking = (
     );
   });
 
-/** Money in the text: a number with a currency, or a number right after the word "giá". */
+/**
+ * Money in the text: a number with a currency, or a large number right after the
+ * word "giá". "đánh giá 5 sao" and "5 nghìn lần" are counts, not prices.
+ */
 const MONEY =
-  /(\d+(?:[.,]\d+)*)\s*(đ|đồng|vnđ|vnd|k|nghìn|triệu)(?![\p{L}])/giu;
+  /(\d+(?:[.,]\d+)*)\s*(đ|đồng|vnđ|vnd|k|(?:nghìn|triệu)(?!\s+(?:lần|tấn|người|khách|sản phẩm|đơn|hộp|thùng|cuộn|chiếc|cái|túi|mét)(?![\p{L}])))(?![\p{L}])/giu;
 const PRICE_AFTER_GIA =
-  /(?<![\p{L}\p{N}])giá(?![\p{L}])\s*[:-]?\s*(\d+(?:[.,]\d+)*)(?!\s*%)/giu;
+  /(?<!đánh\s)(?<![\p{L}\p{N}])giá(?![\p{L}])\s*[:-]?\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})(?!\s*%)/giu;
 
 function moneyValues(text: string): { value: string; index: number }[] {
   const out: { value: string; index: number }[] = [];
@@ -68,6 +75,17 @@ function moneyValues(text: string): { value: string; index: number }[] {
   }
   return out;
 }
+
+/**
+ * "kho", "nhà máy", "chứng nhận" are claims only when the sentence says Hupuna
+ * has them. Keeping tape "trong kho" or delivering to "nhà máy của bạn" is not.
+ */
+const PLACE = '(kho|nhà máy|chứng nhận)(?![\\p{L}])';
+const OWNED = [
+  `hupuna\\s+(?:(?:hiện|đang|đã)\\s+)*(?:có|sở hữu|vận hành|đạt|được cấp|với)\\s+(?:(?:hệ thống|tổng|nhà|các|những|\\d+)\\s+)*${PLACE}`,
+  `${PLACE}(?:\\s+(?:hàng|xưởng|bãi|sản xuất))?\\s+(?:(?:của|tại)\\s+)?hupuna`,
+  `(?:tổng|hệ thống)\\s+${PLACE}`,
+].map((source) => new RegExp(source, 'u'));
 
 /** A number with a physical unit, in canonical form ("5 mm" -> "5mm", "17 micron" -> "17µm"). */
 const SPEC_UNIT =
@@ -100,6 +118,7 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
     'H',
     (c) => c.commitments,
     `Cam kết hoặc chính sách không có trong "${FACTS_LABEL}"`,
+    false,
   ),
   needsBacking(
     'WR-29',
@@ -139,8 +158,10 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
       const scale =
         /\d+(?:[.,]\d+)*\s*(?:năm|khách hàng|khách|nhân viên)/iu.exec(low);
       if (scale) hits.add(scale[0].trim());
-      for (const w of ['kho', 'nhà máy', 'chứng nhận'])
-        if (containsPhrase(low, w)) hits.add(w);
+      for (const pattern of OWNED) {
+        const owned = pattern.exec(low);
+        if (owned) hits.add(owned[1]);
+      }
       for (const p of cfg.superlatives) if (containsPhrase(low, p)) hits.add(p);
       for (const h of hits)
         if (!containsPhrase(facts, h))
