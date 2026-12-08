@@ -134,6 +134,9 @@ class Llm:
         for _ in range(2):
             request = self._request(task, prompt, cached, content, max_tokens)
             request |= {"tools": [tool], "tool_choice": {"type": "auto"}}
+            # With a large brief Haiku thought until the limit and never sent the result.
+            request.pop("output_config", None)
+            request["thinking"] = {"type": "disabled"}
             answer, duration = self._create(task, prompt, request)
             try:
                 if answer.stop_reason == "max_tokens":

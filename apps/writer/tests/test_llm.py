@@ -81,7 +81,8 @@ def test_json_call_caches_the_fixed_part_and_logs_usage(store):
     sent = client.sent[0]
     assert [b.get("cache_control") for b in sent["system"]] == [None, None, {"type": "ephemeral"}]
     assert sent["tool_choice"] == {"type": "auto"} and "temperature" not in sent
-    assert sent["output_config"] == {"effort": "low"} and sent["max_tokens"] == 4500
+    # Left to think, Haiku spent the whole limit on a large outline and never answered.
+    assert sent["thinking"] == {"type": "disabled"} and "output_config" not in sent
     row = store.calls()[0]
     assert (row["task"], row["cache_read_tokens"], row["prompt_version"], row["ok"]) == ("outline", 900, "abc12345", 1)
 
