@@ -164,6 +164,7 @@ Endpoint mới `POST writing/articles/{id}/draft/review` (SSE, không giữ khó
 - Lượt rà cũng xem bài có phủ đủ `entities` và các ý `mustCover` không; ý bị sót thành một sửa `kind: "thieu_y"` (chèn một câu vào mục được giao, `quote` là câu đứng trước chỗ chèn).
 - Code áp từng sửa vào chữ của mục (thay `quote` bằng `replacement`; `quote` không tìm thấy thì bỏ sửa đó), gom theo mục, phát `proposal` `{sectionIndex, text, findings}` đúng hợp đồng của `draft/fix` hiện tại, nên web dùng lại nguyên giao diện Nhận/Bỏ. `findings` chứa `reason` của từng sửa.
 - `draft/fix` (nút "AI sửa" ở từng lỗi) giữ nguyên cách làm hiện tại.
+- Nút "AI sửa lỗi chặn (N)" (người dùng yêu cầu 2026-12-08): gọi `draft/fix` không kèm `ruleId`, chỉ sửa các mục đang có lỗi H chưa được cho qua, trả đề xuất Nhận/Bỏ như trên, không đụng mục khác. N là số lỗi H AI sửa được; N bằng 0 thì nút tắt. Lỗi không có đoạn trích nhưng biết chỗ thì vẫn sửa: WR-17 thiếu từ khóa ở 100 từ đầu thuộc phần mở bài, ở đoạn cuối thuộc mục cuối. `[CẦN BỔ SUNG]` (WR-24) không gửi AI vì AI sẽ phải bịa; nút ghi rõ còn bao nhiêu chỗ người dùng phải tự điền. Lỗi title, meta người dùng sửa tay.
 
 ### 6.7 Duyệt và xuất
 
