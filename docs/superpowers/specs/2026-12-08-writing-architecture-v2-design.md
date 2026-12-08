@@ -93,8 +93,10 @@ Module mới `writer/brief.py`, hàm `build_brief(article, be) -> Brief`, chạy
 |---|---|---|---|
 | Chính, phụ | Như hiện tại | Đầu vào bài (từ cụm hoặc người dùng gõ) | |
 | Từ khóa dài (long-tail) | Cụm từ 4 từ trở lên hoặc câu hỏi cụ thể, chứa ý của từ khóa chính | PAA; gợi ý tìm kiếm Google/DDG cho từ khóa chính và 4 tiền tố "giá", "cách", "loại", "mua"; từ khóa các trang đối thủ đang có thứ hạng (`domainKeywords`) chứa các từ của từ khóa chính, kèm lượt tìm | 15, xếp theo lượt tìm rồi theo số nguồn |
-| LSI | Cụm 2 đến 3 từ hay đi cùng chủ đề trên các trang top (Google không còn dùng kỹ thuật LSI theo nghĩa gốc; ở đây là "cụm liên quan theo thống kê") | Heading, tiêu đề, snippet của trang top: cụm xuất hiện trên ít nhất 2 trang, bỏ từ dừng và bỏ cụm trùng từ khóa chính; cộng `domainKeywords` không chứa từ khóa chính | 20, xếp theo số trang có cụm |
-| Ngữ nghĩa (semantic) | Thực thể và thuộc tính của chủ đề (sóng B, định lượng giấy, thùng 5 lớp...) | AI đề xuất trong lần lập dàn ý, dựa trên các nhóm trên, PAA và catalog (trường `entities`, mục 6.3) | 15 |
+| LSI | Cụm hay đi cùng chủ đề trên các trang top | Dùng lại phần nghiên cứu đối thủ đã có (PR #9): `GET competitors/runs/:id/semantic-keywords`, lấy các mục `kind: lsi` đang được tick (`selected`). Writer không tự đếm | 20 |
+| Ngữ nghĩa (semantic) | Thực thể và thuộc tính của chủ đề (sóng B, định lượng giấy, thùng 5 lớp...) | Cùng endpoint trên, các mục `kind: semantic` đang được tick. Bài không có lượt đối thủ, hoặc lượt chưa có mục ngữ nghĩa: AI lập dàn ý đề xuất (trường `entities`, mục 6.3) | 18 |
+
+Endpoint trả rỗng (lượt chưa đọc trang nào) hoặc lỗi: hai nhóm này để trống, không báo lỗi. Writer không gọi endpoint `generate`; người dùng tạo và tick từ khóa ở màn đối thủ.
 
 Mỗi mục trong bộ mang `source` (`paa`, `suggest`, `competitor`, `heading`, `ai`, `user`) và `volume` nếu có, để UI hiện nhãn nguồn. Gợi ý tìm kiếm đi qua endpoint core mới `POST /search/suggest` của Nest, bọc `SuggestClient` và bộ đệm sẵn có; module nghiên cứu từ khóa không đổi. Gợi ý lỗi hoặc bị chặn thì nhóm long-tail chỉ còn PAA và đối thủ, không báo lỗi.
 
@@ -124,7 +126,7 @@ Cấp bài (trong `Outline`, cạnh `titles`, `meta`, `slug`, `faq`), thêm ba t
 |---|---|---|
 | `reader` | str, 1 câu | Ai đọc bài và họ đang ở bước nào (tìm hiểu, so sánh, sắp mua) |
 | `articleGoal` | str, 1 câu | Đọc xong người đọc làm được gì hay quyết được gì |
-| `entities` | list[str], 5 đến 15 | Thực thể và thuộc tính bài phải nhắc (ví dụ: sóng B, sóng C, định lượng giấy, thùng 3 lớp, thùng 5 lớp), lấy từ heading đối thủ, PAA, từ khóa phụ, catalog. Mỗi thực thể phải nằm trong `mustCover` của ít nhất một mục |
+| `entities` | list[str], 5 đến 18 | Thực thể và thuộc tính bài phải nhắc (ví dụ: sóng B, sóng C, định lượng giấy, thùng 3 lớp, thùng 5 lớp), lấy từ nhóm ngữ nghĩa của bộ từ khóa khi có (giữ nguyên văn), không có thì từ heading đối thủ, PAA, từ khóa phụ, catalog. Mỗi thực thể phải nằm trong `mustCover` của ít nhất một mục |
 
 Code kiểm `entities` bằng OL-23 (mới, W): thực thể không xuất hiện trong `mustCover`, `terms` hay `heading` của mục nào. OL-24 (mới, W): 5 từ khóa dài đứng đầu bộ (theo lượt tìm, rồi PAA) chưa giao cho mục nào; AI được bỏ từ khóa dài lệch ý định, nên đây chỉ là gợi ý. `reader` và `articleGoal` đi vào phần chung khi viết (mục 6.4) để giọng và độ sâu khớp người đọc.
 
@@ -252,6 +254,7 @@ Viết lại trong `apps/writer/prompts/`:
 - `task-intro.md` (mới, tách khỏi `task-section`): 60 đến 90 từ, trả lời ngay ý chính, có từ khóa chính, không giới thiệu "bài viết này".
 - `planner.md` và `task-outline.md`: schema mục 6.3; dùng ý bắt buộc, cơ hội, cấu trúc gợi ý từ đối thủ; thứ tự mục theo ý định tìm kiếm như hiện tại.
 - `task-review.md` (mới): đầu ra mục 6.6.
+- Lấy từ `docs/quy-trinh-va-prompt-seo-hien-dai.md` (PR #8): bài có ý định `commercial` hoặc `transactional` thì mục nói về sản phẩm viết theo đặc điểm, ưu điểm, lợi ích cho người mua (FAB), mở bài theo vấn đề, hậu quả, giải pháp (PAS); câu trả lời FAQ gọn trong 40 đến 60 từ. Bảng so sánh trong bài chưa làm ở lần này (writer, hiển thị và xuất HTML chưa hỗ trợ bảng).
 - Bỏ: `task-section-fix` vẫn dùng cho `draft/fix`; `retry.md`, `tool-call.md` giữ nếu còn dùng.
 
 ## 9. Model
@@ -286,7 +289,7 @@ Mọi lần gọi đi qua OpenCode Go như hiện tại (`TASK_KIND` trong `llm.
 - Trong bài: câu WR-62 tô vàng; `[CẦN BỔ SUNG: ...]` tô đỏ, bấm vào để điền.
 - Đề xuất từ "Rà cả bài" dùng giao diện Nhận/Bỏ hiện có, kèm lý do; có "Nhận tất cả". Dòng trạng thái "AI đang rà cả bài…" với vòng xoay và nút Dừng.
 
-**Form tạo bài và modal "Gửi sang viết bài"**: thêm ô "Thông tin của Hupuna cho bài này"; modal gửi kèm `competitorRunId`.
+**Form tạo bài và modal "Gửi sang viết bài"**: thêm ô "Thông tin của Hupuna cho bài này"; modal gửi kèm `competitorRunId`. Modal hiện đang chép các cụm LSI và ngữ nghĩa đã tick vào ghi chú; bỏ đoạn đó vì writer đọc thẳng qua endpoint (các phần khác của ghi chú giữ nguyên).
 
 ## 11. Dữ liệu và bài cũ
 
@@ -301,7 +304,7 @@ Mọi lần gọi đi qua OpenCode Go như hiện tại (`TASK_KIND` trong `llm.
 |---|---|---|
 | writer | `brief.py` (mới), `sources.py`, `context.py` | Brief mục 6.2; catalog thành tham khảo |
 | writer | `be_client.py` | `competitor_handoff(run_id)`, `competitor_report(run_id)`, `suggest(queries)` |
-| writer | `keywords.py` (mới) | Dựng bộ từ khóa (6.2): lọc long-tail, đếm cụm LSI trên trang top |
+| writer | `keywords.py` (mới) | Dựng bộ từ khóa (6.2): lọc long-tail, lấy LSI và ngữ nghĩa đã tick từ nghiên cứu đối thủ |
 | api | `core/search/search.controller.ts` (mới), `search.module.ts` | `POST /search/suggest` bọc `SuggestClient` |
 | writer | `export_service.py` | `faqSchema` (mục 6.7) |
 | writer | `models.py`, `store.py`, `routes_articles.py` | Trường mới, cột mới, sửa `facts` và `competitorRunId` |
@@ -324,7 +327,7 @@ Mọi lần gọi đi qua OpenCode Go như hiện tại (`TASK_KIND` trong `llm.
 
 **Test tự động**
 
-- pytest: brief khi có và không có lượt đối thủ, khi handoff trả 404; bộ từ khóa: long-tail chỉ nhận cụm từ 4 từ hoặc câu hỏi, LSI chỉ nhận cụm có trên ít nhất 2 trang, bỏ trùng không dấu, gợi ý tìm kiếm lỗi thì vẫn dựng được; gói mục có đủ phạm vi "các mục khác"; viết song song phát đủ sự kiện cho mọi mục và lưu đúng thứ tự mục dù các mục xong lệch thứ tự; một mục hỏng sau lần thử lại thì các mục khác vẫn lưu; lọc FAQ theo PAA; `draft/review` áp sửa đúng và bỏ sửa có `quote` không tìm thấy; `draft/review` không giữ khóa.
+- pytest: brief khi có và không có lượt đối thủ, khi handoff trả 404; bộ từ khóa: long-tail chỉ nhận cụm từ 4 từ hoặc câu hỏi, LSI và ngữ nghĩa chỉ nhận mục đang được tick, bỏ trùng không dấu, gợi ý tìm kiếm lỗi thì vẫn dựng được; gói mục có đủ phạm vi "các mục khác"; viết song song phát đủ sự kiện cho mọi mục và lưu đúng thứ tự mục dù các mục xong lệch thứ tự; một mục hỏng sau lần thử lại thì các mục khác vẫn lưu; lọc FAQ theo PAA; `draft/review` áp sửa đúng và bỏ sửa có `quote` không tìm thấy; `draft/review` không giữ khóa.
 - Jest: mỗi rule mới có ca bắt và ca không bắt (giá có trong `facts` thì không bắt; "phù hợp nhất" không bị bắt; "Hupuna là đơn vị hàng đầu" bị bắt khi `facts` không nói); rule bị bỏ không còn trong bộ `article`.
 - vitest: trạng thái viết song song (delta xen kẽ đúng mục); áp chữ người dùng đã sửa lên bản AI khi nhận `done`.
 
@@ -387,6 +390,8 @@ Người đọc thử bản thiết kế hỏi các điểm dưới đây; câu 
 | 2. ChatGPT Prompts for SEO (Rankability) | Đưa điểm bán hàng riêng của doanh nghiệp vào ngữ cảnh của AI viết; tối ưu bài bằng cách kiểm bài phủ chủ đề chính và các chủ đề liên quan quan trọng. Phần lọc từ khóa theo độ liên quan và link bait thuộc bước khác hoặc ngoài phạm vi | `facts` (6.1); lượt rà kiểm phủ `entities` (6.6) |
 | 3. Topical Map Steps | Phân tích SERP (PAA, tiêu đề trang top, heading), thực thể trung tâm và thuộc tính, n-gram heading của trang mạnh. Phần topical map cả site ngoài phạm vi phase 1 | `competitorHeadings` (6.2), `entities`, OL-23 |
 | 4. AI Resume cho SEO (HAUNV Digital) | Nội dung dạng mô-đun dễ trích: câu trả lời thẳng đầu mục, FAQ chi tiết, schema markup, E-E-A-T. Phần backlink, mạng xã hội ngoài phạm vi | Mục đầu trả lời trong 40 đến 60 từ (8); `faqSchema` (6.7); `facts` làm phần kinh nghiệm thật của Hupuna |
+
+**Trong repo**: `docs/quy-trinh-va-prompt-seo-hien-dai.md` (Tuấn Bảo, PR #8) chắt lọc cùng các tài liệu trên; phần LSI và ngữ nghĩa ở nghiên cứu đối thủ (PR #9).
 
 **Công cụ và nghiên cứu khác**
 

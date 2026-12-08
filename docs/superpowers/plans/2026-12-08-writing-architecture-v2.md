@@ -16,7 +16,7 @@
 - No new npm or Python dependency. No new API key. Secrets only in `.env`, never printed or committed.
 - Catalog is reference only: no `⟦SP-x⟧` markers, no `claims` produced, no per-section `sourceIds` (§4).
 - Article and outline rules use only levels `H` and `W` (§7). Rule sets for keyword research and competitor research are untouched. The engine (`core/rules/engine/*`) is untouched.
-- Modules `apps/api/src/modules/keyword-research` and `modules/competitor-research` are not edited. Writer reads competitor data only via `GET competitors/runs/:id/handoff` and `GET competitors/runs/:id/report`.
+- Modules `apps/api/src/modules/keyword-research` and `modules/competitor-research` are not edited. Writer reads competitor data only via `GET competitors/runs/:id/handoff`, `.../report` and `.../semantic-keywords`.
 - `packages/shared/src/*.schema.ts` and `apps/writer/writer/models.py` describe the same JSON; both change only in Task 0.
 - Old saved articles (outline with `goal`/`sourceIds`, draft with `claims`) must still open and be writable.
 - Commits: plan's message, repo git identity, no AI attribution trailer.
@@ -92,12 +92,12 @@
 
 **Interfaces:**
 - Produces `build_brief(store, be, article, locked: list[str]) -> tuple[dict, list[dict], str]`: (brief per `OutlineBrief`, catalog references `[{name, text}]`, `catalog_text`), spec §6.2. `render_reference(catalog) -> str`, `render_facts(article, company) -> str` in `context.py`.
-- `build_keyword_set(article, report: dict|None, suggestions: list[str]) -> dict` in `keywords.py`, spec §6.2 table (long-tail ≥4 words or question and contains a focus word, max 15; LSI 2–3-word n-grams on ≥2 pages, max 20; deaccented dedup; `semantic` left empty for the outline AI).
-- `BeClient.competitor_handoff(run_id) -> dict|None` (404/409 → None), `competitor_report(run_id) -> dict|None`, `suggest(queries) -> list[str]` (error → []).
+- `build_keyword_set(article, report: dict|None, suggestions: list[str], pack: dict|None) -> dict` in `keywords.py`, spec §6.2 table: long-tail (≥4 words or question and contains a focus word, max 15, deaccented dedup); `lsi` (max 20) and `semantic` (max 18) are the `selected` items of `pack` by `kind`, source `competitor`. Do NOT compute LSI yourself.
+- `BeClient.competitor_handoff(run_id) -> dict|None` (404/409 → None), `competitor_report(run_id) -> dict|None`, `suggest(queries) -> list[str]` (error → []), `competitor_semantic(run_id) -> dict|None` (`GET competitors/runs/:id/semantic-keywords`; empty body, null or error → None; shape `SemanticKeywordPackSchema` in `packages/shared/src/competitor.schema.ts`).
 - `PUT /writing/articles/{id}/facts` with `ArticleFacts`; `POST /writing/articles` stores `facts`, `competitorRunId`.
 - `scripts/bakeoff.py <article_id>`: spec §9; writes `data/bakeoff-<date>.md` shuffled and anonymized plus a key file.
 
-- [ ] **Step 1: failing tests**: `test_brief_uses_competitor_topics_and_headings`, `test_brief_without_run`, `test_brief_when_handoff_404_or_409`, `test_catalog_ranked_and_capped_at_12`, `test_long_tail_filters`, `test_lsi_needs_two_pages`, `test_keyword_set_without_suggestions`, `test_facts_saved_and_returned`.
+- [ ] **Step 1: failing tests**: `test_brief_uses_competitor_topics_and_headings`, `test_brief_without_run`, `test_brief_when_handoff_404_or_409`, `test_catalog_ranked_and_capped_at_12`, `test_long_tail_filters`, `test_only_selected_lsi_and_semantic_are_used`, `test_empty_semantic_pack`, `test_keyword_set_without_suggestions`, `test_facts_saved_and_returned`.
 - [ ] **Step 2: run** `cd apps/writer && uv run pytest -q`: FAIL.
 - [ ] **Step 3: implement.** `sources.build_sources` no longer emits ids for citation.
 - [ ] **Step 4: run** `uv run pytest -q`: PASS.
@@ -109,11 +109,11 @@
 - Modify: `apps/writer/writer/outline_service.py`, `apps/writer/writer/ideas_service.py` (if it reads `goal`), `apps/writer/prompts/planner.md`, `prompts/task-outline.md`, `prompts/task-outline-fix.md`, `prompts/task-outline-edit.md`
 - Test: `apps/writer/tests/test_outline.py`
 
-**Interfaces:** consumes Task 3 `build_brief`, Task 0 models. `generate`: one `json_call("outline")` with 2,500 tokens; on `LlmIncomplete` one retry with the shorter-answer line from §6.3; then FAQ filtered to verbatim PAA; `semantic` group of the keyword set filled from `entities`; check with code rules only (`useJudge: false`), no auto-fix loop. New `POST /writing/articles/{id}/outline/fix` (SSE) runs `outline-fix` once on current findings and saves a version.
+**Interfaces:** consumes Task 3 `build_brief`, Task 0 models. `generate`: one `json_call("outline")` with 2,500 tokens; on `LlmIncomplete` one retry with the shorter-answer line from §6.3; then FAQ filtered to verbatim PAA; when the keyword set's `semantic` group is empty, fill it from `entities` (source `ai`), otherwise send it to the planner and keep it; check with code rules only (`useJudge: false`), no auto-fix loop. New `POST /writing/articles/{id}/outline/fix` (SSE) runs `outline-fix` once on current findings and saves a version.
 
-- [ ] **Step 1: failing tests**: `test_outline_one_call_no_judge_no_fix`, `test_cut_outline_retried_once_then_error`, `test_faq_kept_only_if_verbatim_paa`, `test_entities_fill_semantic_keywords`, `test_outline_fix_on_demand_saves_version`; rewrite tests asserting the old fix loop.
+- [ ] **Step 1: failing tests**: `test_outline_one_call_no_judge_no_fix`, `test_cut_outline_retried_once_then_error`, `test_faq_kept_only_if_verbatim_paa`, `test_entities_fill_semantic_only_when_empty`, `test_outline_fix_on_demand_saves_version`; rewrite tests asserting the old fix loop.
 - [ ] **Step 2: run** `uv run pytest -q`: FAIL.
-- [ ] **Step 3: implement** + prompts per §6.3, §8.
+- [ ] **Step 3: implement** + prompts per §6.3, §8 (including the FAB/PAS and FAQ-length lines).
 - [ ] **Step 4: run** `uv run pytest -q`: PASS.
 - [ ] **Step 5: commit** `feat(writer): outline with scope per section in one AI call`
 
@@ -127,7 +127,7 @@
 
 - [ ] **Step 1: failing tests** (vitest): add/remove keyword keep other groups; adding a deaccented duplicate is ignored; outline-ops edits `mustCover` and `terms` chips.
 - [ ] **Step 2: run** `npm test -w @seo/web`: FAIL.
-- [ ] **Step 3: implement** spec §10 "Tab Dàn ý" and forms; modal sends `competitorRunId` of the run being viewed.
+- [ ] **Step 3: implement** spec §10 "Tab Dàn ý" and forms; modal sends `competitorRunId` of the run being viewed and no longer copies the LSI/semantic block into notes (the rest of the notes and the `semanticItems` display stay).
 - [ ] **Step 4: run** `npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web`: PASS.
 - [ ] **Step 5: commit** `feat(web): brief, keyword set and scoped outline sections`
 
