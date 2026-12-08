@@ -65,7 +65,7 @@ export function OutlineSectionCard({ doc, index, sources, change, rewrite }: Pro
 
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Mục này nói gì</span>
-        <textarea rows={2} className={field} value={section.goal ?? section.angle ?? ""} onChange={(e) => patch({ goal: e.target.value })} />
+        <textarea rows={2} className={field} value={section.angle ?? section.goal ?? ""} onChange={(e) => patch({ angle: e.target.value })} />
       </label>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
