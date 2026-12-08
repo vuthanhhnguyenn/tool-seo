@@ -192,6 +192,8 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDeleteRun, setConfirmDeleteRun] = useState(false);
+  const [deletingRun, setDeletingRun] = useState(false);
   const [sendWritingCtx, setSendWritingCtx] = useState<{
     option: ReferenceOutlineOption | null;
     title: string | null;
@@ -356,6 +358,29 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     }
   }
 
+  async function deleteActiveRun() {
+    if (!activeRunId) return;
+    setDeletingRun(true);
+    setProblem(null);
+    try {
+      await callBe(anything, `competitors/runs/${activeRunId}`, {
+        method: "DELETE",
+      });
+      const remaining = (runsList.data?.items ?? []).filter(
+        (r) => r.id !== activeRunId,
+      );
+      setRunId(remaining[0]?.id ?? null);
+      setJobState(null);
+      setConfirmDeleteRun(false);
+      setNotice(`Đã xóa lượt chạy #${activeRunId}.`);
+      refresh();
+    } catch (cause) {
+      setProblem(errorMessage(cause));
+    } finally {
+      setDeletingRun(false);
+    }
+  }
+
   const wsData = activeRunId ? workspace.data : null;
   const candItems = useMemo(
     () => (activeRunId && candidates.data ? candidates.data.items : []),
@@ -383,24 +408,64 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               </p>
             </div>
             {runsList.data && runsList.data.items.length > 0 && (
-              <label className="flex items-center gap-2 text-xs text-muted">
-                <span>Lượt chạy:</span>
-                <select
-                  aria-label="Chọn lượt chạy"
-                  className={fieldCls}
-                  value={activeRunId ?? ""}
-                  onChange={(e) => {
-                    const next = Number(e.target.value);
-                    if (next > 0) setRunId(next);
-                  }}
-                >
-                  {runsList.data.items.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      #{r.id} · {r.focusKeyword} ({RUN_STATUS_LABELS[r.status]})
-                    </option>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <span>Lượt chạy:</span>
+                  <select
+                    aria-label="Chọn lượt chạy"
+                    className={fieldCls}
+                    value={activeRunId ?? ""}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      if (next > 0) {
+                        setRunId(next);
+                        setConfirmDeleteRun(false);
+                      }
+                    }}
+                  >
+                    {runsList.data.items.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        #{r.id} · {r.focusKeyword} ({RUN_STATUS_LABELS[r.status]})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {activeRunId &&
+                  (confirmDeleteRun ? (
+                    <div className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs">
+                      <span className="font-medium text-red-800">
+                        Xóa #{activeRunId}?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={deletingRun}
+                        onClick={() => void deleteActiveRun()}
+                        className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {deletingRun ? "Đang xóa..." : "Xác nhận"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingRun}
+                        onClick={() => setConfirmDeleteRun(false)}
+                        className="rounded border border-red-200 bg-white px-2 py-0.5 text-red-700 hover:bg-red-100"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={deletingRun || backendRunning}
+                      onClick={() => setConfirmDeleteRun(true)}
+                      className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                      title="Xóa lượt nghiên cứu đang chọn"
+                    >
+                      Xóa lượt này
+                    </button>
                   ))}
-                </select>
-              </label>
+              </div>
             )}
           </div>
 

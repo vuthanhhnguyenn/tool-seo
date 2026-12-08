@@ -578,4 +578,21 @@ export class CompetitorService {
       })),
     });
   }
+
+  async deleteRun(id: number): Promise<{ deleted: true; id: number }> {
+    const run = await this.repo.run(id);
+    if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
+    if (
+      run.status === 'serp_loading' ||
+      run.status === 'domain_loading' ||
+      run.status === 'crawling' ||
+      run.status === 'analyzing'
+    ) {
+      throw new ConflictException(
+        'Lượt chạy đang được xử lý, vui lòng chờ hoàn tất trước khi xóa',
+      );
+    }
+    await this.repo.deleteRun(id);
+    return { deleted: true, id };
+  }
 }

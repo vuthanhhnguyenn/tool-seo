@@ -975,4 +975,61 @@ export class CompetitorRepo {
       );
     return (await this.semanticKeywords(input.runId))!;
   }
+
+  /** Xóa toàn bộ dữ liệu liên quan đến 1 lượt nghiên cứu đối thủ trên tất cả các collection. */
+  async deleteRun(runId: number): Promise<boolean> {
+    const pages = await this.db
+      .collection<CompetitorPageDoc>(COMPETITOR.pages)
+      .find({ runId }, { projection: { _id: 1 } })
+      .toArray();
+    const pageIds = pages.map((p) => p._id);
+
+    const rounds = await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .find({ runId }, { projection: { _id: 1 } })
+      .toArray();
+    const roundIds = rounds.map((r) => r._id);
+
+    const candidates = await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .find({ runId }, { projection: { _id: 1 } })
+      .toArray();
+    const candidateIds = candidates.map((c) => c._id);
+
+    if (pageIds.length > 0) {
+      await this.db
+        .collection(COMPETITOR.pageSections)
+        .deleteMany({ pageId: { $in: pageIds } });
+    }
+    if (roundIds.length > 0) {
+      await this.db
+        .collection(COMPETITOR.reviewCalls)
+        .deleteMany({ roundId: { $in: roundIds } });
+      await this.db
+        .collection(COMPETITOR.candidateReviews)
+        .deleteMany({ roundId: { $in: roundIds } });
+    }
+    if (candidateIds.length > 0) {
+      await this.db
+        .collection(COMPETITOR.candidateReviews)
+        .deleteMany({ candidateId: { $in: candidateIds } });
+    }
+
+    await Promise.all([
+      this.db.collection(COMPETITOR.domainKeywords).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.pages).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.pageClassifications).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.keywordCandidates).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.reviewRounds).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.referenceOutlines).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.semanticKeywords).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.comparisons).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.insights).deleteMany({ runId }),
+    ]);
+
+    const res = await this.db
+      .collection<CompetitorRunDoc>(COMPETITOR.runs)
+      .deleteOne({ _id: runId });
+    return res.deletedCount > 0;
+  }
 }
