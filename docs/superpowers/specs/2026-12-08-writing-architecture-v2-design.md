@@ -167,7 +167,7 @@ Endpoint mới `POST writing/articles/{id}/draft/review` (SSE, không giữ khó
 
 ### 6.7 Duyệt và xuất
 
-Nút Duyệt và Xuất bị khóa khi báo cáo còn lỗi H; tooltip nói còn bao nhiêu lỗi. Lỗi H không bỏ qua được (giữ như `export_service.py` hiện nay), nên không lách được giá, cam kết hay `[CẦN BỔ SUNG]`. Lỗi W không chặn và vẫn bỏ qua được.
+Nút Duyệt và Xuất bị khóa khi báo cáo còn lỗi H chưa được cho qua; tooltip nói còn bao nhiêu lỗi. Người dùng cho qua được mọi lỗi, kể cả lỗi H (người dùng chốt 2026-12-08): bấm "Cho qua", nhập lý do ít nhất 5 ký tự. Lỗi đã cho qua hiện nhãn kèm lý do và có nút hủy; hủy thì bài đã duyệt quay về bản nháp. Áp dụng cho lỗi dàn ý (để bắt đầu viết) và lỗi bài viết (để duyệt, xuất). Lỗi W không chặn.
 
 Đổi một chỗ: `approve` hiện tự chạy AI judge khi báo cáo chưa được judge (`export_service.py`). Bỏ lần tự chạy đó; duyệt chỉ chấm lại bằng code.
 
@@ -373,7 +373,7 @@ Người đọc thử bản thiết kế hỏi các điểm dưới đây; câu 
 
 - Rule không có tên trong bảng mục 7 thành W; chỉ checklist onpage và các rule bảo vệ dữ kiện mức 3, chỉnh sửa của người dùng là H.
 - Judge chỉ còn là gợi ý (W) và không tự chạy lúc duyệt.
-- Lỗi H không bỏ qua được.
+- Lỗi H cho qua được, kèm lý do (người dùng đổi ngày 2026-12-08, xem 6.7).
 - Lượt rà cả bài thay lần tự gọi `draft/fix` sau khi viết.
 - WR-17 tách mật độ từ khóa ra WR-65 (W).
 - WR-18 chưa bật vì không có thân bài đối thủ.
