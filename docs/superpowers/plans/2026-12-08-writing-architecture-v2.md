@@ -186,7 +186,7 @@
 
 - [ ] **Step 1: failing tests**: an H finding can be skipped; an H finding of the current outline report can be skipped before any draft exists; approve succeeds when every H finding is skipped and fails with `BLOCKED` while one is not; drafting starts when every outline H finding is skipped; removing a skip returns an approved article to draft. Update any older test that asserts H cannot be skipped.
 - [ ] **Step 2: run** `cd apps/writer && uv run pytest -q`: FAIL.
-- [ ] **Step 3: implement.** One button label, "Cho qua", on H and W findings in the outline and article panels; passed findings show the reason and "Hủy cho qua"; the approve, export and write buttons count only findings not passed.
+- [ ] **Step 3: implement.** One button label, "Cho qua", on H and W findings in the outline and article panels; passed findings show the reason and "Hủy cho qua"; the approve, export and write buttons count only findings not passed. Also: "Tạo dàn ý" on the outline tab saves an unsaved "Thông tin của Hupuna" box first (today it is only saved by its own button).
 - [ ] **Step 4: run** `cd apps/writer && uv run pytest -q && cd ../.. && npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web`: PASS.
 - [ ] **Step 5: commit** `feat(writing): pass blocking findings with a reason`
 
@@ -224,4 +224,5 @@ Decisions:
 - Phase "Viết song song" and "Rà cả bài": writer split into Task 6 (draft_service) and Task 8 (edit_service) which share no file; all web draft work is one task (Task 7) because both touch draft-editor.tsx.
 - Models per user: glm-5.3 for hard writer and rule work, deepseek-v4.1-flash for endpoint, web and docs; each falls back to the other.
 - 2026-12-08, user: Task 7 (web draft tab) needs a stronger model, so it moved to qwen4-max (fallback minimax-m4, then glm-5.3), not deepseek.
+- Task 8 moved after Task 6 (not beside it): EditService subclasses DraftService and calls its check, _write and _context, which Task 6 changes.
 - The model bake-off script ships in Task 3; choosing the writing model is the user's call after running it, not a task.
