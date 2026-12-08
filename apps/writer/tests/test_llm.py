@@ -3,6 +3,7 @@ from types import SimpleNamespace as NS
 import anthropic
 import httpx2
 import pytest
+import time
 from pydantic import BaseModel
 
 from writer.llm import Llm, LlmError, LlmIncomplete
@@ -166,6 +167,17 @@ def test_each_task_uses_the_model_that_suits_it():
     assert [llm.model_for(t) for t in ("outline", "outline-fix", "section", "edit", "title-ideas", "faq", "images")] == [
         "p", "p", "w", "f", "w", "l", "l",
     ]
+    assert [llm.model_for(t) for t in ("intro", "review")] == ["w", "f"]
+
+
+def test_calls_record_duration(store):
+    class SlowClient(FakeClient):
+        def create(self, **kwargs):
+            time.sleep(0.02)
+            return super().create(**kwargs)
+
+    assert llm(store, SlowClient(created=[tool({"ok": True})])).json_call("outline", PROMPT, [], "u", Answer, 100).ok
+    assert store.calls()[0]["duration_ms"] >= 20
 
 
 def test_thinking_is_off_for_models_other_than_claude():

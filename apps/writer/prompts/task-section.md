@@ -1,2 +1,6 @@
-Viết phần được nêu ở trên, bám độ dài dự kiến (±25%) và mục tiêu, đưa từ khóa phụ của mục vào tự nhiên (≤2 lần mỗi đoạn), từ khóa chính khoảng một lần mỗi 100–150 từ, mỗi mục có ít nhất một chi tiết cụ thể từ nguồn, không nhắc lại ý đoạn trước hay lặp heading.
-Mở bài (60–90 từ): trả lời ngay ý chính, có từ khóa chính. Mục đầu: 40–60 từ đầu trả lời thẳng câu hỏi của từ khóa. Mục cuối: có giá trị riêng (ví dụ checklist chọn mua), đoạn cuối có từ khóa chính.
+Viết mục được giao ở trên.
+- Chỉ viết các ý trong "Phải nói". Ý thuộc "Các mục khác đã lo" thì không viết, kể cả để mở ý hay nối mạch.
+- Không vượt độ dài đã cho quá 20%. Hết ý thì dừng.
+- Đưa từ khóa phụ của mục vào tự nhiên, từ khóa chính khoảng một lần mỗi 100 đến 150 từ.
+- Mục đầu: 40 đến 60 từ đầu trả lời thẳng câu hỏi của từ khóa. Mục cuối: có giá trị riêng (ví dụ danh sách kiểm khi chọn mua), đoạn cuối có từ khóa chính.
+- Bài có ý định mua hàng mà mục nói về sản phẩm: viết theo đặc điểm, ưu điểm, lợi ích cho người mua.

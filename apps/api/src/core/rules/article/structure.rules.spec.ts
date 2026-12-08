@@ -1,7 +1,6 @@
 import { loadRuleConfig } from '../config/rule-config';
 import { runRules } from '../engine/runner';
 import type { Outline } from '../outline/outline.type';
-import type { ArticleDraft } from './article.type';
 import { type ArticleCheckInput, structureRules } from './structure.rules';
 
 const cfg = loadRuleConfig();
@@ -10,12 +9,13 @@ const body = (n: number) => Array.from({ length: n }, () => 'chữ').join(' ');
 function input(
   over: {
     text?: string;
-    heading?: string;
-    level?: 2 | 3;
-    source?: string;
-    competitor?: string;
     extra?: boolean;
     target?: number;
+    facts?: string;
+    catalogText?: string;
+    terms?: string[][];
+    longTail?: string[];
+    competitor?: string;
   } = {},
 ): ArticleCheckInput {
   const outline: Outline = {
@@ -24,60 +24,60 @@ function input(
     slug: 'a',
     focusKeyword: 'màng PE',
     faq: [],
+    reader: '',
+    articleGoal: '',
+    entities: [],
     sections: [
       {
         heading: 'Thông số',
         level: 2,
-        goal: 'g',
+        angle: 'Mục này cho biết thông số.',
+        mustCover: ['độ dày', 'khổ rộng'],
         secondary: [],
-        sourceIds: ['c1'],
+        terms: [],
+        needsData: [],
         targetWords: over.target ?? 6,
       },
     ],
   };
-  const draft: ArticleDraft = {
-    title: 'a',
-    meta: '',
-    slug: 'a',
-    focusKeyword: 'màng PE',
-    secondary: {},
-    intro: '',
-    sections: [
-      {
-        heading: over.heading ?? 'Thông số',
-        level: over.level ?? 2,
-        text: over.text ?? 'Màng dày 0,5 mm rất dai.',
-        sourceIds: ['c1'],
-      },
-      ...(over.extra
-        ? [{ heading: 'Thêm', level: 2 as const, text: 'x', sourceIds: [] }]
-        : []),
-    ],
-  };
   return {
-    draft,
+    draft: {
+      title: 'a',
+      meta: '',
+      slug: 'a',
+      focusKeyword: 'màng PE',
+      secondary: {},
+      intro: '',
+      sections: [
+        { heading: 'Thông số', level: 2, text: over.text ?? 'Màng dày.' },
+        ...(over.extra
+          ? [{ heading: 'Thêm', level: 2 as const, text: 'x' }]
+          : []),
+      ],
+    },
     outline,
-    sources: [{ id: 'c1', text: over.source ?? 'Độ dày: 0.5mm' }],
+    facts: over.facts ?? '',
+    catalogText: over.catalogText ?? '',
+    terms: over.terms ?? [[]],
+    longTail: over.longTail ?? [],
     competitorTexts: [over.competitor ?? 'Đối thủ viết về chuyện khác hẳn.'],
   };
 }
-const pass = async (id: string, i: ArticleCheckInput) =>
+const findings = async (id: string, i: ArticleCheckInput) =>
   (
     await runRules(
       structureRules.filter((r) => r.id === id),
       i,
       cfg,
     )
-  ).passed;
+  ).findings;
 
 const cases: [string, ArticleCheckInput, boolean][] = [
-  ['WR-01', input(), true],
-  ['WR-01', input({ extra: true }), false],
-  ['WR-02', input({ text: 'Dày 0,5 mm.' }), true],
-  ['WR-02', input({ text: 'Dày 0,6 mm.' }), false],
-  ['WR-03', input({ text: body(6) }), true],
-  ['WR-03', input({ text: body(20) }), false],
-  ['WR-18', input(), true],
+  ['WR-01', input(), false],
+  ['WR-01', input({ extra: true }), true],
+  ['WR-03', input({ text: body(6) }), false],
+  ['WR-03', input({ text: body(20) }), true],
+  ['WR-18', input(), false],
   [
     'WR-18',
     input({
@@ -85,19 +85,59 @@ const cases: [string, ArticleCheckInput, boolean][] = [
       competitor:
         'Họ nói màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa.',
     }),
-    false,
+    true,
   ],
-  ['WR-24', input(), true],
-  ['WR-24', input({ text: 'Giá: [CẦN BỔ SUNG: giá].' }), false],
-  ['WR-32', input(), true],
-  ['WR-32', input({ text: 'Thông số. Màng dày 0,5 mm.' }), false],
+  ['WR-24', input(), false],
+  ['WR-24', input({ text: 'Giá: [CẦN BỔ SUNG: giá].' }), true],
+  ['WR-32', input(), false],
+  ['WR-32', input({ text: 'Thông số. Màng dày 0,5 mm.' }), true],
+  ['WR-63', input(), false],
+  [
+    'WR-63',
+    {
+      ...input(),
+      draft: {
+        ...input().draft,
+        sections: [
+          {
+            heading: 'Thông số',
+            level: 2 as const,
+            text: 'Thùng carton 5 lớp chịu tải tốt hơn thùng 3 lớp rất nhiều.',
+          },
+          {
+            heading: 'Thêm',
+            level: 2 as const,
+            text: 'Thùng carton 5 lớp chịu tải tốt hơn thùng 3 lớp rõ rệt.',
+          },
+        ],
+      },
+    },
+    true,
+  ],
+  ['WR-64', input(), false],
+  [
+    'WR-64',
+    {
+      ...input({ text: 'Chỉ có sóng B được nhắc ở đây.' }),
+      terms: [['sóng B', 'định lượng giấy', 'khổ 50 cm']],
+    },
+    true,
+  ],
+  ['WR-50', input(), false],
+  [
+    'WR-50',
+    {
+      ...input({ text: 'Màng PE dai, màng PE trong, màng PE rẻ.' }),
+    },
+    true,
+  ],
 ];
 
 describe('structure rules', () => {
-  it.each(cases)('%s case %# → passes=%s', async (id, i, ok) =>
-    expect([id, await pass(id, i)]).toEqual([id, ok]),
+  it.each(cases)('%s case %# → findings=%s', async (id, i, expected) =>
+    expect([id, (await findings(id, i)).length > 0]).toEqual([id, expected]),
   );
-  it('every structure rule has one passing and one failing case', () => {
+  it('every structure rule has one clean and one flagged case', () => {
     for (const r of structureRules)
       expect([
         r.id,
@@ -107,17 +147,82 @@ describe('structure rules', () => {
           .sort(),
       ]).toEqual([r.id, [false, true]]);
   });
-  it('WR-01 rejects a renamed heading', async () =>
-    expect(await pass('WR-01', input({ heading: 'Thông số kỹ thuật' }))).toBe(
-      false,
-    ));
-  it('WR-01 rejects a changed level', async () =>
-    expect(await pass('WR-01', input({ level: 3 }))).toBe(false));
-  it('WR-02 accepts micron spelled differently', async () =>
+
+  it('WR-01 stays quiet when no outline was given', async () => {
+    const i = input();
+    delete i.outline;
+    expect(await findings('WR-01', i)).toEqual([]);
+  });
+
+  it('WR-03 now allows ±40% around the plan', async () => {
+    expect(await findings('WR-03', input({ text: body(8) }))).toEqual([]);
+    expect((await findings('WR-03', input({ text: body(9) }))).length).toBe(1);
+    expect((await findings('WR-03', input({ text: body(3) }))).length).toBe(1);
+  });
+
+  it('WR-63 flags a near-duplicate sentence across two sections, not inside one', async () => {
+    const near = (tail: string) => ({
+      ...input(),
+      draft: {
+        ...input().draft,
+        sections: [
+          {
+            heading: 'Thông số',
+            level: 2 as const,
+            text: `Thùng carton 5 lớp chịu tải tốt hơn thùng 3 lớp ${tail}`,
+          },
+          {
+            heading: 'Cách chọn',
+            level: 2 as const,
+            text: `Thùng carton 5 lớp chịu tải tốt hơn thùng 3 lớp ${tail}`,
+          },
+        ],
+      },
+    });
     expect(
-      await pass(
-        'WR-02',
-        input({ text: 'Dày 17 micron.', source: 'Độ dày 17 µm' }),
-      ),
-    ).toBe(true));
+      (await findings('WR-63', near('rất nhiều.'))).map((f) => f.ruleId),
+    ).toEqual(['WR-63']);
+    const sameSection = {
+      ...input(),
+      draft: {
+        ...input().draft,
+        sections: [
+          {
+            heading: 'Thông số',
+            level: 2 as const,
+            text: 'Thùng carton 5 lớp chịu tải tốt hơn thùng 3 lớp rất nhiều. Thùng carton 5 lớp chịu tải tốt hơn thùng 3 lớp rõ rệt.',
+          },
+        ],
+      },
+    };
+    expect(await findings('WR-63', sameSection)).toEqual([]);
+  });
+
+  it('WR-64 flags a section under half its terms and always reports coverage', async () => {
+    const r = await findings('WR-64', {
+      ...input({ text: 'Chỉ có sóng B được nhắc ở đây.' }),
+      terms: [['sóng B', 'định lượng giấy', 'khổ 50 cm']],
+    });
+    expect(r.map((f) => f.message)).toEqual([
+      'Mục "Thông số" thiếu hơn một nửa cụm liên quan: "định lượng giấy", "khổ 50 cm"',
+      'Đã có 1/3 cụm liên quan',
+    ]);
+    const covered = await findings('WR-64', {
+      ...input({ text: 'Có sóng B, định lượng giấy và khổ 50 cm.' }),
+      terms: [['sóng B', 'định lượng giấy', 'khổ 50 cm']],
+    });
+    expect(covered.map((f) => f.message)).toEqual(['Đã có 3/3 cụm liên quan']);
+  });
+
+  it('WR-50 flags a term repeated 5 times across the article', async () => {
+    const text = Array.from(
+      { length: 5 },
+      (_, i) => `Đoạn ${i} nói về sóng B.`,
+    ).join('\n\n');
+    const r = await findings('WR-50', {
+      ...input({ text }),
+      terms: [['sóng B']],
+    });
+    expect(r.map((f) => f.message)).toContain('"sóng B" lặp quá 4 lần cả bài');
+  });
 });

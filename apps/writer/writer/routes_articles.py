@@ -9,7 +9,15 @@ from writer.be_client import BeError
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
 from writer.llm import LlmError
-from writer.models import ArticleCreate, ArticleDetail, ArticleSummary, OutlineAiEdit, OutlineDoc, WritingStyle
+from writer.models import (
+    ArticleCreate,
+    ArticleDetail,
+    ArticleFacts,
+    ArticleSummary,
+    OutlineAiEdit,
+    OutlineDoc,
+    WritingStyle,
+)
 from writer.outline_service import OutlineService, dump
 from writer.sse import acquire, locked_sse
 
@@ -58,6 +66,7 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     article_id = store.create_article({
         "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
         "group_id": body.group_id, "intent": body.intent, "page_type": body.page_type, "notes": body.notes.strip(),
+        "facts": body.facts.strip(), "competitor_run_id": body.competitor_run_id,
         "style": dump(body.style),
     }, user)
     try:
@@ -86,11 +95,22 @@ def save_style(request: Request, article_id: int, body: WritingStyle, user: str 
     return views.detail(store, article_id)
 
 
+@router.put("/{article_id}/facts")
+def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str = User) -> ArticleDetail:
+    """'Thông tin của Hupuna cho bài này' và lượt phân tích đối thủ, dùng cho lần lập dàn ý kế tiếp."""
+    store = request.app.state.store
+    _held(request, article_id, lambda: store.update_article(
+        article_id, facts=body.facts.strip(), competitor_run_id=body.competitor_run_id,
+    ))
+    return views.detail(store, article_id)
+
+
 @router.post("/{article_id}/duplicate")
 def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     store = request.app.state.store
     a = views.require_article(store, article_id)
-    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes", "style")
+    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes", "style",
+            "facts", "competitor_run_id")
     copy = store.create_article({k: a[k] for k in keys}, user)
     outline = views.version_of(store, a["outline_version_id"])
     if outline:
@@ -120,6 +140,14 @@ def edit_outline(request: Request, article_id: int, body: OutlineAiEdit, user: s
             raise ApiError(502, "AI_ERROR", str(error)) from None
 
     return _held(request, article_id, job)
+
+
+@router.post("/{article_id}/outline/fix")
+def fix_outline(request: Request, article_id: int, user: str = User):
+    """Nút "Sửa lỗi bằng AI" (§6.3): một lần outline-fix trên các lỗi đang có, lưu thành phiên bản mới."""
+    store = request.app.state.store
+    views.require_article(store, article_id)
+    return locked_sse(store, article_id, lambda: _outlines(request).fix(article_id, user))
 
 
 class IdeaRequest(BaseModel):

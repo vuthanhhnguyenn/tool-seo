@@ -47,4 +47,45 @@ describe("seoCheck", () => {
     const sections = [{ heading: "A", level: 3 as const, text: `# Tiêu đề\n\nThùng carton thùng carton. ${words(200)}`, sourceIds: [] }];
     expect(failed(doc({ sections }))).toEqual(["one-h1", "heading-order"]);
   });
+  it("reports terms coverage and lists the missing terms per section", () => {
+    const items = seoCheck(doc(), "Thùng Carton", { terms: [["sóng b", "định lượng"], ["sóng c"]] });
+    const terms = items.find((i) => i.id === "terms");
+    expect(terms?.detail).toBe("0/3");
+    expect(terms?.ok).toBe(false);
+    expect(terms?.missing).toEqual([
+      { label: "A", items: ["sóng b", "định lượng"] },
+      { label: "B", items: ["sóng c"] },
+    ]);
+  });
+  it("counts a term covered with different case and accents, and passes a half-covered section", () => {
+    const d = doc({
+      sections: [
+        { heading: "A", level: 2, text: "Thùng dùng Sóng B rất tốt.", sourceIds: [] },
+        { heading: "B", level: 3, text: words(60), sourceIds: [] },
+      ],
+    });
+    const items = seoCheck(d, d.draft.focusKeyword, { terms: [["sóng b", "định lượng"], []] });
+    const terms = items.find((i) => i.id === "terms");
+    expect(terms?.detail).toBe("1/2");
+    expect(terms?.ok).toBe(true);
+    expect(terms?.missing).toEqual([{ label: "A", items: ["định lượng"] }]);
+  });
+  it("reports long-tail keywords used in the article", () => {
+    const items = seoCheck(doc(), "Thùng Carton", { longTail: ["thùng carton giá rẻ", "cách chọn thùng carton"] });
+    const longTail = items.find((i) => i.id === "long-tail");
+    expect(longTail?.detail).toBe("0/2");
+    expect(longTail?.ok).toBe(false);
+    expect(longTail?.missing).toEqual([{ label: "Chưa dùng trong bài", items: ["thùng carton giá rẻ", "cách chọn thùng carton"] }]);
+  });
+  it("counts a long-tail keyword present anywhere in the body", () => {
+    const d = doc({ intro: `Cách chọn thùng carton cho người mới. ${words(60)}` });
+    const items = seoCheck(d, d.draft.focusKeyword, { longTail: ["cách chọn thùng carton"] });
+    const longTail = items.find((i) => i.id === "long-tail");
+    expect(longTail?.detail).toBe("1/1");
+    expect(longTail?.ok).toBe(true);
+    expect(longTail?.missing).toBeUndefined();
+  });
+  it("passes the two new rows when the article has no keyword set", () => {
+    expect(failed(doc())).toEqual([]);
+  });
 });

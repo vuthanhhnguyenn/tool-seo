@@ -1,0 +1,245 @@
+import { loadRuleConfig } from '../config/rule-config';
+import { runRules } from '../engine/runner';
+import { type ArticleCheckInput, sourceRules } from './source.rules';
+
+const cfg = loadRuleConfig();
+
+function input(
+  over: { text?: string; facts?: string; catalogText?: string } = {},
+): ArticleCheckInput {
+  return {
+    draft: {
+      title: 'Thùng carton',
+      meta: '',
+      slug: 'thung-carton',
+      focusKeyword: 'thùng carton',
+      secondary: {},
+      intro: '',
+      sections: [{ heading: 'Thông số', level: 2, text: over.text ?? '' }],
+    },
+    outline: undefined,
+    facts: over.facts ?? '',
+    catalogText: over.catalogText ?? '',
+    terms: [[]],
+    longTail: [],
+    competitorTexts: [],
+  };
+}
+const report = (i: ArticleCheckInput) => runRules(sourceRules, i, cfg);
+
+describe('source rules: allowed by the user facts and the reference catalog', () => {
+  it('G-01 blocks a commitment unless the facts carry it', async () => {
+    const flagged = await report(
+      input({ text: 'Hupuna miễn phí giao hàng toàn quốc.' }),
+    );
+    expect(flagged.passed).toBe(false);
+    expect(flagged.findings).toEqual([
+      expect.objectContaining({ ruleId: 'G-01', level: 'H' }),
+    ]);
+    const ok = await report(
+      input({
+        text: 'Hupuna miễn phí giao hàng toàn quốc.',
+        facts: 'Miễn phí giao hàng toàn quốc cho đơn từ 500.000đ.',
+      }),
+    );
+    expect(ok.findings.filter((f) => f.ruleId === 'G-01')).toEqual([]);
+  });
+
+  it('WR-29 warns about safety claims the facts or catalog do not back', async () => {
+    const flagged = await report(
+      input({ text: 'Thùng này không độc hại, an toàn thực phẩm.' }),
+    );
+    expect(flagged.passed).toBe(true);
+    expect(flagged.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-29', level: 'W' }),
+    );
+    const ok = await report(
+      input({
+        text: 'Thùng này không độc hại, an toàn thực phẩm.',
+        catalogText: 'Thùng đạt chuẩn an toàn thực phẩm, không độc hại.',
+      }),
+    );
+    expect(ok.findings.filter((f) => f.ruleId === 'WR-29')).toEqual([]);
+  });
+
+  it('WR-21 warns about customer stories outside the facts', async () => {
+    const flagged = await report(
+      input({ text: 'Nhiều khách hàng đã đổi sang loại này.' }),
+    );
+    expect(flagged.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-21', level: 'W' }),
+    );
+    const ok = await report(
+      input({
+        text: 'Nhiều khách hàng đã đổi sang loại này.',
+        facts: 'Nhiều khách hàng của Hupuna đã đổi sang thùng 5 lớp.',
+      }),
+    );
+    expect(ok.findings.filter((f) => f.ruleId === 'WR-21')).toEqual([]);
+  });
+
+  it('WR-26 warns about estimates the facts or catalog do not carry', async () => {
+    const flagged = await report(
+      input({ text: 'Một cuộn thường khoảng vài trăm mét.' }),
+    );
+    expect(flagged.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-26', level: 'W' }),
+    );
+    const ok = await report(
+      input({
+        text: 'Một cuộn thường khoảng vài trăm mét.',
+        catalogText: 'Một cuộn màng thường khoảng vài trăm mét.',
+      }),
+    );
+    expect(ok.findings.filter((f) => f.ruleId === 'WR-26')).toEqual([]);
+  });
+
+  it('WR-60 blocks a price unless the facts carry it', async () => {
+    const flagged = await report(input({ text: 'Giá 25.000đ một cuộn.' }));
+    expect(flagged.passed).toBe(false);
+    expect(flagged.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-60', level: 'H' }),
+    );
+    const withFacts = await report(
+      input({
+        text: 'Giá 25.000đ một cuộn.',
+        facts: 'Giá bán 25.000đ một cuộn.',
+      }),
+    );
+    expect(withFacts.findings.filter((f) => f.ruleId === 'WR-60')).toEqual([]);
+    const bare = await report(input({ text: 'Giá 25000 cho cuộn nhỏ.' }));
+    expect(
+      bare.findings.filter((f) => f.ruleId === 'WR-60').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('WR-61 blocks claims about Hupuna unless the facts say them', async () => {
+    const first = await report(
+      input({ text: 'Hupuna là đơn vị hàng đầu về bao bì.' }),
+    );
+    expect(first.passed).toBe(false);
+    expect(first.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-61', level: 'H' }),
+    );
+    const second = await report(
+      input({ text: 'Hupuna có 10 năm kinh nghiệm trong ngành.' }),
+    );
+    expect(second.passed).toBe(false);
+    expect(second.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-61', level: 'H' }),
+    );
+    const okSuperlative = await report(
+      input({
+        text: 'Hupuna là đơn vị hàng đầu về bao bì.',
+        facts: 'Hupuna là đơn vị hàng đầu về bao bì tại Hà Nội.',
+      }),
+    );
+    expect(okSuperlative.findings.filter((f) => f.ruleId === 'WR-61')).toEqual(
+      [],
+    );
+    const okYears = await report(
+      input({
+        text: 'Hupuna có 10 năm kinh nghiệm trong ngành.',
+        facts: 'Hupuna có 10 năm kinh nghiệm sản xuất bao bì.',
+      }),
+    );
+    expect(okYears.findings.filter((f) => f.ruleId === 'WR-61')).toEqual([]);
+    const notAboutHupuna = await report(
+      input({ text: 'Đơn vị hàng đầu sẽ ưu tiên thùng 5 lớp.' }),
+    );
+    expect(notAboutHupuna.findings.filter((f) => f.ruleId === 'WR-61')).toEqual(
+      [],
+    );
+  });
+
+  it('WR-62 highlights numbers with units the catalog does not carry', async () => {
+    const flagged = await report(
+      input({ text: 'Thùng dày 5 mm nên chọn loại sóng B.' }),
+    );
+    expect(flagged.passed).toBe(true);
+    expect(flagged.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-62', level: 'W' }),
+    );
+    const ok = await report(
+      input({
+        text: 'Thùng dày 5 mm nên chọn loại sóng B.',
+        catalogText: 'Thùng carton dày 5 mm, 3 lớp, sóng B.',
+      }),
+    );
+    expect(ok.findings.filter((f) => f.ruleId === 'WR-62')).toEqual([]);
+    const okFacts = await report(
+      input({
+        text: 'Thùng dày 5 mm nên chọn loại sóng B.',
+        facts: 'Độ dày thùng: 5 mm.',
+      }),
+    );
+    expect(okFacts.findings.filter((f) => f.ruleId === 'WR-62')).toEqual([]);
+  });
+
+  it('G-01 takes commitments from the facts only, never from the catalog', async () => {
+    const r = await report(
+      input({
+        text: 'Cuộn này bảo hành 12 tháng.',
+        catalogText: 'Sản phẩm bảo hành 12 tháng.',
+      }),
+    );
+    expect(r.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'G-01', level: 'H' }),
+    );
+  });
+
+  const ids = async (text: string, id: string) =>
+    (await report(input({ text }))).findings.filter((f) => f.ruleId === id);
+
+  it.each([
+    'Sản phẩm được đánh giá 5 sao.',
+    'Có thể đánh giá 3 tiêu chí khi chọn.',
+    'Màng chịu 5 nghìn lần kéo.',
+    'Xưởng cần 2 triệu sản phẩm mỗi năm.',
+  ])('WR-60 does not read a count as a price: %s', async (text) => {
+    expect(await ids(text, 'WR-60')).toEqual([]);
+  });
+
+  it.each([
+    'Giá 25000 một cuộn.',
+    'Chỉ 15k một cuộn.',
+    'Tổng cộng 3 triệu đồng.',
+    'Giá từ 2 triệu.',
+  ])('WR-60 still reads a price: %s', async (text) => {
+    expect(await ids(text, 'WR-60')).not.toEqual([]);
+  });
+
+  it.each([
+    'Hupuna có kho rộng 2.000 m2.',
+    'Nhà máy của Hupuna đặt tại Hà Nội.',
+    'Hupuna đạt chứng nhận ISO 9001.',
+    'Tổng kho Hupuna luôn đủ hàng.',
+    'Hupuna sở hữu hệ thống kho trải khắp miền Bắc.',
+  ])('WR-61 blocks owning a place or certificate: %s', async (text) => {
+    expect(await ids(text, 'WR-61')).not.toEqual([]);
+  });
+
+  it.each([
+    'Hupuna khuyên bạn cất băng keo trong kho khô ráo.',
+    'Thùng của Hupuna giúp xếp kho gọn hơn.',
+    'Hupuna giao thùng tới nhà máy của bạn.',
+    'Hupuna gợi ý kiểm tra chứng nhận của nhà cung cấp giấy.',
+    'Hupuna có khoảng vài mẫu để bạn chọn.',
+  ])('WR-61 lets an ordinary mention pass: %s', async (text) => {
+    expect(await ids(text, 'WR-61')).toEqual([]);
+  });
+
+  it('the removed source rules are gone', () => {
+    const ids = sourceRules.map((r) => r.id);
+    for (const id of [
+      'WR-02',
+      'WR-15',
+      'WR-20',
+      'WR-22',
+      'WR-37',
+      'G-02',
+      'G-10',
+    ])
+      expect(ids).not.toContain(id);
+  });
+});

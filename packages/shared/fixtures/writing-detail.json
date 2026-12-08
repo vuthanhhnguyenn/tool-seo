@@ -7,6 +7,8 @@
   "intent": "commercial",
   "pageType": "blog",
   "notes": "",
+  "facts": "",
+  "competitorRunId": null,
   "status": "draft",
   "outline": {
     "outline": {
@@ -15,10 +17,13 @@
       "slug": "thung-carton-chuyen-nha",
       "focusKeyword": "thùng carton chuyển nhà",
       "sections": [
-        { "heading": "Chọn thùng", "level": 2, "goal": "giúp chọn", "secondary": ["thùng carton dọn nhà"], "sourceIds": ["SP-1"], "targetWords": 200 },
-        { "heading": "Kích thước", "level": 3, "goal": "nêu size", "secondary": [], "sourceIds": ["SP-1"], "targetWords": 120, "covers": ["Y1"], "differentiator": true }
+        { "heading": "Chọn thùng", "level": 2, "angle": "giúp chọn", "mustCover": [], "secondary": ["thùng carton dọn nhà"], "terms": [], "needsData": [], "targetWords": 200 },
+        { "heading": "Kích thước", "level": 3, "angle": "nêu size", "mustCover": [], "secondary": [], "terms": [], "needsData": [], "targetWords": 120, "covers": ["Y1"], "differentiator": true }
       ],
-      "faq": ["Dùng mấy lớp?"]
+      "faq": ["Dùng mấy lớp?"],
+      "reader": "",
+      "articleGoal": "",
+      "entities": []
     },
     "chosenTitle": 0,
     "brief": {
@@ -30,7 +35,10 @@
       "competitorWordCounts": [],
       "usedFocusKeywords": [{ "keyword": "hộp carton", "url": "https://hupuna.com/a" }],
       "lockedHeadings": [],
-      "hasContactChannel": false
+      "hasContactChannel": false,
+      "keywordSet": { "longTail": [], "lsi": [], "semantic": [] },
+      "competitorHeadings": [],
+      "facts": ""
     }
   },
   "outlineReport": { "ruleSetVersion": "v1", "passed": false, "findings": [{ "ruleId": "OL-01", "level": "B", "message": "Title dài" }] },

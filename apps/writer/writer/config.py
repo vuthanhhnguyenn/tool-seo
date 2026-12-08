@@ -19,4 +19,6 @@ class Settings(BaseSettings):
     model_polish: str = "claude-haiku-5-5"
     model_light: str = "deepseek-v4.1-flash"
     writer_effort: str = "low"
+    # Số phần của một bài được viết cùng lúc.
+    writer_concurrency: int = 4
     database_path: str = "./data/writer.db"

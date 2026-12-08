@@ -1,4 +1,4 @@
-// Outline rules that need the results of steps 7-9 (spec §8, bước 10, and §7).
+// Outline rules that need the results of steps 7-9 (spec §7).
 import type { RuleConfig } from '../config/rule-config';
 import type { Finding, Level, Rule } from '../engine/types';
 import { containsPhrase, nfc, words } from '../text/normalize';
@@ -23,7 +23,7 @@ const key = (s: string) =>
     .join(' ');
 const PICTO = /[\p{Extended_Pictographic}✅✔✓★☆➤➜→⇒•◆■!]/u;
 const YEAR = /\b20\d\d\b/;
-const published = ({ outline }: OutlineCheckInput) => [
+const published = (outline: OutlineCheckInput['outline']) => [
   ...outline.titles,
   outline.meta,
   ...outline.sections.map((s) => s.heading),
@@ -36,7 +36,7 @@ function median(xs: number[]): number {
 }
 
 export const briefRules: Rule<OutlineCheckInput>[] = [
-  rule('OL-02', 'B', ({ outline }, cfg) =>
+  rule('OL-02', 'W', ({ outline }, cfg) =>
     outline.titles.flatMap((t) => {
       const out: Out[] = [];
       const add = (message: string) => out.push({ quote: t, message });
@@ -49,30 +49,22 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
       return out;
     }),
   ),
-  rule('OL-07', 'B', ({ outline, brief }) => {
-    if (brief.requiredIdeas.length === 0)
-      return [
-        { level: 'W', message: 'Chưa có ý bắt buộc từ bước đọc đối thủ' },
-      ];
+  rule('OL-07', 'W', ({ outline, brief }) => {
+    // No competitor run means nothing is mandatory (spec §6.3).
+    if (brief.requiredIdeas.length === 0) return [];
     const covered = new Set(outline.sections.flatMap((s) => s.covers ?? []));
     return brief.requiredIdeas
       .filter((i) => !covered.has(i.id))
       .map((i) => ({
         quote: i.text,
-        message: `Ý bắt buộc "${i.id}" chưa gắn vào mục nào`,
+        message: `Ý bắt buộc "${i.id}" chưa gán vào mục nào`,
       }));
   }),
-  rule('OL-08', 'B', ({ outline, sources }) => {
-    const internal = new Set(
-      sources.filter((s) => s.internal).map((s) => s.id),
-    );
-    const ok = outline.sections.some(
-      (s) => s.differentiator && s.sourceIds.some((id) => internal.has(id)),
-    );
-    return ok
+  rule('OL-08', 'W', ({ outline }) =>
+    outline.sections.some((s) => s.differentiator)
       ? []
-      : [{ message: 'Cần ít nhất 1 mục khác biệt có nguồn nội bộ' }];
-  }),
+      : [{ message: 'Nên có ít nhất 1 mục khác biệt' }],
+  ),
   rule('OL-10', 'H', ({ outline, brief }) => {
     const paa = new Set(brief.paa.map(key));
     const out: Out[] = outline.faq
@@ -85,7 +77,7 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
       out.push({ level: 'W', message: 'PAA có dưới 3 câu' });
     return out;
   }),
-  rule('OL-11', 'B', ({ outline, brief }, cfg) =>
+  rule('OL-11', 'W', ({ outline, brief }, cfg) =>
     outline.sections.flatMap((s) => {
       const h = key(s.heading);
       if (cfg.genericEndings.some((p) => h === p || h.startsWith(`${p} `)))
@@ -106,7 +98,7 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
   // Warns only: the length the user chose for the article wins over competitors (writer spec §12).
   rule('OL-16', 'W', ({ outline, brief }) => {
     if (brief.competitorWordCounts.length === 0)
-      return [{ level: 'W', message: 'Chưa có độ dài bài đối thủ' }];
+      return [{ message: 'Chưa có độ dài bài đối thủ' }];
     const target = median(brief.competitorWordCounts);
     const total = outline.sections.reduce((n, s) => n + s.targetWords, 0);
     return total < target * 0.8 || total > target * 1.2
@@ -117,12 +109,14 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
         ]
       : [];
   }),
-  rule('OL-18', 'B', ({ outline }, cfg) =>
+  rule('OL-18', 'W', ({ outline }, cfg) =>
     outline.sections
       .filter(
         (s) =>
           cfg.baitHeadings.some((p) => containsPhrase(s.heading, p)) ||
-          (/^top \d+/i.test(s.heading.trim()) && s.sourceIds.length === 0),
+          (/^top \d+/i.test(s.heading.trim()) &&
+            (s.mustCover ?? []).length === 0 &&
+            (s.needsData ?? []).length === 0),
       )
       .map((s) => ({ quote: s.heading, message: 'Heading mồi' })),
   ),
@@ -134,37 +128,55 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
         message: `Từ khóa chính đã dùng ở ${u.url}`,
       })),
   ),
-  rule('G-01', 'H', (i, cfg) => {
-    const allowed = i.sources.map((s) => s.text).join('\n');
-    return published(i).flatMap((t) =>
+  rule('OL-24', 'W', ({ outline, brief }) => {
+    // Advice only: the planner may drop a long-tail that misses the intent (spec §6.3).
+    const given = [
+      ...outline.sections.map((s) => s.heading),
+      ...outline.sections.flatMap((s) => s.secondary),
+    ].map(key);
+    const top = [...brief.keywordSet.longTail]
+      .sort(
+        (a, b) =>
+          (b.volume ?? 0) - (a.volume ?? 0) ||
+          (a.source === 'paa' ? -1 : 1) - (b.source === 'paa' ? -1 : 1),
+      )
+      .slice(0, 5);
+    const missing = top.filter((k) => !given.includes(key(k.keyword)));
+    return missing.length
+      ? [
+          {
+            quote: missing.map((m) => m.keyword).join('; '),
+            message: `Từ khóa dài chưa giao cho mục nào: ${missing
+              .map((m) => `"${m.keyword}"`)
+              .join(', ')}`,
+          },
+        ]
+      : [];
+  }),
+  rule('G-01', 'H', ({ outline, facts }, cfg) =>
+    published(outline).flatMap((t) =>
       [...cfg.commitments, ...cfg.safetyClaims]
-        .filter((p) => containsPhrase(t, p) && !containsPhrase(allowed, p))
+        .filter((p) => containsPhrase(t, p) && !containsPhrase(facts, p))
         .map((p) => ({
           quote: t,
-          message: `Cam kết hoặc tuyên bố không có trong nguồn: "${p}"`,
+          message: `Cam kết hoặc tuyên bố không có trong "Thông tin của Hupuna cho bài này": "${p}"`,
         })),
-    );
-  }),
-  rule('G-02', 'H', ({ outline, sources }) => {
-    const known = new Set(sources.map((s) => s.id));
-    return [...new Set(outline.sections.flatMap((s) => s.sourceIds))]
-      .filter((id) => !known.has(id))
-      .map((id) => ({ quote: id, message: `Nguồn "${id}" không tồn tại` }));
-  }),
-  rule('G-07', 'B', ({ outline, brief }) => {
+    ),
+  ),
+  rule('G-07', 'H', ({ outline, brief }) => {
     const have = new Set(outline.sections.map((s) => key(s.heading)));
     return brief.lockedHeadings
       .filter((h) => !have.has(key(h)))
       .map((h) => ({ quote: h, message: 'Mất heading người dùng đã sửa' }));
   }),
-  rule('G-09', 'H', (i, cfg) =>
-    published(i).flatMap((t) =>
+  rule('G-09', 'H', ({ outline }, cfg) =>
+    published(outline).flatMap((t) =>
       cfg.competitors
         .filter((p) => containsPhrase(t, p))
         .map((p) => ({ quote: t, message: `Có tên đối thủ "${p}"` })),
     ),
   ),
-  rule('G-14', 'B', ({ outline, brief }) => {
+  rule('G-14', 'W', ({ outline, brief }) => {
     const given = new Set(brief.secondaryKeywords.map(key));
     const used = outline.sections.flatMap((s) => s.secondary);
     const usedKeys = new Set(used.map(key));
@@ -184,16 +196,3 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
     ];
   }),
 ];
-
-/** Plain text of an outline, for the judge. */
-export function outlineText({ outline, brief }: OutlineCheckInput): string {
-  return [
-    `Intent: ${brief.intent}. Kiểu bài: ${brief.pageType}. Từ khóa chính: ${outline.focusKeyword}`,
-    ...outline.titles.map((t) => `Title: ${t}`),
-    `Meta: ${outline.meta}`,
-    ...outline.sections.map(
-      (s) => `H${s.level}: ${s.heading}\nMục tiêu: ${s.goal}`,
-    ),
-    ...outline.faq.map((q) => `FAQ: ${q}`),
-  ].join('\n');
-}

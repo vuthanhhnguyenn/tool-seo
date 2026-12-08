@@ -38,6 +38,7 @@ export function NewArticle() {
   const [secondaryText, setSecondaryText] = useState("");
   const [questionsText, setQuestionsText] = useState("");
   const [notes, setNotes] = useState("");
+  const [facts, setFacts] = useState("");
   const [style, setStyle] = useState(() => WritingStyleSchema.parse({}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,10 +58,11 @@ export function NewArticle() {
       intent,
       pageType,
       notes,
+      facts,
       style,
     });
     if (!parsed.success) {
-      setError("Cần nhập từ khóa chính, tối đa 30 từ khóa phụ, 10 câu hỏi và độ dài từ 500 đến 3000 từ");
+      setError("Cần nhập từ khóa chính, tối đa 30 từ khóa phụ, 10 câu hỏi, thông tin Hupuna tối đa 2.000 ký tự và độ dài từ 500 đến 3000 từ");
       return;
     }
 
@@ -191,6 +193,18 @@ export function NewArticle() {
               placeholder="Yêu cầu riêng cho dàn ý hoặc bài viết (nếu có)"
               className={field}
             />
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm md:col-span-2">
+            <span className="font-medium">Thông tin của Hupuna cho bài này</span>
+            <textarea
+              rows={3}
+              value={facts}
+              onChange={(e) => setFacts(e.target.value)}
+              placeholder="Giá, chính sách, ưu điểm riêng mà bài được nói. Đây là nguồn duy nhất cho giá và cam kết; bỏ trống thì AI ghi [CẦN BỔ SUNG: …]."
+              className={field}
+            />
+            <span className="text-muted">Tối đa 2.000 ký tự. Sửa lại được ở tab Dàn ý.</span>
           </label>
         </fieldset>
 

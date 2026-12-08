@@ -1,4 +1,4 @@
-// Code-checked outline rules (spec §8, bước 10).
+// Code-checked outline rules (spec §7). Only the onpage checklist blocks at H.
 import type { Finding, Level, Rule } from '../engine/types';
 import { deaccent } from '../text/deaccent';
 import { containsPhrase, nfc, words } from '../text/normalize';
@@ -8,7 +8,7 @@ type Out = { quote?: string; message: string };
 const rule = (
   id: string,
   check: (o: Outline) => Out[],
-  level: Level = 'B',
+  level: Level = 'W',
 ): Rule<Outline> => ({
   id,
   level,
@@ -28,32 +28,39 @@ const startsWithKw = (s: string, kw: string) =>
   nfc(s).toLowerCase().startsWith(nfc(kw).toLowerCase());
 
 export const outlineRules: Rule<Outline>[] = [
-  rule('OL-01', (o) =>
-    o.titles.flatMap((t) => {
-      const out: Out[] = [];
-      const n = nfc(t).length;
-      if (n < 50 || n > 60)
-        out.push({ quote: t, message: `Title dài ${n} ký tự, cần 50–60` });
-      if (!startsWithKw(t, o.focusKeyword))
-        out.push({
-          quote: t,
-          message: 'Title không mở đầu bằng từ khóa chính',
-        });
-      return out;
-    }),
+  rule(
+    'OL-01',
+    (o) =>
+      o.titles.flatMap((t) => {
+        const out: Out[] = [];
+        const n = nfc(t).length;
+        if (n < 50 || n > 60)
+          out.push({ quote: t, message: `Title dài ${n} ký tự, cần 50–60` });
+        if (!startsWithKw(t, o.focusKeyword))
+          out.push({
+            quote: t,
+            message: 'Title không mở đầu bằng từ khóa chính',
+          });
+        return out;
+      }),
+    'H',
   ),
-  rule('OL-03', (o) => {
-    const out: Out[] = [];
-    const n = nfc(o.meta).length;
-    if (n < 120 || n > 160)
-      out.push({ message: `Meta dài ${n} ký tự, cần 120–160` });
-    if (!containsPhrase(o.meta, o.focusKeyword))
-      out.push({ message: 'Meta thiếu từ khóa chính' });
-    for (const p of ['click ngay', 'xem ngay'])
-      if (containsPhrase(o.meta, p))
-        out.push({ quote: p, message: `Meta có "${p}"` });
-    return out;
-  }),
+  rule(
+    'OL-03',
+    (o) => {
+      const out: Out[] = [];
+      const n = nfc(o.meta).length;
+      if (n < 120 || n > 160)
+        out.push({ message: `Meta dài ${n} ký tự, cần 120–160` });
+      if (!containsPhrase(o.meta, o.focusKeyword))
+        out.push({ message: 'Meta thiếu từ khóa chính' });
+      for (const p of ['click ngay', 'xem ngay'])
+        if (containsPhrase(o.meta, p))
+          out.push({ quote: p, message: `Meta có "${p}"` });
+      return out;
+    },
+    'H',
+  ),
   rule('OL-04', (o) => {
     const out: Out[] = [];
     const h2 = o.sections.filter((s) => s.level === 2).length;
@@ -102,13 +109,13 @@ export const outlineRules: Rule<Outline>[] = [
     o.sections
       .filter(
         (s) =>
-          !s.goal.trim() ||
-          s.targetWords <= 0 ||
-          (s.sourceIds.length === 0 && !s.goal.includes('[CẦN BỔ SUNG')),
+          !s.angle?.trim() ||
+          (s.mustCover ?? []).length < 2 ||
+          s.targetWords <= 0,
       )
       .map((s) => ({
         quote: s.heading,
-        message: 'Mục thiếu mục tiêu, nguồn hoặc độ dài dự kiến',
+        message: 'Mục thiếu angle, ý phải nói hoặc độ dài dự kiến',
       })),
   ),
   rule('OL-15', (o) => {
@@ -151,16 +158,18 @@ export const outlineRules: Rule<Outline>[] = [
       out.push({ quote: o.slug, message: 'Slug thiếu từ khóa chính' });
     return out;
   }),
-  rule('OL-21', (o) =>
-    o.sections
-      .filter(
-        (s) =>
-          s.sourceIds.length === 0 &&
-          !`${s.heading} ${s.goal}`.includes('[CẦN BỔ SUNG'),
+  rule('OL-23', (o) => {
+    const pool = o.sections
+      .map((s) =>
+        [s.heading, ...(s.mustCover ?? []), ...(s.terms ?? [])].join('\n'),
       )
-      .map((s) => ({
-        quote: s.heading,
-        message: 'Mục không có nguồn phải đánh dấu [CẦN BỔ SUNG]',
-      })),
-  ),
+      .join('\n');
+    return (o.entities ?? [])
+      .filter((e) => e.trim() && !containsPhrase(pool, e))
+      .map((e) => ({
+        quote: e,
+        message:
+          'Thực thể chưa nằm trong mustCover, terms hay heading của mục nào',
+      }));
+  }),
 ];

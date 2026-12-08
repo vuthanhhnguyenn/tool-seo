@@ -47,7 +47,6 @@ function inferIntent(
 function buildOutlineNotes(
   option: ReferenceOutlineOption | null,
   selectedTitle: string | null,
-  semanticItems: SemanticKeywordItem[],
 ): string {
   const lines: string[] = [];
   if (option) {
@@ -70,23 +69,6 @@ function buildOutlineNotes(
       }
     }
   }
-
-  const selectedLsi = semanticItems.filter((i) => i.selected && i.kind === "lsi");
-  const selectedSem = semanticItems.filter(
-    (i) => i.selected && i.kind === "semantic",
-  );
-  if (selectedLsi.length > 0 || selectedSem.length > 0) {
-    if (lines.length > 0) lines.push("");
-    lines.push("[Từ khóa LSI & Semantic cần rải tự nhiên trong thân bài]");
-    if (selectedLsi.length > 0) {
-      lines.push(`- LSI (từ đối thủ): ${selectedLsi.map((i) => i.term).join(", ")}`);
-    }
-    if (selectedSem.length > 0) {
-      lines.push(
-        `- Semantic / Entity: ${selectedSem.map((i) => i.term).join(", ")}`,
-      );
-    }
-  }
   return lines.join("\n");
 }
 
@@ -98,6 +80,7 @@ export function SendToWritingModal({
   activeOption,
   selectedTitle,
   semanticItems = [],
+  competitorRunId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -106,6 +89,8 @@ export function SendToWritingModal({
   activeOption: ReferenceOutlineOption | null;
   selectedTitle: string | null;
   semanticItems?: SemanticKeywordItem[];
+  /** The competitor run this modal was opened from; the writer reads its data directly. */
+  competitorRunId: number;
 }) {
   const router = useRouter();
   const groups = useLoad(GroupsSchema, "catalog/groups");
@@ -134,6 +119,11 @@ export function SendToWritingModal({
       .slice(0, 10);
   }, [activeOption]);
 
+  const selectedLsi = semanticItems.filter((i) => i.selected && i.kind === "lsi");
+  const selectedSem = semanticItems.filter(
+    (i) => i.selected && i.kind === "semantic",
+  );
+
   const [kw, setKw] = useState(focusKeyword);
   const [groupId, setGroupId] = useState<number>(36);
   const [intent, setIntent] = useState<Intent>("commercial");
@@ -142,6 +132,7 @@ export function SendToWritingModal({
   const [questionsText, setQuestionsText] = useState("");
   const [includeOutlineNotes, setIncludeOutlineNotes] = useState(true);
   const [notes, setNotes] = useState("");
+  const [facts, setFacts] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<ArticleDetail | null>(null);
@@ -158,13 +149,10 @@ export function SendToWritingModal({
       );
       setSecondaryText(defaultSecondary.join("\n"));
       setQuestionsText(defaultQuestions.join("\n"));
-      const builtNotes = buildOutlineNotes(
-        activeOption,
-        selectedTitle,
-        semanticItems,
-      );
+      const builtNotes = buildOutlineNotes(activeOption, selectedTitle);
       setIncludeOutlineNotes(Boolean(builtNotes));
       setNotes(builtNotes);
+      setFacts("");
       setError(null);
       setCreated(null);
     }, 0);
@@ -175,7 +163,6 @@ export function SendToWritingModal({
     approvedKeywords,
     activeOption,
     selectedTitle,
-    semanticItems,
     defaultSecondary,
     defaultQuestions,
   ]);
@@ -220,12 +207,14 @@ export function SendToWritingModal({
       intent,
       pageType,
       notes: includeOutlineNotes ? notes.trim() : "",
+      facts: facts.trim(),
+      competitorRunId,
       style: WritingStyleSchema.parse({}),
     });
 
     if (!parsed.success) {
       setError(
-        "Dữ liệu chưa hợp lệ: cần từ khóa chính, tối đa 30 từ khóa phụ và 10 câu hỏi.",
+        "Dữ liệu chưa hợp lệ: cần từ khóa chính, tối đa 30 từ khóa phụ, 10 câu hỏi và thông tin Hupuna tối đa 2.000 ký tự.",
       );
       return;
     }
@@ -417,6 +406,22 @@ export function SendToWritingModal({
               </div>
             )}
 
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+                Thông tin của Hupuna cho bài này
+              </label>
+              <textarea
+                rows={3}
+                value={facts}
+                onChange={(e) => setFacts(e.target.value)}
+                placeholder="Giá, chính sách, ưu điểm riêng mà bài được nói. Bỏ trống thì AI ghi [CẦN BỔ SUNG: …]."
+                className="w-full rounded-lg border border-[#d6dae6] px-3 py-2 text-xs"
+              />
+              <p className="mt-1 text-[11px] text-[#686b7a]">
+                Tối đa 2.000 ký tự. Sửa lại được ở tab Dàn ý.
+              </p>
+            </div>
+
             <div className="rounded-lg border border-[#e5e8f2] bg-[#fafbfe] p-3">
               <label className="flex items-center gap-2 text-xs font-semibold text-[#292c3c]">
                 <input
@@ -436,6 +441,14 @@ export function SendToWritingModal({
                 />
               )}
             </div>
+
+            {(selectedLsi.length > 0 || selectedSem.length > 0) && (
+              <p className="rounded-lg bg-[#f4f6fb] px-3 py-2 text-[11px] leading-5 text-[#55596a]">
+                Đã tick {selectedLsi.length} cụm LSI và {selectedSem.length} cụm
+                ngữ nghĩa. Tool tự đọc các cụm này khi lập dàn ý nên không chép
+                vào ghi chú.
+              </p>
+            )}
 
             <div className="mt-2 flex justify-end gap-2">
               <button

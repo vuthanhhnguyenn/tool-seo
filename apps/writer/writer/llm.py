@@ -29,7 +29,7 @@ HEADROOM_CLAUDE, HEADROOM_OTHER = 4000, 2000
 # light: short, simple answers.
 TASK_KIND = {
     "outline": "planning", "outline-fix": "planning", "outline-edit": "planning", "outline-edit-section": "planning",
-    "section": "writing", "section-fix": "polish", "edit": "polish",
+    "intro": "writing", "section": "writing", "section-fix": "polish", "edit": "polish", "review": "polish",
     "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
     "faq": "light", "images": "light",
 }
@@ -100,27 +100,30 @@ class Llm:
             request["output_config"] = {"effort": self.effort}
         return request
 
-    def _log(self, task: str, model: str, prompt: Prompt, usage, ok: bool, error: str | None) -> None:
+    def _log(self, task: str, model: str, prompt: Prompt, usage, ok: bool, error: str | None,
+             duration_ms: int | None) -> None:
         self.store.log_call(
             task, model, prompt.version,
             getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
             getattr(usage, "cache_read_input_tokens", None), getattr(usage, "cache_creation_input_tokens", None),
-            ok, error,
+            ok, error, duration_ms,
         )
 
     def _create(self, task: str, prompt: Prompt, request: dict):
         for attempt in range(ATTEMPTS):
+            started = time.monotonic()
             try:
                 answer = self.client.messages.create(**request)
                 if not getattr(answer, "content", None):
                     raise _Empty("Claude không trả về nội dung")
-                return answer
+                return answer, round((time.monotonic() - started) * 1000)
             except Exception as error:
+                duration = round((time.monotonic() - started) * 1000)
                 if _retryable(error) and attempt < ATTEMPTS - 1:
                     self.sleep(WAITS[attempt])
                     continue
                 message = self._scrub(error)
-                self._log(task, request["model"], prompt, None, False, message)
+                self._log(task, request["model"], prompt, None, False, message, duration)
                 raise LlmError(f"Không gọi được Claude: {message}") from None
 
     def json_call(self, task: str, prompt: Prompt, cached: list[str], user: str,
@@ -131,17 +134,17 @@ class Llm:
         for _ in range(2):
             request = self._request(task, prompt, cached, content, max_tokens)
             request |= {"tools": [tool], "tool_choice": {"type": "auto"}}
-            answer = self._create(task, prompt, request)
+            answer, duration = self._create(task, prompt, request)
             try:
                 if answer.stop_reason == "max_tokens":
                     raise ValueError("Câu trả lời bị cắt vì quá dài, hãy viết gọn hơn")
                 result = schema.model_validate(_parse_answer(answer.content))
             except (ValidationError, ValueError) as error:
                 problem = str(error)[:600]
-                self._log(task, request["model"], prompt, answer.usage, False, problem)
+                self._log(task, request["model"], prompt, answer.usage, False, problem, duration)
                 content = f"{question}\n\n{load_prompt('retry').text}\n<loi>{problem}</loi>"
                 continue
-            self._log(task, request["model"], prompt, answer.usage, True, None)
+            self._log(task, request["model"], prompt, answer.usage, True, None, duration)
             return result
         raise LlmError(f"Claude trả lời sai cấu trúc: {problem}")
 
@@ -150,6 +153,7 @@ class Llm:
         request = self._request(task, prompt, cached, user, max_tokens)
         for attempt in range(ATTEMPTS):
             started = False
+            began = time.monotonic()
             try:
                 with self.client.messages.stream(**request) as stream:
                     for chunk in stream.text_stream:
@@ -163,11 +167,12 @@ class Llm:
                     self.sleep(WAITS[attempt])
                     continue
                 message = self._scrub(error)
-                self._log(task, request["model"], prompt, None, False, message)
+                self._log(task, request["model"], prompt, None, False, message, round((time.monotonic() - began) * 1000))
                 kind = LlmIncomplete if started else LlmError
                 raise kind(f"Claude ngắt giữa chừng: {message}" if started else f"Không gọi được Claude: {message}") from None
             finished = final.stop_reason == "end_turn"
-            self._log(task, request["model"], prompt, final.usage, finished, None if finished else f"stop: {final.stop_reason}")
+            self._log(task, request["model"], prompt, final.usage, finished,
+                      None if finished else f"stop: {final.stop_reason}", round((time.monotonic() - began) * 1000))
             if not finished:
                 raise LlmIncomplete(f"Claude dừng trước khi viết xong ({final.stop_reason})")
             return

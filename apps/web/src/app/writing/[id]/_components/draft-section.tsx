@@ -1,21 +1,23 @@
-"use client"; // one part of the article: the sapo or a section
+"use client"; // one part of the article: the sapo or a section, editable as soon as it finishes
 
-import type { ArticleSource } from "@seo/shared";
 import { useState } from "react";
 import { button, field, primary } from "../../../_components/ui";
+import type { LivePart } from "../_utils/draft-stream";
 import type { FixProposal } from "../_utils/proposals";
 import { DiffView } from "./diff-view";
 import { SelectionMenu, type EditAction, type Preview } from "./selection-menu";
 
-export type LivePart = { text: string; state: "writing" | "done" | "incomplete" };
+export type { LivePart };
+
+/** A passage to highlight: a WR-62 spec sentence (yellow) or a [CẦN BỔ SUNG] placeholder (red, click to fill). */
+export type Highlight = { quote: string; kind: "spec" | "missing" };
 
 type Props = {
   title: string;
   badge: string;
   text: string;
-  sourceIds: string[];
   incomplete: boolean;
-  /** Text arriving from the AI right now; replaces the editor while it is there. */
+  /** Text arriving from the AI right now; a finished part becomes editable in place. */
   live?: LivePart;
   busy: boolean;
   preview: Preview | null;
@@ -28,45 +30,58 @@ type Props = {
   edit: (selection: string, action: EditAction, instruction: string | null) => void;
   accept: () => void;
   discard: () => void;
-  loadSources: () => Promise<ArticleSource[]>;
+  highlights?: Highlight[];
+  /** The user clicked a [CẦN BỔ SUNG] placeholder: ask for the missing fact and replace it. */
+  fill?: (quote: string) => void;
   /** Extra controls under the heading, e.g. sapo ideas. */
   extra?: React.ReactNode;
 };
 
+/** The sentences to check, one line each; a missing fact is a button that fills it in. */
+function Marks({ marks, fill }: { marks: Highlight[]; fill: (quote: string) => void }) {
+  return (
+    <ul className="flex flex-col gap-1 text-sm">
+      {marks.map((mark, i) => (
+        <li key={i}>
+          {mark.kind === "missing" ? (
+            <button type="button" className="rounded bg-danger/10 px-1 text-left font-medium text-danger underline decoration-dotted" title="Bấm để điền thông tin còn thiếu" onClick={() => fill(mark.quote)}>
+              {mark.quote}
+            </button>
+          ) : (
+            <>
+              <span className="text-muted">Kiểm lại thông số: </span>
+              <mark className="rounded bg-yellow/40 px-1">{mark.quote}</mark>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function DraftSection(props: Props) {
-  const { title, badge, text, sourceIds, incomplete, live, busy, preview, fix } = props;
+  const { title, badge, text, incomplete, live, busy, preview, fix, highlights } = props;
   const [selection, setSelection] = useState("");
   const [asked, setAsked] = useState("");
   const [menu, setMenu] = useState(false);
-  const [sources, setSources] = useState<ArticleSource[] | null>(null);
-  const [problem, setProblem] = useState("");
+  const streaming = live?.state === "writing";
   const unfinished = live ? live.state === "incomplete" : incomplete;
   // A selection that was edited away no longer counts.
   const selected = selection && text.includes(selection) ? selection : "";
-
-  async function toggleSources() {
-    if (sources) return setSources(null);
-    try {
-      setSources((await props.loadSources()).filter((s) => sourceIds.includes(s.id)));
-      setProblem("");
-    } catch {
-      setProblem("Không đọc được nguồn, kiểm tra BE đang chạy");
-    }
-  }
 
   return (
     <section className="card flex flex-col gap-3">
       <header className="flex flex-wrap items-center gap-2">
         <span className="badge badge-blue">{badge}</span>
         <h2 className="flex-1 font-semibold">{title}</h2>
-        {live?.state === "writing" && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
+        {streaming && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
         {unfinished && <span className="badge badge-danger">Chưa xong, hãy viết lại</span>}
       </header>
       {props.extra}
-      {live ? (
+      {live?.state === "writing" ? (
         <p aria-live="polite" className="min-h-12 text-sm leading-6 whitespace-pre-wrap">
           {live.text}
-          {live.state === "writing" && <span className="progress-busy">▍</span>}
+          <span className="progress-busy">▍</span>
         </p>
       ) : (
         <textarea
@@ -78,6 +93,7 @@ export function DraftSection(props: Props) {
           onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
         />
       )}
+      {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={(quote) => props.fill?.(quote)} />}
       {fix && !live && (
         <div className="flex flex-col gap-2 text-sm">
           <p className="font-medium">Đề xuất sửa lỗi (chưa lưu)</p>
@@ -101,13 +117,10 @@ export function DraftSection(props: Props) {
       )}
       <footer className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={busy} onClick={props.rewrite}>
-          Viết lại mục
+          Viết lại mục này
         </button>
         <button type="button" className={button} aria-pressed={menu} disabled={busy && !preview} onClick={() => setMenu((m) => !m)}>
           Nhờ AI sửa
-        </button>
-        <button type="button" className={button} onClick={toggleSources}>
-          {sources ? "Ẩn nguồn" : "Xem nguồn"}
         </button>
         <span className="ml-auto self-center text-xs text-muted">{text.split(/\s+/).filter(Boolean).length} từ</span>
       </footer>
@@ -124,17 +137,6 @@ export function DraftSection(props: Props) {
           accept={props.accept}
           discard={props.discard}
         />
-      )}
-      {problem && <p className="text-sm text-danger">{problem}</p>}
-      {sources && (
-        <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto text-sm">
-          {sources.length === 0 && <li className="text-muted">Mục này không dùng nguồn nào.</li>}
-          {sources.map((s) => (
-            <li key={s.id} className="rounded-lg border border-line bg-raised p-2 whitespace-pre-wrap">
-              <span className="text-muted">{s.id}</span> {s.text}
-            </li>
-          ))}
-        </ul>
       )}
     </section>
   );

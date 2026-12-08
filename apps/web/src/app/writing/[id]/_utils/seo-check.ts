@@ -1,7 +1,11 @@
 // Onpage checks shown while typing. The rule engine in the BE stays the judge at approval.
 import type { DraftDoc } from "@seo/shared";
 
-export type SeoItem = { id: string; label: string; ok: boolean; detail: string };
+export type SeoMissing = { label: string; items: string[] };
+export type SeoItem = { id: string; label: string; ok: boolean; detail: string; missing?: SeoMissing[] };
+
+/** The article's keyword set: terms assigned per section, and the long-tail keywords (spec §6.2). */
+export type SeoExtra = { terms?: string[][]; longTail?: string[] };
 
 /** Lower case, accents removed, split into words. */
 const tokens = (text: string): string[] =>
@@ -23,7 +27,7 @@ function occurrences(text: string[], phrase: string[]): number {
 const length = (text: string) => [...text.normalize("NFC")].length;
 const between = (n: number, low: number, high: number) => n >= low && n <= high;
 
-export function seoCheck(doc: DraftDoc, focus: string): SeoItem[] {
+export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): SeoItem[] {
   const { title, meta, intro, sections } = doc.draft;
   const key = tokens(focus);
   const has = (text: string) => occurrences(tokens(text), key) > 0;
@@ -33,7 +37,21 @@ export function seoCheck(doc: DraftDoc, focus: string): SeoItem[] {
   const density = all.length ? (count / all.length) * 100 : 0;
   const extraH1 = body.some((text) => /^#\s/m.test(text));
 
-  const item = (id: string, label: string, ok: boolean, detail = ""): SeoItem => ({ id, label, ok, detail });
+  // Terms coverage per section, the same half rule as WR-64.
+  const perSection = sections.map((s, i) => {
+    const own = (extra.terms?.[i] ?? []).filter((t) => t.trim());
+    const missing = own.filter((t) => occurrences(tokens(s.text), tokens(t)) === 0);
+    return { heading: s.heading, own, missing };
+  });
+  const termsTotal = perSection.reduce((n, p) => n + p.own.length, 0);
+  const termsMissing = perSection.reduce((n, p) => n + p.missing.length, 0);
+  const termsOk = perSection.every((p) => p.missing.length * 2 <= p.own.length);
+  const termsGroups = perSection.filter((p) => p.missing.length > 0).map((p) => ({ label: p.heading, items: p.missing }));
+
+  const longTail = (extra.longTail ?? []).filter((k) => k.trim());
+  const unused = longTail.filter((k) => !body.some((text) => occurrences(tokens(text), tokens(k)) > 0));
+
+  const item = (id: string, label: string, ok: boolean, detail = "", missing?: SeoMissing[]): SeoItem => ({ id, label, ok, detail, ...(missing?.length ? { missing } : {}) });
   return [
     item("title-length", "Tiêu đề 50–60 ký tự", between(length(title), 50, 60), `${length(title)} ký tự`),
     item("title-start", "Từ khóa chính đứng đầu tiêu đề", key.length > 0 && tokens(title).slice(0, key.length).join(" ") === key.join(" ")),
@@ -45,5 +63,7 @@ export function seoCheck(doc: DraftDoc, focus: string): SeoItem[] {
     item("heading-order", "Mục đầu tiên là H2", sections[0]?.level !== 3),
     item("words", "Số từ", all.length > 0, `${all.length} từ`),
     item("density", "Mật độ từ khóa 0,5–2,5%", between(density, 0.5, 2.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),
+    item("terms", "Cụm liên quan", termsOk, `${termsTotal - termsMissing}/${termsTotal}`, termsGroups),
+    item("long-tail", "Từ khóa dài đã dùng", unused.length === 0, `${longTail.length - unused.length}/${longTail.length}`, unused.length ? [{ label: "Chưa dùng trong bài", items: unused }] : undefined),
   ];
 }

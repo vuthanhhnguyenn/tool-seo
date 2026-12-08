@@ -40,13 +40,13 @@ def test_ideas_need_an_outline_and_a_known_field(client, llm, store, be):
     assert ask(client, article, "slug").status_code == 422
 
 
-def test_sapo_ideas_keep_their_sources_and_hide_the_markers(client, llm, store, be):
+def test_sapo_ideas_hide_the_markers(client, llm, store, be):
     article = written(client, llm, store, be)
     answer = "Hộp dày 3 lớp ⟦SP-1⟧. Giao nhanh ⟦SP-9⟧."
     llm.answers = [{"options": [answer, "Hai.", "Ba."]}]
     first = ask(client, article, "sapo").json()["options"][0]
     assert first["text"] == "Hộp dày 3 lớp. Giao nhanh."
-    assert first["claims"] == [{"sentence": "Hộp dày 3 lớp.", "sourceId": "SP-1"}]
+    assert first["claims"] == []
     task, question, _ = llm.asked[0]
     assert task == "sapo-ideas" and "Mở bài." in question
 

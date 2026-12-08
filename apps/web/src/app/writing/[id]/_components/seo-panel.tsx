@@ -13,8 +13,25 @@ export function SeoPanel({ items }: { items: SeoItem[] }) {
             <span aria-label={i.ok ? "Đạt" : "Chưa đạt"} className={i.ok ? "text-accent" : "text-danger"}>
               {i.ok ? "✓" : "✗"}
             </span>
-            <span className="flex-1">{i.label}</span>
-            <span className="text-muted">{i.detail}</span>
+            {i.missing?.length ? (
+              <details className="flex-1">
+                <summary className="cursor-pointer">
+                  {i.label} <span className="text-muted">{i.detail}</span>
+                </summary>
+                <div className="mt-1 flex flex-col gap-1 pl-4 text-muted">
+                  {i.missing.map((g) => (
+                    <p key={g.label}>
+                      <span className="font-medium text-text">{g.label}:</span> {g.items.join(", ")}
+                    </p>
+                  ))}
+                </div>
+              </details>
+            ) : (
+              <>
+                <span className="flex-1">{i.label}</span>
+                <span className="text-muted">{i.detail}</span>
+              </>
+            )}
           </li>
         ))}
       </ul>

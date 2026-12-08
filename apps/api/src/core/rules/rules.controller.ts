@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Post } from '@nestjs/common';
 import {
   ArticleCheckRequestSchema,
   OutlineCheckRequestSchema,
+  OutlineSchema,
 } from '@seo/shared';
 import type { z } from 'zod';
 import { fullText } from './article/article.type';
@@ -9,14 +10,13 @@ import type { ArticleCheckInput } from './article/structure.rules';
 import { loadRuleConfig } from './config/rule-config';
 import { runRules } from './engine/runner';
 import type { Finding, RuleReport } from './engine/types';
-import { ARTICLE_JUDGE_IDS, OUTLINE_JUDGE_IDS } from './judge/judge';
+import { ARTICLE_JUDGE_IDS } from './judge/judge';
 import { JudgeService } from './judge/judge.service';
-import { outlineText } from './outline/brief.rules';
-import {
-  articleSourceRules,
-  articleTextRules,
-  outlineStepRules,
-} from './rule-sets';
+import type {
+  Outline as RulesOutline,
+  OutlineCheckInput,
+} from './outline/outline.type';
+import { articleRules, outlineStepRules } from './rule-sets';
 
 const cfg = loadRuleConfig();
 const blocks = (f: Finding) => f.level === 'H' || f.level === 'B';
@@ -37,6 +37,28 @@ function parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
   return parsed.data;
 }
 
+/**
+ * Outlines saved before v2 carry `goal` and `sourceIds`; the shared schema has
+ * already copied `goal` into `angle`, so only the legacy fields get dropped.
+ */
+function forRules(outline: z.infer<typeof OutlineSchema>): RulesOutline {
+  return {
+    ...outline,
+    sections: outline.sections.map((s) => ({
+      heading: s.heading,
+      level: s.level,
+      angle: s.angle,
+      mustCover: s.mustCover,
+      secondary: s.secondary,
+      terms: s.terms,
+      needsData: s.needsData,
+      targetWords: s.targetWords,
+      covers: s.covers,
+      differentiator: s.differentiator,
+    })),
+  };
+}
+
 /** Try the rule set on a draft or an outline without running any generation step. */
 @Controller('rules')
 export class RulesController {
@@ -45,47 +67,28 @@ export class RulesController {
   @Post('check')
   async check(@Body() body: unknown): Promise<RuleReport> {
     const req = parse(ArticleCheckRequestSchema, body);
-    const text = await runRules(articleTextRules, req.draft, cfg);
-    const version = text.ruleSetVersion;
-    const findings = [...text.findings];
-    if (req.outline) {
-      const input: ArticleCheckInput = {
-        draft: req.draft,
-        outline: req.outline,
-        sources: req.sources,
-        competitorTexts: req.competitorTexts,
-      };
-      const source = await runRules(articleSourceRules, input, cfg);
-      findings.push(...source.findings);
-    }
+    const input: ArticleCheckInput = {
+      draft: req.draft,
+      ...(req.outline ? { outline: forRules(req.outline) } : {}),
+      facts: req.facts,
+      catalogText: req.catalogText,
+      terms: req.terms,
+      longTail: req.longTail,
+      competitorTexts: req.competitorTexts,
+    };
+    const code = await runRules(articleRules, input, cfg);
+    const findings = [...code.findings];
+    const version = code.ruleSetVersion;
     const judging = req.useJudge && (req.forceJudge || !findings.some(blocks));
-    if (judging) {
-      const article = fullText(req.draft);
+    if (judging)
       findings.push(
         ...(await this.judges.judge(
           ARTICLE_JUDGE_IDS,
-          article,
+          fullText(req.draft),
           req.sources,
           version,
         )),
       );
-      // The sample is judged on its own so it can never count as a source of facts.
-      if (req.voiceSample)
-        findings.push(
-          ...(await this.judges.judge(
-            ['WR-51'],
-            article,
-            [{ id: 'bai-mau', text: req.voiceSample }],
-            version,
-          )),
-        );
-      else
-        findings.push({
-          ruleId: 'WR-51',
-          level: 'W',
-          message: 'Chưa chọn bài mẫu giọng văn',
-        });
-    }
     const judged =
       judging && !findings.some((f) => f.message.startsWith('CHECK_ERROR'));
     return { ...report(version, findings), judged };
@@ -94,17 +97,14 @@ export class RulesController {
   @Post('check-outline')
   async checkOutline(@Body() body: unknown): Promise<RuleReport> {
     const req = parse(OutlineCheckRequestSchema, body);
-    const code = await runRules(outlineStepRules, req, cfg);
-    const findings = [...code.findings];
-    if (req.useJudge && code.passed)
-      findings.push(
-        ...(await this.judges.judge(
-          OUTLINE_JUDGE_IDS,
-          outlineText(req),
-          req.sources,
-          code.ruleSetVersion,
-        )),
-      );
-    return report(code.ruleSetVersion, findings);
+    // Outline checking is code rules only: no judge, no auto-fix (spec §6.3).
+    const input: OutlineCheckInput = {
+      outline: forRules(req.outline),
+      brief: req.brief,
+      facts: req.facts,
+      catalogText: req.catalogText,
+    };
+    const code = await runRules(outlineStepRules, input, cfg);
+    return report(code.ruleSetVersion, code.findings);
   }
 }

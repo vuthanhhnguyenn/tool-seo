@@ -34,21 +34,36 @@ export const ArticleDraftSchema = z.object({
   secondary: z.record(z.string(), z.array(z.string())).default({}),
   intro: z.string().default(""),
   sections: z.array(SectionSchema).min(1),
+  /** Outlines saved before the writing v2 carry cited sentences; kept so old drafts still open. */
   claims: z
     .array(z.object({ sentence: z.string(), sourceId: z.string() }))
     .default([]),
 });
 
-const OutlineSectionSchema = z.object({
+const OutlineSectionData = z.object({
   heading: z.string(),
   level: z.union([z.literal(2), z.literal(3)]),
-  goal: z.string(),
+  /** One sentence: the question this section answers for the reader. Replaces `goal`. */
+  angle: z.string(),
+  mustCover: z.array(z.string()).default([]),
   secondary: z.array(z.string()),
-  sourceIds: z.array(z.string()),
+  terms: z.array(z.string()).default([]),
+  needsData: z.array(z.string()).default([]),
+  /** Legacy inputs of outlines saved before the angle; accepted, dropped when the writer saves. */
+  goal: z.string().optional(),
+  sourceIds: z.array(z.string()).optional(),
   targetWords: z.number().int().positive(),
   covers: z.array(z.string()).optional(),
   differentiator: z.boolean().optional(),
 });
+
+/** An old section carries its aim in `goal`; reading it back fills `angle` from it. */
+export const OutlineSectionSchema = z.preprocess((value) => {
+  if (value && typeof value === "object" && !("angle" in value) && typeof (value as { goal?: unknown }).goal === "string") {
+    return { ...(value as object), angle: (value as { goal: string }).goal };
+  }
+  return value;
+}, OutlineSectionData);
 
 export const OutlineSchema = z.object({
   titles: z.tuple([z.string(), z.string(), z.string()]),
@@ -57,6 +72,12 @@ export const OutlineSchema = z.object({
   focusKeyword: z.string(),
   sections: z.array(OutlineSectionSchema),
   faq: z.array(z.string()),
+  /** Who reads the article and where they are in their decision. */
+  reader: z.string().default(""),
+  /** What the reader can do or decide after reading. */
+  articleGoal: z.string().default(""),
+  /** Entities and attributes the article must mention. */
+  entities: z.array(z.string()).default([]),
 });
 
 const SourceSchema = z.object({
@@ -65,6 +86,22 @@ const SourceSchema = z.object({
   internal: z.boolean().optional(),
   confidential: z.boolean().optional(),
 });
+
+/** One keyword of the article's keyword set, with where it came from. */
+export const KeywordItemSchema = z.object({
+  keyword: z.string(),
+  source: z.enum(["seed", "paa", "suggest", "competitor", "heading", "ai", "user"]),
+  volume: z.number().int().nullable().default(null),
+});
+export type KeywordItem = z.infer<typeof KeywordItemSchema>;
+
+/** The article's keyword set: long-tail, LSI and semantic phrases. */
+export const KeywordSetSchema = z.object({
+  longTail: z.array(KeywordItemSchema).default([]),
+  lsi: z.array(KeywordItemSchema).default([]),
+  semantic: z.array(KeywordItemSchema).default([]),
+});
+export type KeywordSet = z.infer<typeof KeywordSetSchema>;
 
 export const OutlineBriefSchema = z.object({
   intent: z.enum([
@@ -85,19 +122,33 @@ export const OutlineBriefSchema = z.object({
     .default([]),
   lockedHeadings: z.array(z.string()).default([]),
   hasContactChannel: z.boolean().default(false),
+  keywordSet: KeywordSetSchema.prefault({}),
+  /** H2/H3 headings of the top pages, for the planner. */
+  competitorHeadings: z.array(z.string()).default([]),
+  /** "Thông tin của Hupuna cho bài này": the only source for level-3 facts. */
+  facts: z.string().default(""),
 });
 
 export const OutlineCheckRequestSchema = z.object({
   outline: OutlineSchema,
   brief: OutlineBriefSchema,
+  /** Accepted, no longer read by the outline rules. */
   sources: z.array(SourceSchema).default([]),
+  facts: z.string().default(""),
+  catalogText: z.string().default(""),
   useJudge: z.boolean().default(false),
 });
 
 export const ArticleCheckRequestSchema = z.object({
   draft: ArticleDraftSchema,
   outline: OutlineSchema.optional(),
+  /** Accepted, no longer read by the article rules. */
   sources: z.array(SourceSchema).default([]),
+  facts: z.string().default(""),
+  catalogText: z.string().default(""),
+  /** The terms assigned to each draft section, for coverage rules. */
+  terms: z.array(z.array(z.string())).default([]),
+  longTail: z.array(z.string()).default([]),
   voiceSample: z.string().optional(),
   competitorTexts: z.array(z.string()).default([]),
   useJudge: z.boolean().default(false),

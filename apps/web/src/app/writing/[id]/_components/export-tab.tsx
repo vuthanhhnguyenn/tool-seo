@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { button, field, primary, Problem } from "../../../_components/ui";
+import { openBlocking } from "../_utils/draft-stream";
 
 type Props = {
   detail: ArticleDetail;
@@ -21,13 +22,11 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
   const approved = detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
 
   const report = detail.draftReport;
-  const open = (report?.findings ?? []).filter(
-    (f) => f.level === "H" || (f.level === "B" && !detail.skips.some((s) => s.ruleId === f.ruleId && (s.quote ?? "") === (f.quote ?? ""))),
-  );
+  const open = openBlocking(report, detail.skips);
   const checks = [
     { ok: (detail.draft?.incomplete.length ?? 0) === 0, label: "Mọi mục đã viết xong" },
     { ok: report !== null && open.length === 0, label: report ? `Không còn lỗi chặn hay lỗi chưa xử lý (${open.length})` : "Bài chưa được chấm" },
-    { ok: report?.judged === true, label: report?.judged ? "AI đã chấm bản này" : "AI chưa chấm bản này, sẽ chấm khi bạn bấm duyệt" },
+    { ok: report?.judged === true, label: report?.judged ? "AI đã chấm kỹ bản này" : "Chưa chấm kỹ (AI) — không bắt buộc để duyệt" },
   ];
 
   const load = useCallback(async () => {
@@ -93,7 +92,13 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
           <p className="hint">Bản này đã duyệt. Sửa bài sẽ bỏ trạng thái duyệt.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={primary} disabled={busy !== ""} onClick={approve}>
+            <button
+              type="button"
+              className={primary}
+              disabled={busy !== "" || open.length > 0}
+              title={open.length > 0 ? `Còn ${open.length} lỗi chặn chưa xử lý` : undefined}
+              onClick={approve}
+            >
               {busy === "approve" ? "Đang duyệt…" : "Duyệt bản này"}
             </button>
             <button type="button" className={button} onClick={openDraft}>
@@ -101,6 +106,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
             </button>
           </div>
         )}
+        {!approved && open.length > 0 && <p className="hint">Còn {open.length} lỗi chặn. Sửa hoặc cho qua ở tab Bài viết rồi mới duyệt và xuất được.</p>}
         {error && <Problem message={error} />}
       </section>
 
@@ -138,6 +144,7 @@ function Package({ pack }: { pack: ExportPackage }) {
     ["Slug", pack.slug, 1],
     ["Nội dung HTML", pack.html, 12],
     ...(pack.faqHtml ? ([["FAQ (HTML)", pack.faqHtml, 8]] as [string, string, number][]) : []),
+    ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
 
   function download() {

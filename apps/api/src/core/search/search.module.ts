@@ -8,6 +8,7 @@ import type { VolumeStore } from './volume';
 import { SuggestClient, type SuggestStore } from './suggest.client';
 import { GeekflareClient } from './geekflare.client';
 import { KeywordToolClient } from './keywordtool.client';
+import { SearchController } from './search.controller';
 import { type SerpStore, SerpService } from './serp.service';
 
 export function mongoSerpStore(db: Db): SerpStore {
@@ -68,6 +69,7 @@ export function mongoSuggestStore(db: Db): SuggestStore {
 }
 
 @Module({
+  controllers: [SearchController],
   providers: [
     {
       provide: VOLUME_SOURCE,

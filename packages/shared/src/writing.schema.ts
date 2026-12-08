@@ -25,9 +25,20 @@ export const ArticleCreateSchema = z.object({
   intent: IntentSchema.default("commercial"),
   pageType: PageTypeSchema.default("blog"),
   notes: z.string().default(""),
+  /** "Thông tin của Hupuna cho bài này": the only source for level-3 facts. */
+  facts: z.string().max(2000).default(""),
+  /** The competitor analysis run this article is based on. */
+  competitorRunId: z.number().int().nullable().default(null),
   style: WritingStyleSchema.prefault({}),
 });
 export type ArticleCreate = z.infer<typeof ArticleCreateSchema>;
+
+/** The body of PUT /writing/articles/{id}/facts. */
+export const ArticleFactsSchema = z.object({
+  facts: z.string().max(2000),
+  competitorRunId: z.number().int().nullable().default(null),
+});
+export type ArticleFacts = z.infer<typeof ArticleFactsSchema>;
 
 export const OutlineDocSchema = z.object({
   outline: OutlineSchema,
@@ -81,6 +92,8 @@ export const ArticleDetailSchema = z.object({
   intent: IntentSchema,
   pageType: PageTypeSchema,
   notes: z.string(),
+  facts: z.string().max(2000),
+  competitorRunId: z.number().int().nullable(),
   style: WritingStyleSchema,
   status: ArticleStatusSchema,
   outline: OutlineDocSchema.nullable(),
@@ -133,6 +146,20 @@ export const DraftAiEditSchema = z
   .refine((e) => e.action !== "custom" || !!e.instruction?.trim(), { message: "Nhập yêu cầu cho AI", path: ["instruction"] });
 export type DraftAiEdit = z.infer<typeof DraftAiEditSchema>;
 
+/** One whole-article review edit proposed by the model. */
+export const ReviewEditSchema = z.object({
+  sectionIndex: z.number().int(),
+  quote: z.string(),
+  replacement: z.string(),
+  reason: z.string(),
+  kind: z.enum(["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]),
+});
+export type ReviewEdit = z.infer<typeof ReviewEditSchema>;
+
+/** The answer of POST writing/articles/{id}/draft/review. */
+export const ReviewEditsSchema = z.object({ edits: z.array(ReviewEditSchema).max(12) });
+export type ReviewEdits = z.infer<typeof ReviewEditsSchema>;
+
 export const ExportPackageSchema = z.object({
   title: z.string(),
   meta: z.string(),
@@ -142,6 +169,8 @@ export const ExportPackageSchema = z.object({
   html: z.string(),
   faq: z.array(FaqItemSchema),
   faqHtml: z.string(),
+  /** FAQPage JSON-LD block, to paste into WordPress if wanted. */
+  faqSchema: z.string().default(""),
   images: z.array(ImageIdeaSchema),
 });
 export type ExportPackage = z.infer<typeof ExportPackageSchema>;

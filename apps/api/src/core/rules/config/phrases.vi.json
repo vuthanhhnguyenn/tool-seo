@@ -91,44 +91,12 @@
     "tuyệt đối",
     "100%"
   ],
-  "superlativeAllow": [
-    "nhất định",
-    "thống nhất",
-    "ít nhất",
-    "nhất là",
-    "hợp nhất",
-    "đồng nhất",
-    "nhiều nhất là",
-    "món nặng nhất",
-    "cỡ lớn nhất",
-    "cỡ nhỏ nhất",
-    "lớn nhất là",
-    "nhỏ nhất là"
-  ],
   "vagueAuthority": [
     "các chuyên gia cho rằng",
     "nhiều nghiên cứu",
     "theo thống kê",
     "được nhiều người tin dùng",
     "được khách hàng đánh giá cao"
-  ],
-  "dataOnly": [
-    "chất lượng cao",
-    "uy tín",
-    "đa dạng",
-    "đa dạng mẫu mã",
-    "giá cả cạnh tranh",
-    "giá tốt",
-    "tiết kiệm chi phí",
-    "hiệu quả",
-    "bền bỉ",
-    "chắc chắn",
-    "linh hoạt",
-    "tiện lợi",
-    "an toàn",
-    "chuyên nghiệp",
-    "tận tâm",
-    "nhanh chóng"
   ],
   "connectors": [
     "Ngoài ra",
@@ -181,7 +149,7 @@
     "bảo hành",
     "đổi trả",
     "hoàn tiền",
-    "miễn phí vận chuyển",
+    "miễn phí",
     "freeship",
     "giao hàng trong",
     "giao trong ngày",

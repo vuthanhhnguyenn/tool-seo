@@ -15,7 +15,10 @@ TIMEOUT = 120.0
 
 
 class BeError(Exception):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        # None khi lỗi mạng; số HTTP khi API trả lỗi.
+        self.status = status
 
 
 def _b64(data: bytes) -> str:
@@ -48,7 +51,7 @@ class BeClient:
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as error:
-            raise BeError(f"API {path} lỗi {error.response.status_code}") from None
+            raise BeError(f"API {path} lỗi {error.response.status_code}", error.response.status_code) from None
         except (httpx.HTTPError, ValueError) as error:
             raise BeError(f"Không đọc được {path}: {type(error).__name__}") from None
 
@@ -66,6 +69,39 @@ class BeClient:
 
     def check_article(self, body: dict) -> dict:
         return self._call("POST", "/rules/check", json=body)
+
+    def competitor_handoff(self, run_id: int) -> dict | None:
+        """None khi lượt bị xóa (404) hoặc chưa có so sánh/insight (409); lỗi khác vẫn nổi lên."""
+        try:
+            return self._call("GET", f"/competitors/runs/{run_id}/handoff")
+        except BeError as error:
+            if error.status in (404, 409):
+                return None
+            raise
+
+    def competitor_report(self, run_id: int) -> dict | None:
+        """None khi lượt không đọc được (bị xóa hoặc lỗi bất kỳ)."""
+        try:
+            return self._call("GET", f"/competitors/runs/{run_id}/report")
+        except BeError:
+            return None
+
+    def competitor_semantic(self, run_id: int) -> dict | None:
+        """GET competitors/runs/:id/semantic-keywords; thân rỗng, null hoặc lỗi → None."""
+        try:
+            pack = self._call("GET", f"/competitors/runs/{run_id}/semantic-keywords")
+        except BeError:
+            return None
+        return pack if isinstance(pack, dict) and isinstance(pack.get("items"), list) else None
+
+    def suggest(self, queries: list[str]) -> list[str]:
+        """POST /search/suggest; lỗi thì trả rỗng, nhóm long-tail chỉ còn PAA và đối thủ."""
+        try:
+            answer = self._call("POST", "/search/suggest", json={"queries": queries})
+        except BeError:
+            return []
+        suggestions = answer.get("suggestions") if isinstance(answer, dict) else None
+        return [s for s in suggestions if isinstance(s, str)] if isinstance(suggestions, list) else []
 
 
 def make_be_client(settings: Settings) -> BeClient:

@@ -1,7 +1,26 @@
-from fakes import HEADERS, events, outline, report, section
+import pytest
+from fakes import HEADERS, FakeLlm, events, outline, report, section
 
 from writer.be_client import BeError
-from writer.llm import LlmError
+from writer.brief import UNREADABLE
+from writer.llm import LlmError, LlmIncomplete
+
+
+class RecordingLlm(FakeLlm):
+    """FakeLlm không lưu giới hạn token; lớp này lưu thêm để biết mỗi lần gọi nhỏ đến đâu."""
+
+    def __init__(self):
+        super().__init__()
+        self.budgets = []
+
+    def json_call(self, task, prompt, cached, user, schema, max_tokens):
+        self.budgets.append((task, max_tokens))
+        return super().json_call(task, prompt, cached, user, schema, max_tokens)
+
+
+@pytest.fixture
+def llm():
+    return RecordingLlm()
 
 
 def create(client, **extra):
@@ -15,7 +34,11 @@ def generate(client, article_id):
     return events(client.post(f"/writing/articles/{article_id}/outline/generate", headers=HEADERS))
 
 
-def test_create_trims_lines_and_survives_a_missing_post_search(client, be):
+def fix_outline(client, article_id):
+    return events(client.post(f"/writing/articles/{article_id}/outline/fix", headers=HEADERS))
+
+
+def test_create_trims_lines_and_survives_a_missing_post_search(client, be, llm):
     be.posts = BeError("404")
     a = create(client)
     assert (a["secondaryKeywords"], a["status"], a["similarTitles"]) == (["hộp"], "new", [])
@@ -23,35 +46,128 @@ def test_create_trims_lines_and_survives_a_missing_post_search(client, be):
     assert create(client)["similarTitles"] == be.posts
 
 
-def test_generate_fixes_blocking_findings_and_saves_the_better_outline(client, be, llm):
+def test_outline_one_call_no_judge_no_fix(client, be, llm):
     a = create(client)
-    llm.answers = [outline("Sai"), outline("Đúng một", "Đúng hai")]
-    be.outline_reports = [report("B"), report("W")]
+    llm.answers = [outline("Mục một")]
+    be.outline_reports = [report("H")]
     got = generate(client, a["id"])
     assert got[-1][0] == "done"
     detail = got[-1][1]["detail"]
     assert detail["status"] == "outline_review"
-    assert detail["outline"]["outline"]["sections"][0]["heading"] == "Đúng một"
-    assert detail["outline"]["outline"]["focusKeyword"] == "thùng carton"
-    assert [c["useJudge"] for c in be.outline_calls] == [True, True]
-    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
+    assert detail["outline"]["outline"]["sections"][0]["heading"] == "Mục một"
+    assert detail["outline"]["brief"]["keywordSet"] == {"longTail": [], "lsi": [], "semantic": []}
+    assert detail["outlineReport"]["passed"] is False
+    # Một lần gọi AI với 2.500 token, không judge, không vòng tự sửa dù còn lỗi.
+    assert [t for t, _, _ in llm.asked] == ["outline"]
+    assert llm.budgets == [("outline", 2500)]
+    body = be.outline_calls[-1]
+    assert body["useJudge"] is False
+    assert "sources" not in body
+    assert body["facts"] and body["catalogText"]
 
 
-def test_a_fix_that_adds_findings_is_rejected_and_rounds_are_limited(client, be, llm):
+def test_cut_outline_retried_once_then_error(client, llm, store):
     a = create(client)
-    llm.answers = [outline("Gốc"), outline("Tệ hơn"), outline("Vẫn tệ")]
-    be.outline_reports = [report("B"), report("B", "H"), report("B")]
+    llm.answers = [LlmIncomplete("dài quá"), LlmIncomplete("vẫn dài")]
+    got = generate(client, a["id"])
+    assert got[-1] == ("error", {"message": "vẫn dài"})
+    assert [t for t, _, _ in llm.asked] == ["outline", "outline"]
+    # Lần gọi lại kèm dòng "viết ngắn hơn" của đặc tả §6.3, lần đầu thì chưa có.
+    assert "Viết ngắn hơn: angle 1 câu, mỗi ý mustCover dưới 12 từ" in llm.asked[1][1]
+    assert "Viết ngắn hơn" not in llm.asked[0][1]
+    # Lần hai vẫn hỏng: báo lỗi, không lưu gì, nhả khóa bài.
+    assert store.list_versions(a["id"]) == []
+    assert store.try_lock(a["id"])
+
+
+def test_cut_outline_retry_succeeds_and_saves(client, llm):
+    a = create(client)
+    llm.answers = [LlmIncomplete("dài quá"), outline("Gọn")]
+    got = generate(client, a["id"])
+    assert got[-1][0] == "done"
+    assert got[-1][1]["detail"]["outline"]["outline"]["sections"][0]["heading"] == "Gọn"
+
+
+def test_faq_kept_only_if_verbatim_paa(client, llm):
+    a = create(client, questions=["Thùng carton đựng gì?", "Hộp giấy dày mấy lớp?"])
+    llm.answers = [outline("Mục một") | {"faq": ["Thùng carton đựng gì?", "Câu AI tự bịa"]}]
     detail = generate(client, a["id"])[-1][1]["detail"]
-    assert detail["outline"]["outline"]["sections"][0]["heading"] == "Gốc"
-    assert len(llm.asked) == 3
+    # Code lọc FAQ: chỉ câu nguyên văn có trong PAA được giữ (§6.3).
+    assert detail["outline"]["outline"]["faq"] == ["Thùng carton đựng gì?"]
+
+
+def test_entities_fill_semantic_only_when_empty(client, be, llm):
+    a = create(client)
+    llm.answers = [outline("Mục một") | {"entities": ["sóng B", "định lượng giấy", "thùng 5 lớp"]}]
+    detail = generate(client, a["id"])[-1][1]["detail"]
+    # Không có lượt đối thủ: nhóm ngữ nghĩa trống, điền từ entities AI đề xuất (nguồn ai).
+    assert detail["outline"]["brief"]["keywordSet"]["semantic"] == [
+        {"keyword": "sóng B", "source": "ai", "volume": None},
+        {"keyword": "định lượng giấy", "source": "ai", "volume": None},
+        {"keyword": "thùng 5 lớp", "source": "ai", "volume": None},
+    ]
+
+    # Có mục ngữ nghĩa đã tick ở lượt đối thủ: gửi cho planner và giữ nguyên, không đè lên.
+    be.handoffs[7] = {"mandatoryTopics": [], "opportunities": []}
+    be.reports[7] = {"pages": [], "sections": [], "domainKeywords": []}
+    be.semantics[7] = {"items": [{"term": "thùng 5 lớp sóng C", "kind": "semantic", "selected": True}]}
+    b = create(client, competitorRunId=7)
+    llm.answers = [outline("Mục hai") | {"entities": ["sóng B"]}]
+    detail = generate(client, b["id"])[-1][1]["detail"]
+    assert "thùng 5 lớp sóng C" in llm.asked[-1][1]
+    assert detail["outline"]["brief"]["keywordSet"]["semantic"] == [
+        {"keyword": "thùng 5 lớp sóng C", "source": "competitor", "volume": None},
+    ]
+
+
+def test_unreadable_competitor_run_is_a_status_event(client, be, llm):
+    a = create(client, competitorRunId=9)  # lượt 9 không có trong FakeBe: như bị xóa
+    llm.answers = [outline("Mục một")]
+    got = generate(client, a["id"])
+    messages = [data["message"] for name, data in got if name == "status"]
+    assert UNREADABLE in messages
+    # Dòng trạng thái chỉ là sự kiện, không nằm trong brief đã lưu.
+    detail = got[-1][1]["detail"]
+    assert "competitorStatus" not in detail["outline"]["brief"]
+    assert detail["outline"]["outline"]["sections"][0]["heading"] == "Mục một"
+
+
+def test_outline_fix_on_demand_saves_version(client, be, llm, store):
+    a = create(client)
+    llm.answers = [outline("Gốc một", "Gốc hai")]
+    be.outline_reports = [report("H")]
+    generate(client, a["id"])
+    # Nút "Sửa lỗi bằng AI": một lần outline-fix trên các lỗi đang có, lưu thành phiên bản mới.
+    llm.answers = [outline("Đã sửa một", "Đã sửa hai")]
+    got = fix_outline(client, a["id"])
+    assert got[-1][0] == "done"
+    detail = got[-1][1]["detail"]
+    assert detail["outline"]["outline"]["sections"][0]["heading"] == "Đã sửa một"
+    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
+    assert "R-0" in llm.asked[1][1]  # các lỗi đang có đi theo vào câu hỏi
+    assert be.outline_calls[-1]["useJudge"] is False
+    versions = store.list_versions(a["id"])
+    assert len(versions) == 2
+    assert versions[0]["note"] == "AI sửa lỗi dàn ý"  # phiên bản mới nhất đứng đầu
+    # Hết lỗi chặn: từ chối, không gọi AI, không thêm phiên bản.
+    llm.answers = []
+    got = fix_outline(client, a["id"])
+    assert got[-1][0] == "error"
+    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
+    assert len(store.list_versions(a["id"])) == 2
 
 
 def test_findings_the_judge_could_not_check_are_not_sent_to_the_ai(client, be, llm):
     a = create(client)
     llm.answers = [outline()]
-    be.outline_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [{"ruleId": "OL-05", "level": "B", "message": "CHECK_ERROR: x"}]}]
-    assert generate(client, a["id"])[-1][0] == "done"
-    assert len(llm.asked) == 1
+    be.outline_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [
+        {"ruleId": "OL-05", "level": "B", "message": "CHECK_ERROR: x"}]}]
+    generate(client, a["id"])
+    llm.answers = []
+    got = fix_outline(client, a["id"])
+    # Lỗi judge không kiểm được thì AI không sửa nổi: không gọi, báo lỗi.
+    assert got[-1][0] == "error"
+    assert [t for t, _, _ in llm.asked] == ["outline"]
 
 
 def test_ai_failure_is_an_error_event_and_frees_the_article(client, llm, store):
@@ -117,3 +233,26 @@ def test_list_duplicate_and_delete(client, llm):
     assert [x["title"] for x in listed] == ["T1", "T1"]
     assert client.delete(f"/writing/articles/{copy['id']}", headers=HEADERS).status_code == 204
     assert client.get(f"/writing/articles/{copy['id']}", headers=HEADERS).json()["code"] == "NOT_FOUND"
+
+
+def test_keyword_card_edits_survive_save_ai_edit_fix_and_regenerate(client, be, llm):
+    a = create(client)
+    llm.answers = [outline("Mục một")]
+    be.outline_reports = [report("H")]
+    detail = generate(client, a["id"])[-1][1]["detail"]
+    doc = detail["outline"]
+    mine = {"longTail": [{"keyword": "thùng carton tôi tự thêm", "source": "user", "volume": None}],
+            "lsi": [], "semantic": []}
+    doc["brief"]["keywordSet"] = mine
+
+    client.put(f"/writing/articles/{a['id']}/outline", json=doc, headers=HEADERS)
+    assert client.get(f"/writing/articles/{a['id']}", headers=HEADERS).json()["outline"]["brief"]["keywordSet"] == mine
+
+    llm.answers = [outline("Mục một")]
+    proposal = client.post(f"/writing/articles/{a['id']}/outline/ai-edit",
+                           json={"instruction": "gọn hơn", "sectionIndex": None}, headers=HEADERS).json()["proposal"]
+    assert proposal["brief"]["keywordSet"] == mine
+
+    llm.answers = [outline("Mục một")]
+    assert generate(client, a["id"])[-1][1]["detail"]["outline"]["brief"]["keywordSet"] == mine
+    assert "thùng carton tôi tự thêm" in llm.asked[-1][1]

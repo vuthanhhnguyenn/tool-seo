@@ -1,21 +1,25 @@
-"""Step 10: outline generation with the rule fix loop, user edits and AI edits."""
+"""Bước 10 (đặc tả §6.3): dàn ý bằng một lần gọi AI, chấm bằng rule code, FAQ lọc theo PAA, sửa lỗi khi bấm nút."""
 
 import json
 from collections.abc import Iterator
 
 from writer import views
 from writer.be_client import BeClient, BeError
-from writer.context import article_context, render_sources, request_data, tagged
+from writer.brief import build_brief
+from writer.context import render_facts, render_reference, request_data, tagged
 from writer.errors import ApiError
-from writer.llm import Llm, LlmError
+from writer.keywords import SEMANTIC_LIMIT
+from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import Outline, OutlineDoc, OutlineSection
 from writer.prompts import load_prompt
 from writer.sse import event
 from writer.store import Store
 from writer.style import shape_findings, style_of
 
-MAX_FIXES = 2
-MAX_TOKENS = 4000
+# Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
+MAX_TOKENS = 2500
+# Dòng gửi lại đúng một lần khi câu trả lời bị cắt (đặc tả §6.3).
+SHORTER = "Viết ngắn hơn: angle 1 câu, mỗi ý mustCover dưới 12 từ"
 
 
 def blocking(report: dict) -> list[dict]:
@@ -42,6 +46,27 @@ def current_outline(store: Store, article: dict) -> dict:
     return version
 
 
+def cut_short(error: Exception) -> bool:
+    """Câu trả lời dừng giữa chừng: LlmIncomplete, hoặc LlmError kèm 'bị cắt' theo cách json_call báo hôm nay."""
+    return isinstance(error, LlmIncomplete) or "bị cắt" in str(error)
+
+
+def keep_paa(outline: Outline, paa: list[str]) -> None:
+    """FAQ chỉ giữ nguyên văn câu có trong PAA (§6.3), nên OL-10 không còn bắt được lỗi do AI."""
+    allowed = set(paa)
+    outline.faq = [q for q in outline.faq if q in allowed]
+
+
+def fill_semantic(brief: dict, answer: Outline) -> None:
+    """Nhóm ngữ nghĩa trống: điền từ entities AI đề xuất, nguồn ai (§6.3); có sẵn thì giữ nguyên."""
+    if brief["keywordSet"]["semantic"] or not answer.entities:
+        return
+    brief["keywordSet"]["semantic"] = [
+        {"keyword": text, "source": "ai", "volume": None}
+        for text in list(dict.fromkeys(answer.entities))[:SEMANTIC_LIMIT]
+    ]
+
+
 class OutlineService:
     def __init__(self, store: Store, be: BeClient, llm: Llm):
         self.store, self.be, self.llm = store, be, llm
@@ -50,12 +75,59 @@ class OutlineService:
         version = views.version_of(self.store, article["outline_version_id"])
         return version["content"]["brief"]["lockedHeadings"] if version else []
 
-    def _context(self, article: dict, locked: list[str]):
-        sources, brief, company = article_context(self.store, self.be, article, locked)
-        return sources, brief, [render_sources(sources)]
+    def _context(self, article: dict, locked: list[str], keywords: dict | None = None) -> tuple[dict, str, str, list[str]]:
+        """Brief v2 (§6.2) và hai khối cache: trả về (brief, facts cho bộ rule, catalog_text, cached).
 
-    def _check(self, article: dict, doc: dict, sources: list[dict], judge: bool) -> dict:
-        report = self.be.check_outline({"outline": doc["outline"], "brief": doc["brief"], "sources": sources, "useJudge": judge})
+        `keywords` là bộ từ khóa đã lưu (người dùng có thể đã bỏ hoặc thêm chip): dùng nó thay bộ mới dựng.
+        """
+        brief, catalog, catalog_text = build_brief(self.store, self.be, article, locked)
+        if keywords is not None:
+            brief["keywordSet"] = keywords
+        facts = render_facts(article, self.be.company())
+        # render_reference đã tự khử thẻ trong dữ liệu; bọc bằng tagged() sẽ làm hỏng thẻ <san_pham>.
+        cached = [f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>", tagged("thong_tin_hupuna", facts)]
+        return brief, facts, catalog_text, cached
+
+    def _question(self, article: dict, brief: dict) -> str:
+        parts = [request_data(article, brief)]
+        mandatory = [i for i in brief["requiredIdeas"] if i["id"].startswith("Y")]
+        if mandatory:
+            parts.append(tagged("y_bat_buoc", "\n".join(f"{i['id']}: {i['text']}" for i in mandatory)))
+        opportunities = [i for i in brief["requiredIdeas"] if i["id"].startswith("O")]
+        if opportunities:
+            parts.append(tagged("co_hoi", "\n".join(f"{i['id']}: {i['text']}" for i in opportunities)))
+        if brief["competitorHeadings"]:
+            parts.append(tagged("heading_doi_thu", "\n".join(brief["competitorHeadings"])))
+        if brief["competitorWordCounts"]:
+            average = round(sum(brief["competitorWordCounts"]) / len(brief["competitorWordCounts"]))
+            parts.append(tagged("du_lieu", f"Bài top trung bình {average} từ (chỉ để tham khảo, không đổi độ dài đã chọn)"))
+        parts.append(tagged("bo_tu_khoa", self._keywords_text(brief)))
+        return "\n".join(parts)
+
+    @staticmethod
+    def _keywords_text(brief: dict) -> str:
+        pack = brief["keywordSet"]
+        lines = []
+        if pack["longTail"]:
+            lines.append("Từ khóa dài (giao cho mục qua secondary; dạng câu hỏi nên thành heading của mục khi hợp ý định):")
+            for item in pack["longTail"]:
+                volume = f", lượt tìm {item['volume']}" if item.get("volume") is not None else ""
+                lines.append(f"- {item['keyword']} (nguồn {item['source']}{volume})")
+        if pack["lsi"]:
+            lines.append("Cụm LSI (đưa vào terms, mỗi cụm giao đúng một mục):")
+            lines += [f"- {item['keyword']}" for item in pack["lsi"]]
+        if pack["semantic"]:
+            lines.append("Nhóm ngữ nghĩa (giữ nguyên văn vào entities, chia cho terms):")
+            lines += [f"- {item['keyword']}" for item in pack["semantic"]]
+        else:
+            lines.append("Nhóm ngữ nghĩa chưa có: hãy tự đề xuất trong entities, lấy từ heading đối thủ, câu hỏi PAA, từ khóa phụ và catalog tham khảo.")
+        return "\n".join(lines)
+
+    def _check(self, article: dict, doc: dict, facts: str, catalog_text: str, judge: bool = False) -> dict:
+        report = self.be.check_outline({
+            "outline": doc["outline"], "brief": doc["brief"], "facts": facts,
+            "catalogText": catalog_text, "useJudge": judge,
+        })
         # The shape the user chose is checked here: the core rules know nothing about it.
         shape = shape_findings(doc["outline"], style_of(article["style"]))
         if not shape:
@@ -75,30 +147,62 @@ class OutlineService:
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         try:
             article = views.require_article(self.store, article_id)
-            yield event("status", {"message": "Đang đọc catalog"})
-            sources, brief, cached = self._context(article, self._locked(article))
-            data = request_data(article, brief)
+            yield event("status", {"message": "Đang dựng brief"})
+            previous = views.version_of(self.store, article["outline_version_id"])
+            # Người đã lưu dàn ý thì bộ từ khóa trên thẻ là của họ; bản AI chưa ai đụng thì dựng lại.
+            edited = previous["content"]["brief"]["keywordSet"] if previous and previous["author"] == "user" else None
+            brief, facts, catalog_text, cached = self._context(article, self._locked(article), edited)
+            status = brief.pop("competitorStatus", None)
+            if status:
+                yield event("status", {"message": status})
+            question = self._question(article, brief)
             yield event("status", {"message": "AI đang lập dàn ý"})
-            answer = self.llm.json_call("outline", load_prompt("planner", task="outline"), cached, data, Outline, MAX_TOKENS)
+            prompt = load_prompt("planner", task="outline")
+            try:
+                answer = self.llm.json_call("outline", prompt, cached, question, Outline, MAX_TOKENS)
+            except LlmError as error:
+                if not cut_short(error):
+                    raise
+                yield event("status", {"message": "Dàn ý bị cắt vì quá dài, AI viết lại ngắn hơn"})
+                answer = self.llm.json_call("outline", prompt, cached, f"{question}\n\n{SHORTER}", Outline, MAX_TOKENS)
+            keep_paa(answer, brief["paa"])
+            fill_semantic(brief, answer)
             doc = self._doc(article, answer, brief)
             yield event("status", {"message": "Đang chấm rule"})
-            report = self._check(article, doc, sources, True)
-            for round_ in range(1, MAX_FIXES + 1):
-                problems = fixable(report)
-                if not problems:
-                    break
-                yield event("status", {"message": f"AI đang sửa lỗi ({round_}/{MAX_FIXES})"})
-                question = "\n".join([
-                    data, tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)), tagged("loi", findings_text(problems)),
-                ])
-                fixed = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"), cached, question, Outline, MAX_TOKENS)
-                candidate = self._doc(article, fixed, brief)
-                new_report = self._check(article, candidate, sources, True)
-                # A rewrite is kept only when it leaves fewer blocking findings.
-                if len(blocking(new_report)) < len(blocking(report)):
-                    doc, report = candidate, new_report
+            report = self._check(article, doc, facts, catalog_text)
             self._save(article, doc, report, "ai", "AI lập dàn ý", user)
             self.store.update_article(article_id, status="outline_review")
+            yield event("done", {"detail": dump(views.detail(self.store, article_id))})
+        except (LlmError, BeError, ApiError) as error:
+            yield event("error", {"message": str(error)})
+
+    def fix(self, article_id: int, user: str) -> Iterator[str]:
+        """Nút "Sửa lỗi bằng AI" (§6.3): một lần outline-fix trên các lỗi đang có, lưu thành phiên bản mới."""
+        try:
+            article = views.require_article(self.store, article_id)
+            version = current_outline(self.store, article)
+            doc = version["content"]
+            problems = fixable(version["report"] or {"findings": []})
+            if not problems:
+                raise ApiError(409, "NOTHING_TO_FIX", "Không có lỗi nào cần AI sửa")
+            brief, facts, catalog_text, cached = self._context(
+                article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"])
+            status = brief.pop("competitorStatus", None)
+            if status:
+                yield event("status", {"message": status})
+            yield event("status", {"message": "AI đang sửa lỗi dàn ý"})
+            question = "\n".join([
+                self._question(article, brief),
+                tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
+                tagged("loi", findings_text(problems)),
+            ])
+            answer = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"), cached, question, Outline, MAX_TOKENS)
+            keep_paa(answer, brief["paa"])
+            fill_semantic(brief, answer)
+            fixed = self._doc(article, answer, brief, doc["chosenTitle"])
+            yield event("status", {"message": "Đang chấm rule"})
+            report = self._check(article, fixed, facts, catalog_text)
+            self._save(article, fixed, report, "ai", "AI sửa lỗi dàn ý", user)
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError) as error:
             yield event("error", {"message": str(error)})
@@ -114,9 +218,9 @@ class OutlineService:
             # G-07: headings the user wrote or edited must survive later AI rewrites.
             locked = locked + [h for h in headings if h not in before]
         locked = [h for h in dict.fromkeys(locked) if h in headings]
-        sources, brief, _ = self._context(article, locked)
+        brief, facts, catalog_text, _ = self._context(article, locked, incoming["brief"]["keywordSet"])
         saved = {"outline": incoming["outline"] | {"focusKeyword": article["focus_keyword"]}, "chosenTitle": incoming["chosenTitle"], "brief": brief}
-        report = self._check(article, saved, sources, False)
+        report = self._check(article, saved, facts, catalog_text)
         version = self._save(article, saved, report, "user", "Người sửa dàn ý", user)
         return {"versionId": version, "report": report}
 
@@ -127,7 +231,8 @@ class OutlineService:
         sections = doc["outline"]["sections"]
         if index is not None and not 0 <= index < len(sections):
             raise ApiError(400, "BAD_SECTION", "Không có mục này")
-        sources, brief, cached = self._context(article, doc["brief"]["lockedHeadings"])
+        brief, facts, catalog_text, cached = self._context(
+            article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"])
         parts = [request_data(article, brief)]
         if index is None:
             parts.append(tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)))
@@ -138,17 +243,18 @@ class OutlineService:
         prompt = load_prompt("planner", task="outline-edit")
         if index is None:
             answer = self.llm.json_call("outline-edit", prompt, cached, "\n".join(parts), Outline, MAX_TOKENS)
+            keep_paa(answer, brief["paa"])
             proposal = self._doc(article, answer, brief, doc["chosenTitle"])
         else:
             answer = self.llm.json_call("outline-edit-section", prompt, cached, "\n".join(parts), OutlineSection, 1500)
             changed = sections[:index] + [dump(answer)] + sections[index + 1:]
             proposal = {"outline": doc["outline"] | {"sections": changed}, "chosenTitle": doc["chosenTitle"], "brief": brief}
-        return {"proposal": proposal, "report": self._check(article, proposal, sources, False)}
+        return {"proposal": proposal, "report": self._check(article, proposal, facts, catalog_text)}
 
     def check(self, article_id: int, judge: bool) -> dict:
         article = views.require_article(self.store, article_id)
         version = current_outline(self.store, article)
-        sources, _, _ = self._context(article, version["content"]["brief"]["lockedHeadings"])
-        report = self._check(article, version["content"], sources, judge)
+        brief, facts, catalog_text, _ = self._context(article, version["content"]["brief"]["lockedHeadings"])
+        report = self._check(article, version["content"], facts, catalog_text, judge)
         self.store.set_report(version["id"], report)
         return report

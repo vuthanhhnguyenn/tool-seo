@@ -1,82 +1,62 @@
-import type { ArticleDraft } from './article/article.type';
+import type { Level } from './engine/types';
+import { runRules } from './engine/runner';
 import { sourceRules } from './article/source.rules';
-import {
-  type ArticleCheckInput,
-  structureRules,
-} from './article/structure.rules';
+import { structureRules } from './article/structure.rules';
 import { styleRules } from './article/style.rules';
+import { surfaceRules } from './article/surface.rules';
 import { loadRuleConfig } from './config/rule-config';
 import { type EditCheckInput, editRules } from './edit/edit.rules';
-import { runRules } from './engine/runner';
-import type { Rule } from './engine/types';
 import { briefRules } from './outline/brief.rules';
+import { outlineRules } from './outline/outline.rules';
 import type {
+  KeywordItem,
   Outline,
   OutlineCheckInput,
-  SourceRecord,
 } from './outline/outline.type';
 import { outlineStepRules } from './rule-sets';
 
 const cfg = { ...loadRuleConfig(), competitors: ['Bao Bì ABC'] };
 
-const FACT = 'Màng dày 17 µm hợp thùng dưới 20 kg.';
+const articleAll = [
+  ...surfaceRules,
+  ...styleRules,
+  ...structureRules,
+  ...sourceRules,
+];
+const outlineAll = [...outlineRules, ...briefRules];
+
 const outline: Outline = {
   titles: ['Màng PE là gì', 'Chọn màng PE', 'Thông số màng PE'],
   meta: 'Thông số màng PE',
   slug: 'mang-pe',
   focusKeyword: 'màng PE',
   faq: ['Màng PE là gì?', 'Màng PE dày bao nhiêu?', 'Màng PE dùng thế nào?'],
+  reader: '',
+  articleGoal: '',
+  entities: [],
   sections: [
     {
       heading: 'Thông số',
       level: 2,
-      goal: 'g',
+      angle: 'Mục này nêu thông số.',
+      mustCover: ['độ dày', 'khổ rộng'],
       secondary: ['màng quấn'],
-      sourceIds: ['c1'],
+      terms: [],
+      needsData: [],
       targetWords: 500,
       covers: ['i1'],
       differentiator: true,
     },
   ],
 };
-const sources: SourceRecord[] = [
-  { id: 'c1', text: 'Độ dày 17 µm, thùng dưới 20 kg', internal: true },
-];
-const secret: SourceRecord[] = [
-  ...sources,
-  { id: 'm', text: 'Giá 52000 một cuộn', confidential: true },
-];
 
-const article = (
-  text = FACT,
-  extra: Partial<ArticleDraft> = {},
-): ArticleDraft => ({
-  title: 't',
-  meta: '',
-  slug: 's',
-  focusKeyword: 'màng PE',
-  secondary: {},
-  intro: '',
-  sections: [{ heading: 'Thông số', level: 2, text, sourceIds: ['c1'] }],
-  claims: [{ sentence: FACT, sourceId: 'c1' }],
-  ...extra,
-});
-const src = (
-  text?: string,
-  extra: Partial<ArticleDraft> = {},
-  s: SourceRecord[] = sources,
-): ArticleCheckInput => ({
-  draft: article(text, extra),
-  outline,
-  sources: s,
-  competitorTexts: [],
-});
 const brief = (
   b: Partial<OutlineCheckInput['brief']> = {},
   o: Partial<Outline> = {},
 ): OutlineCheckInput => ({
   outline: { ...outline, ...o },
-  sources,
+  facts: '',
+  catalogText: '',
   brief: {
     intent: 'informational',
     pageType: 'blog',
@@ -87,105 +67,284 @@ const brief = (
     usedFocusKeywords: [],
     lockedHeadings: [],
     hasContactChannel: false,
+    keywordSet: { longTail: [], lsi: [], semantic: [] },
+    competitorHeadings: [],
+    facts: '',
     ...b,
   },
 });
 const section = (x: object): Partial<Outline> => ({
   sections: [{ ...outline.sections[0], ...x }],
 });
+const kw = (
+  keyword: string,
+  volume: number | null,
+  source: KeywordItem['source'] = 'paa',
+): KeywordItem => ({
+  keyword,
+  source,
+  volume,
+});
 
-type Case<I> = [string, I, boolean];
-
-const sourceCases: Case<ArticleCheckInput>[] = [
-  ['G-01', src(), true],
-  ['G-01', src('Hupuna bảo hành cuộn màng.'), false],
-  ['WR-29', src(), true],
-  ['WR-29', src('Màng này không độc hại.'), false],
-  ['WR-21', src(), true],
-  ['WR-21', src('Nhiều khách hàng đã đổi sang loại này.'), false],
-  ['WR-26', src(), true],
-  ['WR-26', src('Một cuộn thường khoảng vài trăm mét.'), false],
-  ['G-02', src(), true],
-  ['G-02', src(FACT, { claims: [{ sentence: FACT, sourceId: 'zz' }] }), false],
-  ['G-10', src(FACT, {}, secret), true],
-  ['G-10', src('Một cuộn là 52000 đồng.', {}, secret), false],
-  ['WR-20', src(), true],
-  ['WR-20', src('Dày 99 µm.'), false],
-  ['WR-22', src(), true],
-  ['WR-22', src(FACT, { claims: [] }), false],
-  ['WR-15', src(), true],
-  ['WR-15', src('Màng dùng để quấn thùng.'), false],
-  ['WR-37', src(), true],
-  ['WR-37', src('Màng chất lượng cao.'), false],
-];
-const styleCases: Case<ArticleDraft>[] = [
-  ['WR-07', article('- a\n- b\n- c'), true],
-  ['WR-07', article('- a\n- b'), false],
-  ['WR-12', article(), true],
-  ['WR-12', article('Bạn đang tìm màng quấn?'), false],
-  ['WR-28', article(), true],
-  ['WR-28', article('Bền hơn hàng trôi nổi.'), false],
-  ['WR-44', article(), true],
-  ['WR-44', article('Đó chính là điểm khác.'), false],
-  ['G-10', article(), true],
-  ['G-10', article('Giá nhập của cuộn này thấp.'), false],
-  ['G-11', article(), true],
-  ['G-11', article('Mang nay dung de quan thung hang.'), false],
-  ['G-19', article('Màng quấn thùng (packaging).'), true],
-  ['G-19', article('Màng dùng cho packaging.'), false],
-];
-const briefCases: Case<OutlineCheckInput>[] = [
-  ['OL-02', brief(), true],
-  ['OL-02', brief({}, { titles: ['Màng PE tốt nhất 2026', 'b', 'c'] }), false],
-  ['OL-07', brief(), true],
-  ['OL-07', brief({ requiredIdeas: [{ id: 'i9', text: 'bảo quản' }] }), false],
-  ['OL-08', brief(), true],
-  ['OL-08', brief({}, section({ differentiator: false })), false],
-  ['OL-10', brief(), true],
-  ['OL-10', brief({}, { faq: ['Câu tự nghĩ?', ...outline.faq] }), false],
-  ['OL-11', brief(), true],
-  ['OL-11', brief({}, section({ heading: 'Kết luận' })), false],
-  ['OL-16', brief(), true],
-  ['OL-16', brief({ competitorWordCounts: [2000] }), true],
-  ['OL-18', brief(), true],
-  ['OL-18', brief({}, section({ heading: 'Bí quyết chọn màng' })), false],
-  ['OL-20', brief(), true],
-  ['G-01', brief(), true],
-  ['G-01', brief({}, { meta: 'Cam kết giao hàng' }), false],
-  ['G-02', brief(), true],
-  ['G-02', brief({}, section({ sourceIds: ['zz'] })), false],
-  ['G-07', brief({ lockedHeadings: ['Thông số'] }), true],
-  ['G-07', brief({ lockedHeadings: ['Bảng giá'] }), false],
-  ['G-09', brief(), true],
-  ['G-09', brief({}, { meta: 'Hơn Bao Bì ABC' }), false],
-  ['G-14', brief(), true],
-  ['G-14', brief({ secondaryKeywords: [] }), false],
-];
-const before = article();
-const editCases: Case<EditCheckInput>[] = [
-  ['WR-19', { before, after: before, changes: [] }, true],
-  ['WR-19', { before, after: article('Dày 99 µm.'), changes: ['x'] }, false],
-];
-
-function suite<I>(name: string, rules: Rule<I>[], cases: Case<I>[]) {
-  describe(name, () => {
-    it.each(cases)('%s case %# → passes=%s', async (id, input, ok) => {
-      const r = await runRules(
-        rules.filter((x) => x.id === id),
-        input,
-        cfg,
-      );
-      expect([id, r.passed]).toEqual([id, ok]);
-    });
-    it('has a case for every rule', () => {
-      for (const r of rules) expect(cases.map((c) => c[0])).toContain(r.id);
-    });
+describe('the v2 rule tiers (spec §7)', () => {
+  it('drops the removed rules from the article and outline sets', () => {
+    for (const id of [
+      'WR-02',
+      'WR-13',
+      'WR-15',
+      'WR-20',
+      'WR-22',
+      'WR-37',
+      'G-02',
+      'G-10',
+    ])
+      expect([id, articleAll.some((r) => r.id === id)]).toEqual([id, false]);
+    for (const id of ['OL-21', 'G-02'])
+      expect([id, outlineAll.some((r) => r.id === id)]).toEqual([id, false]);
   });
-}
-suite('source rules', sourceRules, sourceCases);
-suite('style rules', styleRules, styleCases);
-suite('brief rules', briefRules, briefCases);
-suite('edit rules', editRules, editCases);
+
+  const ARTICLE_LEVELS: [string, Level][] = [
+    ['WR-01', 'H'],
+    ['WR-17', 'H'],
+    ['WR-18', 'H'],
+    ['WR-24', 'H'],
+    ['WR-31', 'H'],
+    ['WR-60', 'H'],
+    ['WR-61', 'H'],
+    ['G-01', 'H'],
+    ['G-09', 'H'],
+    ['G-16', 'H'],
+    ['G-20', 'H'],
+    ['WR-03', 'W'],
+    ['WR-04', 'W'],
+    ['WR-05', 'W'],
+    ['WR-06', 'W'],
+    ['WR-07', 'W'],
+    ['WR-08', 'W'],
+    ['WR-09', 'W'],
+    ['WR-10', 'W'],
+    ['WR-12', 'W'],
+    ['WR-14', 'W'],
+    ['WR-16', 'W'],
+    ['WR-21', 'W'],
+    ['WR-23', 'W'],
+    ['WR-26', 'W'],
+    ['WR-27', 'W'],
+    ['WR-28', 'W'],
+    ['WR-29', 'W'],
+    ['WR-32', 'W'],
+    ['WR-34', 'W'],
+    ['WR-35', 'W'],
+    ['WR-38', 'W'],
+    ['WR-39', 'W'],
+    ['WR-41', 'W'],
+    ['WR-44', 'W'],
+    ['WR-45', 'W'],
+    ['WR-48', 'W'],
+    ['WR-49', 'W'],
+    ['WR-50', 'W'],
+    ['WR-62', 'W'],
+    ['WR-63', 'W'],
+    ['WR-64', 'W'],
+    ['WR-65', 'W'],
+    ['G-11', 'W'],
+    ['G-19', 'W'],
+  ];
+  it.each(ARTICLE_LEVELS)('%s defaults to %s', (id, level) =>
+    expect([id, articleAll.find((r) => r.id === id)?.level]).toEqual([
+      id,
+      level,
+    ]),
+  );
+
+  const OUTLINE_LEVELS: [string, Level][] = [
+    ['OL-01', 'H'],
+    ['OL-03', 'H'],
+    ['OL-10', 'H'],
+    ['G-01', 'H'],
+    ['G-07', 'H'],
+    ['G-09', 'H'],
+    ['OL-02', 'W'],
+    ['OL-04', 'W'],
+    ['OL-07', 'W'],
+    ['OL-08', 'W'],
+    ['OL-11', 'W'],
+    ['OL-12', 'W'],
+    ['OL-13', 'W'],
+    ['OL-14', 'W'],
+    ['OL-15', 'W'],
+    ['OL-16', 'W'],
+    ['OL-17', 'W'],
+    ['OL-18', 'W'],
+    ['OL-19', 'W'],
+    ['OL-20', 'W'],
+    ['OL-23', 'W'],
+    ['OL-24', 'W'],
+    ['G-14', 'W'],
+  ];
+  it.each(OUTLINE_LEVELS)('%s defaults to %s', (id, level) =>
+    expect([id, outlineAll.find((r) => r.id === id)?.level]).toEqual([
+      id,
+      level,
+    ]),
+  );
+});
+
+describe('brief rules', () => {
+  const findings = async (id: string, i: OutlineCheckInput) =>
+    (
+      await runRules(
+        briefRules.filter((r) => r.id === id),
+        i,
+        cfg,
+      )
+    ).findings;
+
+  const longTail = (items: KeywordItem[]) => ({
+    longTail: items,
+    lsi: [],
+    semantic: [],
+  });
+
+  const briefCases: [string, OutlineCheckInput, boolean][] = [
+    ['OL-02', brief(), false],
+    ['OL-02', brief({}, { titles: ['Màng PE tốt nhất 2026', 'b', 'c'] }), true],
+    ['OL-07', brief(), false],
+    ['OL-07', brief({ requiredIdeas: [{ id: 'i9', text: 'bảo quản' }] }), true],
+    ['OL-08', brief(), false],
+    ['OL-08', brief({}, section({ differentiator: false })), true],
+    ['OL-10', brief(), false],
+    ['OL-10', brief({}, { faq: ['Câu tự nghĩ?', ...outline.faq] }), true],
+    ['OL-11', brief(), false],
+    ['OL-11', brief({}, section({ heading: 'Kết luận' })), true],
+    ['OL-16', brief(), false],
+    ['OL-16', brief({ competitorWordCounts: [2000] }), true],
+    ['OL-18', brief(), false],
+    ['OL-18', brief({}, section({ heading: 'Bí quyết chọn màng' })), true],
+    ['OL-20', brief(), false],
+    [
+      'OL-20',
+      brief({ usedFocusKeywords: [{ keyword: 'Màng PE', url: '/cu' }] }),
+      true,
+    ],
+    [
+      'OL-24',
+      brief({
+        keywordSet: longTail([
+          kw('màng pe quấn pallet giá bao nhiêu', 90),
+          kw('cách quấn màng pe cho thùng nặng', 50),
+        ]),
+      }),
+      true,
+    ],
+    [
+      'OL-24',
+      brief(
+        {
+          keywordSet: longTail([
+            kw('màng pe quấn pallet giá bao nhiêu', 90),
+            kw('cách quấn màng pe cho thùng nặng', 50),
+          ]),
+        },
+        section({
+          secondary: [
+            'màng pe quấn pallet giá bao nhiêu',
+            'cách quấn màng pe cho thùng nặng',
+          ],
+        }),
+      ),
+      false,
+    ],
+    ['G-01', brief(), false],
+    ['G-01', brief({}, { meta: 'Cam kết giao hàng' }), true],
+    ['G-07', brief(), false],
+    ['G-07', brief({ lockedHeadings: ['Bảng giá'] }), true],
+    ['G-09', brief(), false],
+    ['G-09', brief({}, { meta: 'Hơn Bao Bì ABC' }), true],
+    ['G-14', brief(), false],
+    ['G-14', brief({ secondaryKeywords: [] }), true],
+  ];
+
+  it.each(briefCases)('%s case %# → findings=%s', async (id, i, expected) =>
+    expect([id, (await findings(id, i)).length > 0]).toEqual([id, expected]),
+  );
+  it('every brief rule has one clean and one flagged case', () => {
+    for (const r of briefRules)
+      expect([
+        r.id,
+        briefCases
+          .filter((c) => c[0] === r.id)
+          .map((c) => c[2])
+          .sort(),
+      ]).toEqual([r.id, [false, true]]);
+  });
+
+  it('OL-07 stays quiet when there is no competitor run', async () => {
+    expect(await findings('OL-07', brief({ requiredIdeas: [] }))).toEqual([]);
+  });
+  it('OL-07 names each uncovered idea', async () => {
+    const r = await findings(
+      'OL-07',
+      brief({ requiredIdeas: [{ id: 'Y1', text: 'phân loại sóng' }] }),
+    );
+    expect(r.map((f) => f.message)).toEqual([
+      'Ý bắt buộc "Y1" chưa gán vào mục nào',
+    ]);
+  });
+  it('OL-24 lists the top long-tail keywords no section carries', async () => {
+    const items = [
+      kw('màng pe quấn pallet giá bao nhiêu', 90),
+      kw('cách quấn màng pe cho thùng nặng', 50),
+    ];
+    const r = await findings('OL-24', brief({ keywordSet: longTail(items) }));
+    expect(r).toHaveLength(1);
+    expect(r[0]?.message).toContain('màng pe quấn pallet giá bao nhiêu');
+    expect(r[0]?.message).toContain('cách quấn màng pe cho thùng nặng');
+  });
+  it('OL-10 blocks at H', async () => {
+    const r = await runRules(
+      briefRules.filter((x) => x.id === 'OL-10'),
+      brief({}, { faq: ['Câu tự nghĩ?'] }),
+      cfg,
+    );
+    expect(r.passed).toBe(false);
+    expect(r.findings.every((f) => f.level === 'H')).toBe(true);
+  });
+  it('OL-18 only flags a Top N heading with nothing planned', async () => {
+    const planned = brief({}, section({ heading: 'Top 5 loại màng PE' }));
+    expect(await findings('OL-18', planned)).toEqual([]);
+    const bare = brief(
+      {},
+      section({
+        heading: 'Top 5 loại màng PE',
+        mustCover: [],
+        needsData: [],
+      }),
+    );
+    expect((await findings('OL-18', bare)).length).toBe(1);
+  });
+  it('G-01 checks commitments against the facts, not sources', async () => {
+    const flagged = await findings(
+      'G-01',
+      brief({}, { meta: 'Cam kết giao hàng' }),
+    );
+    expect(flagged.every((f) => f.level === 'H')).toBe(true);
+    const ok = await findings('G-01', {
+      ...brief({}, { meta: 'Cam kết giao hàng' }),
+      facts: 'Hupuna cam kết giao hàng trong 24 giờ.',
+    });
+    expect(ok).toEqual([]);
+  });
+  it('G-07 blocks at H when a user-edited heading is lost', async () => {
+    const r = await runRules(
+      briefRules.filter((x) => x.id === 'G-07'),
+      brief({ lockedHeadings: ['Bảng giá'] }),
+      cfg,
+    );
+    expect(r.passed).toBe(false);
+    expect(r.findings[0]?.level).toBe('H');
+  });
+});
 
 describe('step rules', () => {
   it('OL-20 only warns', async () => {
@@ -208,19 +367,11 @@ describe('step rules', () => {
       expect.objectContaining({ ruleId: 'OL-16', level: 'W' }),
     ]);
   });
-  it('missing competitor data warns instead of blocking', async () => {
+  it('missing competitor data no longer blocks or warns on OL-07', async () => {
     const input = brief({ requiredIdeas: [], competitorWordCounts: [] });
     const r = await runRules(briefRules, input, cfg);
     expect(r.passed).toBe(true);
-    expect(r.findings.map((f) => f.ruleId)).toEqual(['OL-07', 'OL-16']);
-  });
-  it('checks intro numbers too (WR-02)', async () => {
-    const r = await runRules(
-      structureRules.filter((x) => x.id === 'WR-02'),
-      src(FACT, { intro: 'Dày 99 µm.' }),
-      cfg,
-    );
-    expect(r.passed).toBe(false);
+    expect(r.findings.map((f) => f.ruleId)).toEqual(['OL-16']);
   });
   it('runs the title rules inside the outline step', async () => {
     const r = await runRules(outlineStepRules, brief(), cfg);
@@ -228,5 +379,41 @@ describe('step rules', () => {
     expect(r.findings.some((f) => f.message.startsWith('CHECK_ERROR'))).toBe(
       false,
     );
+  });
+});
+
+describe('edit rules still guard the untouched part', () => {
+  const before = {
+    title: 't',
+    meta: '',
+    slug: 's',
+    focusKeyword: 'màng PE',
+    secondary: {},
+    intro: '',
+    sections: [
+      { heading: 'Thông số', level: 2 as const, text: 'Màng dày 17 µm.' },
+    ],
+  };
+  it.each(<[string, EditCheckInput, boolean][]>[
+    ['WR-19', { before, after: before, changes: [] }, false],
+    [
+      'WR-19',
+      {
+        before,
+        after: {
+          ...before,
+          sections: [{ ...before.sections[0], text: 'Dày 99 µm.' }],
+        },
+        changes: ['x'],
+      },
+      true,
+    ],
+  ])('%s case %# → findings=%s', async (id, i, expected) => {
+    const r = await runRules(
+      editRules.filter((x) => x.id === id),
+      i,
+      cfg,
+    );
+    expect([id, r.findings.length > 0]).toEqual([id, expected]);
   });
 });

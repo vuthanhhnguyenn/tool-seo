@@ -9,7 +9,8 @@ from writer.store import Store
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(_env_file=None, api_key=KEY, database_path=str(tmp_path / "w.db"))
+    # Một luồng cho chắc thứ tự: FakeLlm trả lời theo thứ tự gọi.
+    return Settings(_env_file=None, api_key=KEY, database_path=str(tmp_path / "w.db"), writer_concurrency=1)
 
 
 @pytest.fixture

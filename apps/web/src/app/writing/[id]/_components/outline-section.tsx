@@ -1,33 +1,43 @@
-"use client"; // one H2 or H3 of the outline, with its own controls
+"use client"; // one H2 or H3 of the outline, with its own scope and controls
 
-import type { OutlineDoc } from "@seo/shared";
+import type { FindingDto, OutlineDoc } from "@seo/shared";
 import { useState } from "react";
 import { button, field } from "../../../_components/ui";
-import { addSection, duplicateSection, moveSection, removeSection, setLevel, updateSection } from "../_utils/outline-ops";
-
-export type SourceOption = { id: string; label: string };
+import { deaccent } from "../_utils/keyword-set";
+import {
+  addMustCover,
+  addNeedsData,
+  addSection,
+  addTerm,
+  duplicateSection,
+  moveSection,
+  removeMustCover,
+  removeNeedsData,
+  removeSection,
+  removeTerm,
+  setLevel,
+  updateSection,
+} from "../_utils/outline-ops";
 
 type Props = {
   doc: OutlineDoc;
   index: number;
-  sources: SourceOption[];
+  /** Rule findings about this section: their quote is the heading. */
+  findings: FindingDto[];
   change: (next: OutlineDoc) => void;
   rewrite: (index: number) => void;
 };
 
-export function OutlineSectionCard({ doc, index, sources, change, rewrite }: Props) {
+export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Props) {
   const section = doc.outline.sections[index];
-  const [keyword, setKeyword] = useState("");
   const last = doc.outline.sections.length - 1;
   const patch = (part: Partial<typeof section>) => change(updateSection(doc, index, part));
   const locked = doc.brief.lockedHeadings.includes(section.heading);
-  // Ids the AI used that are no longer in the catalog stay listed, so they can be unticked.
-  const options = [...sources, ...section.sourceIds.filter((id) => !sources.some((s) => s.id === id)).map((id) => ({ id, label: "không còn trong nhóm" }))];
+  const longTail = new Set(doc.brief.keywordSet.longTail.map((item) => deaccent(item.keyword)));
 
-  function addKeyword() {
-    const text = keyword.trim();
-    if (text && !section.secondary.includes(text)) patch({ secondary: [...section.secondary, text] });
-    setKeyword("");
+  function addSecondary(text: string) {
+    const value = text.trim();
+    if (value && !section.secondary.includes(value)) patch({ secondary: [...section.secondary, value] });
   }
 
   return (
@@ -64,63 +74,65 @@ export function OutlineSectionCard({ doc, index, sources, change, rewrite }: Pro
 
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Mục này nói gì</span>
-        <textarea rows={2} className={field} value={section.goal} onChange={(e) => patch({ goal: e.target.value })} />
+        <textarea rows={2} className={field} value={section.angle ?? section.goal ?? ""} onChange={(e) => patch({ angle: e.target.value })} />
       </label>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">Từ khóa phụ</span>
-        {section.secondary.map((k) => (
-          <button key={k} type="button" className="chip cursor-pointer" title="Bấm để bỏ" onClick={() => patch({ secondary: section.secondary.filter((x) => x !== k) })}>
-            {k} ✕
-          </button>
-        ))}
-        <input
-          type="text"
-          aria-label="Thêm từ khóa phụ"
-          className={field}
-          placeholder="Gõ rồi Enter"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          onBlur={addKeyword}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            addKeyword();
-          }}
-        />
-        <label className="ml-auto flex items-center gap-2">
-          <span className="font-medium">Độ dài</span>
-          <input
-            type="number"
-            min={1}
-            step={50}
-            className={`${field} w-24`}
-            value={section.targetWords}
-            onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
-          />
-          <span className="text-muted">từ</span>
-        </label>
-      </div>
+      <ChipRow
+        label="Phải nói"
+        values={section.mustCover}
+        placeholder="Thêm ý phải nói"
+        add={(text) => change(addMustCover(doc, index, text))}
+        remove={(text) => change(removeMustCover(doc, index, text))}
+      />
 
-      <details className="text-sm">
-        <summary className="cursor-pointer font-medium">Nguồn dữ liệu của mục ({section.sourceIds.length})</summary>
-        <ul className="mt-2 grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
-          {options.map((s) => (
-            <li key={s.id}>
-              <label className="flex items-start gap-2">
-                <input
-                  type="checkbox"
-                  checked={section.sourceIds.includes(s.id)}
-                  onChange={(e) => patch({ sourceIds: e.target.checked ? [...section.sourceIds, s.id] : section.sourceIds.filter((x) => x !== s.id) })}
-                />
-                <span>
-                  {s.label} <span className="text-muted">({s.id})</span>
-                </span>
-              </label>
+      <ChipRow
+        label="Cụm nên có"
+        values={section.terms}
+        placeholder="Thêm cụm LSI hoặc thực thể"
+        add={(text) => change(addTerm(doc, index, text))}
+        remove={(text) => change(removeTerm(doc, index, text))}
+      />
+
+      <ChipRow
+        label="Từ khóa phụ"
+        values={section.secondary}
+        placeholder="Thêm từ khóa phụ"
+        add={addSecondary}
+        remove={(text) => patch({ secondary: section.secondary.filter((x) => x !== text) })}
+        badge={(text) => (longTail.has(deaccent(text)) ? "dài" : null)}
+      />
+
+      <ChipRow
+        label="Cần bổ sung"
+        values={section.needsData}
+        placeholder="Thêm thông tin mục này cần"
+        add={(text) => change(addNeedsData(doc, index, text))}
+        remove={(text) => change(removeNeedsData(doc, index, text))}
+      />
+
+      <label className="flex items-center gap-2 text-sm">
+        <span className="font-medium">Độ dài</span>
+        <input
+          type="number"
+          min={1}
+          step={50}
+          className={`${field} w-24`}
+          value={section.targetWords}
+          onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
+        />
+        <span className="text-muted">từ</span>
+      </label>
+
+      {findings.length > 0 && (
+        <ul className="flex flex-col gap-1 text-sm">
+          {findings.map((f, i) => (
+            <li key={`${f.ruleId}-${i}`}>
+              <span className={`badge ${f.level === "H" ? "badge-danger" : ""}`}>{f.level === "H" ? "Chặn" : "Nên xem"}</span>{" "}
+              <span className="text-muted">{f.ruleId}</span> {f.message}
             </li>
           ))}
         </ul>
-      </details>
+      )}
 
       <footer className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={() => rewrite(index)}>
@@ -137,5 +149,57 @@ export function OutlineSectionCard({ doc, index, sources, change, rewrite }: Pro
         </button>
       </footer>
     </section>
+  );
+}
+
+/** One chip list of the section: "Phải nói", "Cụm nên có", "Từ khóa phụ", "Cần bổ sung". */
+function ChipRow({
+  label,
+  values,
+  placeholder,
+  add,
+  remove,
+  badge,
+}: {
+  label: string;
+  values: string[];
+  placeholder: string;
+  add: (text: string) => void;
+  remove: (text: string) => void;
+  badge?: (text: string) => string | null;
+}) {
+  const [draft, setDraft] = useState("");
+  const submit = () => {
+    add(draft);
+    setDraft("");
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="font-medium">{label}</span>
+      {values.length === 0 && <span className="text-muted">(chưa có)</span>}
+      {values.map((text) => (
+        <span key={text} className="chip">
+          <button type="button" className="cursor-pointer" title="Bấm để bỏ" onClick={() => remove(text)}>
+            {text} ✕
+          </button>
+          {badge?.(text) && <span className="text-muted"> · {badge(text)}</span>}
+        </span>
+      ))}
+      <input
+        type="text"
+        aria-label={label}
+        className={field}
+        placeholder={placeholder}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={submit}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          submit();
+        }}
+      />
+    </div>
   );
 }

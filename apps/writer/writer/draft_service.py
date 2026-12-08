@@ -1,22 +1,30 @@
-"""Step 11: the article is written part by part, streamed, checked and saved."""
+"""Bước 11 (đặc tả §6.4): các phần của bài được viết song song, chấm bằng code rồi lưu."""
 
+import queue
+import threading
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 
 from pydantic import BaseModel
 
 from writer import views
 from writer.be_client import BeClient, BeError
-from writer.citations import strip_markers_for_display
-from writer.context import article_context, render_sources, request_data, tagged
+from writer.brief import reference
+from writer.context import render_reference, request_data, safe, tagged
 from writer.errors import ApiError
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.outline_service import current_outline, dump
-from writer.parts import INTRO, DisplayFilter, Part, allowed_ids, assemble, heading_of, make_part, parts_of
+from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
 from writer.sse import event
 from writer.store import Store
 
 WRITABLE = ("writing", "draft", "approved")
+FAQ = "faq"
+INTRO_WORDS = 90
+# Chờ trước khi thử lại một phần gọi AI không được.
+RETRY_WAIT = 2.0
 
 
 class FaqAnswers(BaseModel):
@@ -35,70 +43,133 @@ def require_writable(article: dict) -> None:
         raise ApiError(409, "OUTLINE_NOT_APPROVED", "Hãy duyệt dàn ý trước khi viết")
 
 
+def same_finding(finding: dict, rule_id: str, quote: str | None) -> bool:
+    return finding["ruleId"] == rule_id and (finding.get("quote") or "") == (quote or "")
+
+
+def skipped(finding: dict, skips: list[dict]) -> bool:
+    return any(same_finding(finding, s["ruleId"], s["quote"]) for s in skips)
+
+
+def _scope(section: dict) -> str:
+    covers = "; ".join(section.get("mustCover") or [])
+    return f"- {section['heading']}: {section.get('angle') or section.get('goal', '')}" + (f" ({covers})" if covers else "")
+
+
+def section_packet(doc: dict, index: int) -> str:
+    """Việc của riêng một phần, kèm phạm vi các mục khác để không viết lấn."""
+    sections = doc["outline"]["sections"]
+    others = [_scope(s) for i, s in enumerate(sections) if i != index]
+    if index == INTRO:
+        lines = ["Viết: Mở bài.", "Các mục phía sau đã lo, không viết trước:", *others]
+        return tagged("du_lieu", "\n".join(lines))
+    s = sections[index]
+    position = "đầu" if index == 0 else "cuối" if index == len(sections) - 1 else "giữa"
+    lines = [
+        f"Viết mục: {s['heading']}",
+        f"Vị trí trong bài: {position}",
+        f"Mục này trả lời: {s.get('angle') or s.get('goal', '')}",
+        "Phải nói:",
+        *[f"- {idea}" for idea in s.get("mustCover") or []],
+        f"Từ khóa phụ của mục: {'; '.join(s.get('secondary') or []) or '(không có)'}",
+        f"Cụm nên có, đưa vào tự nhiên, mỗi cụm 1 đến 2 lần, bỏ cụm nào gượng: {'; '.join(s.get('terms') or []) or '(không có)'}",
+        f"Độ dài: khoảng {s['targetWords']} từ",
+        f"Thông tin còn thiếu (chỉ ghi [CẦN BỔ SUNG: <gì>] nếu buộc phải nhắc): {'; '.join(s.get('needsData') or []) or '(không có)'}",
+        "Các mục khác đã lo, không viết lại:",
+        *others,
+    ]
+    return tagged("du_lieu", "\n".join(lines))
+
+
 class DraftService:
-    def __init__(self, store: Store, be: BeClient, llm: Llm):
+    def __init__(self, store: Store, be: BeClient, llm: Llm, concurrency: int = 4):
         self.store, self.be, self.llm = store, be, llm
+        self.concurrency = max(1, concurrency)
 
     def approve_outline(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)
         version = current_outline(self.store, article)
-        if any(f["level"] == "H" for f in (version["report"] or {"findings": []})["findings"]):
-            raise ApiError(409, "OUTLINE_BLOCKED", "Dàn ý còn lỗi mức H, hãy sửa trước")
+        findings = (version["report"] or {"findings": []})["findings"]
+        if any(f["level"] == "H" and not skipped(f, article["skips"]) for f in findings):
+            raise ApiError(409, "OUTLINE_BLOCKED", "Dàn ý còn lỗi mức H, hãy sửa hoặc cho qua trước")
         self.store.update_article(article_id, status="writing", approved_version_id=None)
+
+    def _references(self, article: dict) -> tuple[list[dict], str, str]:
+        """Catalog tham khảo, văn bản catalog cho bộ rule, và dữ kiện mức 3."""
+        return reference(self.be, article)
+
+    def _cached(self, article: dict, doc: dict) -> list[str]:
+        """Phần giống nhau ở mọi lần gọi của một bài, để được cache."""
+        catalog, _, facts = self._references(article)
+        outline = doc["outline"]
+        plan = [f"Người đọc: {outline.get('reader') or '(không nêu)'}",
+                f"Bài cần đạt: {outline.get('articleGoal') or '(không nêu)'}",
+                *[_scope(s) for s in outline["sections"]]]
+        return [
+            f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>",
+            f"<thong_tin_hupuna>\n{safe(facts)}\n</thong_tin_hupuna>",
+            tagged("dan_y", "\n".join(plan)),
+            request_data(article, doc["brief"]),
+        ]
 
     def _context(self, article_id: int):
         article = views.require_article(self.store, article_id)
         require_writable(article)
         doc = current_outline(self.store, article)["content"]
-        sources, brief, _ = article_context(self.store, self.be, article, doc["brief"]["lockedHeadings"])
-        # Identical for every part of the article, so Claude can cache it.
-        return article, doc, sources, brief, [render_sources(sources)]
+        return article, doc, self._cached(article, doc)
 
-    def check(self, doc: dict, draft_doc: dict, sources: list[dict], judge: bool) -> dict:
+    def check(self, article: dict, doc: dict, draft_doc: dict, judge: bool = False) -> dict:
+        _, catalog_text, facts = self._references(article)
+        keywords = doc["brief"].get("keywordSet") or {}
         # Asked means asked: without forcing, code findings keep the judge away and its findings cannot be compared.
-        body = {"draft": draft_doc["draft"], "outline": doc["outline"], "sources": sources, "useJudge": judge, "forceJudge": judge}
-        return self.be.check_article(body)
+        return self.be.check_article({
+            "draft": draft_doc["draft"], "outline": doc["outline"],
+            "facts": facts, "catalogText": catalog_text,
+            "terms": [s.get("terms") or [] for s in doc["outline"]["sections"]],
+            "longTail": [k["keyword"] for k in keywords.get("longTail", [])],
+            "useJudge": judge, "forceJudge": judge,
+        })
 
-    def _question(self, article: dict, brief: dict, doc: dict, index: int, previous: str) -> list[str]:
-        sections = doc["outline"]["sections"]
-        lines = ["Dàn ý (các heading): " + " | ".join(s["heading"] for s in sections)]
+    def _request(self, doc: dict, index: int) -> tuple[str, int]:
+        """Tên việc và giới hạn token của một phần."""
         if index == INTRO:
-            lines.append("Viết: Mở bài.")
-        else:
-            s = sections[index]
-            position = " (mục đầu tiên)" if index == 0 else " (mục cuối)" if index == len(sections) - 1 else ""
-            lines += [
-                f"Viết mục{position}: {s['heading']}",
-                f"Mục tiêu: {s['goal']}",
-                f"Từ khóa phụ của mục: {'; '.join(s['secondary']) or '(không có)'}",
-                f"Độ dài dự kiến: {s['targetWords']} từ",
-            ]
-        lines.append(f"Id nguồn được phép: {', '.join(allowed_ids(doc, index)) or '(không có)'}")
-        if previous:
-            lines.append("Đoạn liền trước (để nối mạch, không lặp lại): " + previous.split("\n\n")[-1][-400:])
-        return [request_data(article, brief), tagged("du_lieu", "\n".join(lines))]
+            return "intro", INTRO_WORDS * 3 + 300
+        return "section", doc["outline"]["sections"][index]["targetWords"] * 3 + 300
 
-    def _write(self, task: str, doc: dict, index: int, cached: list[str], question: str) -> Iterator[str]:
-        """Streams one part. Returns (part, error); error is set only when nothing could be written."""
-        yield event("section_start", {"index": index, "heading": heading_of(doc, index)})
-        target = 200 if index == INTRO else doc["outline"]["sections"][index]["targetWords"]
-        raw, complete, failure, shown = "", True, None, DisplayFilter()
-        try:
-            for chunk in self.llm.stream_text(task, load_prompt("writer", task=task), cached, question, target * 3 + 200):
-                raw += chunk
-                if text := shown.feed(chunk):
-                    yield event("delta", {"index": index, "text": text})
-        except LlmIncomplete:
-            complete = False
-        except LlmError as error:
-            complete = False
-            failure = None if raw else error
-        if text := shown.flush():
-            yield event("delta", {"index": index, "text": text})
-        others = {s["heading"].strip().casefold() for i, s in enumerate(doc["outline"]["sections"]) if i != index}
-        return make_part(index, raw, set(allowed_ids(doc, index)), complete, others), failure
+    def _stream(self, doc: dict, index: int, cached: list[str]) -> Iterator[str]:
+        task, limit = self._request(doc, index)
+        return self.llm.stream_text(task, load_prompt("writer", task=task), cached, section_packet(doc, index), limit)
 
-    def _faq(self, article: dict, doc: dict, cached: list[str]) -> list[dict]:
+    def _write_part(self, doc: dict, index: int, cached: list[str], events: queue.Queue, stop: threading.Event) -> None:
+        """Chạy trong một luồng: đẩy chữ và kết quả của một phần vào hàng đợi."""
+        if stop.is_set():
+            return
+        events.put(("start", index))
+        raw, complete, error = "", True, None
+        for attempt in (1, 2):
+            try:
+                for chunk in self._stream(doc, index, cached):
+                    if stop.is_set():
+                        return
+                    raw += chunk
+                    events.put(("delta", index, chunk))
+                error = None
+            except LlmIncomplete:
+                complete = False
+                error = None
+            except LlmError as failure:
+                error = failure
+                # Chưa có chữ nào: lỗi dịch vụ, đáng thử lại đúng một lần.
+                if attempt == 1 and not raw:
+                    time.sleep(RETRY_WAIT)
+                    continue
+                complete = False
+            except Exception as failure:  # luồng con không được chết im lặng, nếu không SSE chờ mãi
+                error, complete = LlmError(f"Lỗi khi viết: {type(failure).__name__}"), False
+            break
+        events.put(("end", index, make_part(index, raw, complete, other_headings(doc, index)), error))
+
+    def _faq(self, doc: dict, cached: list[str]) -> list[dict]:
         questions = doc["outline"]["faq"]
         if not questions:
             return []
@@ -108,7 +179,7 @@ class DraftService:
         except LlmError:
             answers = []
         return [
-            {"question": q, "answer": strip_markers_for_display(answers[i]) if i < len(answers) else ""}
+            {"question": q, "answer": clean_text(answers[i]) if i < len(answers) else ""}
             for i, q in enumerate(questions)
         ]
 
@@ -118,59 +189,89 @@ class DraftService:
         return version
 
     def generate(self, article_id: int, user: str) -> Iterator[str]:
-        parts: list[Part] = []
+        parts: dict[int, Part] = {}
         faq: list[dict] = []
         doc, saved = None, False
+        stop = threading.Event()
+        pool = None
 
         def rescue():
             # A closed tab or a failed check must not throw away what is already written.
             nonlocal saved
-            if not saved and parts:
+            if not saved and any(p.text for p in parts.values()):
                 saved = True
-                self._save(article_id, assemble(doc, parts, faq), None, "ai", "Viết dở (ngắt giữa chừng)", user)
+                self._save(article_id, assemble(doc, list(parts.values()), faq), None, "ai", "Viết dở (ngắt giữa chừng)", user)
 
         try:
-            article, doc, sources, brief, cached = self._context(article_id)
+            article, doc, cached = self._context(article_id)
             order = [INTRO, *range(len(doc["outline"]["sections"]))]
-            for step, index in enumerate(order, 1):
-                yield event("status", {"message": f"AI đang viết {step}/{len(order)}: {heading_of(doc, index)}"})
-                question = "\n".join(self._question(article, brief, doc, index, parts[-1].text if parts else ""))
-                part, failure = yield from self._write("section", doc, index, cached, question)
-                if failure and not any(p.text for p in parts):
-                    raise failure
-                parts.append(part)
-                yield event("section_end", {"index": index, "complete": part.complete})
-            faq = self._faq(article, doc, cached)
+            events: queue.Queue = queue.Queue()
+            yield event("status", {"message": f"AI đang viết {len(order)} phần cùng lúc"})
+            pool = ThreadPoolExecutor(max_workers=self.concurrency)
+            for index in order:
+                pool.submit(self._write_part, doc, index, cached, events, stop)
+            faq_job = pool.submit(self._faq, doc, cached)
+            failures = []
+            while len(parts) < len(order):
+                kind, index, *rest = events.get()
+                if kind == "start":
+                    yield event("section_start", {"index": index, "heading": heading_of(doc, index)})
+                elif kind == "delta":
+                    yield event("delta", {"index": index, "text": rest[0].replace("⟦", "").replace("⟧", "")})
+                else:
+                    part, error = rest
+                    parts[index] = part
+                    end = {"index": index, "complete": part.complete}
+                    if error:
+                        failures.append(error)
+                        end["error"] = str(error)
+                    yield event("section_end", end)
+                    yield event("status", {"message": f"Đã xong {len(parts)}/{len(order)} phần"})
+            if failures and not any(p.text for p in parts.values()):
+                raise failures[0]
+            faq = faq_job.result()
             yield event("status", {"message": "Đang chấm rule"})
+            ordered = [parts[i] for i in order]
             # Code rules only: the judge runs on "Chấm kỹ (AI)" and rewriting is not done here.
-            report = self.check(doc, assemble(doc, parts, faq), sources, False)
+            report = self.check(article, doc, assemble(doc, ordered, faq))
             yield event("report", {"report": report})
             saved = True
-            self._save(article_id, assemble(doc, parts, faq), report, "ai", "AI viết bài", user)
+            self._save(article_id, assemble(doc, ordered, faq), report, "ai", "AI viết bài", user)
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError) as error:
             rescue()
             yield event("error", {"message": str(error)})
         finally:
+            stop.set()
+            if pool:
+                pool.shutdown(wait=False, cancel_futures=True)
             rescue()
 
     def regenerate(self, article_id: int, index: int, user: str) -> Iterator[str]:
         try:
-            article, doc, sources, brief, cached = self._context(article_id)
+            article, doc, cached = self._context(article_id)
             old = current_draft(self.store, article)["content"]
             parts = parts_of(old)
             if not -1 <= index < len(doc["outline"]["sections"]) or len(parts) != len(doc["outline"]["sections"]) + 1:
                 raise ApiError(409, "OUTLINE_CHANGED", "Dàn ý đã đổi, hãy viết lại cả bài")
-            previous = parts[index].text if index >= 0 else ""
-            question = "\n".join(self._question(article, brief, doc, index, previous))
             yield event("status", {"message": f"AI đang viết lại: {heading_of(doc, index)}"})
-            part, failure = yield from self._write("section", doc, index, cached, question)
-            if failure:
-                raise failure
+            yield event("section_start", {"index": index, "heading": heading_of(doc, index)})
+            raw, complete = "", True
+            try:
+                for chunk in self._stream(doc, index, cached):
+                    raw += chunk
+                    yield event("delta", {"index": index, "text": chunk.replace("⟦", "").replace("⟧", "")})
+            except LlmIncomplete:
+                complete = False
+            except LlmError:
+                if not raw:
+                    raise
+                complete = False
+            part = make_part(index, raw, complete, other_headings(doc, index))
             yield event("section_end", {"index": index, "complete": part.complete})
             parts[index + 1] = part
             draft_doc = assemble(doc, parts, old["faq"], old["draft"])
-            report = self.check(doc, draft_doc, sources, False)
+            report = self.check(article, doc, draft_doc)
             yield event("report", {"report": report})
             self._save(article_id, draft_doc, report, "ai", f"AI viết lại: {heading_of(doc, index)}", user)
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})

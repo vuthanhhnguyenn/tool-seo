@@ -22,7 +22,11 @@ import { surfaceRules } from '../article/surface.rules';
 import { editRules } from '../edit/edit.rules';
 import type { Rule } from '../engine/types';
 import { htmlRules } from '../export/html.rules';
-import { ARTICLE_JUDGE_IDS, OUTLINE_JUDGE_IDS } from '../judge/judge';
+import {
+  ARTICLE_JUDGE_IDS,
+  JUDGE_RULES,
+  OUTLINE_JUDGE_IDS,
+} from '../judge/judge';
 import { briefRules } from '../outline/brief.rules';
 import { outlineRules } from '../outline/outline.rules';
 
@@ -65,16 +69,12 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Cảnh báo khi số lượng từ khóa hoặc trang vượt ngưỡng khuyến nghị để tránh tốn chi phí.',
   },
-  // General rules
+  // General rules. G-01, G-04, G-14, G-17 are shared with the research
+  // modules, so their titles must fit both sides.
   'G-01': {
-    title: 'Đúng danh mục sản phẩm Hupuna',
+    title: 'Giá, cam kết, chứng nhận phải có trong dữ liệu cho phép',
     description:
-      'Chặn nội dung/từ khóa đi chệch sang sản phẩm công ty không kinh doanh hoặc bịa thông số.',
-  },
-  'G-02': {
-    title: 'Không bịa số liệu / nguồn',
-    description:
-      'Mọi con số, thông số kỹ thuật hoặc trích dẫn phải có căn cứ trong dữ liệu nguồn.',
+      'Không tự bịa giá, cam kết giao hàng, bảo hành hay chứng nhận: bên viết chỉ được dùng khi có trong "Thông tin của Hupuna cho bài này", bên nghiên cứu chỉ được dùng khi có trong catalog.',
   },
   'G-04': {
     title: 'Lý do AI rõ ràng, ngắn gọn',
@@ -86,23 +86,19 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description: 'Chỉ số confidence AI trả về phải nằm trong khoảng 0 đến 1.',
   },
   'G-07': {
-    title: 'Không lặp ý giữa các mục',
+    title: 'Không mất heading người dùng đã sửa',
     description:
-      'Phát hiện tiêu đề/ý chính bị trùng lặp ngữ nghĩa trong cùng bài hoặc dàn ý.',
+      'Heading do người dùng viết hoặc sửa phải còn nguyên trong dàn ý mới; mất heading là lỗi chặn.',
   },
   'G-09': {
     title: 'Không nhắc tên đối thủ cạnh tranh',
     description:
       'Chặn nhắc trực tiếp tên thương hiệu đối thủ trong dàn ý hoặc bài viết.',
   },
-  'G-10': {
-    title: 'Trích dẫn khớp nguồn thực tế',
-    description:
-      'Mọi trích dẫn trong bài viết phải đối chiếu được với nguồn đã cấp.',
-  },
   'G-11': {
-    title: 'Độ dài đoạn văn cân đối',
-    description: 'Tránh đoạn văn quá dài hoặc quá cụt gây khó đọc trên web.',
+    title: 'Câu phải có dấu tiếng Việt',
+    description:
+      'Câu dài mà không chứa dấu tiếng Việt nào là dấu hiệu chữ rác hoặc máy dịch.',
   },
   'G-14': {
     title: 'Bám sát phạm vi đầu vào',
@@ -110,9 +106,9 @@ const RULE_META: Record<string, { title: string; description: string }> = {
       'AI chỉ được đánh giá/gợi ý trên đúng ID hoặc từ khóa nằm trong danh sách đầu vào.',
   },
   'G-16': {
-    title: 'Chặn nội dung nhạy cảm / lỗi định dạng',
+    title: 'Không để lộ số điện thoại, email trong thân bài',
     description:
-      'Chặn ký tự rác, mã HTML lỗi hoặc cam kết vượt quá chính sách công ty.',
+      'Chặn số điện thoại hoặc email trong bài viết, trừ kênh liên hệ có trong thông tin công ty.',
   },
   'G-17': {
     title: 'Tính nhất quán thuật ngữ',
@@ -120,9 +116,14 @@ const RULE_META: Record<string, { title: string; description: string }> = {
       'Dùng thống nhất tên sản phẩm, đơn vị đo và xưng hô xuyên suốt bài.',
   },
   'G-19': {
-    title: 'Hạn chế cụm từ sáo rỗng / từ nối lặp',
+    title: 'Hạn chế chêm tiếng Anh',
     description:
-      'Tránh lặp đi lặp lại các cụm từ nối máy móc hoặc cấu trúc câu rập khuôn của AI.',
+      'Ưu tiên tiếng Việt tự nhiên, không chêm từ tiếng Anh tùy tiện (giải thích trong ngoặc vẫn được).',
+  },
+  'G-20': {
+    title: 'Không lộ thuật ngữ nội bộ',
+    description:
+      'Thuật ngữ nội bộ (giá nhập, giá vốn, chiết khấu, cách nói về nguồn…) không được xuất hiện trong bài công khai.',
   },
   // Keyword Research
   'KW-03': {
@@ -200,184 +201,352 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Từ khóa chính phải xuất hiện tự nhiên trong tiêu đề/H1 và các mục trọng tâm.',
   },
-  // Outline
+  // Outline (code)
   'OL-01': {
-    title: 'Độ dài tiêu đề SEO (50–65 ký tự)',
+    title: 'Title 50–60 ký tự, mở đầu bằng từ khóa chính',
     description:
-      'Tiêu đề bài viết phải nằm trong khoảng 50–65 ký tự và chứa từ khóa chính.',
+      'Checklist onpage: mỗi title dự kiến dài 50 đến 60 ký tự và bắt đầu bằng từ khóa chính.',
   },
   'OL-02': {
-    title: 'Tránh tiêu đề câu view / giật tít',
+    title: 'Tránh title câu view / giật tít',
     description:
-      'Không dùng các cụm từ câu view, hứa hẹn quá đà trong tiêu đề và H2/H3.',
+      'Title không viết hoa toàn bộ, không emoji, không ghi năm, không dùng từ tuyệt đối.',
   },
   'OL-03': {
-    title: 'Độ dài Meta Description (140–160 ký tự)',
+    title: 'Meta 120–160 ký tự, có từ khóa chính',
     description:
-      'Meta description chuẩn SEO từ 140–160 ký tự, có từ khóa chính và lời kêu gọi tự nhiên.',
+      'Checklist onpage: meta description dài 120 đến 160 ký tự, chứa từ khóa chính, không câu view.',
   },
   'OL-04': {
-    title: 'Cấu trúc H1 duy nhất & hợp lệ',
+    title: 'Đủ H2, H3 không lẻ',
     description:
-      'Mỗi bài chỉ có 1 thẻ H1 rõ ràng, không trùng lặp nguyên văn với H2.',
+      'Dàn ý có 4 đến 8 mục H2; H2 nào cũng có từ 2 H3 trở lên hoặc không cần H3.',
   },
   'OL-05': {
-    title: 'Số lượng & độ sâu H2/H3 hợp lý',
-    description: 'Dàn ý có đủ số mục H2 cần thiết và phân cấp H2 → H3 logic.',
+    title: 'Thứ tự mục theo ý định tìm kiếm',
+    description:
+      'Mục H2 sắp theo intent: informational đi từ định nghĩa đến cách chọn, transactional đi từ thông số đến đặt hàng.',
+  },
+  'OL-06': {
+    title: 'Mục đầu trả lời thẳng câu hỏi chính',
+    description:
+      'Mục H2 đầu tiên phải trả lời câu hỏi của từ khóa trong 40 đến 60 từ đầu, không mở bằng bối cảnh.',
   },
   'OL-07': {
-    title: 'Khớp intent với Brief',
-    description: 'Cấu trúc dàn ý phải đáp ứng đúng ý định tìm kiếm của brief.',
+    title: 'Ý bắt buộc từ đối thủ được gán vào mục',
+    description:
+      'Mỗi ý bắt buộc (Y1, Y2…) phải được một mục covers; chỉ gợi ý, không chặn.',
   },
   'OL-08': {
-    title: 'Gắn nguồn cho các mục kỹ thuật',
+    title: 'Nên có ít nhất 1 mục khác biệt',
     description:
-      'Các mục có thông số cần tham chiếu đúng nguồn dữ liệu Hupuna.',
+      'Dàn ý nên có một mục đối thủ không có (differentiator); chỉ gợi ý, không còn điều kiện nguồn nội bộ.',
+  },
+  'OL-09': {
+    title: 'Không có hai mục trùng ý',
+    description: 'Hai mục trong dàn ý không được trùng nhau về ý.',
   },
   'OL-10': {
-    title: 'Đúng định dạng bài theo Brief',
+    title: 'FAQ lấy đúng từ PAA',
     description:
-      'Dàn ý phải khớp loại bài (blog, trang sản phẩm, danh mục) đã chọn.',
+      'Checklist nội dung: câu FAQ phải nguyên văn từ PAA đã lấy, số câu từ 3 đến 6.',
   },
   'OL-11': {
-    title: 'Không dùng cụm kết bài chung chung',
-    description: 'Tránh các tiêu đề mục như "Kết luận", "Tổng kết" sáo rỗng.',
+    title: 'Mục kết có giá trị riêng',
+    description:
+      'Không có mục kết luận chung chung; lời kêu gọi phải đi kèm kênh liên hệ.',
   },
   'OL-12': {
-    title: 'Thứ tự mục logic từ tổng quan đến chi tiết',
+    title: 'Heading cụ thể, không chung chung',
     description:
-      'Trình tự H2/H3 phải mạch lạc theo hành trình đọc của khách hàng.',
+      'Không mở heading bằng các cụm rỗng như "Tìm hiểu về", "Tất tần tật".',
   },
   'OL-13': {
-    title: 'Không lạm dụng nhồi từ khóa trong Heading',
-    description: 'Tránh lặp cứng từ khóa chính ở mọi thẻ H2/H3.',
+    title: 'Heading sạch, từ khóa chính tối đa 2 H2',
+    description:
+      'Heading không emoji, không ký hiệu; từ khóa chính xuất hiện ở nhiều nhất 2 H2.',
   },
   'OL-14': {
-    title: 'Độ dài thẻ Heading vừa phải',
+    title: 'Mục đủ angle, ý phải nói và độ dài dự kiến',
     description:
-      'Các thẻ H2/H3 ngắn gọn, súc tích, không viết thành cả đoạn văn.',
+      'Mỗi mục có angle (câu trả lời cho người đọc), từ 2 ý mustCover và targetWords lớn hơn 0.',
   },
   'OL-15': {
-    title: 'Có mục giải đáp / ứng dụng thực tế',
-    description:
-      'Dàn ý nên có phần hướng dẫn chọn mua, ứng dụng hoặc câu hỏi thường gặp.',
+    title: 'Từ khóa phụ không gán trúng hai mục',
+    description: 'Một từ khóa phụ chỉ được giao cho đúng một mục.',
   },
   'OL-16': {
-    title: 'Cảnh báo mật độ từ khóa phụ',
+    title: 'Độ dài dự kiến so với bài đối thủ',
     description:
-      'Kiểm tra tỷ lệ từ khóa phụ đã được phân bổ vào các mục H2/H3.',
+      'Tổng số từ dự kiến so với trung vị bài top (±20%); chỉ gợi ý, độ dài người dùng chọn luôn thắng.',
   },
   'OL-17': {
-    title: 'Không có mục H2 rỗng hoặc trùng nhau',
-    description: 'Mỗi thẻ H2 phải có ý chính riêng biệt, không trùng lặp.',
+    title: 'Heading viết hoa kiểu câu',
+    description:
+      'Không viết hoa từng chữ đầu (Title Case); giữ nguyên tên riêng (Hupuna, Việt Nam…).',
   },
   'OL-18': {
-    title: 'Không dùng thuật ngữ nội bộ trong Heading',
+    title: 'Heading không mồi; Top N phải có kế hoạch',
     description:
-      'Tránh đưa mã nội bộ, thuật ngữ khó hiểu ra tiêu đề công khai.',
+      'Không heading giật tít giấu đáp án; heading "Top N" phải có mustCover hoặc needsData.',
   },
   'OL-19': {
-    title: 'Slug URL chuẩn SEO',
+    title: 'Slug chuẩn SEO',
     description:
-      'Slug chỉ dùng chữ thường không dấu, nối bằng dấu gạch ngang, ngắn gọn và chứa từ khóa chính.',
+      'Slug chỉ dùng chữ thường không dấu, nối bằng dấu gạch ngang, chứa từ khóa chính, dưới 60 ký tự.',
   },
   'OL-20': {
-    title: 'Cảnh báo độ dài ước tính bài viết',
-    description: 'Ước lượng số từ phù hợp với loại bài và đối thủ top đầu.',
+    title: 'Từ khóa chính đã dùng ở trang khác',
+    description:
+      'Cảnh báo cannibalization khi từ khóa chính đã được trang khác của công ty dùng.',
   },
-  'OL-21': {
-    title: 'Không có ký tự đặc biệt thừa trong tiêu đề',
-    description: 'Tránh dấu chấm than kép, viết hoa toàn bộ hoặc ký hiệu rác.',
+  'OL-22': {
+    title: 'Khung bài đúng kiểu trang',
+    description:
+      'Trang sản phẩm không thành bài blog dài, blog không thành trang bán hàng.',
   },
-  // Article Writing & Edit & Export
+  'OL-23': {
+    title: 'Thực thể phải được mục nào đó phủ',
+    description:
+      'Mỗi thực thể trong entities phải nằm trong mustCover, terms hay heading của ít nhất một mục.',
+  },
+  'OL-24': {
+    title: 'Từ khóa dài đầu bộ nên được giao cho mục',
+    description:
+      '5 từ khóa dài đứng đầu bộ (theo lượt tìm, rồi PAA) chưa giao cho mục nào sẽ được nhắc; AI được bỏ từ lệch intent.',
+  },
+  // Article Writing (code)
   'WR-01': {
-    title: 'Bám sát cấu trúc dàn ý đã duyệt',
+    title: 'Heading bài phải khớp dàn ý đã duyệt',
     description:
-      'Bài viết phải giữ đủ các mục H2/H3 đã được duyệt ở bước dàn ý.',
-  },
-  'WR-02': {
-    title: 'Đủ dữ liệu & trích dẫn nguồn',
-    description:
-      'Các khẳng định kỹ thuật phải có nguồn kiểm chứng từ tài liệu công ty.',
+      'Tên, cấp và thứ tự các heading của bài phải giống hệt dàn ý đã duyệt.',
   },
   'WR-03': {
-    title: 'Phân bổ từ khóa chính & phụ tự nhiên',
+    title: 'Độ dài mục trong ±40% dự kiến',
     description:
-      'Từ khóa chính xuất hiện ở mở bài, thân bài và không bị nhồi nhét.',
+      'Mục không nên ngắn hơn 60% hay dài hơn 140% số từ dự kiến; chỉ gợi ý.',
   },
   'WR-04': {
-    title: 'Không chứa cụm từ cấm',
+    title: 'Không emoji, ký hiệu trang trí, đường kẻ',
     description:
-      'Chặn tuyệt đối các từ/cụm từ nằm trong danh sách cấm của công ty.',
+      'Bài viết không dùng emoji, ký hiệu trang trí hoặc đường kẻ ngang chia phần.',
+  },
+  'WR-05': {
+    title: 'Không nói về chính bài viết',
+    description:
+      'Không câu kiểu "trong bài viết này", "dưới đây là", "mục lục" trong nội dung công khai.',
   },
   'WR-06': {
-    title: 'Không dùng cụm mở bài sáo rỗng',
+    title: 'In đậm tối đa 1 cụm mỗi đoạn',
     description:
-      'Tránh các câu mở đầu kiểu AI quen thuộc ("Trong thời đại 4.0...").',
+      'Mỗi đoạn chỉ in đậm một cụm; không mở gạch đầu dòng bằng nhãn in đậm.',
+  },
+  'WR-07': {
+    title: 'Danh sách chỉ khi có từ 3 ý',
+    description:
+      'Danh sách dưới 3 ý nên viết thành câu; bảng chỉ dùng khi so sánh thông số.',
   },
   'WR-08': {
-    title: 'Kiểm soát từ siêu cấp (nhất, tuyệt đối...)',
+    title: 'Không cụm sáo rỗng',
     description:
-      'Chặn khẳng định tuyệt đối không có căn cứ trừ danh sách ngoại lệ.',
+      'Không dùng các cụm khuôn mẫu AI ("trong thời đại ngày nay", "hãy cùng tìm hiểu", "tóm lại"…).',
   },
   'WR-09': {
-    title: 'Định dạng đoạn văn & danh sách sạch',
-    description: 'Tránh markdown lỗi, ký tự thừa hoặc đoạn văn dính liền.',
+    title: 'Không dùng gạch ngang để chêm ý',
+    description:
+      'Không dùng — hoặc – để chêm ý phụ giữa câu; mã sản phẩm có gạch ngang vẫn được.',
   },
   'WR-10': {
-    title: 'Đúng giọng văn & xưng hô Hupuna',
+    title: 'Cấu trúc đối lập dùng tối đa 1 lần',
     description:
-      'Xưng hô thống nhất ("Hupuna" – "bạn"), tự nhiên, chuyên nghiệp.',
+      '"Không chỉ… mà còn", "không phải X mà là Y" chỉ được dùng một lần trong bài.',
   },
-  'WR-13': {
-    title: 'Hạn chế từ tiếng Anh không cần thiết',
+  'WR-11': {
+    title: 'Liệt kê đúng số ý thật',
     description:
-      'Ưu tiên tiếng Việt tự nhiên, không chêm từ tiếng Anh tùy tiện.',
+      'Không ghép cho đủ bộ ba tính từ hay ba ý; số ý liệt kê phải là số ý thật có.',
+  },
+  'WR-12': {
+    title: 'Không mở bằng câu hỏi',
+    description:
+      'Không mở bài hoặc mở mục bằng câu hỏi tu từ; không mở bằng bối cảnh vĩ mô.',
   },
   'WR-14': {
-    title: 'Chặn cam kết/bảo hành sai chính sách',
+    title: 'Không từ tuyệt đối khi không có chứng minh',
     description:
-      'Không tự ý đưa ra cam kết an toàn, bảo hành hoặc số liệu ước đoán.',
+      'Chỉ dùng từ trong danh sách superlatives (tốt nhất, số 1, hàng đầu…) khi có chứng minh; chỉ gợi ý.',
+  },
+  'WR-16': {
+    title: 'Xưng Hupuna, gọi bạn',
+    description:
+      'Không xưng "chúng tôi", "quý khách"; xưng Hupuna và gọi người đọc là bạn.',
+  },
+  'WR-17': {
+    title: 'Từ khóa chính ở 100 từ đầu và đoạn cuối',
+    description:
+      'Checklist onpage: từ khóa chính phải có trong 100 từ đầu bài và trong đoạn kết.',
   },
   'WR-18': {
-    title: 'Chống đạo văn so với đối thủ',
+    title: 'Không trùng 8 từ liền với bài đối thủ',
     description:
-      'Phát hiện đoạn văn trùng lặp quá ngưỡng với nội dung trang đối thủ.',
+      'Chặn chuỗi 8 từ liên tiếp trùng với thân bài đối thủ (cần dữ liệu đối thủ mới chạy).',
   },
   'WR-19': {
-    title: 'Giữ nguyên phần không yêu cầu sửa khi Edit',
+    title: 'Phần không sửa phải giữ nguyên',
     description:
-      'Khi chỉnh sửa cục bộ 1 đoạn, không làm hỏng cấu trúc phần còn lại.',
+      'Khi chỉnh sửa cục bộ một đoạn, biên tập không được thêm số liệu, đổi heading hay phình bài.',
+  },
+  'WR-21': {
+    title: 'Chuyện khách, thử nghiệm phải có trong thông tin',
+    description:
+      'Chuyện khách hàng, trải nghiệm, thử nghiệm chỉ được viết khi có trong thông tin Hupuna hoặc catalog.',
+  },
+  'WR-23': {
+    title: 'Không lặp ý giữa các mục',
+    description:
+      'Một ý đã nói ở mục này không được nói lại ở mục khác, kể cả diễn đạt khác.',
   },
   'WR-24': {
-    title: 'Đủ độ dài tối thiểu bài viết',
+    title: 'Không còn chỗ [CẦN BỔ SUNG]',
     description:
-      'Chặn bài viết bị cụt, thiếu nội dung so với yêu cầu tối thiểu.',
+      'Chặn duyệt khi bài còn chỗ cần người dùng điền ([CẦN BỔ SUNG: giá…]).',
+  },
+  'WR-26': {
+    title: 'Ước đoán phải có trong thông tin',
+    description:
+      '"Thường khoảng", "có thể lên tới"… chỉ được dùng khi số đó có trong thông tin Hupuna hoặc catalog.',
   },
   'WR-27': {
     title: 'Không viện dẫn mơ hồ',
     description:
-      'Tránh cụm "theo các chuyên gia", "nhiều nghiên cứu chỉ ra" không rõ nguồn.',
+      'Không dùng "theo các chuyên gia", "nhiều nghiên cứu" khi không dẫn được nguồn cụ thể.',
+  },
+  'WR-28': {
+    title: 'Không so sánh với đơn vị khác',
+    description:
+      'Không so sánh hạ bệ sản phẩm của công ty khác, kể cả không nêu tên.',
+  },
+  'WR-29': {
+    title: 'Tuyên bố an toàn phải có trong thông tin',
+    description:
+      'Tuyên bố an toàn, y tế, môi trường chỉ được viết khi có trong thông tin Hupuna hoặc catalog.',
   },
   'WR-31': {
-    title: 'Không lộ câu nhắc hệ thống / placeholder',
+    title: 'Không link, URL trong thân bài',
+    description: 'Bài viết không chứa link hay URL.',
+  },
+  'WR-32': {
+    title: 'Câu đầu mục không lặp heading',
     description:
-      'Chặn các chuỗi `[TODO]`, `{{...}}` hoặc lời nhắc AI còn sót lại.',
+      'Câu đầu của mục không được lặp lại heading của mục, kể cả đổi vài chữ.',
+  },
+  'WR-34': {
+    title: 'Từ nối mở câu không lặp',
+    description:
+      'Một từ nối chỉ mở câu một lần; hai câu liền không cùng mở bằng từ nối.',
+  },
+  'WR-35': {
+    title: 'Không né "là/có" bằng cụm dài',
+    description:
+      'Không thay "X là Y" bằng các cụm rập khuôn "đóng vai trò là", "tự hào là"…',
+  },
+  'WR-36': {
+    title: 'Không đính đuôi giả sâu sắc',
+    description:
+      'Không thêm vế "góp phần nâng cao…" sau câu khi phần đuôi không có dữ kiện.',
+  },
+  'WR-38': {
+    title: 'Không khoảng giả',
+    description:
+      '"Từ A đến Z" chỉ khi hai đầu thật sự nằm trên một thang (cỡ, khổ, độ dài).',
+  },
+  'WR-39': {
+    title: 'Không 3 câu liền cùng một từ mở',
+    description: 'Ba câu liên tiếp không được mở đầu bằng cùng một từ.',
+  },
+  'WR-40': {
+    title: 'Một thứ gọi bằng một tên',
+    description:
+      'Không đổi từ đồng nghĩa cho đỡ lặp (thùng carton không thành kiện giấy).',
   },
   'WR-41': {
-    title: 'Chặn dư âm chatbot',
+    title: 'Không dư âm chatbot',
     description:
-      'Chặn các câu kiểu "Hy vọng bài viết hữu ích", "Tôi có thể giúp gì thêm".',
+      'Không câu kiểu "Chắc chắn rồi!", "Rất vui được giúp bạn" còn sót lại trong bài.',
+  },
+  'WR-42': {
+    title: 'Không rút bài học ở cuối mục',
+    description: 'Không câu kết rút ra bài học hay giải thích ý nghĩa.',
+  },
+  'WR-43': {
+    title: 'Không đoạn kết thừa',
+    description:
+      'Đoạn cuối phải mang dữ kiện; bỏ đi mà không mất gì là đoạn thừa.',
+  },
+  'WR-44': {
+    title: 'Không dòng chốt lặp ý',
+    description:
+      'Không câu "Điều này rất quan trọng" chỉ đánh giá lại dữ kiện vừa nêu.',
   },
   'WR-45': {
-    title: 'Tránh câu triết lý sáo rỗng',
+    title: 'Không câu triết lý sáo rỗng',
     description:
-      'Loại bỏ các câu văn triết lý chung chung không mang giá trị thực tế.',
+      'Không câu văn triết lý chung chung không mang giá trị thực tế.',
+  },
+  'WR-46': {
+    title: 'Không tranh luận với không ai',
+    description:
+      'Không mẫu "nhiều người nghĩ… nhưng thực tế…" khi không ai nói vậy.',
+  },
+  'WR-47': {
+    title: 'Không giải thích lại điều đã nói',
+    description: 'Không giải thích lại điều heading hoặc mục trước đã nói.',
   },
   'WR-48': {
-    title: 'Tránh phóng đại ý nghĩa',
+    title: 'Không phóng đại ý nghĩa',
     description: 'Không thổi phồng vai trò sản phẩm vượt quá thực tế sử dụng.',
   },
+  'WR-49': {
+    title: 'Mục phải có từ khóa phụ được giao',
+    description:
+      'Mục nào được giao từ khóa phụ thì phải dùng từ khóa đó trong nội dung.',
+  },
+  'WR-50': {
+    title: 'Không nhồi từ khóa và cụm liên quan',
+    description:
+      'Từ khóa chính, phụ, cụm liên quan và từ khóa dài lặp quá 2 lần một đoạn; cụm liên quan và từ khóa dài quá 4 lần cả bài.',
+  },
+  'WR-60': {
+    title: 'Giá phải có trong "Thông tin của Hupuna cho bài này"',
+    description:
+      'Chặn mọi con số tiền (đ, đồng, VNĐ, k, nghìn, triệu, "giá N") không có trong thông tin người dùng cấp.',
+  },
+  'WR-61': {
+    title: 'Tuyên bố về Hupuna phải có trong thông tin',
+    description:
+      'Chặn câu nói về Hupuna kèm số năm, số khách, kho, nhà máy, chứng nhận hay từ tuyệt đối khi thông tin không nói.',
+  },
+  'WR-62': {
+    title: 'Thông số cần người duyệt kiểm',
+    description:
+      'Số kèm đơn vị (mm, kg, lớp, gsm…) không có trong catalog tham khảo hay thông tin sẽ được tô vàng để người duyệt kiểm.',
+  },
+  'WR-63': {
+    title: 'Không lặp ý giữa các mục (dạng gần trùng)',
+    description:
+      'Hai câu ở hai mục khác nhau trùng từ 60% bộ ba từ trở lên (không dấu) là lặp ý.',
+  },
+  'WR-64': {
+    title: 'Độ phủ cụm liên quan',
+    description:
+      'Mục chứa dưới một nửa số cụm liên quan được giao sẽ được nhắc; cả bài báo dòng "Đã có N/M cụm liên quan".',
+  },
+  'WR-65': {
+    title: 'Mật độ từ khóa chính 0,5–1,5%',
+    description:
+      'Mật độ từ khóa chính tách khỏi WR-17 thành rule riêng; chỉ gợi ý.',
+  },
+  // Edit & Export
   'EX-05': {
     title: 'HTML xuất bản sạch & hợp lệ',
     description:
@@ -407,20 +576,10 @@ export const PHRASE_GROUP_META: PhraseGroupMeta[] = [
     description: 'Các từ khẳng định tuyệt đối (tốt nhất, số 1, 100%...).',
   },
   {
-    key: 'superlativeAllow',
-    label: 'Ngoại lệ từ siêu cấp',
-    description: 'Các cụm chứa từ siêu cấp nhưng được phép dùng theo ngữ cảnh.',
-  },
-  {
     key: 'vagueAuthority',
     label: 'Viện dẫn mơ hồ',
     description:
       'Cụm dẫn nguồn không cụ thể (theo chuyên gia, nhiều nghiên cứu...).',
-  },
-  {
-    key: 'dataOnly',
-    label: 'Cụm đòi hỏi số liệu thật',
-    description: 'Chỉ được dùng khi có số liệu xác thực từ nguồn.',
   },
   {
     key: 'connectors',
@@ -449,8 +608,9 @@ export const PHRASE_GROUP_META: PhraseGroupMeta[] = [
   },
   {
     key: 'selfReference',
-    label: 'Tự xưng sai chuẩn',
-    description: 'Các cách xưng hô không khớp quy chuẩn Hupuna – bạn.',
+    label: 'Tự nói về bài viết',
+    description:
+      'Cách nói "trong bài viết này", "mục lục" không thuộc nội dung.',
   },
   {
     key: 'competitors',
@@ -460,22 +620,25 @@ export const PHRASE_GROUP_META: PhraseGroupMeta[] = [
   {
     key: 'commitments',
     label: 'Cam kết vượt chính sách',
-    description: 'Các lời hứa bảo hành/hoàn tiền chưa được duyệt.',
+    description:
+      'Các lời hứa bảo hành, đổi trả, miễn phí, giao hàng... chỉ được dùng khi có trong thông tin Hupuna.',
   },
   {
     key: 'safetyClaims',
     label: 'Khẳng định an toàn/chứng nhận',
-    description: 'Tuyên bố về an toàn/tiêu chuẩn cần có giấy tờ.',
+    description:
+      'Tuyên bố về an toàn/tiêu chuẩn cần có trong thông tin hay catalog.',
   },
   {
     key: 'storyClaims',
     label: 'Bịa chuyện / trải nghiệm giả',
-    description: 'Cụm từ kể chuyện khách hàng không có thật.',
+    description:
+      'Cụm từ kể chuyện khách hàng không có trong thông tin hay catalog.',
   },
   {
     key: 'estimates',
     label: 'Ước lượng không căn cứ',
-    description: 'Cụm ước chừng số liệu mà không có nguồn.',
+    description: 'Cụm ước chừng số liệu chỉ được dùng khi thông tin có số đó.',
   },
   {
     key: 'competitorComparisons',
@@ -495,7 +658,7 @@ export const PHRASE_GROUP_META: PhraseGroupMeta[] = [
   {
     key: 'internalTerms',
     label: 'Thuật ngữ nội bộ',
-    description: 'Thuật ngữ nội bộ không nên đưa ra tiêu đề/bài công khai.',
+    description: 'Thuật ngữ nội bộ không nên đưa ra bài công khai (G-20).',
   },
   {
     key: 'baitHeadings',
@@ -551,7 +714,7 @@ function collectJudgeRules(
       description:
         meta?.description ??
         `Quy tắc chấm ngữ nghĩa bằng AI Judge cho mã ${id} ở bước ${step}.`,
-      defaultLevel: 'B',
+      defaultLevel: JUDGE_RULES[id]?.level ?? 'B',
       enforce: ['J'],
     };
   });
