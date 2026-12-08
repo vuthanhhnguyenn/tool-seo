@@ -15,6 +15,7 @@ import type {
   ReferenceOutlinePayload,
   ReviewRoundStatus,
   ReviewVerdict,
+  SemanticKeywordItem,
 } from '@seo/shared';
 import type { IndexSpec } from '../../../core/db/indexes';
 
@@ -31,6 +32,7 @@ export const COMPETITOR = {
   reviewCalls: 'competitor_review_calls',
   candidateReviews: 'competitor_candidate_reviews',
   referenceOutlines: 'competitor_reference_outlines',
+  semanticKeywords: 'competitor_semantic_keywords',
 } as const;
 
 export type CompetitorRunDoc = {
@@ -202,6 +204,14 @@ export type CompetitorReferenceOutlineDoc = {
   updatedAt: string;
 };
 
+export type CompetitorSemanticKeywordsDoc = {
+  _id: number;
+  runId: number;
+  items: SemanticKeywordItem[];
+  model: string | null;
+  updatedAt: string;
+};
+
 type Row<T extends { _id: number }> = Omit<T, '_id'> & { id: number };
 
 export type CompetitorRunRow = Row<CompetitorRunDoc>;
@@ -273,6 +283,11 @@ export const COMPETITOR_INDEXES: IndexSpec[] = [
   },
   {
     collection: COMPETITOR.referenceOutlines,
+    key: { runId: 1 },
+    unique: true,
+  },
+  {
+    collection: COMPETITOR.semanticKeywords,
     key: { runId: 1 },
     unique: true,
   },

@@ -33,6 +33,7 @@ import {
   SerpDiscoveryItemSchema,
   StartReviewSchema,
   UpdateReferenceOutlineOptionSchema,
+  UpdateSemanticKeywordsSchema,
   type CreateJobResponse,
 } from '@seo/shared';
 import { CurrentUser } from '../../core/auth/current-user.decorator';
@@ -47,6 +48,7 @@ import { DomainKeywordsService } from './domain-keywords.service';
 import { InsightService } from './insight.service';
 import { MultiAiReviewService } from './multi-ai-review.service';
 import { ReferenceOutlineService } from './reference-outline.service';
+import { SemanticKeywordsService } from './semantic-keywords.service';
 
 @Controller('competitors')
 export class CompetitorController {
@@ -60,6 +62,7 @@ export class CompetitorController {
     private readonly multiAiReview: MultiAiReviewService,
     private readonly repo: CompetitorRepo,
     private readonly referenceOutline: ReferenceOutlineService,
+    private readonly semanticKeywords: SemanticKeywordsService,
   ) {}
 
   @Post('runs')
@@ -425,6 +428,27 @@ export class CompetitorController {
     return this.referenceOutline.aiEditItem(
       id,
       parse(AiEditReferenceOutlineSchema, body),
+    );
+  }
+
+  @Get('runs/:id/semantic-keywords')
+  getSemanticKeywords(@Param('id', ParseIntPipe) id: number) {
+    return this.semanticKeywords.getOrExtractLsi(id);
+  }
+
+  @Post('runs/:id/semantic-keywords/generate')
+  generateSemanticKeywords(@Param('id', ParseIntPipe) id: number) {
+    return this.semanticKeywords.generateSemantic(id);
+  }
+
+  @Patch('runs/:id/semantic-keywords')
+  updateSemanticKeywords(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.semanticKeywords.update(
+      id,
+      parse(UpdateSemanticKeywordsSchema, body),
     );
   }
 }

@@ -418,6 +418,7 @@ export class CompetitorService {
       classifications,
       latestRound,
       referenceOutline: await this.repo.referenceOutline(id),
+      semanticKeywords: (await this.repo.semanticKeywords?.(id)) ?? null,
       candidateStats: {
         total: candidates.length,
         approved,
