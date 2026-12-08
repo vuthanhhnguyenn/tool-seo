@@ -157,7 +157,7 @@
 
 - [ ] **Step 1: failing tests**: interleaved deltas land in the right sections; a failed `section_end` marks the section; `mergeUserEdits` keeps user text only for edited indexes; seo-check reports terms coverage and long-tail used.
 - [ ] **Step 2: run** `npm test -w @seo/web`: FAIL.
-- [ ] **Step 3: implement** spec §10 "Tab Bài viết": all boxes at once, edit finished sections, PUT merged doc on `done`, "Viết lại mục này", rule panel groups H / W, yellow WR-62 and red `[CẦN BỔ SUNG]` highlights, auto `draft/review` after `done` replacing the auto `draft/fix` (`askFixesAfterRemount`), "Rà lại cả bài" button, approve/export disabled with H.
+- [ ] **Step 3: implement** spec §10 "Tab Bài viết": all boxes at once, edit finished sections, PUT merged doc on `done`, "Viết lại mục này", rule panel groups H / W, yellow WR-62 and red `[CẦN BỔ SUNG]` highlights, auto `draft/review` after `done` replacing the auto `draft/fix` (`askFixesAfterRemount`), "Rà lại cả bài" button, approve/export disabled with H. Also a button "AI sửa lỗi chặn (N)" (spec §6.6): calls `draft/fix` with no `ruleId` and shows its Accept/Discard proposals; N counts H findings not passed, excluding WR-24 and findings of title or meta; disabled at 0; next to it "còn K chỗ [CẦN BỔ SUNG] bạn tự điền" when K > 0. Test the count.
 - [ ] **Step 4: run** `npm test -w @seo/web && npx tsc --noEmit -p apps/web && npm run lint -w @seo/web`: PASS.
 - [ ] **Step 5: commit** `feat(web): parallel drafting, grouped findings and whole-article review`
 
@@ -170,7 +170,7 @@
 
 **Interfaces:** produces `POST /writing/articles/{id}/draft/review` (SSE, `sse()` without lock): events `status`, `proposal {sectionIndex, text, findings}` (same as `draft/fix`), `error`. One `json_call("review", ..., ReviewEdits, 2000)`; inputs per §6.6; edits whose `quote` is not found are dropped; `thieu_y` inserts after `quote`; skipped findings excluded.
 
-- [ ] **Step 1: failing tests**: `test_review_groups_edits_into_proposals`, `test_review_drops_edit_with_unknown_quote`, `test_review_inserts_missing_idea_after_quote`, `test_review_saves_nothing`, `test_saving_works_while_review_streams`.
+- [ ] **Step 1: failing tests**: `test_review_groups_edits_into_proposals`, `test_review_drops_edit_with_unknown_quote`, `test_review_inserts_missing_idea_after_quote`, `test_review_saves_nothing`, `test_saving_works_while_review_streams`, and for `draft/fix` with no `ruleId` (spec §6.6): `test_fix_all_touches_only_sections_with_h_findings`, `test_fix_all_leaves_wr24_to_the_user`, `test_fix_all_places_wr17_in_intro_or_last_section`.
 - [ ] **Step 2: run** `uv run pytest -q`: FAIL.
 - [ ] **Step 3: implement.**
 - [ ] **Step 4: run** `uv run pytest -q`: PASS.
