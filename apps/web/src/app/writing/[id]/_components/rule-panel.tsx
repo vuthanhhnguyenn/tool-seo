@@ -1,14 +1,14 @@
-"use client"; // what the rules say about the outline or the article
+"use client"; // what the rules say about the outline or the article, grouped by blocking vs advice
 
 import type { FindingDto, RuleReportDto } from "@seo/shared";
 import { useState } from "react";
 import { errorMessage } from "@/lib/be-client";
 import { button, Problem } from "../../../_components/ui";
 
-const LEVELS = [
-  { id: "H", label: "Chặn", badge: "badge-danger" },
-  { id: "B", label: "Cần sửa hoặc bỏ qua", badge: "badge-orange" },
-  { id: "W", label: "Nên xem", badge: "" },
+/** H (and legacy B) block approval; W is advice only (spec §7). */
+const GROUPS = [
+  { id: "block", label: "Phải sửa trước khi duyệt", levels: ["H", "B"], badge: "badge-danger", open: true },
+  { id: "advice", label: "Gợi ý", levels: ["W"], badge: "", open: false },
 ] as const;
 
 type Props = {
@@ -21,6 +21,7 @@ type Props = {
 export function RulePanel({ report, judge, actions }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Record<string, boolean>>({ block: true, advice: false });
 
   async function run() {
     setBusy(true);
@@ -47,17 +48,24 @@ export function RulePanel({ report, judge, actions }: Props) {
       {!report && <p className="text-sm text-muted">Chưa chấm.</p>}
       {report && report.findings.length === 0 && <p className="text-sm text-muted">Không có lỗi nào.</p>}
       {report &&
-        LEVELS.map((level) => {
-          const found = report.findings.filter((f) => f.level === level.id);
+        GROUPS.map((group) => {
+          const found = report.findings.filter((f) => (group.levels as readonly string[]).includes(f.level));
           if (found.length === 0) return null;
           return (
-            <div key={level.id} className="flex flex-col gap-2">
-              <p className="text-sm">
-                <span className={`badge ${level.badge}`}>
-                  {level.label} ({found.length})
+            <details
+              key={group.id}
+              open={open[group.id]}
+              onToggle={(e) => {
+                const value = e.currentTarget.open;
+                setOpen((o) => (o[group.id] === value ? o : { ...o, [group.id]: value }));
+              }}
+            >
+              <summary className="cursor-pointer text-sm">
+                <span className={`badge ${group.badge}`}>
+                  {group.label} ({found.length})
                 </span>
-              </p>
-              <ul className="flex flex-col gap-2">
+              </summary>
+              <ul className="mt-2 flex flex-col gap-2">
                 {found.map((f, i) => (
                   <li key={`${f.ruleId}-${i}`} className="rounded-lg border border-line p-2 text-sm">
                     <p>
@@ -68,7 +76,7 @@ export function RulePanel({ report, judge, actions }: Props) {
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           );
         })}
     </section>
