@@ -14,6 +14,7 @@ import type {
   ReviewRoundDto,
   ReviewRoundStatus,
   ReviewVerdict,
+  SemanticKeywordItem,
 } from '@seo/shared';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { nextId } from '../../core/db/counters';
@@ -34,6 +35,7 @@ import {
   type CompetitorReviewCallDoc,
   type CompetitorReviewRoundDoc,
   type CompetitorRunDoc,
+  type CompetitorSemanticKeywordsDoc,
 } from './db/collections';
 
 export type { CompetitorRunRow } from './db/collections';
@@ -931,5 +933,46 @@ export class CompetitorRepo {
         { upsert: true },
       );
     return (await this.referenceOutline(input.runId))!;
+  }
+
+  // --- Semantic & LSI keywords ---
+
+  async semanticKeywords(runId: number) {
+    const doc = await this.db
+      .collection<CompetitorSemanticKeywordsDoc>(COMPETITOR.semanticKeywords)
+      .findOne({ runId });
+    if (!doc) return null;
+    return {
+      runId: doc.runId,
+      items: doc.items,
+      model: doc.model,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  async saveSemanticKeywords(input: {
+    runId: number;
+    items: SemanticKeywordItem[];
+    model: string | null;
+  }) {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorSemanticKeywordsDoc>(COMPETITOR.semanticKeywords)
+      .updateOne(
+        { runId: input.runId },
+        {
+          $set: {
+            items: input.items,
+            model: input.model,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.semanticKeywords),
+            runId: input.runId,
+          },
+        },
+        { upsert: true },
+      );
+    return (await this.semanticKeywords(input.runId))!;
   }
 }

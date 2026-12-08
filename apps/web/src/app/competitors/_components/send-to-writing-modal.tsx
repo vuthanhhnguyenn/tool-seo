@@ -11,6 +11,7 @@ import {
   type Intent,
   type KeywordCandidateDto,
   type ReferenceOutlineOption,
+  type SemanticKeywordItem,
 } from "@seo/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -46,24 +47,44 @@ function inferIntent(
 function buildOutlineNotes(
   option: ReferenceOutlineOption | null,
   selectedTitle: string | null,
+  semanticItems: SemanticKeywordItem[],
 ): string {
-  if (!option) return "";
-  const lines: string[] = [
-    `[Tham khảo từ Nghiên cứu đối thủ — ${option.angle}]`,
-    `Đối tượng: ${option.targetAudience}`,
-    `Định hướng: ${option.summary}`,
-  ];
-  const title = selectedTitle || option.titleOptions[0];
-  if (title) lines.push(`Title SEO đề xuất: ${title}`);
-  if (option.slug) lines.push(`Slug đề xuất: /${option.slug}`);
-  if (option.metaDescription)
-    lines.push(`Meta description: ${option.metaDescription}`);
-  lines.push(`H1 đề xuất: ${option.suggestedH1}`);
-  if (option.sections.length > 0) {
-    lines.push("Khung dàn ý H2/H3 tham khảo:");
-    for (const sec of option.sections) {
-      const prefix = sec.tag === "h3" ? "  - [H3]" : "- [H2]";
-      lines.push(`${prefix} ${sec.heading} (${sec.reason})`);
+  const lines: string[] = [];
+  if (option) {
+    lines.push(
+      `[Tham khảo từ Nghiên cứu đối thủ — ${option.angle}]`,
+      `Đối tượng: ${option.targetAudience}`,
+      `Định hướng: ${option.summary}`,
+    );
+    const title = selectedTitle || option.titleOptions[0];
+    if (title) lines.push(`Title SEO đề xuất: ${title}`);
+    if (option.slug) lines.push(`Slug đề xuất: /${option.slug}`);
+    if (option.metaDescription)
+      lines.push(`Meta description: ${option.metaDescription}`);
+    lines.push(`H1 đề xuất: ${option.suggestedH1}`);
+    if (option.sections.length > 0) {
+      lines.push("Khung dàn ý H2/H3 tham khảo:");
+      for (const sec of option.sections) {
+        const prefix = sec.tag === "h3" ? "  - [H3]" : "- [H2]";
+        lines.push(`${prefix} ${sec.heading} (${sec.reason})`);
+      }
+    }
+  }
+
+  const selectedLsi = semanticItems.filter((i) => i.selected && i.kind === "lsi");
+  const selectedSem = semanticItems.filter(
+    (i) => i.selected && i.kind === "semantic",
+  );
+  if (selectedLsi.length > 0 || selectedSem.length > 0) {
+    if (lines.length > 0) lines.push("");
+    lines.push("[Từ khóa LSI & Semantic cần rải tự nhiên trong thân bài]");
+    if (selectedLsi.length > 0) {
+      lines.push(`- LSI (từ đối thủ): ${selectedLsi.map((i) => i.term).join(", ")}`);
+    }
+    if (selectedSem.length > 0) {
+      lines.push(
+        `- Semantic / Entity: ${selectedSem.map((i) => i.term).join(", ")}`,
+      );
     }
   }
   return lines.join("\n");
@@ -76,6 +97,7 @@ export function SendToWritingModal({
   approvedKeywords,
   activeOption,
   selectedTitle,
+  semanticItems = [],
 }: {
   open: boolean;
   onClose: () => void;
@@ -83,6 +105,7 @@ export function SendToWritingModal({
   approvedKeywords: KeywordCandidateDto[];
   activeOption: ReferenceOutlineOption | null;
   selectedTitle: string | null;
+  semanticItems?: SemanticKeywordItem[];
 }) {
   const router = useRouter();
   const groups = useLoad(GroupsSchema, "catalog/groups");
@@ -135,8 +158,13 @@ export function SendToWritingModal({
       );
       setSecondaryText(defaultSecondary.join("\n"));
       setQuestionsText(defaultQuestions.join("\n"));
-      setIncludeOutlineNotes(Boolean(activeOption));
-      setNotes(buildOutlineNotes(activeOption, selectedTitle));
+      const builtNotes = buildOutlineNotes(
+        activeOption,
+        selectedTitle,
+        semanticItems,
+      );
+      setIncludeOutlineNotes(Boolean(builtNotes));
+      setNotes(builtNotes);
       setError(null);
       setCreated(null);
     }, 0);
@@ -147,6 +175,7 @@ export function SendToWritingModal({
     approvedKeywords,
     activeOption,
     selectedTitle,
+    semanticItems,
     defaultSecondary,
     defaultQuestions,
   ]);

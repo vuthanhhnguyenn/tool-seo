@@ -17,6 +17,7 @@ import { DomainKeywordsService } from './domain-keywords.service';
 import { CandidateService } from './candidate.service';
 import { MultiAiReviewService } from './multi-ai-review.service';
 import { ReferenceOutlineService } from './reference-outline.service';
+import { SemanticKeywordsService } from './semantic-keywords.service';
 
 jest.mock('@nestjs/bullmq', () => ({
   InjectQueue: () => () => undefined,
@@ -81,6 +82,11 @@ describe('CompetitorController', () => {
     const referenceOutline = {
       generate: jest.fn(),
     } as unknown as ReferenceOutlineService;
+    const semanticKeywords = {
+      getOrExtractLsi: jest.fn(),
+      generateSemantic: jest.fn(),
+      update: jest.fn(),
+    } as unknown as SemanticKeywordsService;
     return {
       controller: new CompetitorController(
         service,
@@ -92,6 +98,7 @@ describe('CompetitorController', () => {
         multiAiReview,
         repo,
         referenceOutline,
+        semanticKeywords,
       ),
       repo,
       service,
