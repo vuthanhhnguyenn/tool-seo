@@ -14,7 +14,7 @@ const GROUPS = [
 type Props = {
   report: RuleReportDto | null;
   judge: () => Promise<void>;
-  /** Buttons for one finding, e.g. "AI sửa" and "Bỏ qua". */
+  /** Buttons for one finding, e.g. "AI sửa" and "Cho qua". */
   actions?: (finding: FindingDto) => React.ReactNode;
 };
 

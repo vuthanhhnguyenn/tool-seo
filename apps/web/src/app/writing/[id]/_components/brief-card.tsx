@@ -14,11 +14,13 @@ type Props = {
   products: { id: number; name: string }[];
   /** The article changed without remounting the tab (facts saved). */
   patch: (part: Partial<ArticleDetail>) => void;
+  /** The Hupuna box, held by the tab so that "Tạo dàn ý" can save it. */
+  facts: string;
+  setFacts: (value: string) => void;
 };
 
-export function BriefCard({ detail, doc, products, patch }: Props) {
+export function BriefCard({ detail, doc, products, patch, facts, setFacts }: Props) {
   const brief = doc?.brief ?? null;
-  const [facts, setFacts] = useState(detail.facts);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
   const required = brief?.requiredIdeas.filter((i) => i.id.startsWith("Y")) ?? [];

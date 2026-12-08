@@ -12,7 +12,7 @@ import {
 } from "@seo/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { anything, jsonBody } from "@/lib/use-load";
+import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem } from "../../../_components/ui";
 import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, type StreamState } from "../_utils/draft-stream";
@@ -24,6 +24,7 @@ import { Ideas } from "./ideas";
 import { RulePanel } from "./rule-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SeoPanel } from "./seo-panel";
+import { SkipActions } from "./skip-actions";
 import { addProposal, dropProposal, type FixProposal, type FixProposals } from "../_utils/proposals";
 
 type Claims = DraftDoc["draft"]["claims"];
@@ -76,6 +77,8 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   /** Parts the user edited while the AI was writing; merged over the AI save on done. */
   const [edited, setEdited] = useState<Record<number, string>>({});
   const [drafting, setDrafting] = useState(false);
+  /** The whole article is being written: the outline gives the sections. */
+  const [whole, setWhole] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [fixes, setFixes] = useState<FixProposals>({});
@@ -187,9 +190,10 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
     setEdited({});
     // Every part gets its box at once when the whole article is written (spec §10).
     const initial: StreamState = {};
+    setWhole(path === "draft/generate");
     if (path === "draft/generate") {
       initial[INTRO] = { text: "", state: "writing" };
-      (doc?.draft.sections ?? detail.outline?.outline.sections ?? []).forEach((_, i) => {
+      (detail.outline?.outline.sections ?? doc?.draft.sections ?? []).forEach((_, i) => {
         initial[i] = { text: "", state: "writing" };
       });
     }
@@ -244,7 +248,13 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
 
   async function reload(failure: string) {
     try {
-      const next = await callBe(ArticleDetailSchema, base);
+      let next = await callBe(ArticleDetailSchema, base);
+      const edits = editedRef.current;
+      if (next.draft && Object.keys(edits).length > 0) {
+        const merged = mergeUserEdits(next.draft, edits);
+        const got = await callBe(OutlineSavedSchema, `${base}/draft`, jsonBody("PUT", merged));
+        next = { ...next, draft: merged, draftReport: got.report, draftVersionId: got.versionId, approvedVersionId: null, status: "draft" };
+      }
       if (next.draftVersionId !== detail.draftVersionId) return replace(next, failure);
     } catch (cause) {
       failure ||= errorMessage(cause);
@@ -310,60 +320,23 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
     patch({ draftReport: next });
   }
 
-  async function skip(finding: FindingDto) {
-    const reason = window.prompt("Vì sao bỏ qua lỗi này? (ít nhất 5 ký tự)")?.trim();
-    if (!reason) return;
-    if (reason.length < 5) return setError("Lý do cần ít nhất 5 ký tự");
-    try {
-      const next = await callBe(ArticleDetailSchema, `${base}/skips`, jsonBody("POST", { ruleId: finding.ruleId, quote: finding.quote ?? null, reason }));
-      patch({ skips: next.skips });
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
-  }
-
-  async function unskip(finding: FindingDto) {
-    const query = new URLSearchParams({ ruleId: finding.ruleId });
-    if (finding.quote) query.set("quote", finding.quote);
-    try {
-      await callBe(anything, `${base}/skips?${query}`, { method: "DELETE" });
-      const next = await callBe(ArticleDetailSchema, base);
-      patch({ skips: next.skips, status: next.status, approvedVersionId: next.approvedVersionId });
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
-  }
-
   function actions(finding: FindingDto) {
-    const skipped = detail.skips.find((s) => sameSkip(finding, s));
-    if (skipped)
-      return (
-        <>
-          <span className="badge">Đã bỏ qua: {skipped.reason}</span>
-          <button type="button" className="link" onClick={() => unskip(finding)}>
-            Hủy bỏ qua
-          </button>
-        </>
-      );
+    const skipped = detail.skips.some((s) => sameSkip(finding, s));
     return (
       <>
-        {finding.quote && (
+        {!skipped && finding.quote && (
           <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: finding.ruleId, quote: finding.quote ?? null }, "fix")}>
             AI sửa
           </button>
         )}
-        {finding.level !== "H" && (
-          <button type="button" className={button} disabled={stream.busy} onClick={() => skip(finding)}>
-            Bỏ qua
-          </button>
-        )}
+        <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} disabled={stream.busy} />
       </>
     );
   }
 
   // While the first version is being written there is no document yet: the outline gives the shape.
-  const sections: { heading: string; level: 2 | 3; text: string }[] =
-    doc?.draft.sections ?? detail.outline?.outline.sections.map((s) => ({ heading: s.heading, level: s.level, text: "" })) ?? [];
+  const planned = detail.outline?.outline.sections.map((s) => ({ heading: s.heading, level: s.level, text: "" }));
+  const sections: { heading: string; level: 2 | 3; text: string }[] = (drafting && whole ? planned : doc?.draft.sections) ?? planned ?? [];
   const fixCount = Object.keys(fixes).length;
   const fixN = aiFixCount(report, detail.skips, doc?.draft ?? null);
   const missing = missingCount(doc);

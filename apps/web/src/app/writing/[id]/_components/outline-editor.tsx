@@ -7,6 +7,7 @@ import { jsonBody, useLoad } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem } from "../../../_components/ui";
 import { StyleFields } from "../../_components/style-fields";
+import { openBlocking } from "../_utils/draft-stream";
 import { addFaq, addSection, removeFaq, updateFaq } from "../_utils/outline-ops";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { AiPrompt } from "./ai-prompt";
@@ -14,6 +15,7 @@ import { BriefCard } from "./brief-card";
 import { KeywordCard } from "./keyword-card";
 import { OutlineSectionCard } from "./outline-section";
 import { RulePanel } from "./rule-panel";
+import { SkipActions } from "./skip-actions";
 import { TitleMeta } from "./title-meta";
 
 const Products = ProductNameSchema.array();
@@ -33,6 +35,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   const [doc, setDoc] = useState(detail.outline);
   const [report, setReport] = useState(detail.outlineReport);
   const [style, setStyle] = useState(detail.style);
+  const [facts, setFacts] = useState(detail.facts);
   const [target, setTarget] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +95,8 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
     try {
       if (!(await autosave.flush())) return;
       await callBe(ArticleDetailSchema, `${base}/style`, jsonBody("PUT", style));
+      // The Hupuna box counts even when the user did not press "Lưu thông tin".
+      if (facts !== detail.facts) await callBe(ArticleDetailSchema, `${base}/facts`, jsonBody("PUT", { facts, competitorRunId: detail.competitorRunId }));
     } catch (cause) {
       setError(errorMessage(cause));
       return;
@@ -134,7 +139,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
     document.getElementById("ai-prompt")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
-  const blocked = report?.findings.some((f) => f.level === "H") ?? false;
+  const blocked = openBlocking(report, detail.skips).length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -168,7 +173,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
             <div className="progress-fill progress-busy" style={{ width: "100%" }} />
           </div>
         )}
-        {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa các lỗi đó rồi mới duyệt được.</p>}
+        {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa hoặc cho qua các lỗi đó rồi mới duyệt được.</p>}
         {error && <Problem message={error} />}
         <details open={!doc}>
           <summary className="cursor-pointer text-sm font-semibold">Giọng văn và khung bài (áp dụng khi tạo dàn ý)</summary>
@@ -179,7 +184,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       </section>
 
       <fieldset disabled={stream.busy} className="flex flex-col gap-4">
-        <BriefCard detail={detail} doc={doc} products={products.data ?? []} patch={patch} />
+        <BriefCard detail={detail} doc={doc} products={products.data ?? []} patch={patch} facts={facts} setFacts={setFacts} />
         {doc && (
           <>
             <KeywordCard doc={doc} change={change} />
@@ -220,7 +225,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
 
               <aside className="flex flex-col gap-4">
                 <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
-                <RulePanel report={report} judge={judge} />
+                <RulePanel report={report} judge={judge} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
               </aside>
             </div>
           </>

@@ -37,42 +37,26 @@ type Props = {
   extra?: React.ReactNode;
 };
 
-/** Splits the text into plain stretches and highlighted marks, in order, without overlaps. */
-function markedNodes(text: string, marks: Highlight[], fill: (quote: string) => void): React.ReactNode[] {
-  const hits: { start: number; end: number; mark: Highlight }[] = [];
-  for (const mark of marks) {
-    if (!mark.quote) continue;
-    for (let at = text.indexOf(mark.quote); at >= 0; at = text.indexOf(mark.quote, at + mark.quote.length)) {
-      hits.push({ start: at, end: at + mark.quote.length, mark });
-    }
-  }
-  hits.sort((a, b) => a.start - b.start);
-  const nodes: React.ReactNode[] = [];
-  let cursor = 0;
-  hits.forEach((h, i) => {
-    if (h.start < cursor) return;
-    if (h.start > cursor) nodes.push(text.slice(cursor, h.start));
-    nodes.push(
-      h.mark.kind === "missing" ? (
-        <button
-          key={i}
-          type="button"
-          className="rounded bg-danger/10 px-0.5 font-medium text-danger underline decoration-dotted"
-          title="Bấm để điền thông tin còn thiếu"
-          onClick={() => fill(h.mark.quote)}
-        >
-          {h.mark.quote}
-        </button>
-      ) : (
-        <mark key={i} className="rounded bg-yellow/40 px-0.5" title="Thông số cần kiểm tra (WR-62)">
-          {h.mark.quote}
-        </mark>
-      ),
-    );
-    cursor = h.end;
-  });
-  if (cursor < text.length) nodes.push(text.slice(cursor));
-  return nodes;
+/** The sentences to check, one line each; a missing fact is a button that fills it in. */
+function Marks({ marks, fill }: { marks: Highlight[]; fill: (quote: string) => void }) {
+  return (
+    <ul className="flex flex-col gap-1 text-sm">
+      {marks.map((mark, i) => (
+        <li key={i}>
+          {mark.kind === "missing" ? (
+            <button type="button" className="rounded bg-danger/10 px-1 text-left font-medium text-danger underline decoration-dotted" title="Bấm để điền thông tin còn thiếu" onClick={() => fill(mark.quote)}>
+              {mark.quote}
+            </button>
+          ) : (
+            <>
+              <span className="text-muted">Kiểm lại thông số: </span>
+              <mark className="rounded bg-yellow/40 px-1">{mark.quote}</mark>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function DraftSection(props: Props) {
@@ -109,14 +93,7 @@ export function DraftSection(props: Props) {
           onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
         />
       )}
-      {!streaming && highlights && highlights.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <p className="text-xs text-muted">Chỗ tô vàng cần kiểm thông số; chỗ đỏ bấm để điền.</p>
-          <p className="rounded-lg border border-line bg-raised p-2 text-sm leading-6 whitespace-pre-wrap">
-            {markedNodes(text, highlights, (quote) => props.fill?.(quote))}
-          </p>
-        </div>
-      )}
+      {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={(quote) => props.fill?.(quote)} />}
       {fix && !live && (
         <div className="flex flex-col gap-2 text-sm">
           <p className="font-medium">Đề xuất sửa lỗi (chưa lưu)</p>

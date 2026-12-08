@@ -106,7 +106,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
             </button>
           </div>
         )}
-        {!approved && open.length > 0 && <p className="hint">Còn {open.length} lỗi chặn. Sửa các lỗi đó ở tab Bài viết rồi mới duyệt và xuất được.</p>}
+        {!approved && open.length > 0 && <p className="hint">Còn {open.length} lỗi chặn. Sửa hoặc cho qua ở tab Bài viết rồi mới duyệt và xuất được.</p>}
         {error && <Problem message={error} />}
       </section>
 
@@ -144,6 +144,7 @@ function Package({ pack }: { pack: ExportPackage }) {
     ["Slug", pack.slug, 1],
     ["Nội dung HTML", pack.html, 12],
     ...(pack.faqHtml ? ([["FAQ (HTML)", pack.faqHtml, 8]] as [string, string, number][]) : []),
+    ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
 
   function download() {
