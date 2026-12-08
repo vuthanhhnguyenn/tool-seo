@@ -9,7 +9,15 @@ from writer.be_client import BeError
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
 from writer.llm import LlmError
-from writer.models import ArticleCreate, ArticleDetail, ArticleSummary, OutlineAiEdit, OutlineDoc, WritingStyle
+from writer.models import (
+    ArticleCreate,
+    ArticleDetail,
+    ArticleFacts,
+    ArticleSummary,
+    OutlineAiEdit,
+    OutlineDoc,
+    WritingStyle,
+)
 from writer.outline_service import OutlineService, dump
 from writer.sse import acquire, locked_sse
 
@@ -58,6 +66,7 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     article_id = store.create_article({
         "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
         "group_id": body.group_id, "intent": body.intent, "page_type": body.page_type, "notes": body.notes.strip(),
+        "facts": body.facts.strip(), "competitor_run_id": body.competitor_run_id,
         "style": dump(body.style),
     }, user)
     try:
@@ -83,6 +92,16 @@ def save_style(request: Request, article_id: int, body: WritingStyle, user: str 
     """Used by the next outline or section; what is already written stays."""
     store = request.app.state.store
     _held(request, article_id, lambda: store.update_article(article_id, style=dump(body)))
+    return views.detail(store, article_id)
+
+
+@router.put("/{article_id}/facts")
+def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str = User) -> ArticleDetail:
+    """'Thông tin của Hupuna cho bài này' và lượt phân tích đối thủ, dùng cho lần lập dàn ý kế tiếp."""
+    store = request.app.state.store
+    _held(request, article_id, lambda: store.update_article(
+        article_id, facts=body.facts.strip(), competitor_run_id=body.competitor_run_id,
+    ))
     return views.detail(store, article_id)
 
 

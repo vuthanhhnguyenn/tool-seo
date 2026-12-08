@@ -1,0 +1,86 @@
+"""Bộ từ khóa của bài (đặc tả §6.2): long-tail lọc bằng code, LSI và ngữ nghĩa lấy từ nghiên cứu đối thủ."""
+
+import re
+import unicodedata
+
+LONG_TAIL_LIMIT = 15
+LSI_LIMIT = 20
+SEMANTIC_LIMIT = 18
+# Từ ngắn hơn dễ khớp nhầm, không dùng để so.
+MIN_WORD = 3
+
+# Câu hỏi cụ thể: bắt đầu bằng một trong các cụm này hoặc kết thúc bằng dấu hỏi.
+QUESTION_STARTS = (
+    "gia", "bao nhieu", "tai sao", "vi sao", "the nao", "nhu the nao", "lam sao", "lam the nao",
+    "sao", "co nen", "nen", "o dau", "dau", "khi nao", "bao lau", "la gi", "nhung gi", "gi", "nao",
+)
+
+
+def deaccent(text: str) -> str:
+    """Chữ thường bỏ dấu tiếng Việt, để so khớp và bỏ trùng."""
+    text = text.replace("đ", "d").replace("Đ", "D").casefold()
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
+
+
+def _key(text: str) -> str:
+    """Khóa bỏ trùng: bỏ dấu, bỏ dấu câu."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", deaccent(text)).split())
+
+
+def _is_question(phrase: str) -> bool:
+    flat = deaccent(phrase)
+    return phrase.endswith("?") or any(flat == start or flat.startswith(start + " ") for start in QUESTION_STARTS)
+
+
+def _is_long_tail(phrase: str) -> bool:
+    return len(phrase.split()) >= 4 or _is_question(phrase)
+
+
+def _focus_words(focus: str) -> list[str]:
+    return [w for w in dict.fromkeys(re.findall(r"[a-z0-9]+", deaccent(focus))) if len(w) >= MIN_WORD]
+
+
+def _has_focus_word(phrase: str, focus_words: list[str]) -> bool:
+    tokens = set(re.findall(r"[a-z0-9]+", deaccent(phrase)))
+    return any(word in tokens for word in focus_words)
+
+
+def _pack_items(pack: dict | None, kind: str, limit: int) -> list[dict]:
+    """Chỉ lấy mục đang được tick (`selected`) theo kind; writer không tự đếm LSI."""
+    items = pack.get("items", []) if pack else []
+    picked = [
+        {"keyword": item["term"], "source": "competitor", "volume": None}
+        for item in items
+        if item.get("kind") == kind and item.get("selected")
+    ]
+    return picked[:limit]
+
+
+def build_keyword_set(article: dict, report: dict | None, suggestions: list[str], pack: dict | None) -> dict:
+    """Dựng bộ từ khóa: long-tail từ PAA, gợi ý tìm kiếm và từ khóa đối thủ; LSI và ngữ nghĩa từ pack đã tick."""
+    focus = _focus_words(article["focus_keyword"])
+    candidates: list[tuple[str, str, int | None]] = [
+        *((question, "paa", None) for question in article.get("questions", [])),
+        *((s, "suggest", None) for s in suggestions or []),
+        *((d["keyword"], "competitor", d.get("searchVolume")) for d in (report or {}).get("domainKeywords", [])),
+    ]
+    merged: dict[str, dict] = {}
+    for keyword, source, volume in candidates:
+        text = " ".join(keyword.split())
+        if not text or not _is_long_tail(text) or not _has_focus_word(text, focus):
+            continue
+        entry = merged.setdefault(_key(text), {"keyword": text, "volume": volume, "origins": []})
+        if source not in entry["origins"]:
+            entry["origins"].append(source)
+        if volume is not None and entry["volume"] is None:
+            entry["volume"] = volume
+    for entry in merged.values():
+        # Nhãn nguồn: đối thủ (có số liệu thật) trên paa trên suggest.
+        entry["source"] = next(s for s in ("competitor", "paa", "suggest") if s in entry["origins"])
+    # Xếp theo lượt tìm rồi theo số nguồn; thứ tự vào giữ nguyên cho các cụm bằng điểm.
+    long_tail = sorted(merged.values(), key=lambda e: (-(e["volume"] or 0), -len(e["origins"])))[:LONG_TAIL_LIMIT]
+    return {
+        "longTail": [{key: entry[key] for key in ("keyword", "source", "volume")} for entry in long_tail],
+        "lsi": _pack_items(pack, "lsi", LSI_LIMIT),
+        "semantic": _pack_items(pack, "semantic", SEMANTIC_LIMIT),
+    }

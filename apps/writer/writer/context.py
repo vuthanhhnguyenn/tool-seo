@@ -1,7 +1,7 @@
-"""The facts one article may use, and how they are put into prompts."""
+"""Dữ kiện một bài được dùng, và cách đưa chúng vào prompt."""
 
 from writer.be_client import BeClient
-from writer.sources import build_brief, build_sources
+from writer.sources import legacy_sources
 from writer.store import Store
 from writer.style import style_lines, style_of
 
@@ -19,6 +19,27 @@ def render_sources(sources: list[dict]) -> str:
     return "\n".join(f'<nguon id="{s["id"]}">\n{safe(s["text"])}\n</nguon>' for s in sources) or "(không có nguồn)"
 
 
+def render_reference(catalog: list[dict]) -> str:
+    """Catalog tham khảo (đặc tả §4): chỉ để tham khảo, không còn id để trích dẫn."""
+    if not catalog:
+        return "(không có sản phẩm tham khảo)"
+    return "\n\n".join(f"<san_pham>\n{safe(item['name'])}\n{safe(item['text'])}\n</san_pham>" for item in catalog)
+
+
+def render_facts(article: dict, company: dict) -> str:
+    """Dữ kiện mức 3 (đặc tả §4): facts người dùng nhập cho bài, cộng thông tin công ty."""
+    lines = []
+    facts = (article.get("facts") or "").strip()
+    if facts:
+        lines.append(f"Thông tin của Hupuna cho bài này:\n{facts}")
+    if company.get("brand"):
+        company_lines = [f"Thương hiệu: {company['brand']}"]
+        if company.get("contact"):
+            company_lines.append(f"Liên hệ: {company['contact']}")
+        lines.append("Thông tin công ty:\n" + "\n".join(company_lines))
+    return "\n\n".join(lines)
+
+
 def used_keywords(store: Store, article_id: int) -> list[dict]:
     return [
         {"keyword": a["focus_keyword"], "url": f"/writing/{a['id']}"}
@@ -28,10 +49,20 @@ def used_keywords(store: Store, article_id: int) -> list[dict]:
 
 
 def article_context(store: Store, be: BeClient, article: dict, locked: list[str]) -> tuple[list[dict], dict, dict]:
-    """Sources, outline brief and company information."""
+    """Nguồn và brief dạng cũ cho các vòng chưa sang brief v2 (viết song song, rà cả bài)."""
     company = be.company()
-    sources = build_sources(be.products(article["group_id"]), company)
-    brief = build_brief(article, company, used_keywords(store, article["id"]), locked)
+    sources = legacy_sources(be.products(article["group_id"]), company)
+    brief = {
+        "intent": article["intent"],
+        "pageType": article["page_type"],
+        "requiredIdeas": [],
+        "paa": article["questions"],
+        "secondaryKeywords": article["secondary"],
+        "competitorWordCounts": [],
+        "usedFocusKeywords": used_keywords(store, article["id"]),
+        "lockedHeadings": locked,
+        "hasContactChannel": bool(company.get("contact")),
+    }
     return sources, brief, company
 
 

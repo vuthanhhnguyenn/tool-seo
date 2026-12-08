@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -53,3 +55,72 @@ def test_sends_a_jwt_the_api_can_verify_when_a_secret_is_set():
     # Fixed clock: the token is deterministic for a given secret.
     assert sign_jwt("s" * 32, 0) == sign_jwt("s" * 32, 0)
     assert sign_jwt("s" * 32, 0).count(".") == 2
+
+
+def test_be_error_carries_the_status_code():
+    with pytest.raises(BeError) as raised:
+        client(lambda r: httpx.Response(418, text="x")).company()
+    assert raised.value.status == 418
+    with pytest.raises(BeError) as down:
+        def refused(request):
+            raise httpx.ConnectError("refused")
+
+        client(refused).company()
+    assert down.value.status is None
+
+
+def test_competitor_handoff_is_none_on_404_and_409_but_raises_otherwise():
+    def handler(request):
+        table = {"/competitors/runs/1/handoff": 200, "/competitors/runs/2/handoff": 409,
+                 "/competitors/runs/3/handoff": 404, "/competitors/runs/4/handoff": 500}
+        status = table[request.url.path]
+        return httpx.Response(status, json={"focusKeyword": "ok"} if status == 200 else {})
+
+    be = client(handler)
+    assert be.competitor_handoff(1) == {"focusKeyword": "ok"}
+    assert be.competitor_handoff(2) is None  # lượt chưa có so sánh hoặc insight
+    assert be.competitor_handoff(3) is None  # lượt bị xóa
+    with pytest.raises(BeError):
+        be.competitor_handoff(4)  # lỗi khác vẫn nổi lên để brief ghi dòng trạng thái
+
+
+def test_competitor_report_is_none_when_the_run_cannot_be_read():
+    def handler(request):
+        if request.url.path == "/competitors/runs/1/report":
+            return httpx.Response(200, json={"pages": []})
+        return httpx.Response(404, json={})
+
+    be = client(handler)
+    assert be.competitor_report(1) == {"pages": []}
+    assert be.competitor_report(9) is None
+
+
+def test_competitor_semantic_pack_needs_items():
+    def handler(request):
+        table = {
+            "/competitors/runs/1/semantic-keywords": httpx.Response(200, json={"runId": 1, "items": [], "model": None}),
+            "/competitors/runs/2/semantic-keywords": httpx.Response(200, json=None),
+            "/competitors/runs/3/semantic-keywords": httpx.Response(200, text=""),
+            "/competitors/runs/4/semantic-keywords": httpx.Response(500, text="x"),
+        }
+        return table[request.url.path]
+
+    be = client(handler)
+    assert be.competitor_semantic(1) == {"runId": 1, "items": [], "model": None}
+    assert be.competitor_semantic(2) is None  # null
+    assert be.competitor_semantic(3) is None  # thân rỗng
+    assert be.competitor_semantic(4) is None  # lỗi
+
+
+def test_suggest_passes_queries_through_and_fails_quietly():
+    def handler(request):
+        assert request.method == "POST" and request.url.path == "/search/suggest"
+        body = json.loads(request.content)
+        if body["queries"] == ["boom"]:
+            return httpx.Response(500, text="x")
+        return httpx.Response(200, json={"suggestions": ["giá thùng carton", "cách dán băng keo"]})
+
+    be = client(handler)
+    assert be.suggest(["thùng carton", "giá thùng carton"]) == ["giá thùng carton", "cách dán băng keo"]
+    assert be.suggest(["boom"]) == []  # gợi ý lỗi thì nhóm long-tail chỉ còn PAA và đối thủ
+    assert client(lambda r: httpx.Response(200, json={})).suggest(["x"]) == []
