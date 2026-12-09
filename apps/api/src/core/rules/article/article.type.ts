@@ -10,6 +10,7 @@ export type ArticleSection = {
 
 export type ArticleDraft = {
   title: string;
+  h1?: string;
   meta: string;
   slug: string;
   focusKeyword: string;

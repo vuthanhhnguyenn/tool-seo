@@ -28,6 +28,8 @@ const SectionSchema = z.object({
 
 export const ArticleDraftSchema = z.object({
   title: z.string().default(""),
+  /** On-page article H1 heading (separate from SEO title; falls back to `title` when omitted/empty). */
+  h1: z.string().optional(),
   meta: z.string().default(""),
   slug: z.string().default(""),
   focusKeyword: z.string().min(1),
