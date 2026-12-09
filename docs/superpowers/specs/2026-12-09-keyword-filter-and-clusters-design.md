@@ -92,3 +92,11 @@ Chọn A, kèm một thao tác "Xếp N từ chưa có cụm" cho từ thêm sau
 
 - Câu chữ prompt, nhãn và ghi chú, theo giọng hiện có.
 - Danh sách từ chung bỏ khi so tên sản phẩm (có thể dùng lại `INTENT_WORDS` hoặc danh sách tương tự đã có).
+
+## Đính chính sau khi chạy thật (2026-12-09)
+
+- Nguyên nhân 1 ở trên sai. "Tất cả sản phẩm" không phải toàn bộ catalog: đó là một danh mục của website (204 trên 291 sản phẩm), không chứa nhóm "Màng Pe" (nằm trong "Phụ kiện đóng hàng"). Đổi thứ tự dòng không giúp được.
+- Quy tắc đã làm (`apps/api/src/modules/keyword-research/scope.ts`): nhóm đã chọn không có sản phẩm nào gọi đúng tên từ gốc mà phần còn lại của catalog có, thì lọc và sinh biến thể theo cả catalog, kèm ghi chú trong lượt chạy.
+- Từ AI tự nghĩ và chưa thấy ai gõ luôn vào "Cần xem", kể cả khi "Lọc lại".
+- Kết quả trên lượt #20 (152 từ "màng pe"): giữ 112, cần xem 6, loại 34; mọi từ chưa loại đều có cụm; 14 cụm, không cụm nào một từ.
+
