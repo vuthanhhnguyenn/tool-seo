@@ -22,7 +22,10 @@ describe('differentSpec', () => {
   });
 });
 
-type Call = { task: string; vars: { tu_khoa: string; cum?: string } };
+type Call = {
+  task: string;
+  vars: { tu_khoa: string; cum?: string; cum_nhap: string };
+};
 const ids = (o: Call) =>
   o.vars.tu_khoa
     .split('\n')
@@ -38,8 +41,9 @@ const group = (memberIds: number[]) => ({
 /** First cluster id listed in the prompt of an assign call. */
 const firstCluster = (o: Call) => Number((o.vars.cum ?? '').split(':')[0]);
 
-/** Groups every word it is given, or leaves out `skip` ids; assigns into the first cluster. */
+/** Groups every word it is given, or leaves out `skip` ids; assigns into the first cluster; edits nothing. */
 function fakeAi(skip: (id: number) => boolean = () => false) {
+  let draft: ReturnType<typeof group>[] = [];
   return jest.fn((o: Call) => {
     if (o.task === 'cl-assign')
       return Promise.resolve({
@@ -48,10 +52,10 @@ function fakeAi(skip: (id: number) => boolean = () => false) {
           .map((id) => ({ id, clusterId: firstCluster(o) })),
         newGroups: [],
       });
-    return Promise.resolve({
-      groups: [group(ids(o).filter((id) => !skip(id)))],
-      unsure: [],
-    });
+    if (o.task === 'cl-refine')
+      return Promise.resolve({ analysis: 'Giữ nguyên.', groups: draft });
+    draft = [group(ids(o).filter((id) => !skip(id)))];
+    return Promise.resolve({ groups: draft, unsure: [] });
   });
 }
 
@@ -92,11 +96,17 @@ describe('GroupService.group', () => {
     const w = await world(160);
     const call = fakeAi();
     await new GroupService(w.repo, { call } as never).group(w.run);
-    const tasks = call.mock.calls.map((c) => [c[0].task, ids(c[0]).length]);
-    expect(tasks).toEqual([
-      ['cl-group', 150],
-      ['cl-assign', 10],
+    const tasks = call.mock.calls.map((c) => [
+      c[0].task,
+      c[0].task === 'cl-refine' ? 0 : ids(c[0]).length,
     ]);
+    expect(tasks.map((t) => t[0])).toEqual([
+      'cl-group',
+      'cl-refine',
+      'cl-assign',
+    ]);
+    expect(tasks[0][1]).toBe(150);
+    expect(tasks[2][1]).toBe(10);
     expect(await clustered(w)).toBe(160);
   });
 
@@ -144,6 +154,80 @@ describe('GroupService.group', () => {
     expect(await clustered(w)).toBe(3);
     const keywords = await w.repo.keywords(w.run);
     expect(keywords[1].clusterId.ai).toBe(clusters[0].id);
+  });
+
+  it('lets the AI editor merge clusters and notes its analysis', async () => {
+    const w = await world(4);
+    const call = jest.fn((o: Call) => {
+      if (o.task === 'cl-refine') {
+        const all = o.vars.cum_nhap
+          .split('\n')
+          .filter((l) => /^\d+:/.test(l))
+          .map((l) => Number(l.split(':')[0]));
+        return Promise.resolve({
+          analysis: 'Hai cụm nháp trả lời cùng một bài nên gộp.',
+          groups: [group(all)],
+        });
+      }
+      const [a, b, c, d] = ids(o);
+      return Promise.resolve({
+        groups: [group([a, b]), group([c, d])],
+        unsure: [],
+      });
+    });
+    await new GroupService(w.repo, { call } as never).group(w.run);
+    expect(await w.repo.clusters(w.run)).toHaveLength(1);
+    expect(await clustered(w)).toBe(4);
+    expect(await notes(w)).toContain('Hai cụm nháp trả lời cùng một bài');
+  });
+
+  it('keeps the draft when the editor fails or loses words', async () => {
+    const lossy = await world(4);
+    const call = jest.fn((o: Call) =>
+      o.task === 'cl-refine'
+        ? Promise.resolve({ analysis: '', groups: [] })
+        : Promise.resolve({ groups: [group(ids(o))], unsure: [] }),
+    );
+    await new GroupService(lossy.repo, { call } as never).group(lossy.run);
+    expect(await clustered(lossy)).toBe(4);
+    expect(await notes(lossy)).toContain('dùng bản nháp');
+
+    const broken = await world(4);
+    const fails = jest.fn((o: Call) =>
+      o.task === 'cl-refine'
+        ? Promise.reject(new Error('AI hỏng'))
+        : Promise.resolve({ groups: [group(ids(o))], unsure: [] }),
+    );
+    await new GroupService(broken.repo, { call: fails } as never).group(
+      broken.run,
+    );
+    expect(await clustered(broken)).toBe(4);
+    expect(await notes(broken)).toContain('dùng bản nháp');
+  });
+
+  it('places words the editor left out and ignores unknown or repeated ids', async () => {
+    const w = await world(4);
+    const call = jest.fn((o: Call) => {
+      if (o.task === 'cl-refine') {
+        const all = o.vars.cum_nhap
+          .split('\n')
+          .filter((l) => /^\d+:/.test(l))
+          .map((l) => Number(l.split(':')[0]));
+        return Promise.resolve({
+          analysis: 'Bỏ sót một từ.',
+          groups: [group([...all.slice(0, 3), 99999, all[0]])],
+        });
+      }
+      if (o.task === 'cl-assign')
+        return Promise.resolve({
+          placed: ids(o).map((id) => ({ id, clusterId: firstCluster(o) })),
+          newGroups: [],
+        });
+      return Promise.resolve({ groups: [group(ids(o))], unsure: [] });
+    });
+    await new GroupService(w.repo, { call } as never).group(w.run);
+    expect(await clustered(w)).toBe(4);
+    expect(await w.repo.clusters(w.run)).toHaveLength(1);
   });
 
   it('a failed grouping leaves no clusters and a note', async () => {

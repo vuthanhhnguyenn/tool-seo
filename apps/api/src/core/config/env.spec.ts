@@ -20,6 +20,7 @@ describe('loadEnv', () => {
       OPENCODE_API_KEY: '',
       OPENCODE_BASE_URL: 'https://opencode.ai/zen/go/v1',
       OPENCODE_MODEL_REASONING: 'claude-haiku-5-5',
+      OPENCODE_MODEL_PLAN: 'qwen3.8-max',
       OPENCODE_MODEL_TEXT: 'deepseek-v4.1-flash',
       CLAUDE_API: '',
       CLAUDE_BASE_URL: 'https://hhtechapi.com',

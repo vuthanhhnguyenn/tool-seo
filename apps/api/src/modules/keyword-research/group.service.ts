@@ -26,6 +26,12 @@ const answer = z.object({
   groups: z.array(groupShape),
   unsure: z.array(z.number()),
 });
+const refined = z.object({
+  analysis: z.string().default(''),
+  groups: z.array(groupShape),
+});
+/** The editor's plan counts when it covers at least this share of the words. */
+const MIN_COVERAGE = 0.8;
 const placement = z.object({
   placed: z.array(z.object({ id: z.number(), clusterId: z.number() })),
   newGroups: z.array(groupShape),
@@ -36,7 +42,17 @@ const cfg = loadRuleConfig();
 const wantsCluster = (k: KeywordRow) => effective(k.status) !== 'drop';
 const line = (k: KeywordRow) =>
   `${k.id}: ${k.text}${k.volume === null ? '' : ` (${k.volume})`}`;
+const NL_ = String.fromCharCode(10);
 const seconds = (since: number) => Math.floor((Date.now() - since) / 1000);
+
+/** A cluster the AI proposed, with the words it holds. */
+type Plan = {
+  headId: number;
+  name: string;
+  intent: Intent | null;
+  reason: string;
+  members: KeywordRow[];
+};
 
 @Injectable()
 export class GroupService {
@@ -75,7 +91,7 @@ export class GroupService {
     const ask = async (errors: string): Promise<GroupInput> => {
       const out = await this.ai.call({
         task: 'cl-group',
-        tier: 'cluster',
+        tier: 'plan',
         promptFile: 'keyword-research/cl-group.md',
         vars: {
           tu_khoa: first.map(line).join('\n'),
@@ -118,9 +134,13 @@ export class GroupService {
       });
       if (groups.length === 0)
         throw new Error('AI không trả về cụm nào dùng được');
+      await this.repo.progress(runId, 78, 'AI đang biên tập cụm');
+      const plan = (await this.edit(runId, groups, first)) ?? groups;
+      grouped.clear();
+      for (const g of plan) for (const m of g.members) grouped.add(m.id);
       await clear();
       const unsure = new Set(output.unsure);
-      for (const g of groups) await this.addGroup(runId, g, g.members, unsure);
+      for (const g of plan) await this.addGroup(runId, g, g.members, unsure);
       await this.place(
         runId,
         wanted.filter((k) => !grouped.has(k.id)),
@@ -136,6 +156,72 @@ export class GroupService {
       runId,
       `Thời gian: gom cụm ${seconds(startedAt)} giây`,
     );
+  }
+
+  /**
+   * A second AI pass reads the whole draft as an SEO editor: merges clusters that one
+   * article would cover, moves misplaced words, fixes intents. Null keeps the draft.
+   */
+  private async edit(
+    runId: number,
+    draft: Plan[],
+    words: KeywordRow[],
+  ): Promise<Plan[] | null> {
+    const inDraft = new Set(draft.flatMap((g) => g.members.map((m) => m.id)));
+    const blocks = draft.map(
+      (g) =>
+        `## ${g.name} (${g.intent ?? ''})` +
+        NL_ +
+        g.members.map(line).join(NL_),
+    );
+    const loose = words.filter((k) => !inDraft.has(k.id));
+    if (loose.length)
+      blocks.push('## Chưa xếp' + NL_ + loose.map(line).join(NL_));
+    try {
+      const out = await this.ai.call({
+        task: 'cl-refine',
+        tier: 'plan',
+        promptFile: 'keyword-research/cl-refine.md',
+        vars: { cum_nhap: blocks.join(NL_ + NL_) },
+        schema: refined,
+        temperature: 0.2,
+        maxOutputTokens: 12_000,
+        timeoutMs: 180_000,
+      });
+      const byId = new Map(words.map((k) => [k.id, k]));
+      const taken = new Set<number>();
+      const plan = out.groups.flatMap((g): Plan[] => {
+        // A word stays in the first cluster that lists it; unknown ids are ignored.
+        const members: KeywordRow[] = [];
+        for (const id of g.memberIds) {
+          const k = byId.get(id);
+          if (k && !taken.has(id)) {
+            taken.add(id);
+            members.push(k);
+          }
+        }
+        if (members.length === 0) return [];
+        const intent = IntentSchema.safeParse(g.intent);
+        return [{ ...g, intent: intent.success ? intent.data : null, members }];
+      });
+      if (taken.size < words.length * MIN_COVERAGE) {
+        await this.repo.note(
+          runId,
+          'AI biên tập cụm làm mất nhiều từ, dùng bản nháp',
+        );
+        return null;
+      }
+      if (out.analysis.trim())
+        await this.repo.note(
+          runId,
+          `Phân tích gom cụm: ${out.analysis.trim().slice(0, 1500)}`,
+        );
+      return plan;
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      await this.repo.note(runId, `AI biên tập cụm lỗi, dùng bản nháp: ${why}`);
+      return null;
+    }
   }
 
   /** Puts words that have no cluster into one, without touching what exists. */
@@ -196,7 +282,7 @@ export class GroupService {
         const text = new Map(keywords.map((k) => [k.id, k.text]));
         const out = await this.ai.call({
           task: 'cl-assign',
-          tier: 'cluster',
+          tier: 'plan',
           promptFile: 'keyword-research/cl-assign.md',
           vars: {
             cum:

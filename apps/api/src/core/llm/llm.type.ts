@@ -1,5 +1,5 @@
-/** cluster and judge: a stronger model for grouping keywords and for scoring rules. */
-export type ModelTier = 'write' | 'lite' | 'cluster' | 'judge';
+/** cluster and judge: a stronger model for filtering keywords and for scoring rules; plan: the strongest, for grouping keywords into articles. */
+export type ModelTier = 'write' | 'lite' | 'cluster' | 'judge' | 'plan';
 
 export type LlmRequest = {
   tier: ModelTier;

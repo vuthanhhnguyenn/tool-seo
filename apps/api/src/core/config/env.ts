@@ -36,6 +36,8 @@ const envSchema = z
     OPENCODE_BASE_URL: z.string().default('https://opencode.ai/zen/go/v1'),
     // cluster and judge tiers: few calls that need judgement.
     OPENCODE_MODEL_REASONING: z.string().default('claude-haiku-5-5'),
+    // plan tier: groups and edits the keyword clusters, thinking off.
+    OPENCODE_MODEL_PLAN: z.string().default('qwen3.8-max'),
     // lite and write tiers: many simple calls, run with thinking off.
     OPENCODE_MODEL_TEXT: z.string().default('deepseek-v4.1-flash'),
     CLAUDE_API: z.string().default(''),
