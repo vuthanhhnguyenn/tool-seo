@@ -9,7 +9,7 @@ import { ResearchRepo } from './research.repo';
 
 export type ResearchJob = {
   runId: number;
-  step: 'collect' | 'filter' | 'cluster' | 'locations';
+  step: 'collect' | 'filter' | 'cluster' | 'assign' | 'locations';
 };
 
 @Processor(RESEARCH_QUEUE)
@@ -38,7 +38,8 @@ export class ResearchProcessor extends WorkerHost {
       } else if (data.step === 'locations') {
         await this.locator.gather(data.runId, (p) => job.updateProgress(p));
       } else {
-        await this.grouper.group(data.runId);
+        if (data.step === 'assign') await this.grouper.assign(data.runId);
+        else await this.grouper.group(data.runId);
         await this.repo.progress(data.runId, 100, 'Đã gom cụm');
         await this.repo.setStatus(data.runId, 'done');
       }

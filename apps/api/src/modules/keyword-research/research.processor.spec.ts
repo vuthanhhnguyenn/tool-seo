@@ -73,3 +73,21 @@ describe('ResearchProcessor cluster step', () => {
     expect(repo.setStatus).toHaveBeenCalledWith(7, 'done');
   });
 });
+
+describe('ResearchProcessor assign step', () => {
+  it('places loose words without regrouping and ends the run as done', async () => {
+    const repo = { setStatus: jest.fn(), progress: jest.fn() };
+    const grouper = { group: jest.fn(), assign: jest.fn() };
+    const processor = new ResearchProcessor(
+      repo as never,
+      {} as never,
+      {} as never,
+      grouper as never,
+      {} as never,
+    );
+    await processor.process(job({ runId: 7, step: 'assign' }));
+    expect(grouper.assign).toHaveBeenCalledWith(7);
+    expect(grouper.group).not.toHaveBeenCalled();
+    expect(repo.setStatus).toHaveBeenCalledWith(7, 'done');
+  });
+});

@@ -163,6 +163,14 @@ export class ResearchService {
     );
   }
 
+  async prepareAssign(runId: number): Promise<void> {
+    const { run } = await this.detail(runId);
+    if (!['done', 'failed'].includes(run.status))
+      throw new BadRequestException('Lượt chạy đang bận');
+    await this.repo.resetProgress(runId);
+    await this.repo.setStatus(runId, 'clustering');
+  }
+
   /** Clears what the step will write again. Needs confirm when user edits would be lost. */
   async prepareRerun(
     runId: number,
