@@ -3,7 +3,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DropReasonSchema } from '@seo/shared';
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
-import { descendants } from '../../core/catalog/woo';
 import { AiCallService } from '../../core/llm/ai-call.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runWithFixes } from '../../core/rules/engine/fix-loop';
@@ -14,6 +13,7 @@ import {
 } from './rules/filter.rules';
 import { type CatalogReaderPort, productFacts } from './collect.service';
 import { INTENT_WORDS } from './rules/expand.rules';
+import { runScope } from './scope';
 import { GroupService } from './group.service';
 import { mapLimit } from '../../core/search/pool';
 import { newProductFlag, normKey } from './keyword';
@@ -121,10 +121,14 @@ export class FilterService {
       else todo.push(k);
     }
 
-    const all = this.catalog.groups();
-    const ids = descendants(all, run.groupId);
-    const groups = all.filter((g) => ids.includes(g.id));
-    const facts = seedFacts(this.catalog.products(run.groupId), run.seeds)
+    const scope = runScope(this.catalog, run.groupId, run.seeds);
+    const groups = scope.groups;
+    if (scope.widened && todo.length)
+      await this.repo.note(
+        runId,
+        'Nhóm đã chọn không có sản phẩm khớp từ gốc, AI xét theo cả danh mục',
+      );
+    const facts = seedFacts(scope.products, run.seeds)
       .slice(0, MAX_FACTS)
       .join('\n');
 
@@ -228,8 +232,10 @@ export class FilterService {
       const unsure = !run.auto && v.unsure;
       // A seed was typed by the user, so only the user may drop it.
       const droppedSeed = k.source === 'seed' && !v.keep;
+      // Invented by the AI and typed by nobody: only the user may keep it.
+      const unseen = k.source === 'ai' && k.seenIn.length === 0;
       const status =
-        unsure || droppedSeed ? 'review' : v.keep ? 'keep' : 'drop';
+        unsure || droppedSeed || unseen ? 'review' : v.keep ? 'keep' : 'drop';
       await this.repo.updateKeyword(k.id, {
         status: aiValue(status, v.reason),
         groupId: aiValue(v.groupId, v.reason),

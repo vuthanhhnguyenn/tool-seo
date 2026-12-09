@@ -9,6 +9,7 @@ import { runWithFixes } from '../../core/rules/engine/fix-loop';
 import { runRules } from '../../core/rules/engine/runner';
 import { type ExpandInput, expandRules, onTopic } from './rules/expand.rules';
 import { preflightRules } from './rules/preflight.rules';
+import { runScope } from './scope';
 import { dedupe, newProductFlag, normKey } from './keyword';
 import { aiValue, ResearchRepo } from './research.repo';
 import { mapLimit } from '../../core/search/pool';
@@ -222,7 +223,7 @@ export class CollectService {
     const startedAt = Date.now();
     const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
-    const products = this.catalog.products(run.groupId);
+    const { products } = runScope(this.catalog, run.groupId, run.seeds);
     const company = this.catalog.company();
 
     const pre = await runRules(

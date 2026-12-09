@@ -2,6 +2,7 @@ import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runRules } from '../../core/rules/engine/runner';
 import { type FilterInput, filterRules } from './rules/filter.rules';
 import { FilterService, seedFacts } from './filter.service';
+import { runScope } from './scope';
 import { fakeCatalog, memoryRepo } from './testing';
 
 const cfg = loadRuleConfig();
@@ -100,7 +101,7 @@ describe('FilterService', () => {
     );
     await repo.addKeywords(
       run,
-      texts.map((text) => ({ text, source: 'ai' as const })),
+      texts.map((text) => ({ text, source: 'suggest' as const })),
     );
     return {
       repo,
@@ -177,6 +178,16 @@ describe('FilterService', () => {
       .split('\n')
       .map((l) => l.split(': ')[1]);
     expect(sent).toEqual(['băng keo', 'màng pe đen', 'màng pe xanh']);
+  });
+
+  it('leaves words the AI invented and nobody typed to the user', async () => {
+    const m = await make(answerAll(), ['a', 'b']);
+    const [a, b] = await m.repo.keywords(m.run);
+    await m.repo.updateKeyword(a.id, { source: 'ai' });
+    await m.repo.updateKeyword(b.id, { source: 'ai', seenIn: ['google'] });
+    await m.service.filter(m.run);
+    expect(await states(m)).toEqual(['review', 'keep']);
+    expect((await m.repo.keyword(a.id))!.suggestion).toBe('keep');
   });
 
   it('never drops a seed on its own', async () => {
@@ -279,5 +290,45 @@ describe('seedFacts', () => {
     expect(
       seedFacts([product('Hộp in opera'), product('Màng PE')], ['pe'])[0],
     ).toBe('Màng PE');
+  });
+});
+
+describe('runScope', () => {
+  const product = (name: string, group: number) => ({
+    id: group,
+    name,
+    url: 'u',
+    groupIds: [group],
+    attributes: [],
+    description: '',
+  });
+  const everything = [
+    product('Hộp carton', 16),
+    product('Màng PE khổ 50cm', 38),
+  ];
+  const catalog = {
+    groups: () => [
+      { id: 16, parentId: 0, name: 'Tất cả sản phẩm', count: 1 },
+      { id: 38, parentId: 394, name: 'Màng Pe', count: 1 },
+    ],
+    products: (id?: number) =>
+      id === undefined
+        ? everything
+        : everything.filter((p) => p.groupIds.includes(id)),
+    company: fakeCatalog().company,
+  };
+
+  it('looks at the whole catalog when the chosen group sells nothing the seed names', () => {
+    const scope = runScope(catalog, 16, ['giá màng pe']);
+    expect(scope.widened).toBe(true);
+    expect(scope.products).toHaveLength(2);
+    expect(scope.groups.map((g) => g.id)).toEqual([16, 38]);
+  });
+
+  it('keeps the chosen group when it sells the product, or when nothing does', () => {
+    expect(runScope(catalog, 38, ['màng pe']).widened).toBe(false);
+    expect(runScope(catalog, 16, ['xốp nổ']).groups.map((g) => g.id)).toEqual([
+      16,
+    ]);
   });
 });
