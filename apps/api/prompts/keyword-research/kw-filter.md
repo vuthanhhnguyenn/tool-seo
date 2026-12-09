@@ -25,4 +25,5 @@ Trả "verdicts", mỗi id đầu vào đúng một mục:
 - Loại với lý do y_dinh_khong_phuc_vu khi từ dài, gượng, khó có người thật gõ.
 - "confidence": 0 đến 1, mức bạn chắc chắn về quyết định.
 - "unsure": true chỉ khi bạn không biết từ này có nói về loại hàng của các nhóm sản phẩm trên hay không. Từ về loại hàng đó (kể cả quy cách, màu, ứng dụng, giá, chỗ mua, câu hỏi kiến thức) là giữ, "unsure": false, dù quy cách không có trong danh sách sản phẩm.
+- "spelling": nếu từ khóa viết sai chính tả hoặc thiếu dấu tiếng Việt, ghi cách viết đúng của chính từ đó (cùng nghĩa, giữ nguyên con số, không đổi vật liệu hay sản phẩm; ví dụ "màng pe da nang" → "màng pe đà nẵng"). Viết đúng rồi thì để chuỗi rỗng. Tên riêng, từ viết tắt, tiếng Anh không phải lỗi. Từ sai chính tả vẫn chấm "keep" theo nhu cầu của nó.
 - "reason": tối đa 2 câu, nêu nhóm hàng, sản phẩm hoặc chi tiết cụ thể làm căn cứ. Cấm trả lời chung chung như "vì phù hợp".

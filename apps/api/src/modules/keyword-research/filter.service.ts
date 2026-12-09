@@ -16,7 +16,7 @@ import { INTENT_WORDS } from './rules/expand.rules';
 import { runScope } from './scope';
 import { GroupService } from './group.service';
 import { mapLimit } from '../../core/search/pool';
-import { newProductFlag, normKey } from './keyword';
+import { newProductFlag, normKey, spellingFix } from './keyword';
 import {
   aiValue,
   type KeywordRow,
@@ -38,11 +38,14 @@ const answer = z.object({
       confidence: z.number(),
       /** Only when the AI cannot tell whether the word is about a product the company sells. */
       unsure: z.boolean().default(false),
+      /** The right way to write a misspelt or unmarked keyword; empty when it is fine. */
+      spelling: z.string().default(''),
       reason: z.string(),
     }),
   ),
 });
 const cfg = loadRuleConfig();
+type Fix = { id: number; to: string };
 
 type Product = ReturnType<CatalogReaderPort['products']>[number];
 
@@ -121,13 +124,8 @@ export class FilterService {
       else todo.push(k);
     }
 
-    const scope = runScope(this.catalog, run.groupId, run.seeds);
+    const scope = runScope(this.catalog, run.groupId);
     const groups = scope.groups;
-    if (scope.widened && todo.length)
-      await this.repo.note(
-        runId,
-        'Nhóm đã chọn không có sản phẩm khớp từ gốc, AI xét theo cả danh mục',
-      );
     const facts = seedFacts(scope.products, run.seeds)
       .slice(0, MAX_FACTS)
       .join('\n');
@@ -139,10 +137,12 @@ export class FilterService {
       (_, i) => todo.slice(i * BATCH, (i + 1) * BATCH),
     );
     let finished = 0;
+    // Applied after every batch, so two of them cannot create the same word.
+    const fixes: Fix[] = [];
     await this.repo.progress(runId, 45, `AI đang lọc ${todo.length} từ`);
     await mapLimit(batches, 4, async (batch) => {
       try {
-        await this.judgeBatch(runId, run, batch, groups, facts);
+        await this.judgeBatch(runId, run, batch, groups, facts, fixes);
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
         await this.hold(runId, batch, why);
@@ -154,6 +154,7 @@ export class FilterService {
         `AI đang lọc, xong ${finished}/${batches.length} lô`,
       );
     });
+    await this.applySpelling(runId, fixes);
     await this.repo.note(
       runId,
       `Thời gian: lọc ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
@@ -179,6 +180,7 @@ export class FilterService {
     batch: KeywordRow[],
     groups: { id: number; name: string }[],
     facts: string,
+    fixes: Fix[],
   ): Promise<void> {
     const base: FilterInput = {
       inputIds: batch.map((k) => k.id),
@@ -243,6 +245,52 @@ export class FilterService {
         confidence: v.confidence,
         reason: v.reason,
         suggestion: v.keep ? 'keep' : 'drop',
+      });
+      const to = spellingFix(k.text, v.spelling ?? '');
+      // The user typed the seed, so its spelling stays.
+      if (
+        to &&
+        k.source !== 'seed' &&
+        (v.keep || v.dropReason === 'sai_chinh_ta')
+      )
+        fixes.push({ id: k.id, to });
+    }
+  }
+
+  /** A misspelt word gives way to the right one: dropped if that is listed, rewritten if not. */
+  private async applySpelling(runId: number, fixes: Fix[]): Promise<void> {
+    for (const { id, to } of fixes) {
+      const all = await this.repo.keywords(runId);
+      const k = all.find((x) => x.id === id);
+      if (!k) continue;
+      const twin = all.find(
+        (x) => x.id !== id && normKey(x.text) === normKey(to),
+      );
+      if (twin) {
+        const reason = `Sai chính tả, bản đúng: "${to}"`;
+        await this.repo.updateKeyword(id, {
+          status: aiValue('drop', reason),
+          dropReason: 'sai_chinh_ta',
+          suggestion: 'drop',
+          reason,
+        });
+        if (twin.volume === null && k.volume !== null)
+          await this.repo.updateKeyword(twin.id, { volume: k.volume });
+        continue;
+      }
+      const reason = `Đã sửa chính tả từ "${k.text}". ${k.reason ?? ''}`.trim();
+      // Dropped only for its spelling: the corrected word is wanted.
+      const revived = k.dropReason === 'sai_chinh_ta';
+      await this.repo.updateKeyword(id, {
+        text: to,
+        reason,
+        ...(revived
+          ? {
+              status: aiValue('keep' as const, reason),
+              dropReason: null,
+              suggestion: 'keep' as const,
+            }
+          : {}),
       });
     }
   }

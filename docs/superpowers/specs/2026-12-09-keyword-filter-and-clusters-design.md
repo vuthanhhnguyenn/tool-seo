@@ -100,3 +100,14 @@ Chọn A, kèm một thao tác "Xếp N từ chưa có cụm" cho từ thêm sau
 - Từ AI tự nghĩ và chưa thấy ai gõ luôn vào "Cần xem", kể cả khi "Lọc lại".
 - Kết quả trên lượt #20 (152 từ "màng pe"): giữ 112, cần xem 6, loại 34; mọi từ chưa loại đều có cụm; 14 cụm, không cụm nào một từ.
 
+## Bổ sung 2026-12-09 (người dùng duyệt)
+
+Thay quy tắc "mở rộng khi không khớp tên" ở trên, vì nó sai với "băng dính", "băng keo", "xốp nổ".
+
+- Danh mục "Tất cả sản phẩm" của website được hiểu là **toàn bộ catalog** (mọi nhóm, mọi sản phẩm), kể cả với lượt chạy cũ. Nhóm khác thì chỉ xét nhóm đó và nhóm con. Giao diện nghiên cứu hiện là "Toàn bộ catalog" và chọn sẵn.
+- **Sai chính tả, thiếu dấu:**
+  - Hai bản chỉ khác dấu gộp làm một, giữ bản đủ dấu hơn dù về sau (trừ từ gốc).
+  - AI lọc trả thêm `spelling` (cách viết đúng). Code chỉ nhận sửa nhỏ: cùng con số, khác dấu, khoảng trắng hoặc tối đa 2 chữ cái, không viết lại cả cụm.
+  - Bản đúng đã có trong danh sách thì loại bản sai (lý do `sai_chinh_ta`, chuyển lượt tìm sang bản đúng nếu bản đúng chưa có số). Chưa có thì sửa tại chỗ, lý do ghi lại chữ cũ.
+  - Không sửa từ gốc người dùng nhập.
+

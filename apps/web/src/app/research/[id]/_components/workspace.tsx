@@ -1,6 +1,6 @@
 "use client"; // clusters on the left, the words of the chosen one on the right
 
-import { CompetitorRunsResponseSchema, effective, isEdited, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
+import { CompetitorRunsResponseSchema, effective, isEdited, isWholeCatalog, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
 import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
@@ -23,6 +23,7 @@ const SIDE: [View, string][] = [
 
 /** The run group and every group below it. */
 function subGroups(groups: ProductGroupDto[], root: number) {
+  if (groups.some((g) => g.id === root && isWholeCatalog(g.name))) return groups;
   const ids = [root];
   for (let i = 0; i < ids.length; i++)
     for (const g of groups) if (g.parentId === ids[i] && !ids.includes(g.id)) ids.push(g.id);

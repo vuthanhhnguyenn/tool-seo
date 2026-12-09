@@ -2,7 +2,7 @@ import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runRules } from '../../core/rules/engine/runner';
 import { type ExpandInput, expandRules } from './rules/expand.rules';
 import { CollectService } from './collect.service';
-import { dedupe, normKey } from './keyword';
+import { addsMarks, dedupe, normKey } from './keyword';
 import { fakeCatalog, memoryRepo } from './testing';
 
 const cfg = loadRuleConfig();
@@ -300,5 +300,38 @@ describe('CollectService with Keyword Tool ideas', () => {
     );
     expect(words).toHaveLength(1);
     expect(notes).toContain('limit reached');
+  });
+});
+
+describe('spelling with marks', () => {
+  it('knows when one spelling is the other with more marks', () => {
+    expect(addsMarks('màng pe đà nẵng', 'màng pe da nang')).toBe(true);
+    expect(addsMarks('màng pe da nang', 'màng pe đà nẵng')).toBe(false);
+    expect(addsMarks('mua ở đầu', 'mua ở đâu')).toBe(false);
+    expect(addsMarks('màng pe', 'màng pe')).toBe(false);
+  });
+
+  it('keeps the marked spelling even when the unmarked one came first', async () => {
+    const { repo } = await memoryRepo();
+    const call = jest.fn().mockResolvedValue({ variants: [] });
+    const query = jest.fn((q: string) =>
+      Promise.resolve({
+        google: q === 'thùng carton' ? ['thùng carton da nang'] : [],
+        ddg: q === 'thùng carton' ? ['thùng carton đà nẵng'] : [],
+      }),
+    );
+    const service = new CollectService(
+      repo,
+      fakeCatalog(),
+      { call } as never,
+      null,
+      { query },
+    );
+    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
+    await service.collect(run);
+    expect((await repo.keywords(run)).map((k) => k.text)).toEqual([
+      'thùng carton',
+      'thùng carton đà nẵng',
+    ]);
   });
 });

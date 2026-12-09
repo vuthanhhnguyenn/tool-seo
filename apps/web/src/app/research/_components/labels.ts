@@ -38,4 +38,5 @@ export const DROP: Record<DropReason, string> = {
   trung_bien_the: "Trùng biến thể",
   luot_tim_thap: "Lượt tìm thấp",
   y_dinh_khong_phuc_vu: "Ý định không phục vụ",
+  sai_chinh_ta: "Sai chính tả",
 };

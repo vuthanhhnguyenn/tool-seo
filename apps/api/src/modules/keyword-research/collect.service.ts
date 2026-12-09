@@ -10,7 +10,7 @@ import { runRules } from '../../core/rules/engine/runner';
 import { type ExpandInput, expandRules, onTopic } from './rules/expand.rules';
 import { preflightRules } from './rules/preflight.rules';
 import { runScope } from './scope';
-import { dedupe, newProductFlag, normKey } from './keyword';
+import { addsMarks, dedupe, newProductFlag, normKey } from './keyword';
 import { aiValue, ResearchRepo } from './research.repo';
 import { mapLimit } from '../../core/search/pool';
 import type {
@@ -81,7 +81,12 @@ export class CollectService {
         total += ideas.length;
         for (const idea of ideas) {
           const key = normKey(idea.text);
-          if (!found.has(key) && onTopic(idea.text, seeds.join(',')))
+          const held = found.get(key);
+          if (
+            held
+              ? addsMarks(idea.text, held.text)
+              : onTopic(idea.text, seeds.join(','))
+          )
             found.set(key, idea);
         }
       } catch (error) {
@@ -126,8 +131,10 @@ export class CollectService {
           if (!text) continue;
           const key = normKey(text);
           const held = found.get(key);
-          if (held) held.seen.add(source);
-          else if (found.size < MAX_SUGGESTIONS)
+          if (held) {
+            held.seen.add(source);
+            if (addsMarks(text, held.text)) held.text = text;
+          } else if (found.size < MAX_SUGGESTIONS)
             found.set(key, { text, seen: new Set([source]) });
         }
     return [...found.values()].map((f) => ({
@@ -223,7 +230,7 @@ export class CollectService {
     const startedAt = Date.now();
     const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
-    const { products } = runScope(this.catalog, run.groupId, run.seeds);
+    const { products, whole } = runScope(this.catalog, run.groupId);
     const company = this.catalog.company();
 
     const pre = await runRules(
@@ -251,9 +258,15 @@ export class CollectService {
       }[],
     ) => {
       saving = saving.then(async () => {
-        const known = new Set(
-          (await this.repo.keywords(runId)).map((k) => normKey(k.text)),
+        const known = new Map(
+          (await this.repo.keywords(runId)).map((k) => [normKey(k.text), k]),
         );
+        // A later source may spell a held word with its marks.
+        for (const item of items) {
+          const held = known.get(normKey(item.text));
+          if (held && held.source !== 'seed' && addsMarks(item.text, held.text))
+            await this.repo.updateKeyword(held.id, { text: item.text });
+        }
         await this.repo.addKeywords(
           runId,
           items.filter((item) => !known.has(normKey(item.text))),
@@ -337,7 +350,7 @@ export class CollectService {
       if (unseenKeys.has(normKey(k.text)))
         await this.repo.updateKeyword(k.id, {
           status: aiValue('review', NOT_SEEN),
-          groupId: aiValue<number | null>(run.groupId),
+          groupId: aiValue<number | null>(whole ? null : run.groupId),
           reason: NOT_SEEN,
         });
     }

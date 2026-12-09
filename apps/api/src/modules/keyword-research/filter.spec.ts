@@ -190,6 +190,56 @@ describe('FilterService', () => {
     expect((await m.repo.keyword(a.id))!.suggestion).toBe('keep');
   });
 
+  const spelling = (fixes: Record<string, string>) =>
+    jest.fn((o: Opts) =>
+      Promise.resolve({
+        verdicts: o.vars.tu_khoa.split('\n').map((line) => {
+          const [id, text] = line.split(': ');
+          return verdict(Number(id), { spelling: fixes[text] ?? '' });
+        }),
+      }),
+    );
+  const rows = async (m: Awaited<ReturnType<typeof make>>) =>
+    (await m.repo.keywords(m.run)).map((k) => [
+      k.text,
+      k.status.ai,
+      k.dropReason,
+    ]);
+
+  it('rewrites a misspelt word, or drops it when the right form is already there', async () => {
+    const m = await make(
+      spelling({
+        'màng pe da nang': 'màng pe đà nẵng',
+        'màng pe đổ be tông': 'màng pe đổ bê tông',
+      }),
+      ['màng pe da nang', 'màng pe đổ be tông', 'màng pe đổ bê tông'],
+    );
+    await m.service.filter(m.run);
+    expect(await rows(m)).toEqual([
+      ['màng pe đà nẵng', 'keep', null],
+      ['màng pe đổ be tông', 'drop', 'sai_chinh_ta'],
+      ['màng pe đổ bê tông', 'keep', null],
+    ]);
+    const [renamed, wrong] = await m.repo.keywords(m.run);
+    expect(renamed.reason).toContain('màng pe da nang');
+    expect(wrong.reason).toContain('màng pe đổ bê tông');
+  });
+
+  it('ignores a correction that changes a number or rewrites the word', async () => {
+    const m = await make(
+      spelling({
+        'thùng 3 lớp': 'thùng 5 lớp',
+        'băng keo trong': 'màng bọc thực phẩm',
+      }),
+      ['thùng 3 lớp', 'băng keo trong'],
+    );
+    await m.service.filter(m.run);
+    expect((await rows(m)).map((r) => r[0])).toEqual([
+      'thùng 3 lớp',
+      'băng keo trong',
+    ]);
+  });
+
   it('never drops a seed on its own', async () => {
     const call = answerAll(() => ({
       keep: false,
@@ -302,10 +352,7 @@ describe('runScope', () => {
     attributes: [],
     description: '',
   });
-  const everything = [
-    product('Hộp carton', 16),
-    product('Màng PE khổ 50cm', 38),
-  ];
+  const everything = [product('Hộp carton', 16), product('Màng PE', 38)];
   const catalog = {
     groups: () => [
       { id: 16, parentId: 0, name: 'Tất cả sản phẩm', count: 1 },
@@ -318,17 +365,17 @@ describe('runScope', () => {
     company: fakeCatalog().company,
   };
 
-  it('looks at the whole catalog when the chosen group sells nothing the seed names', () => {
-    const scope = runScope(catalog, 16, ['giá màng pe']);
-    expect(scope.widened).toBe(true);
+  it('reads the site category "Tất cả sản phẩm" as the whole catalog', () => {
+    const scope = runScope(catalog, 16);
+    expect(scope.whole).toBe(true);
     expect(scope.products).toHaveLength(2);
     expect(scope.groups.map((g) => g.id)).toEqual([16, 38]);
   });
 
-  it('keeps the chosen group when it sells the product, or when nothing does', () => {
-    expect(runScope(catalog, 38, ['màng pe']).widened).toBe(false);
-    expect(runScope(catalog, 16, ['xốp nổ']).groups.map((g) => g.id)).toEqual([
-      16,
-    ]);
+  it('keeps to a group the user picked', () => {
+    const scope = runScope(catalog, 38);
+    expect(scope.whole).toBe(false);
+    expect(scope.products.map((p) => p.name)).toEqual(['Màng PE']);
+    expect(scope.groups.map((g) => g.id)).toEqual([38]);
   });
 });

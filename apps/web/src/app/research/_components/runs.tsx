@@ -1,6 +1,6 @@
 "use client"; // new run form and run list
 
-import { ProductGroupSchema, RunSchema, RunStartedSchema, type RunStatus } from "@seo/shared";
+import { isWholeCatalog, ProductGroupSchema, RunSchema, RunStartedSchema, type RunStatus } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { readCreateRun } from "../_utils/create-run";
 import { RUN_STATUS } from "./labels";
 
 const Groups = ProductGroupSchema.array();
+const groupLabel = (name?: string) => (name && isWholeCatalog(name) ? "Toàn bộ catalog" : name);
 const RunList = RunSchema.array();
 const TONE: Partial<Record<RunStatus, string>> = { done: "badge-accent", failed: "badge-danger", awaiting_budget: "badge-orange" };
 
@@ -20,7 +21,7 @@ export function Runs() {
   const router = useRouter();
   const [seeds, setSeeds] = useState("");
   const [groupId, setGroupId] = useState<number | null>(null);
-  const currentGroup = groupId ?? groups.data?.[0]?.id ?? null;
+  const currentGroup = groupId ?? groups.data?.find((g) => isWholeCatalog(g.name))?.id ?? groups.data?.[0]?.id ?? null;
   const [auto, setAuto] = useState(false);
   const [newProduct, setNewProduct] = useState(false);
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
@@ -66,7 +67,7 @@ export function Runs() {
               {!groups.data && <option value="">Đang tải nhóm…</option>}
               {groups.data?.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name} ({g.count})
+                  {isWholeCatalog(g.name) ? "Toàn bộ catalog" : `${g.name} (${g.count})`}
                 </option>
               ))}
             </select>
@@ -118,7 +119,7 @@ export function Runs() {
                         #{r.id} {r.seeds.join(", ")}
                       </Link>
                     </td>
-                    <td>{groups.data?.find((g) => g.id === r.groupId)?.name}</td>
+                    <td>{groupLabel(groups.data?.find((g) => g.id === r.groupId)?.name)}</td>
                     <td className="text-muted">{new Date(r.createdAt).toLocaleDateString("vi-VN")}</td>
                     <td>
                       <span className={`badge ${TONE[r.status] ?? "badge-blue"}`}>{RUN_STATUS[r.status]}</span>

@@ -11,6 +11,7 @@ export type Verdict = {
   groupId: number | null;
   confidence: number;
   unsure?: boolean;
+  spelling?: string;
   reason: string;
 };
 export type FilterInput = {

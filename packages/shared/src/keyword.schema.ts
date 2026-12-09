@@ -37,6 +37,7 @@ export const DropReasonSchema = z.enum([
   "trung_bien_the",
   "luot_tim_thap",
   "y_dinh_khong_phuc_vu",
+  "sai_chinh_ta",
 ]);
 export type DropReason = z.infer<typeof DropReasonSchema>;
 

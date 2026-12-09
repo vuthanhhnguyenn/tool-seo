@@ -35,3 +35,48 @@ export function dedupe<T extends { text: string; source: KeywordSource }>(
   }
   return [...byKey.values()];
 }
+
+const spelt = (s: string) =>
+  s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** `better` is `worse` with marks the latter leaves out ("đà nẵng" over "da nang"). */
+export function addsMarks(better: string, worse: string): boolean {
+  const a = [...spelt(better)];
+  const b = [...spelt(worse)];
+  return (
+    a.length === b.length &&
+    a.join('') !== b.join('') &&
+    a.every((c, i) => b[i] === c || b[i] === deaccent(c))
+  );
+}
+
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(
+        row[j] + 1,
+        next[j - 1] + 1,
+        row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    row = next;
+  }
+  return row[b.length];
+}
+
+/**
+ * The AI's corrected spelling, only when it is a small fix: accents, spacing or
+ * up to two letters, never other numbers and never a rewrite.
+ */
+export function spellingFix(text: string, suggested: string): string | null {
+  const to = spelt(suggested);
+  if (!to || to === spelt(text)) return null;
+  const a = normKey(text);
+  const b = normKey(to);
+  const digits = (s: string) => s.replace(/\D/g, '');
+  if (digits(a) !== digits(b)) return null;
+  const sameLetters = a.replace(/ /g, '') === b.replace(/ /g, '');
+  const sameShape = a.split(' ').length === b.split(' ').length;
+  return sameLetters || (sameShape && distance(a, b) <= 2) ? to : null;
+}

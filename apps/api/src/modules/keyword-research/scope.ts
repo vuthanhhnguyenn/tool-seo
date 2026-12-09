@@ -1,28 +1,18 @@
-// Which products a run is judged against.
+// Which products and groups a run is judged against.
+import { isWholeCatalog } from '@seo/shared';
 import { descendants } from '../../core/catalog/woo';
 import type { CatalogReaderPort } from './collect.service';
-import { onTopic } from './rules/expand.rules';
 
-/**
- * The chosen group, unless it sells nothing the seeds name while the rest of the
- * catalog does. The site's "Tất cả sản phẩm" is one category, not everything.
- */
-export function runScope(
-  catalog: CatalogReaderPort,
-  groupId: number,
-  seeds: string[],
-) {
+/** The chosen group with its children, or everything for "Tất cả sản phẩm". */
+export function runScope(catalog: CatalogReaderPort, groupId: number) {
   const all = catalog.groups();
+  const root = all.find((g) => g.id === groupId);
+  if (root && isWholeCatalog(root.name))
+    return { groups: all, products: catalog.products(), whole: true };
   const ids = descendants(all, groupId);
-  const chosen = {
+  return {
     groups: all.filter((g) => ids.includes(g.id)),
     products: catalog.products(groupId),
-    widened: false,
+    whole: false,
   };
-  const named = (p: { name: string }) => onTopic(p.name, seeds.join(','));
-  if (chosen.products.some(named)) return chosen;
-  const products = catalog.products();
-  return products.some(named)
-    ? { groups: all, products, widened: true }
-    : chosen;
 }
