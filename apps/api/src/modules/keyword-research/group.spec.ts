@@ -73,4 +73,42 @@ describe('GroupService', () => {
       'AI không gom cụm được',
     );
   });
+
+  it('a failed regroup keeps the old clusters and the user edits', async () => {
+    const ok = jest.fn((o: { vars: { tu_khoa: string } }) => {
+      const ids = o.vars.tu_khoa
+        .split('\n')
+        .map((l) => Number(l.split(':')[0]));
+      return Promise.resolve({
+        groups: [
+          {
+            headId: ids[0],
+            memberIds: ids,
+            name: 'thùng carton',
+            intent: 'commercial',
+            reason: 'cùng sản phẩm',
+          },
+        ],
+        unsure: [],
+      });
+    });
+    const { repo, run } = await grouped(3, ok);
+    const [cluster] = await repo.clusters(run);
+    await repo.updateCluster(cluster.id, {
+      name: { ...cluster.name, edited: 'tên tôi đặt', editedBy: 'u' },
+    });
+    const broken = jest.fn().mockRejectedValue(new Error('AI hỏng'));
+    await new GroupService(repo, { call: broken } as never).group(run);
+
+    const after = await repo.clusters(run);
+    expect(after.map((c) => c.name.edited)).toEqual(['tên tôi đặt']);
+    expect((await repo.keywords(run)).map((k) => k.clusterId.ai)).toEqual([
+      cluster.id,
+      cluster.id,
+      cluster.id,
+    ]);
+    expect((await repo.run(run))!.notes.join(' ')).toContain(
+      'giữ nguyên cụm cũ',
+    );
+  });
 });

@@ -34,16 +34,18 @@ export class GroupService {
     @Inject(AiCallService) private readonly ai: AiCallService,
   ) {}
 
-  /** On failure the run has no clusters, and a note says why. */
+  /** Old clusters go only once the new grouping is valid; on failure they stay, with a note. */
   async group(runId: number): Promise<void> {
     const startedAt = Date.now();
-    await this.repo.clearClusters(runId);
     const all = await this.repo.keywords(runId);
-    for (const k of all)
-      await this.repo.updateKeyword(k.id, {
-        clusterId: aiValue<number | null>(null),
-        doubtful: false,
-      });
+    const clear = async () => {
+      await this.repo.clearClusters(runId);
+      for (const k of all)
+        await this.repo.updateKeyword(k.id, {
+          clusterId: aiValue<number | null>(null),
+          doubtful: false,
+        });
+    };
     const wanted = all
       .filter((k) => effective(k.status) === 'keep')
       .sort(
@@ -59,6 +61,7 @@ export class GroupService {
         `${wanted.length - kept.length} từ chưa được gom vì vượt ${MAX_GROUPED} từ, bạn tự xếp`,
       );
     if (kept.length === 0) {
+      await clear();
       await this.repo.note(
         runId,
         `Thời gian: gom cụm ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
@@ -100,9 +103,15 @@ export class GroupService {
       });
       if (!report.passed)
         throw new Error(report.findings.map((f) => f.message).join('; '));
+      // Read every intent before clearing, so a bad answer loses nothing.
+      const groups = output.groups.map((g) => ({
+        ...g,
+        intent: IntentSchema.parse(g.intent),
+      }));
+      await clear();
       const byId = new Map(kept.map((k) => [k.id, k]));
       const unsure = new Set(output.unsure);
-      for (const g of output.groups) {
+      for (const g of groups) {
         const members = g.memberIds.map((id) => byId.get(id)!);
         // With volume the biggest keyword leads, whatever the AI picked.
         const head = members.some((m) => m.volume !== null)
@@ -113,7 +122,7 @@ export class GroupService {
         const clusterId = await this.repo.addCluster(runId, {
           name: aiValue(g.name.trim()),
           headKeywordId: aiValue(head.id),
-          intent: aiValue<Intent | null>(IntentSchema.parse(g.intent)),
+          intent: aiValue<Intent | null>(g.intent),
           reason: g.reason,
           evidence: [],
           ownPosition: null,
@@ -129,12 +138,10 @@ export class GroupService {
       }
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      await this.repo.clearClusters(runId);
-      for (const k of kept)
-        await this.repo.updateKeyword(k.id, {
-          clusterId: aiValue<number | null>(null),
-        });
-      await this.repo.note(runId, `AI không gom cụm được: ${why}`);
+      const old = (await this.repo.clusters(runId)).length
+        ? ', giữ nguyên cụm cũ'
+        : '';
+      await this.repo.note(runId, `AI không gom cụm được${old}: ${why}`);
     }
     await this.repo.note(
       runId,
