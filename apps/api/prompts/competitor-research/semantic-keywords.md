@@ -12,6 +12,7 @@ Quy tắc bắt buộc:
   - `"benefit_feature"`: Đặc tính, lợi ích sử dụng (VD: chống bụi ẩm mốc, độ co giãn đàn hồi...).
   - `"synonym_context"`: Từ đồng nghĩa, cách gọi khác, ngữ cảnh mua hàng (VD: màng chít bọc hàng, quy cách đóng thùng...).
 - `reason`: 1 câu ngắn gọn giải thích nên lồng ghép cụm từ này vào đoạn nào của bài viết.
+- KHÔNG đưa tên công ty, tên thương hiệu hay tên miền của đối thủ/bên khác (không phải Hupuna) vào danh sách từ khóa ngữ nghĩa.
 - KHÔNG bịa giá bán, số liệu phần trăm không có căn cứ, chứng nhận hay cam kết bảo hành.
 
 Từ khóa gốc: {{seed}}

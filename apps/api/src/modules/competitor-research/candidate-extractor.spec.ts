@@ -110,5 +110,81 @@ describe('candidate-extractor', () => {
         }),
       ]),
     );
+
+    // Trailing competitor brand in title ("Rival Packaging") is excluded
+    expect(byKey.has('rival packaging')).toBe(false);
+  });
+
+  it('filters third-party company/brand names while keeping valid local and generic SEO keywords', () => {
+    const result = extractKeywordCandidates({
+      seedKeyword: 'hộp carton',
+      competitorBrands: ['Gumato'],
+      pages: [
+        {
+          id: 10,
+          url: 'https://thunggiaythanhtam.com/hop-carton',
+          domain: 'thunggiaythanhtam.com',
+          title: 'Hộp carton giá rẻ | Bao bì Thành Tâm',
+          snippet: null,
+          h1: 'Hộp carton đóng hàng',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            {
+              tag: 'h2',
+              text: 'Công ty TNHH công nghệ bao bì giấy Tiến Phát',
+            },
+            { tag: 'h2', text: 'Mua hộp carton Thành Tâm' },
+            { tag: 'h2', text: 'Hộp carton LefoBox giá sỉ' },
+            { tag: 'h2', text: 'Hộp carton Gumato' },
+            { tag: 'h2', text: 'vietbox.vn' },
+            { tag: 'h2', text: 'hộp carton biên hoà' },
+            { tag: 'h2', text: 'Công ty sản xuất hộp carton tại Hà Nội' },
+            { tag: 'h2', text: 'Xưởng In Hộp Carton Giá Sỉ' },
+            { tag: 'h2', text: 'Hộp carton đóng hàng shopee' },
+          ],
+        },
+        {
+          id: 11,
+          url: 'https://hopcartonbienhoa.vn/top-10-cong-ty-hop-carton',
+          domain: 'hopcartonbienhoa.vn',
+          title: 'Top 10 công ty sản xuất hộp carton uy tín tại TPHCM',
+          snippet: null,
+          h1: 'Top 10 công ty sản xuất hộp carton uy tín',
+          position: 2,
+          crawlError: null,
+          kind: 'news_blog',
+          intent: 'commercial',
+          sections: [
+            { tag: 'h2', text: '1. Bao bì giấy Như Phương' },
+            { tag: 'h2', text: '2. Hộp carton Magix' },
+            { tag: 'h2', text: 'Tiêu chí chọn mua hộp carton chất lượng' },
+          ],
+        },
+      ],
+    });
+
+    const keys = new Set(result.map((c) => c.normalizedKey));
+
+    // Competitor names & company legal entities are excluded
+    expect(keys.has('cong ty tnhh cong nghe bao bi giay tien phat')).toBe(
+      false,
+    );
+    expect(keys.has('bao bi thanh tam')).toBe(false);
+    expect(keys.has('mua hop carton thanh tam')).toBe(false);
+    expect(keys.has('hop carton lefobox gia si')).toBe(false);
+    expect(keys.has('hop carton gumato')).toBe(false);
+    expect(keys.has('vietbox vn')).toBe(false);
+    expect(keys.has('bao bi giay nhu phuong')).toBe(false);
+    expect(keys.has('hop carton magix')).toBe(false);
+
+    // Valid generic, local, and platform SEO keywords are preserved
+    expect(keys.has('hop carton bien hoa')).toBe(true);
+    expect(keys.has('cong ty san xuat hop carton tai ha noi')).toBe(true);
+    expect(keys.has('xuong in hop carton gia si')).toBe(true);
+    expect(keys.has('hop carton dong hang shopee')).toBe(true);
+    expect(keys.has('tieu chi chon mua hop carton chat luong')).toBe(true);
   });
 });

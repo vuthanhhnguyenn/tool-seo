@@ -30,7 +30,7 @@ export class SerpDiscoveryService {
 
     await this.repo.setStatus(runId, 'serp_loading');
     try {
-      const entry = await this.serp.get(run.focusKeyword);
+      const entry = await this.serp.get(run.focusKeyword, { minResults: 5 });
       const results: SerpDiscoveryItem[] = entry.results
         .filter((item) => /^https?:\/\//i.test(item.url))
         .map((item, index) => {

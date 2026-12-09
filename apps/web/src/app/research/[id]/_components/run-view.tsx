@@ -12,6 +12,7 @@ import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
 import { keywordId, withPending, type PendingEdits } from "../_utils/pending";
 import { keyToView, looseWords, viewToKey, type View } from "../_utils/workspace";
+import { ResearchOverviewPanel } from "./research-overview-panel";
 import { Workspace } from "./workspace";
 
 const Groups = ProductGroupSchema.array();
@@ -232,6 +233,14 @@ export function RunView({ runId }: { runId: number }) {
             Gom cụm bằng AI
           </button>
         </section>
+      )}
+      {d.keywords.length > 0 && (
+        <ResearchOverviewPanel
+          detail={d}
+          view={shown}
+          onShow={show}
+          onDownloadCsv={() => downloadCsv(d)}
+        />
       )}
       <Workspace detail={d} groups={groups.data ?? []} view={shown} show={show} send={send} sendMany={sendMany} sending={sending} reload={() => setVersion((v) => v + 1)} />
     </>

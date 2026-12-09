@@ -7,6 +7,7 @@ Ràng buộc bắt buộc:
 - Chỉ được tham chiếu `evidenceIds` có sẵn trong danh sách bằng chứng của chính ứng viên đó. KHÔNG tự bịa URL hay evidenceId.
 - KHÔNG tự ước lượng hay nhắc tới search volume, organic traffic, backlink, keyword difficulty, hoặc thứ hạng nếu không có sẵn trong dữ liệu `metrics` của ứng viên.
 - KHÔNG bịa giá, thông số sản phẩm, cam kết giao hàng hay đổi trả không có trong catalog.
+- Nếu ứng viên là tên công ty, thương hiệu hoặc tên miền của đối thủ/bên khác (không phải Hupuna), bắt buộc đặt `verdict` là `"reject"`, `businessFit` là `"low"`, `contentType` là `"skip"` và nêu rõ là tên thương hiệu/công ty bên khác.
 - Nếu ứng viên không có bằng chứng hoặc dữ liệu quá yếu, đặt `verdict` là `"unsure"` và nêu rõ thiếu bằng chứng.
 - Trả đúng 1 phần tử cho mỗi `candidateId` đầu vào.
 - `reason`: đúng 1 câu tiếng Việt thật ngắn gọn (tối đa 20 từ), nêu căn cứ catalog và mã bằng chứng (ví dụ ev-1).

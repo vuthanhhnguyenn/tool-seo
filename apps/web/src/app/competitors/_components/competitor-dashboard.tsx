@@ -38,6 +38,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { FromResearch } from "./from-research";
+import { AiOverviewPanel } from "./ai-overview-panel";
+import { buildCandidatesCsv } from "./overview-metrics";
 import { SemanticKeywordsPanel } from "./semantic-keywords-panel";
 import { SendToWritingModal } from "./send-to-writing-modal";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
@@ -54,7 +56,6 @@ import {
   RUN_STATUS_LABELS,
   SOURCE_LABELS,
   VERDICT_LABELS,
-  countPagesByKind,
   filterCompetitorItems,
   normalizeOutlineOptions,
   parseManualKeywordLines,
@@ -94,6 +95,7 @@ function JobProgressBar({
     [],
   );
   const job = useLoad(JobStatusSchema, `jobs/${jobId}`, active, 1500);
+  const [retries, setRetries] = useState(0);
 
   useEffect(() => {
     if (job.data?.state === "completed") onFinished(true, job.data.result);
@@ -101,7 +103,27 @@ function JobProgressBar({
       onFinished(false, undefined, job.data.error);
   }, [job.data?.state, job.data?.result, job.data?.error, onFinished]);
 
-  if (job.error) return <ErrorBanner message={job.error} retry={job.reload} />;
+  // Tự kết nối lại khi BE vừa restart / quá tải nhẹ trong lúc crawl 20 trang
+  useEffect(() => {
+    if (!job.error || retries >= 4) return;
+    const timer = globalThis.setTimeout(() => {
+      setRetries((r) => r + 1);
+      job.reload();
+    }, 2500);
+    return () => globalThis.clearTimeout(timer);
+  }, [job.error, retries, job]);
+
+  if (job.error) {
+    if (retries < 4) {
+      return (
+        <p className="text-sm text-muted">
+          <span className="spinner" aria-hidden="true" /> Đang kết nối lại
+          backend để tiếp tục theo dõi {label}... ({retries + 1}/4)
+        </p>
+      );
+    }
+    return <ErrorBanner message={job.error} retry={job.reload} />;
+  }
   if (!job.data)
     return (
       <p className="text-sm text-muted">Đang tải tiến trình {label}...</p>
@@ -194,6 +216,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmDeleteRun, setConfirmDeleteRun] = useState(false);
   const [deletingRun, setDeletingRun] = useState(false);
+  const [enrichingVolume, setEnrichingVolume] = useState(false);
   const [sendWritingCtx, setSendWritingCtx] = useState<{
     option: ReferenceOutlineOption | null;
     title: string | null;
@@ -295,9 +318,15 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         "nextJobId" in result &&
         typeof result.nextJobId === "string"
       ) {
+        const nextLabel =
+          "nextLabel" in result &&
+          typeof result.nextLabel === "string" &&
+          result.nextLabel.trim()
+            ? result.nextLabel
+            : "Phân tích & trích xuất từ khóa";
         setJobState({
           id: result.nextJobId,
-          label: "Phân tích & trích xuất từ khóa",
+          label: nextLabel,
         });
         refresh();
         return;
@@ -379,6 +408,67 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     } finally {
       setDeletingRun(false);
     }
+  }
+
+  async function enrichFreeVolume() {
+    if (!activeRunId) return;
+    setEnrichingVolume(true);
+    setProblem(null);
+    try {
+      const res = await callBe(
+        anything,
+        `competitors/runs/${activeRunId}/candidates/enrich-volume`,
+        jsonBody("POST", {}),
+      );
+      const count =
+        typeof res === "object" &&
+        res !== null &&
+        "enriched" in res &&
+        typeof (res as { enriched: unknown }).enriched === "number"
+          ? (res as { enriched: number }).enriched
+          : 0;
+      setNotice(
+        count > 0
+          ? `Đã bổ sung lượng tìm miễn phí (KeywordTool / kho Volume) cho ${count} từ khóa.`
+          : "Chưa tìm thấy thêm lượng tìm miễn phí cho bộ từ khóa này (có thể KeywordTool giới hạn lượt hoặc từ khóa quá ngách).",
+      );
+      refresh();
+    } catch (cause) {
+      setProblem(errorMessage(cause));
+    } finally {
+      setEnrichingVolume(false);
+    }
+  }
+
+  function exportCandidatesCsv() {
+    if (!wsData || candItems.length === 0) return;
+    const csv = buildCandidatesCsv(candItems);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const slug = wsData.run.focusKeyword
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .toLowerCase();
+    a.href = url;
+    a.download = `competitors-${slug || wsData.run.id}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice(`Đã xuất ${candItems.length} từ khóa ra file CSV.`);
+  }
+
+  function openSendToWritingFromCurrent() {
+    if (!wsData) return;
+    const opts = wsData.referenceOutline
+      ? normalizeOutlineOptions(wsData.referenceOutline)
+      : [];
+    const opt = opts[0] ?? null;
+    setSendWritingCtx({
+      option: opt,
+      title: opt?.titleOptions[0] ?? null,
+    });
   }
 
   const wsData = activeRunId ? workspace.data : null;
@@ -465,6 +555,27 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                       Xóa lượt này
                     </button>
                   ))}
+
+                {wsData && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={candItems.length === 0}
+                      onClick={exportCandidatesCsv}
+                      className="rounded-lg border border-line bg-surface px-3 py-2 text-xs font-medium text-text hover:bg-raised disabled:opacity-40"
+                      title="Xuất bảng từ khóa đề xuất sang Excel/CSV"
+                    >
+                      Xuất CSV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openSendToWritingFromCurrent}
+                      className="rounded-lg bg-[#182238] px-3 py-2 text-xs font-semibold text-white hover:bg-[#243252]"
+                    >
+                      Viết bài →
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -539,11 +650,39 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               (tính phí theo request, tối đa 100 từ khóa tại Google Việt Nam).
             </p>
           )}
+
+          {/* Recent searches chip bar (AIKTP style) */}
+          {runsList.data && runsList.data.items.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="mr-1 text-muted">Tìm gần đây:</span>
+              {runsList.data.items.slice(0, 6).map((r) => {
+                const isActive = r.id === activeRunId;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setRunId(r.id);
+                      setConfirmDeleteRun(false);
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                      isActive
+                        ? "bg-[#182238] text-white"
+                        : "border border-line bg-raised text-text hover:border-accent"
+                    }`}
+                  >
+                    {r.focusKeyword}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </header>
 
         {jobState && (
           <div className="rounded-xl border border-accent/30 bg-surface px-4 py-3 shadow-xs">
             <JobProgressBar
+              key={jobState.id}
               jobId={jobState.id}
               label={jobState.label}
               onFinished={handleJobFinished}
@@ -706,7 +845,14 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               </div>
             </div>
           ) : activeTab === "overview" ? (
-            <OverviewTab workspace={wsData} onGoTab={setActiveTab} />
+            <OverviewTab
+              workspace={wsData}
+              candidates={candItems}
+              enrichingVolume={enrichingVolume}
+              onEnrichVolume={() => void enrichFreeVolume()}
+              onGoTab={setActiveTab}
+              onSendToWriting={openSendToWritingFromCurrent}
+            />
           ) : activeTab === "competitors" ? (
             <CompetitorsTab
               workspace={wsData}
@@ -789,15 +935,20 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
 
 function OverviewTab({
   workspace,
+  candidates,
+  enrichingVolume,
+  onEnrichVolume,
   onGoTab,
+  onSendToWriting,
 }: {
   workspace: CompetitorWorkspace;
+  candidates: KeywordCandidateDto[];
+  enrichingVolume: boolean;
+  onEnrichVolume: () => void;
   onGoTab: (tab: TabId) => void;
+  onSendToWriting: () => void;
 }) {
-  const { run, pages, classifications, candidateStats, latestRound } =
-    workspace;
-  const kindCounts = countPagesByKind(classifications);
-  const crawledOk = pages.filter((p) => p.fetchedAt && !p.crawlError).length;
+  const { run, pages, latestRound } = workspace;
   const crawlFailed = pages.filter((p) => Boolean(p.crawlError)).length;
 
   return (
@@ -812,77 +963,15 @@ function OverviewTab({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Từ khóa / Domain gốc"
-          value={run.focusKeyword}
-          sub={`Trạng thái: ${RUN_STATUS_LABELS[run.status]}`}
-        />
-        <StatCard
-          label="Trang đối thủ phân tích"
-          value={
-            run.researchMode === "domain"
-              ? `${workspace.domainKeywords.length} từ khóa`
-              : `${crawledOk}/${workspace.serpResults.length} trang`
-          }
-          sub={
-            run.researchMode === "domain"
-              ? "Nguồn: DataForSEO Ranked Keywords"
-              : crawlFailed > 0
-                ? `${crawlFailed} trang crawl lỗi`
-                : "Tự động phân tích tối đa 20 trang"
-          }
-        />
-        <StatCard
-          label="Từ khóa ứng viên"
-          value={String(candidateStats.total)}
-          sub={`${candidateStats.needsReview} cần người duyệt · ${candidateStats.unreviewed} chưa đánh giá AI`}
-        />
-        <StatCard
-          label="Đã duyệt cho Outline"
-          value={String(candidateStats.approved)}
-          sub={`${candidateStats.rejected} đã loại`}
-        />
-      </div>
-
-      {/* Page classification breakdown */}
-      {run.researchMode !== "domain" && (
-        <section className="rounded-xl border border-line bg-surface p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">
-              Thống kê theo loại trang đối thủ
-            </h2>
-            <button
-              type="button"
-              className={secondaryBtn}
-              onClick={() => onGoTab("competitors")}
-            >
-              Xem &amp; lọc trang đối thủ
-            </button>
-          </div>
-          {classifications.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">
-              Chưa có dữ liệu phân loại trang.
-            </p>
-          ) : (
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {ALL_KINDS.map((kind) => (
-                <div
-                  key={kind}
-                  className="rounded-lg border border-line bg-raised px-3 py-2.5"
-                >
-                  <p className="text-xs text-muted">
-                    {PAGE_KIND_LABELS[kind]}
-                  </p>
-                  <p className="mt-1 text-lg font-semibold text-text">
-                    {kindCounts[kind]}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      {/* AIKTP-style 2-column Executive Dashboard */}
+      <AiOverviewPanel
+        workspace={workspace}
+        candidates={candidates}
+        enrichingVolume={enrichingVolume}
+        onEnrichVolume={onEnrichVolume}
+        onGoTab={onGoTab}
+        onSendToWriting={onSendToWriting}
+      />
 
       {/* Latest multi-AI review round summary */}
       <section className="rounded-xl border border-line bg-surface p-5">
@@ -942,26 +1031,6 @@ function OverviewTab({
           </ul>
         </section>
       )}
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-}) {
-  return (
-    <div className="rounded-xl border border-line bg-surface p-4 shadow-xs">
-      <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 truncate text-lg font-semibold text-text" title={value}>
-        {value}
-      </p>
-      <p className="mt-1 text-xs text-muted">{sub}</p>
     </div>
   );
 }

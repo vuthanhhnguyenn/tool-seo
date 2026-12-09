@@ -279,6 +279,11 @@ export class CompetitorController {
     return { runId: id, extracted };
   }
 
+  @Post('runs/:id/candidates/enrich-volume')
+  enrichCandidateVolumes(@Param('id', ParseIntPipe) id: number) {
+    return this.candidateService.enrichFreeVolumes(id);
+  }
+
   @Post('runs/:id/candidates/manual')
   async addManualCandidates(
     @Param('id', ParseIntPipe) id: number,
