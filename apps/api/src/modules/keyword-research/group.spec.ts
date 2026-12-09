@@ -1,13 +1,9 @@
 // The new flow end to end with a fake AI: group first, check the head, keep the guesses.
-import { mongoSerpStore } from '../../core/search/search.module';
-import { SerpService } from '../../core/search/serp.service';
 import { parseSuggestions } from '../../core/search/suggest.client';
-import { ClusterService } from './cluster.service';
 import { GroupService } from './group.service';
 import { aiValue } from './research.repo';
 import { differentSpec } from './rules/group.rules';
-import { SerpStepService } from './serp-step.service';
-import { fakeCatalog, memoryRepo } from './testing';
+import { memoryRepo } from './testing';
 
 describe('suggestions', () => {
   it('reads both answer shapes', () => {
@@ -26,91 +22,55 @@ describe('differentSpec', () => {
   });
 });
 
-describe('group, check, cluster', () => {
-  const page = (n: number) => ({
-    url: `https://a.com/${n}`,
-    title: 't',
-    snippet: '',
-    position: n,
-  });
-  const range = (from: number) =>
-    Array.from({ length: 10 }, (_, i) => page(from + i));
+describe('GroupService', () => {
+  const keywords = (n: number) =>
+    Array.from({ length: n }, (_, i) => `thùng carton ${i + 1}`);
 
-  it('looks up heads only, merges them on a batch answer and keeps guesses', async () => {
-    const { repo, db } = await memoryRepo();
-    // "a" and "c" share five pages, so the AI is asked about them.
-    const search = jest.fn((q: string) =>
-      Promise.resolve({
-        results: q === 'a' ? range(1) : range(6),
-        creditsLeft: 10,
-      }),
-    );
-    const serp = new SerpService(
-      { search, related: jest.fn() },
-      mongoSerpStore(db),
-    );
-    const run = await repo.createRun(['a'], 36, false, 'dev');
+  async function grouped(n: number, call: jest.Mock) {
+    const { repo } = await memoryRepo();
+    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
     await repo.addKeywords(
       run,
-      ['a', 'b', 'c'].map((text) => ({ text, source: 'ai' as const })),
+      keywords(n).map((text) => ({ text, source: 'suggest' as const })),
     );
     for (const k of await repo.keywords(run))
       await repo.updateKeyword(k.id, { status: aiValue('keep' as const) });
-    const [a, b, c] = await repo.keywords(run);
-    const call = jest.fn((o: { task: string }) => {
-      if (o.task === 'cl-group')
-        return Promise.resolve({
-          groups: [[a.id, b.id], [c.id]].map((ids) => ({
+    await new GroupService(repo, { call } as never).group(run);
+    return { repo, run };
+  }
+
+  it('groups at most 300 keywords and notes the rest', async () => {
+    const call = jest.fn((o: { vars: { tu_khoa: string } }) => {
+      const ids = o.vars.tu_khoa
+        .split('\n')
+        .map((l) => Number(l.split(':')[0]));
+      return Promise.resolve({
+        groups: [
+          {
             headId: ids[0],
             memberIds: ids,
-            name: 'nhóm thử',
-            intent: 'commercial',
-            reason: 'Cùng hỏi mua thùng carton.',
-          })),
-          unsure: [],
-        });
-      if (o.task === 'cl-pair')
-        return Promise.resolve({
-          answers: [
-            {
-              pair: 1,
-              merge: true,
-              reason: 'Trùng 5 trang, đều là trang danh mục.',
-            },
-          ],
-        });
-      return Promise.resolve({
-        clusters: [
-          {
-            cluster: 1,
             name: 'thùng carton',
             intent: 'commercial',
-            reason: 'Top là trang danh mục.',
-            evidence: range(1)
-              .slice(0, 3)
-              .map((r) => r.url),
+            reason: 'cùng sản phẩm',
           },
         ],
+        unsure: [],
       });
     });
-    const ai = { call } as never;
-    await new GroupService(repo, ai).group(run);
-    await repo.setStatus(run, 'awaiting_budget');
-    const step = new SerpStepService(repo, serp);
-    expect((await step.quote(run)).need).toBe(2);
-    await step.search(run, 30);
-    await new ClusterService(repo, serp, fakeCatalog(), ai).cluster(run);
+    const { repo, run } = await grouped(302, call);
+    const sent = call.mock.calls[0][0].vars.tu_khoa;
+    expect(sent.split('\n')).toHaveLength(300);
+    expect((await repo.run(run))!.notes.join(' ')).toContain(
+      '2 từ chưa được gom',
+    );
+  });
 
-    expect(search).toHaveBeenCalledTimes(2);
-    const clusters = await repo.clusters(run);
-    expect(clusters).toHaveLength(1);
-    expect(clusters[0].name.ai).toBe('thùng carton');
-    expect(
-      (await repo.keywords(run)).map((k) => [k.clusterId.ai, k.serpState]),
-    ).toEqual([
-      [clusters[0].id, 'done'],
-      [clusters[0].id, 'none'],
-      [clusters[0].id, 'done'],
-    ]);
+  it('a failed grouping leaves no clusters and a note', async () => {
+    const call = jest.fn().mockRejectedValue(new Error('AI hỏng'));
+    const { repo, run } = await grouped(3, call);
+    expect(await repo.clusters(run)).toEqual([]);
+    expect((await repo.run(run))!.notes.join(' ')).toContain(
+      'AI không gom cụm được',
+    );
   });
 });

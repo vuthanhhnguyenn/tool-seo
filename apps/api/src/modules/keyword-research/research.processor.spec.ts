@@ -20,7 +20,6 @@ describe('ResearchProcessor locations step', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       locator as never,
     );
     return { repo, processor };
@@ -55,5 +54,22 @@ describe('ResearchProcessor locations step', () => {
     ).resolves.toEqual({ runId: 1 });
 
     expect(updateProgress).toHaveBeenCalledWith(100);
+  });
+});
+
+describe('ResearchProcessor cluster step', () => {
+  it('groups with the AI and ends the run as done', async () => {
+    const repo = { setStatus: jest.fn(), progress: jest.fn() };
+    const grouper = { group: jest.fn() };
+    const processor = new ResearchProcessor(
+      repo as never,
+      {} as never,
+      {} as never,
+      grouper as never,
+      {} as never,
+    );
+    await processor.process(job({ runId: 7, step: 'cluster' }));
+    expect(grouper.group).toHaveBeenCalledWith(7);
+    expect(repo.setStatus).toHaveBeenCalledWith(7, 'done');
   });
 });

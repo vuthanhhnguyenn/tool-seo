@@ -144,54 +144,7 @@ describe('CollectService', () => {
   });
 });
 
-describe('CollectService with Google Ads ideas', () => {
-  const setup = async (ideas: jest.Mock) => {
-    const { repo } = await memoryRepo();
-    const call = jest.fn().mockResolvedValue({ variants: [] });
-    const saved = new Map<string, unknown>();
-    const store = {
-      read: () => Promise.resolve(undefined),
-      write: (k: string, v: unknown) => {
-        saved.set(k, v);
-        return Promise.resolve();
-      },
-    };
-    const service = new CollectService(
-      repo,
-      fakeCatalog(),
-      { call } as never,
-      { ideas },
-      store,
-    );
-    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
-    return { repo, service, run, call, saved };
-  };
-
-  it('keeps ideas with low or unknown volume', async () => {
-    const ideas = jest.fn().mockResolvedValue({
-      cost: 0.09,
-      ideas: [
-        { keyword: 'thùng carton', volume: 2400 },
-        { keyword: 'thùng carton hiếm', volume: 5 },
-        { keyword: 'không ai tìm', volume: 0 },
-        { keyword: 'chưa có số', volume: null },
-      ],
-    });
-    const { repo, service, run, saved } = await setup(ideas);
-    await service.collect(run);
-    expect(ideas).toHaveBeenCalledWith(['thùng carton']);
-    expect(
-      (await repo.keywords(run)).map((k) => [k.text, k.source, k.volume]),
-    ).toEqual([
-      ['thùng carton', 'seed', 2400],
-      ['thùng carton hiếm', 'ads', 5],
-      ['không ai tìm', 'ads', 0],
-      ['chưa có số', 'ads', null],
-    ]);
-    expect(saved.get('thùng carton hiếm')).toMatchObject({ volume: 5 });
-    expect((await repo.run(run))!.notes.join(' ')).toContain('0.09');
-  });
-
+describe('CollectService with search suggestions', () => {
   it('keeps AI words someone was seen typing and holds the others', async () => {
     const { repo } = await memoryRepo();
     const call = jest.fn().mockResolvedValue({
@@ -207,7 +160,6 @@ describe('CollectService with Google Ads ideas', () => {
       repo,
       fakeCatalog(),
       { call } as never,
-      null,
       null,
       { query },
     );
@@ -228,28 +180,12 @@ describe('CollectService with Google Ads ideas', () => {
     ]);
   });
 
-  it('falls back to AI variants when the ideas call fails', async () => {
-    const ideas = jest
-      .fn()
-      .mockRejectedValue(new Error('Chưa có DATAFORSEO_LOGIN'));
-    const { repo, service, run, call } = await setup(ideas);
-    await service.collect(run);
-    expect(call).toHaveBeenCalled();
-    expect((await repo.run(run))!.notes.join(' ')).toContain(
-      'Chưa có DATAFORSEO_LOGIN',
-    );
-  });
-
-  it('starts AI, suggestions and Ads together and gives AI only the seeds', async () => {
+  it('starts AI and suggestions together and gives AI only the seeds', async () => {
     const { repo } = await memoryRepo();
     let releaseSuggestions!: () => void;
-    let releaseAds!: () => void;
     let releaseAi!: () => void;
     const suggestions = new Promise<void>((resolve) => {
       releaseSuggestions = resolve;
-    });
-    const ads = new Promise<void>((resolve) => {
-      releaseAds = resolve;
     });
     const ai = new Promise<void>((resolve) => {
       releaseAi = resolve;
@@ -264,13 +200,6 @@ describe('CollectService with Google Ads ideas', () => {
       repo,
       fakeCatalog(),
       { call } as never,
-      {
-        ideas: jest.fn(async () => {
-          started.push('ads');
-          await ads;
-          return { cost: 0, ideas: [] };
-        }),
-      },
       null,
       {
         query: jest.fn(async () => {
@@ -282,12 +211,9 @@ describe('CollectService with Google Ads ideas', () => {
     );
     const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
     const pending = service.collect(run);
-    await until(() => started.length >= 3);
-    expect(started).toEqual(
-      expect.arrayContaining(['ai', 'ads', 'suggestions']),
-    );
+    await until(() => started.length >= 2);
+    expect(started).toEqual(expect.arrayContaining(['ai', 'suggestions']));
     releaseSuggestions();
-    releaseAds();
     releaseAi();
     await pending;
   });
@@ -340,7 +266,6 @@ describe('CollectService with Keyword Tool ideas', () => {
       repo,
       fakeCatalog(),
       { call } as never,
-      null,
       null,
       null,
       { suggestions },

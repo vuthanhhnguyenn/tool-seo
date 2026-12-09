@@ -178,14 +178,8 @@ export class ResearchService {
         lostEdits: lost,
       });
     await this.repo.resetProgress(runId);
-    // A cluster rerun starts from what is on screen, so unchecked words keep their place.
-    if (step === 'cluster') {
-      for (const k of await this.repo.keywords(runId))
-        await this.repo.updateKeyword(k.id, {
-          clusterId: aiValue(k.clusterId.ai),
-        });
-      return;
-    }
+    // Grouping again replaces every cluster itself.
+    if (step === 'cluster') return;
     await this.repo.clearClusters(runId);
     for (const k of await this.repo.keywords(runId))
       await this.repo.updateKeyword(k.id, {

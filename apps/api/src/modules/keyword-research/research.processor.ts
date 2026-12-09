@@ -1,16 +1,16 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
-import { ClusterService } from './cluster.service';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
+import { GroupService } from './group.service';
 import { LocationService } from './location.service';
 import { ResearchRepo } from './research.repo';
-import { SerpStepService } from './serp-step.service';
 
-export type ResearchJob =
-  | { runId: number; step: 'collect' | 'filter' | 'cluster' | 'locations' }
-  | { runId: number; step: 'search'; lookups: number };
+export type ResearchJob = {
+  runId: number;
+  step: 'collect' | 'filter' | 'cluster' | 'locations';
+};
 
 @Processor(RESEARCH_QUEUE)
 export class ResearchProcessor extends WorkerHost {
@@ -18,8 +18,7 @@ export class ResearchProcessor extends WorkerHost {
     private readonly repo: ResearchRepo,
     private readonly collector: CollectService,
     private readonly filterer: FilterService,
-    private readonly searcher: SerpStepService,
-    private readonly clusterer: ClusterService,
+    private readonly grouper: GroupService,
     private readonly locator: LocationService,
   ) {
     super();
@@ -39,14 +38,9 @@ export class ResearchProcessor extends WorkerHost {
       } else if (data.step === 'locations') {
         await this.locator.gather(data.runId, (p) => job.updateProgress(p));
       } else {
-        if (
-          data.step === 'search' &&
-          !(await this.searcher.alreadySearched(data.runId))
-        ) {
-          await this.searcher.search(data.runId, data.lookups);
-          await job.updateProgress(50);
-        }
-        await this.clusterer.cluster(data.runId);
+        await this.grouper.group(data.runId);
+        await this.repo.progress(data.runId, 100, 'Đã gom cụm');
+        await this.repo.setStatus(data.runId, 'done');
       }
     } catch (error) {
       // Gom địa điểm tự giữ lỗi trong ghi chú của run, run không đổi trạng thái.

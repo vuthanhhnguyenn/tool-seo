@@ -1,4 +1,4 @@
-// A first grouping by the AI, before any paid lookup: it decides what has to be checked on Google.
+// Step 4: the AI groups kept keywords by meaning and names each group.
 import { Inject, Injectable } from '@nestjs/common';
 import { effective, IntentSchema, type Intent } from '@seo/shared';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ import {
   groupRules,
 } from './rules/group.rules';
 
-export const MAX_GROUPED = 150;
+export const MAX_GROUPED = 300;
 const answer = z.object({
   groups: z.array(
     z.object({
@@ -34,7 +34,7 @@ export class GroupService {
     @Inject(AiCallService) private readonly ai: AiCallService,
   ) {}
 
-  /** On failure the run simply has no groups, and every kept keyword is looked up. */
+  /** On failure the run has no clusters, and a note says why. */
   async group(runId: number): Promise<void> {
     const startedAt = Date.now();
     await this.repo.clearClusters(runId);
@@ -44,19 +44,24 @@ export class GroupService {
         clusterId: aiValue<number | null>(null),
         doubtful: false,
       });
-    const kept = all
+    const wanted = all
       .filter((k) => effective(k.status) === 'keep')
       .sort(
         (a, b) =>
           Number(b.source === 'seed') - Number(a.source === 'seed') ||
           (b.volume ?? -1) - (a.volume ?? -1) ||
           a.id - b.id,
-      )
-      .slice(0, MAX_GROUPED);
+      );
+    const kept = wanted.slice(0, MAX_GROUPED);
+    if (wanted.length > kept.length)
+      await this.repo.note(
+        runId,
+        `${wanted.length - kept.length} từ chưa được gom vì vượt ${MAX_GROUPED} từ, bạn tự xếp`,
+      );
     if (kept.length === 0) {
       await this.repo.note(
         runId,
-        `Thời gian: nhóm trước ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+        `Thời gian: gom cụm ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
       );
       return;
     }
@@ -78,8 +83,8 @@ export class GroupService {
         },
         schema: answer,
         temperature: 0.2,
-        maxOutputTokens: 10_000,
-        timeoutMs: 90_000,
+        maxOutputTokens: 20_000,
+        timeoutMs: 180_000,
       });
       return { ...out, inputIds: kept.map((k) => k.id) };
     };
@@ -129,14 +134,11 @@ export class GroupService {
         await this.repo.updateKeyword(k.id, {
           clusterId: aiValue<number | null>(null),
         });
-      await this.repo.note(
-        runId,
-        `AI không gộp thử được, sẽ tra mọi từ: ${why}`,
-      );
+      await this.repo.note(runId, `AI không gom cụm được: ${why}`);
     }
     await this.repo.note(
       runId,
-      `Thời gian: nhóm trước ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
+      `Thời gian: gom cụm ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
     );
   }
 }

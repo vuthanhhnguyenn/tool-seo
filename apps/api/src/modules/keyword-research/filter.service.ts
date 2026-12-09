@@ -70,8 +70,8 @@ export class FilterService {
     await this.pending.get(runId);
     await this.filterTodo(runId);
     await this.grouper?.group(runId);
-    await this.repo.progress(runId, 100, 'Chờ bạn duyệt số lượt tra');
-    await this.repo.setStatus(runId, 'awaiting_budget');
+    await this.repo.progress(runId, 100, 'Đã gom cụm');
+    await this.repo.setStatus(runId, 'done');
     this.pending.delete(runId);
   }
 

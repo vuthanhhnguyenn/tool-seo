@@ -125,7 +125,7 @@ describe('FilterService', () => {
       'ten_doi_thu',
     ]);
     expect(idsOf(call.mock.calls[0][0])).not.toContain(first.id);
-    expect((await m.repo.run(m.run))!.status).toBe('awaiting_budget');
+    expect((await m.repo.run(m.run))!.status).toBe('done');
     expect((await m.repo.run(m.run))!.notes.join(' ')).toMatch(
       /Thời gian: lọc \d+ giây/,
     );

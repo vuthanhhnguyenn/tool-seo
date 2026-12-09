@@ -14,7 +14,6 @@ import {
   KeywordEditSchema,
   KeywordEditsSchema,
   RerunSchema,
-  SearchRequestSchema,
   VolumeUploadSchema,
 } from '@seo/shared';
 import type { Queue } from 'bullmq';
@@ -25,16 +24,12 @@ import { DEFAULT_JOB_OPTIONS, RESEARCH_QUEUE } from '../../core/jobs/queues';
 import type { ResearchJob } from './research.processor';
 import { ResearchRepo } from './research.repo';
 import { ResearchService } from './research.service';
-import { SerpStepService } from './serp-step.service';
-import { VolumeService } from './volume.service';
 
 @Controller('research')
 export class ResearchController {
   constructor(
     private readonly repo: ResearchRepo,
     private readonly research: ResearchService,
-    private readonly searcher: SerpStepService,
-    private readonly volumes: VolumeService,
     @InjectQueue(RESEARCH_QUEUE) private readonly queue: Queue<ResearchJob>,
   ) {}
 
@@ -70,33 +65,10 @@ export class ResearchController {
     return this.research.detail(id);
   }
 
-  @Get('runs/:id/quote')
-  quote(@Param('id', ParseIntPipe) id: number) {
-    return this.searcher.quote(id);
-  }
-
   @Post('runs/:id/volume')
   volume(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
     const { file } = parse(VolumeUploadSchema, body);
     return this.research.addVolume(id, Buffer.from(file, 'base64'));
-  }
-
-  /** Paid: the web asks the user before calling this. */
-  @Post('runs/:id/volume/fetch')
-  fetchVolume(@Param('id', ParseIntPipe) id: number) {
-    return this.volumes.fetch(id);
-  }
-
-  @Post('runs/:id/search')
-  async search(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
-    const { lookups } = parse(SearchRequestSchema, body);
-    await this.searcher.approve(id, lookups);
-    try {
-      return await this.enqueue({ runId: id, step: 'search', lookups });
-    } catch (error) {
-      await this.repo.setStatus(id, 'awaiting_budget');
-      throw error;
-    }
   }
 
   @Post('runs/:id/rerun')
@@ -144,12 +116,5 @@ export class ResearchController {
   async locations(@Param('id', ParseIntPipe) id: number) {
     await this.research.prepareLocations(id);
     return this.enqueue({ runId: id, step: 'locations' });
-  }
-
-  /** Another search round for keywords still waiting. */
-  @Post('runs/:id/reopen')
-  async reopen(@Param('id', ParseIntPipe) id: number) {
-    await this.searcher.reopen(id);
-    return (await this.research.detail(id)).run;
   }
 }

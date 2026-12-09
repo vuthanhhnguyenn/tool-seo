@@ -1,4 +1,4 @@
-// Step 2: seeds, real search suggestions and Google Ads ideas, then a few AI
+// Step 2: seeds and real search suggestions, then a few AI
 // additions that are checked against the suggestions.
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
@@ -16,7 +16,7 @@ import type {
   SuggestClient,
   SuggestSource,
 } from '../../core/search/suggest.client';
-import type { IdeasSource, VolumeStore } from '../../core/search/volume';
+import type { VolumeStore } from '../../core/search/volume';
 import type {
   KeywordIdea,
   KeywordToolClient,
@@ -28,9 +28,6 @@ const answer = z.object({
   variants: z.array(z.object({ text: z.string() })),
 });
 const cfg = loadRuleConfig();
-const MAX_IDEAS = 50;
-/** Ideas with no searches reported get this many places of their own. */
-const MAX_QUIET_IDEAS = 50;
 const MAX_SUGGESTIONS = 150;
 const MAX_ADDITIONS = 20;
 /** Keyword Tool returns hundreds per seed; each kept word is judged by the AI. */
@@ -63,7 +60,6 @@ export class CollectService {
     private readonly repo: ResearchRepo,
     @Inject(CatalogService) private readonly catalog: CatalogReaderPort,
     @Inject(AiCallService) private readonly ai: AiCallService,
-    private readonly ideaSource: IdeasSource | null = null,
     private readonly volumeStore: VolumeStore | null = null,
     private readonly suggest: Pick<SuggestClient, 'query'> | null = null,
     private readonly tool: Pick<KeywordToolClient, 'suggestions'> | null = null,
@@ -109,42 +105,6 @@ export class CollectService {
           fetchedAt,
         });
     return kept;
-  }
-
-  /** Keyword ideas from Google Ads with their volume, low and unknown ones included. */
-  private async fromAds(
-    runId: number,
-    seeds: string[],
-  ): Promise<Map<string, number | null>> {
-    if (!this.ideaSource) return new Map();
-    try {
-      const { ideas, cost } = await this.ideaSource.ideas(seeds);
-      const fetchedAt = new Date().toISOString();
-      for (const i of ideas)
-        await this.volumeStore?.write(i.keyword.toLowerCase(), {
-          volume: i.volume,
-          fetchedAt,
-        });
-      const busy = ideas.filter((i) => (i.volume ?? 0) > 0);
-      const quiet = ideas.filter((i) => (i.volume ?? 0) === 0);
-      const kept = [
-        ...busy.slice(0, MAX_IDEAS),
-        ...quiet.slice(0, MAX_QUIET_IDEAS),
-      ];
-      await this.repo.note(
-        runId,
-        `Google Ads gợi ý ${ideas.length} từ, giữ ${kept.length} từ (phí $${cost})`,
-      );
-      const all = new Map(ideas.map((i) => [normKey(i.keyword), i.volume]));
-      return new Map([
-        ...kept.map((i) => [i.keyword, i.volume] as const),
-        ...seeds.map((s) => [s, all.get(normKey(s)) ?? null] as const),
-      ]);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      await this.repo.note(runId, `Không lấy được gợi ý Google Ads: ${reason}`);
-      return new Map();
-    }
   }
 
   /** What Google and DuckDuckGo suggest around each seed, taking turns between queries. */
@@ -285,7 +245,7 @@ export class CollectService {
     const save = (
       items: {
         text: string;
-        source: 'seed' | 'ads' | 'suggest';
+        source: 'seed' | 'suggest';
         seenIn?: ('google' | 'ddg')[];
       }[],
     ) => {
@@ -308,13 +268,6 @@ export class CollectService {
         return items;
       },
     );
-    const adsPromise = this.fromAds(runId, run.seeds).then(async (items) => {
-      await save(
-        [...items.keys()].map((text) => ({ text, source: 'ads' as const })),
-      );
-      await onKeywordsSaved?.();
-      return items;
-    });
     const toolPromise = this.fromTool(runId, run.seeds).then(async (items) => {
       await save(
         items.map((i) => ({
@@ -333,18 +286,16 @@ export class CollectService {
       products,
       run.newProduct,
     );
-    const [suggested, ads, additions, fromTool] = await Promise.all([
+    const [suggested, additions, fromTool] = await Promise.all([
       suggestedPromise,
-      adsPromise,
       aiPromise,
       toolPromise,
     ]);
     const seenByKey = new Map(
       suggested.map((s) => [normKey(s.text), s.seenIn]),
     );
-    const found = dedupe<{ text: string; source: 'seed' | 'ads' | 'suggest' }>([
+    const found = dedupe<{ text: string; source: 'seed' | 'suggest' }>([
       ...run.seeds.map((text) => ({ text, source: 'seed' as const })),
-      ...[...ads.keys()].map((text) => ({ text, source: 'ads' as const })),
       ...suggested,
     ]).map((k) => ({
       text: k.text,
@@ -375,13 +326,9 @@ export class CollectService {
     await onKeywordsSaved?.();
 
     const unseenKeys = new Set(unseen.map((k) => normKey(k.text)));
-    // Google Ads numbers win over Keyword Tool's when both know a word.
-    const volumeOf = new Map([
-      ...fromTool.map((i) => [normKey(i.text), i.volume] as const),
-      ...[...ads]
-        .filter(([, v]) => v !== null)
-        .map(([t, v]) => [normKey(t), v] as const),
-    ]);
+    const volumeOf = new Map(
+      fromTool.map((i) => [normKey(i.text), i.volume] as const),
+    );
     for (const k of await this.repo.keywords(runId)) {
       const volume = volumeOf.get(normKey(k.text));
       if (volume !== undefined && volume !== null)
