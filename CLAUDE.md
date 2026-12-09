@@ -27,7 +27,7 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 |---|---|---|
 | WordPress REST API công khai | Danh sách bài, trang, sản phẩm đang có (chống viết trùng, keyword map) | `GET /wp-json/wp/v2/posts`, `/pages`... chỉ đọc, không auth |
 | Trang sản phẩm trên website | Catalog: tên, quy cách, thông số, công dụng | Crawl trang công khai, parse HTML |
-| SERP API (Serper hoặc DataForSEO) | Top 20 Google, autocomplete, People Also Ask, Related Searches | API key, cấu hình qua env |
+| SERP API (Geekflare) | Top Google cho bước đọc đối thủ (bước 8–9). Nghiên cứu từ khóa không tra | API key, cấu hình qua env |
 | Trang đối thủ | Heading, độ dài, nội dung bài top | Fetch + parse HTML trang công khai |
 | Google Keyword Planner | Lượt tìm ước tính (dạng khoảng) | Người dùng upload file CSV, không bắt buộc |
 | Folder chung (chưa làm, spec riêng) | File, tài liệu nội bộ team đẩy vào để tool tham khảo | Đọc thư mục dùng chung |
@@ -40,23 +40,17 @@ Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
 
 ### A. Nghiên cứu từ khóa
 1. **Chuẩn bị dữ liệu nền**: lấy bài/trang/sản phẩm từ WordPress, crawl trang sản phẩm thành catalog. Lưu lại.
-2. **Thu thập từ khóa**: input 1 đến 5 seed keyword + nhóm sản phẩm. Lấy autocomplete, PAA, related qua SERP API. AI sinh thêm biến thể từ catalog (giá, nơi mua, so sánh, khu vực, quy cách). Gắn volume nếu có file Keyword Planner.
+2. **Thu thập từ khóa**: input 1 đến 5 seed keyword + nhóm sản phẩm. Lấy gợi ý tìm kiếm miễn phí (Google, DuckDuckGo, Keyword Tool). AI sinh thêm biến thể từ catalog (giá, nơi mua, so sánh, khu vực, quy cách). Gắn volume nếu Keyword Tool hoặc file Keyword Planner có. Không gọi nguồn tính phí.
 3. **Lọc** (duyệt tùy chọn): chuẩn hóa không dấu/sai chính tả, bỏ từ chứa tên đối thủ, bỏ volume quá thấp. AI so với catalog để loại từ không liên quan, trả về confidence. UI chỉ cần hiện các từ confidence thấp.
-4. **Phân cụm + intent** (duyệt tùy chọn): lấy top 20 cho mỗi từ, lưu kèm ngày lấy (cache, không gọi lại). Ghi vị trí website công ty nếu có trong top 20. Clustering theo SERP overlap trên top 10:
-   - trùng >= 7 URL: gộp
-   - 4 đến 6: vùng mập mờ, AI quyết dựa trên intent và dạng trang top, ghi lý do
-   - <= 3: tách
-   - Chuẩn hóa URL trước khi so (bỏ query string, trailing slash, http/https, www).
-   - Tránh gộp dây chuyền (A giống B, B giống C nhưng A khác C): chọn head keyword cho mỗi cụm rồi so với head.
-   - AI đặt tên cụm, chọn head keyword, gán intent (informational / commercial / transactional / navigational).
+4. **Phân cụm + intent** (duyệt tùy chọn): AI gom các từ đã giữ theo nghĩa và ý định tìm kiếm (tối đa 300 từ một lượt), đặt tên cụm, chọn head keyword (từ có volume lớn nhất, không có thì AI chọn), gán intent (informational / commercial / transactional / navigational), ghi lý do và đánh dấu từ AI chưa chắc. Không tra Google, không có vị trí hiện tại của website (chốt 2026-12-09).
 
 ### B. Lập kế hoạch
 5. **Keyword map** (duyệt tùy chọn): mỗi cụm gắn đúng một trang. AI ghép cụm với bài cũ (từ WordPress) kèm lý do, hoặc đề xuất trang mới.
-6. **Chấm ưu tiên**: theo volume, giá trị sản phẩm, vị trí hiện tại (từ bước 4). Cụm đang ở vị trí 5 đến 20 lên đầu. AI viết một dòng lý do mỗi cụm. Người dùng kéo đổi thứ tự, chọn cụm để viết.
+6. **Chấm ưu tiên**: theo volume và giá trị sản phẩm. AI viết một dòng lý do mỗi cụm. Người dùng kéo đổi thứ tự, chọn cụm để viết.
 
 ### C. Viết bài
 7. **Bắt đầu bài**: chọn cụm (head = từ khóa chính, còn lại = từ khóa phụ) HOẶC gõ thẳng một từ khóa (bỏ qua A, B). Lấy thông số sản phẩm liên quan từ catalog. Cảnh báo nếu WordPress đã có bài tiêu đề gần giống.
-8. **Dữ liệu Google cho bài**: dùng lại cache bước 4 nếu có, không thì gọi SERP API. Xác định kiểu bài (blog hay trang sản phẩm) từ dạng trang top. PAA/related thành từ khóa phụ.
+8. **Dữ liệu Google cho bài**: gọi SERP API (có cache). Xác định kiểu bài (blog hay trang sản phẩm) từ dạng trang top. PAA/related thành từ khóa phụ.
 9. **Đọc đối thủ**: fetch 5 bài top, lấy heading, độ dài. AI tìm: ý bài nào cũng có (bắt buộc), ý chưa ai có (cơ hội), chỗ đối thủ sai.
 10. **Dàn ý** (duyệt tùy chọn): AI đề xuất title, meta description, H2/H3, từ khóa phụ cho từng mục, điểm khác biệt. AI tự soát đủ ý bắt buộc từ bước 9. Trả 3 phương án title.
 11. **Viết bài**: AI viết các mục song song theo dàn ý, mỗi mục chỉ nhận phạm vi của nó. Viết xong, code chấm rule ngay, rồi một lượt AI rà cả bài (lặp ý, lạc đề, dài dòng, mâu thuẫn, thiếu ý) đưa ra đề xuất để người dùng nhận hoặc bỏ.
@@ -92,7 +86,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 
 - `apps/api/src/core`: phần dùng chung. `apps/api/src/modules/keyword-research` (bước 2–4) và `modules/competitor-research` (bước 8–9) không import code của nhau; trao đổi qua `ClusterHandoffSchema`.
 - Mỗi module có bảng, migration, prompt và schema shared riêng. Chi tiết: `docs/lam-viec-2-nguoi.md`.
-- SERP hiện dùng Geekflare (2 điểm mỗi lượt, lưu 30 ngày). Không tra khi người dùng chưa duyệt số lượt.
+- SERP (Geekflare, 2 điểm mỗi lượt, lưu 30 ngày) chỉ còn bước đọc đối thủ dùng. Không tra khi người dùng chưa duyệt số lượt.
 
 ## Quy ước sửa kết quả AI
 
@@ -126,4 +120,4 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Hỏi trước khi chọn thư viện lớn, database, hoặc thay đổi kiến trúc.
 - Secret (API key) chỉ để trong `.env`, không commit. Có `.env.example`.
 - Làm theo thứ tự ưu tiên: giai đoạn C chạy được với một từ khóa trước, rồi mới tới A và B.
-- Viết test cho phần logic thuần: chuẩn hóa URL, tính SERP overlap, clustering, rule engine onpage.
+- Viết test cho phần logic thuần: chuẩn hóa URL, phân cụm, rule engine onpage.
