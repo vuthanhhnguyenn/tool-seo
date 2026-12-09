@@ -21,10 +21,15 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
   const brief = doc?.brief ?? null;
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [showAllRequired, setShowAllRequired] = useState(false);
+  const [showAllChances, setShowAllChances] = useState(false);
   const required = brief?.requiredIdeas.filter((i) => i.id.startsWith("Y")) ?? [];
   const chances = brief?.requiredIdeas.filter((i) => i.id.startsWith("O")) ?? [];
   const counts = brief?.competitorWordCounts ?? [];
   const average = counts.length ? Math.round(counts.reduce((sum, n) => sum + n, 0) / counts.length) : null;
+
+  const visibleRequired = showAllRequired ? required : required.slice(0, 8);
+  const visibleChances = showAllChances ? chances : chances.slice(0, 6);
 
   async function saveFacts() {
     if (facts === detail.facts) return;
@@ -45,86 +50,137 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
   }
 
   return (
-    <section className="card flex flex-col gap-3">
-      <h2 className="font-semibold">Brief của bài</h2>
+    <section className="card">
+      <details open={!brief} className="group">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          <span className="inline-block text-xs text-muted transition-transform group-open:rotate-90">▶</span>
+          <span>Brief của bài</span>
+          {brief && (
+            <span className="flex flex-wrap items-center gap-1.5 text-xs font-normal text-muted">
+              {required.length > 0 && <span className="badge badge-danger">{required.length} ý đối thủ</span>}
+              {chances.length > 0 && <span className="badge badge-blue">{chances.length} cơ hội</span>}
+              {average !== null && (
+                <span className="rounded-full bg-raised px-2 py-0.5 text-text">TB {average.toLocaleString("vi-VN")} từ</span>
+              )}
+              {brief.paa.length > 0 && (
+                <span className="rounded-full bg-raised px-2 py-0.5 text-text">{brief.paa.length} PAA</span>
+              )}
+              {facts.trim().length > 0 && (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Có thông tin Hupuna</span>
+              )}
+            </span>
+          )}
+          <span className="ml-auto text-xs font-normal text-muted group-open:hidden">Bấm để mở rộng</span>
+          <span className="ml-auto hidden text-xs font-normal text-muted group-open:inline">Bấm để thu gọn</span>
+        </summary>
 
-      {!brief && <p className="text-sm text-muted">Dàn ý đầu tiên sẽ dựng brief từ các thông tin dưới đây.</p>}
+        <div className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
+          {!brief && <p className="text-sm text-muted">Dàn ý đầu tiên sẽ dựng brief từ các thông tin dưới đây.</p>}
 
-      {required.length > 0 && (
-        <div className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Ý bắt buộc từ đối thủ</span>
-          <ul className="flex flex-col gap-1">
-            {required.map((idea) => (
-              <li key={idea.id}>
-                <span className="badge badge-danger">{idea.id}</span> {idea.text}
-              </li>
-            ))}
-          </ul>
+          {required.length > 0 && (
+            <div className="flex flex-col gap-1.5 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">Ý bắt buộc từ đối thủ ({required.length})</span>
+                {required.length > 8 && (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-accent hover:underline"
+                    onClick={() => setShowAllRequired((v) => !v)}
+                  >
+                    {showAllRequired ? "Thu gọn" : `Xem thêm ${required.length - 8} ý`}
+                  </button>
+                )}
+              </div>
+              <ul className="flex flex-wrap gap-1.5">
+                {visibleRequired.map((idea) => (
+                  <li
+                    key={idea.id}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line bg-raised px-2 py-1 text-xs leading-snug"
+                  >
+                    <span className="badge badge-danger shrink-0">{idea.id}</span>
+                    <span>{idea.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {chances.length > 0 && (
+            <div className="flex flex-col gap-1.5 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">Cơ hội chưa đối thủ nào nói ({chances.length})</span>
+                {chances.length > 6 && (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-accent hover:underline"
+                    onClick={() => setShowAllChances((v) => !v)}
+                  >
+                    {showAllChances ? "Thu gọn" : `Xem thêm ${chances.length - 6} ý`}
+                  </button>
+                )}
+              </div>
+              <ul className="flex flex-wrap gap-1.5">
+                {visibleChances.map((idea) => (
+                  <li
+                    key={idea.id}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line bg-raised px-2 py-1 text-xs leading-snug"
+                  >
+                    <span className="badge badge-blue shrink-0">{idea.id}</span>
+                    <span>{idea.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {brief && (
+            <div className="grid gap-2 rounded-lg bg-raised/60 p-2.5 text-xs text-muted md:grid-cols-2">
+              {average !== null && (
+                <div>
+                  <span className="font-medium text-text">Độ dài top Google:</span> trung bình {average.toLocaleString("vi-VN")} từ{" "}
+                  (độ dài bài vẫn theo mục &ldquo;Giọng văn và khung bài&rdquo;).
+                </div>
+              )}
+              <div>
+                <span className="font-medium text-text">Tài liệu sản phẩm:</span>{" "}
+                {brief.references.length > 0
+                  ? brief.references.join(" · ")
+                  : "Chưa có tài liệu sản phẩm cho từ khóa này."}
+              </div>
+              {brief.paa.length > 0 && (
+                <div className="md:col-span-2">
+                  <span className="font-medium text-text">Câu hỏi PAA ({brief.paa.length}):</span> {brief.paa.join(" · ")}
+                </div>
+              )}
+            </div>
+          )}
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Thông tin của Hupuna cho bài này</span>
+            <textarea
+              rows={2}
+              className={field}
+              value={facts}
+              placeholder="Giá, chính sách, ưu điểm riêng mà bài được nói. Bỏ trống thì AI ghi [CẦN BỔ SUNG: …]."
+              onChange={(e) => {
+                setFacts(e.target.value);
+                setState("idle");
+              }}
+            />
+            <span className="flex flex-wrap items-center gap-2">
+              <button type="button" className={button} disabled={state === "saving"} onClick={() => void saveFacts()}>
+                {state === "saving" && <span className="spinner" aria-hidden="true" />}
+                Lưu thông tin
+              </button>
+              <span role="status" className="text-xs text-muted">
+                {state === "saved" ? "Đã lưu" : "Chỉ dùng cho bài này, tối đa 2.000 ký tự."}
+              </span>
+            </span>
+          </label>
+
+          {error && <Problem message={error} />}
         </div>
-      )}
-
-      {chances.length > 0 && (
-        <div className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Cơ hội chưa đối thủ nào nói</span>
-          <ul className="flex flex-col gap-1">
-            {chances.map((idea) => (
-              <li key={idea.id}>
-                <span className="badge badge-blue">{idea.id}</span> {idea.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {average !== null && (
-        <p className="text-sm">
-          <span className="font-medium">Bài top trung bình {average} từ.</span>{" "}
-          <span className="text-muted">Độ dài bài vẫn theo mục &ldquo;Giọng văn và khung bài&rdquo;.</span>
-        </p>
-      )}
-
-      {brief && brief.paa.length > 0 && (
-        <div className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Câu hỏi PAA đã lấy</span>
-          <p className="text-muted">{brief.paa.join(" · ")}</p>
-        </div>
-      )}
-
-      {brief && (
-        <div className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Tài liệu sản phẩm tham khảo</span>
-          <p className="text-muted">
-            {brief.references.length > 0
-              ? `${brief.references.join(" · ")}. Tool chọn theo từ khóa của bài.`
-              : "Chưa có tài liệu sản phẩm cho từ khóa này: dàn ý chỉ dựa trên từ khóa và đối thủ."}
-          </p>
-        </div>
-      )}
-
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Thông tin của Hupuna cho bài này</span>
-        <textarea
-          rows={3}
-          className={field}
-          value={facts}
-          placeholder="Giá, chính sách, ưu điểm riêng mà bài được nói. Bỏ trống thì AI ghi [CẦN BỔ SUNG: …]."
-          onChange={(e) => {
-            setFacts(e.target.value);
-            setState("idle");
-          }}
-        />
-        <span className="flex flex-wrap items-center gap-2">
-          <button type="button" className={button} disabled={state === "saving"} onClick={() => void saveFacts()}>
-            {state === "saving" && <span className="spinner" aria-hidden="true" />}
-            Lưu thông tin
-          </button>
-          <span role="status" className="text-muted">
-            {state === "saved" ? "Đã lưu" : "Chỉ dùng cho bài này, tối đa 2.000 ký tự."}
-          </span>
-        </span>
-      </label>
-
-      {error && <Problem message={error} />}
+      </details>
     </section>
   );
 }
