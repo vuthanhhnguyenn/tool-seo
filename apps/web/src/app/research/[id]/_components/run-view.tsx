@@ -11,7 +11,7 @@ import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
 import { keywordId, withPending, type PendingEdits } from "../_utils/pending";
-import { keyToView, viewToKey, type View } from "../_utils/workspace";
+import { keyToView, looseWords, viewToKey, type View } from "../_utils/workspace";
 import { Workspace } from "./workspace";
 
 const Groups = ProductGroupSchema.array();
@@ -159,6 +159,7 @@ export function RunView({ runId }: { runId: number }) {
     </div>
   );
   const review = d.keywords.filter((k) => effective(k.status) === "review").length;
+  const loose = looseWords(d.keywords);
   const first = clusterRows(d)[0];
   // Until the user picks one, open the most promising cluster when there is one.
   const shown: View = view ?? first?.cluster.id ?? "all";
@@ -208,6 +209,14 @@ export function RunView({ runId }: { runId: number }) {
             <span className="badge badge-orange">{review} từ cần bạn xem</span>
             <button type="button" className="link" onClick={() => show("review")}>
               Xem ngay
+            </button>
+          </p>
+        )}
+        {loose > 0 && d.run.status === "done" && (
+          <p className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="badge badge-orange">{loose} từ chưa có cụm</span>
+            <button type="button" className={button} disabled={sending} onClick={() => send(`research/runs/${runId}/assign`, "POST")}>
+              Xếp {loose} từ chưa có cụm
             </button>
           </p>
         )}

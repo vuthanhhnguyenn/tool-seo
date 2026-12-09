@@ -8,7 +8,7 @@ import { button, field, primary, Problem } from "../../../_components/ui";
 import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
 import { locationRows } from "../_utils/locations";
-import { CHIPS, inView, keyToView, unsure, viewToKey, visible, type Chip, type Sort, type View } from "../_utils/workspace";
+import { CHIPS, followAi, inView, keyToView, lean, unsure, viewToKey, visible, type Chip, type Sort, type View } from "../_utils/workspace";
 import { ClusterPanel } from "./cluster-panel";
 import { CompetitorButton } from "./competitor-button";
 import { KeywordPanel } from "./keyword-panel";
@@ -161,6 +161,16 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
           )
         ) : (
           <>
+            {shown === "review" && followAi(detail.keywords).length > 0 && (
+              <button
+                type="button"
+                className={`${primary} self-start`}
+                disabled={sending}
+                onClick={() => sendMany(followAi(detail.keywords).map(({ id, status }) => ({ path: `research/keywords/${id}`, body: { status } })))}
+              >
+                Làm theo gợi ý AI ({followAi(detail.keywords).length})
+              </button>
+            )}
             {typeof shown === "object" && (
               <LocationGather runId={detail.run.id} gathered={places.gathered} busy={BUSY.includes(detail.run.status)} onFinished={reload} />
             )}
@@ -210,6 +220,9 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                               {k.text}
                             </button>
                             {head && <span className="badge badge-blue ml-2">Từ chính</span>}
+                            {status === "review" && lean(k) && (
+                              <span className={`badge ml-2 ${lean(k) === "keep" ? "badge-accent" : "badge-danger"}`}>AI: nên {lean(k) === "keep" ? "giữ" : "loại"}</span>
+                            )}
                             {(isEdited(k.status) || isEdited(k.clusterId)) && <span className="badge ml-2">Đã sửa</span>}
                             <div className="text-xs text-muted">
                               {[SOURCE[k.source], status === "keep" ? "" : KEYWORD_STATUS[status], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}

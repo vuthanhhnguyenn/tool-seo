@@ -1,6 +1,6 @@
 import type { KeywordDto } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { inView, keyToView, unsure, viewToKey, visible, type View } from "./workspace";
+import { followAi, inView, keyToView, lean, looseWords, unsure, viewToKey, visible, type View } from "./workspace";
 
 const value = <T,>(ai: T) => ({ ai, edited: null, editedBy: null, editedAt: null });
 const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): KeywordDto => ({
@@ -18,6 +18,7 @@ const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): Keywor
   serpState: "none",
   seenIn: [],
   doubtful: false,
+  suggestion: null,
   ...extra,
 });
 
@@ -59,5 +60,30 @@ describe("keyword workspace", () => {
     for (const v of views) expect(keyToView(viewToKey(v))).toEqual(v);
     expect(keyToView("all")).toBe("all");
     expect(keyToView("7")).toBe(7);
+  });
+});
+
+describe("the AI's lean on words left to the user", () => {
+  const review = (id: number, extra: Partial<KeywordDto>) => word(id, `w${id}`, { status: value("review" as const), ...extra });
+
+  it("reads the stored lean, or the old verdict, or nothing", () => {
+    expect(lean(review(1, { suggestion: "drop" }))).toBe("drop");
+    expect(lean(review(2, { confidence: 0.6 }))).toBe("keep");
+    expect(lean(review(3, { confidence: 0.4, dropReason: "khac_nganh" }))).toBe("drop");
+    expect(lean(review(4, {}))).toBeNull();
+  });
+
+  it("follows the AI only for review words that have a lean", () => {
+    const list = [review(1, { suggestion: "drop" }), review(2, {}), word(3, "c", { suggestion: "drop" }), review(4, { suggestion: "keep" })];
+    expect(followAi(list)).toEqual([
+      { id: 1, status: "drop" },
+      { id: 4, status: "keep" },
+    ]);
+  });
+
+  it("counts words that are not dropped and sit in no cluster", () => {
+    const none = value<number | null>(null);
+    const list = [word(1, "a", { clusterId: none }), word(2, "b"), word(3, "c", { clusterId: none, status: value("drop" as const) }), review(4, { clusterId: none })];
+    expect(looseWords(list)).toBe(2);
   });
 });

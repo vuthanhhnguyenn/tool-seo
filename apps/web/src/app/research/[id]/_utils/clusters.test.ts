@@ -19,6 +19,7 @@ const keyword = (id: number, cluster: number, volume: number | null = null): Key
   serpState: "done",
   seenIn: [],
   doubtful: false,
+  suggestion: null,
 });
 
 const cluster = (id: number, ownPosition: number | null, head: number): ClusterDto => ({
@@ -42,6 +43,11 @@ describe("clusterRows", () => {
       [1, 10],
       [3, null],
     ]);
+  });
+
+  it("puts the bigger cluster first when neither has a search number", () => {
+    const rows = clusterRows(detail([cluster(1, null, 1), cluster(2, null, 2)], [keyword(1, 1), keyword(2, 2), keyword(3, 2)]));
+    expect(rows.map((r) => r.cluster.id)).toEqual([2, 1]);
   });
 
   it("lists the head keyword first", () => {

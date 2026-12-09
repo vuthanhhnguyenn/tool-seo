@@ -56,3 +56,22 @@ export function visible(keywords: KeywordDto[], view: View, chips: Chip[], searc
         way * ((a.volume ?? -1) - (b.volume ?? -1)),
   );
 }
+
+/** What the AI filter would do with a word; older runs only kept the verdict and its drop reason. */
+export function lean(k: KeywordDto): "keep" | "drop" | null {
+  if (k.suggestion) return k.suggestion;
+  if (k.confidence === null) return null;
+  return k.dropReason ? "drop" : "keep";
+}
+
+/** The edits that "follow the AI" makes: review words it has an opinion on. */
+export function followAi(keywords: KeywordDto[]): { id: number; status: "keep" | "drop" }[] {
+  return keywords.flatMap((k) => {
+    const status = lean(k);
+    return effective(k.status) === "review" && status ? [{ id: k.id, status }] : [];
+  });
+}
+
+/** Words still wanted that sit in no cluster and that the user did not take out of one. */
+export const looseWords = (keywords: KeywordDto[]) =>
+  keywords.filter((k) => effective(k.status) !== "drop" && k.clusterId.edited === null && k.clusterId.ai === null).length;

@@ -19,6 +19,7 @@ const keyword = (id: number, text: string, over: Partial<KeywordDto> = {}): Keyw
   serpState: "done",
   seenIn: [],
   doubtful: false,
+  suggestion: null,
   ...over,
 });
 
