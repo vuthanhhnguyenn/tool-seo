@@ -44,7 +44,12 @@ export class CompetitorProcessor extends WorkerHost {
 
   async process(
     job: Job<CompetitorJob>,
-  ): Promise<{ runId: number; nextJobId?: string; roundId?: number }> {
+  ): Promise<{
+    runId: number;
+    nextJobId?: string;
+    nextLabel?: string;
+    roundId?: number;
+  }> {
     const { runId, step } = job.data;
     try {
       if (step === 'outline') {
@@ -86,6 +91,8 @@ export class CompetitorProcessor extends WorkerHost {
         await job.updateProgress(85);
         await this.candidateService.extractForRun(runId);
         await job.updateProgress(100);
+        const autoReview = await this.enqueueAutoReview(runId, job.id);
+        if (autoReview) return autoReview;
       } else if (step === 'serp') {
         await job.updateProgress(10);
         await this.discovery.discover(runId);
@@ -144,6 +151,8 @@ export class CompetitorProcessor extends WorkerHost {
           afterCrawlStatus === 'partial' ? 'partial' : 'done',
         );
         await job.updateProgress(100);
+        const autoReview = await this.enqueueAutoReview(runId, job.id);
+        if (autoReview) return autoReview;
       }
       return { runId };
     } catch (error) {
@@ -156,6 +165,58 @@ export class CompetitorProcessor extends WorkerHost {
         await this.repo.setStatus(runId, 'failed', message);
       }
       throw error;
+    }
+  }
+
+  /** Tự động nối tiếp bước Đánh giá đa AI & Tổng hợp dàn ý ngay sau khi trích xong từ khóa ứng viên. */
+  private async enqueueAutoReview(
+    runId: number,
+    parentJobId: string | undefined,
+  ): Promise<{
+    runId: number;
+    nextJobId: string;
+    nextLabel: string;
+    roundId: number;
+  } | null> {
+    if (typeof this.multiAiReview.estimate !== 'function') return null;
+    try {
+      const active = await this.repo.activeReviewRound(runId);
+      if (active) return null;
+      const estimate = await this.multiAiReview.estimate(runId);
+      if (estimate.providers.length === 0 || estimate.candidateCount === 0) {
+        return null;
+      }
+      const run = await this.repo.run(runId);
+      const round = await this.repo.createReviewRound({
+        runId,
+        providers: estimate.providers,
+        candidateCount: estimate.candidateCount,
+        plannedCalls: estimate.plannedCalls,
+        startedBy: run?.startedBy ?? 'auto',
+      });
+      const nextJobId = `${parentJobId ?? `run-${runId}`}-review-${round.id}`;
+      await this.queue.add(
+        COMPETITOR_QUEUE,
+        { runId, step: 'review', roundId: round.id },
+        {
+          jobId: nextJobId,
+          ...DEFAULT_JOB_OPTIONS,
+          attempts: 1,
+        },
+      );
+      return {
+        runId,
+        nextJobId,
+        nextLabel: 'Đánh giá đa AI & tổng hợp dàn ý',
+        roundId: round.id,
+      };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      await this.repo.addNote(
+        runId,
+        `Không tự khởi chạy đánh giá đa AI (có thể bấm thủ công ở tab Từ khóa đề xuất): ${msg}`,
+      );
+      return null;
     }
   }
 

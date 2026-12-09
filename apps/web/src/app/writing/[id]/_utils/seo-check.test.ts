@@ -88,4 +88,8 @@ describe("seoCheck", () => {
   it("passes the two new rows when the article has no keyword set", () => {
     expect(failed(doc())).toEqual([]);
   });
+  it("evaluates separate H1 independently from SEO title", () => {
+    expect(failed(doc({ h1: "Hướng dẫn chọn thùng carton đóng hàng chuẩn kích thước tại xưởng Hupuna" }))).toEqual([]);
+    expect(failed(doc({ h1: "Hướng dẫn chọn bao bì đóng gói cho shop online" }))).toEqual(["h1-keyword"]);
+  });
 });

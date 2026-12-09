@@ -162,6 +162,8 @@ export type ReviewEdits = z.infer<typeof ReviewEditsSchema>;
 
 export const ExportPackageSchema = z.object({
   title: z.string(),
+  /** On-page article H1 heading (separate from SEO title; falls back to `title` when omitted/empty). */
+  h1: z.string().optional(),
   meta: z.string(),
   slug: z.string(),
   focusKeyword: z.string(),

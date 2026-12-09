@@ -8,8 +8,9 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
 
   for (let attempt = 0; attempt < attempts; attempt++) {
     const controller = new AbortController();
-    const timeoutMs =
-      path.includes("ai-edit") || path.includes("semantic-keywords")
+    const timeoutMs = path.startsWith("writing/")
+      ? 150000
+      : path.includes("ai-edit") || path.includes("semantic-keywords")
         ? 65000
         : 30000;
     const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);

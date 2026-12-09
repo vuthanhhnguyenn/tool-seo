@@ -28,7 +28,8 @@ const length = (text: string) => [...text.normalize("NFC")].length;
 const between = (n: number, low: number, high: number) => n >= low && n <= high;
 
 export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): SeoItem[] {
-  const { title, meta, intro, sections } = doc.draft;
+  const { title, h1, meta, intro, sections } = doc.draft;
+  const effectiveH1 = (h1 ?? "").trim() || title.trim();
   const key = tokens(focus);
   const has = (text: string) => occurrences(tokens(text), key) > 0;
   const body = [intro, ...sections.map((s) => s.text)];
@@ -53,13 +54,14 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
 
   const item = (id: string, label: string, ok: boolean, detail = "", missing?: SeoMissing[]): SeoItem => ({ id, label, ok, detail, ...(missing?.length ? { missing } : {}) });
   return [
-    item("title-length", "Tiêu đề 50–60 ký tự", between(length(title), 50, 60), `${length(title)} ký tự`),
-    item("title-start", "Từ khóa chính đứng đầu tiêu đề", key.length > 0 && tokens(title).slice(0, key.length).join(" ") === key.join(" ")),
+    item("title-length", "Title SEO 50–60 ký tự", between(length(title), 50, 60), `${length(title)} ký tự`),
+    item("title-start", "Từ khóa chính đứng đầu Title SEO", key.length > 0 && tokens(title).slice(0, key.length).join(" ") === key.join(" ")),
+    item("h1-keyword", "H1 có từ khóa chính", has(effectiveH1), `${length(effectiveH1)} ký tự`),
     item("meta-length", "Meta 120–160 ký tự", between(length(meta), 120, 160), `${length(meta)} ký tự`),
     item("meta-keyword", "Meta có từ khóa chính", has(meta)),
     item("intro-keyword", "Từ khóa chính ở đoạn mở đầu", has(intro.trim().split(/\n\s*\n/)[0] ?? "")),
     item("end-keyword", "Từ khóa chính ở mục cuối", has(sections.at(-1)?.text ?? "")),
-    item("one-h1", "Chỉ có một H1 (là tiêu đề)", title.trim() !== "" && !extraH1),
+    item("one-h1", "Chỉ có một H1", effectiveH1 !== "" && !extraH1),
     item("heading-order", "Mục đầu tiên là H2", sections[0]?.level !== 3),
     item("words", "Số từ", all.length > 0, `${all.length} từ`),
     item("density", "Mật độ từ khóa 0,5–2,5%", between(density, 0.5, 2.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),

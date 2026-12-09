@@ -469,28 +469,82 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-4">
           {doc && !drafting && (
-            <section className="card flex flex-col gap-3">
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">Tiêu đề (H1)</span>
-                  <Counter text={doc.draft.title} range={LIMITS.title} />
-                </span>
-                <input type="text" className={`${field} text-base font-semibold`} value={doc.draft.title} onChange={(e) => head({ title: e.target.value })} />
-              </label>
-              <Ideas articleId={detail.id} field="title" before={autosave.flush} use={(o) => head({ title: o.text })} />
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">Meta description</span>
-                  <Counter text={doc.draft.meta} range={LIMITS.meta} />
-                </span>
-                <textarea rows={3} className={field} value={doc.draft.meta} onChange={(e) => head({ meta: e.target.value })} />
-              </label>
-              <Ideas articleId={detail.id} field="meta" before={autosave.flush} use={(o) => head({ meta: o.text })} />
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-semibold">Đường dẫn (slug)</span>
-                <input type="text" className={field} value={doc.draft.slug} onChange={(e) => head({ slug: e.target.value })} />
-              </label>
-            </section>
+            <>
+              <section className="card flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
+                  <h2 className="text-sm font-semibold">Thẻ SEO Google (Rank Math)</h2>
+                  <span className="text-xs text-muted">Hiển thị trên kết quả tìm kiếm Google</span>
+                </div>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">Title SEO</span>
+                    <Counter text={doc.draft.title} range={LIMITS.title} />
+                  </span>
+                  <input
+                    type="text"
+                    className={`${field} text-base font-semibold`}
+                    value={doc.draft.title}
+                    onChange={(e) => head({ title: e.target.value })}
+                  />
+                </label>
+                <Ideas articleId={detail.id} field="title" before={autosave.flush} use={(o) => head({ title: o.text })} />
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">Meta description</span>
+                    <Counter text={doc.draft.meta} range={LIMITS.meta} />
+                  </span>
+                  <textarea rows={3} className={field} value={doc.draft.meta} onChange={(e) => head({ meta: e.target.value })} />
+                </label>
+                <Ideas articleId={detail.id} field="meta" before={autosave.flush} use={(o) => head({ meta: o.text })} />
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-semibold">Đường dẫn (slug)</span>
+                  <input type="text" className={field} value={doc.draft.slug} onChange={(e) => head({ slug: e.target.value })} />
+                </label>
+              </section>
+
+              <section className="card flex flex-col gap-2">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <span className="badge badge-blue">H1</span>
+                      <span className="font-semibold">Tiêu đề bài viết (H1 trên trang)</span>
+                    </span>
+                    <Counter text={(doc.draft.h1 ?? "").trim() || doc.draft.title} range={LIMITS.h1} />
+                  </span>
+                  <input
+                    type="text"
+                    className={`${field} text-base font-semibold`}
+                    value={doc.draft.h1 ?? ""}
+                    placeholder={doc.draft.title || "Nhập tiêu đề H1 hiển thị đầu bài viết..."}
+                    onChange={(e) => head({ h1: e.target.value })}
+                  />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span>
+                    {(doc.draft.h1 ?? "").trim()
+                      ? "Hiển thị làm tiêu đề H1 đầu bài viết (độc lập với Title SEO trên Google)."
+                      : "Đang dùng giống Title SEO — nhập vào đây nếu muốn đặt H1 riêng cho bài viết."}
+                  </span>
+                  {!(doc.draft.h1 ?? "").trim() && doc.draft.title.trim() ? (
+                    <button
+                      type="button"
+                      className="font-medium text-accent hover:underline"
+                      onClick={() => head({ h1: doc.draft.title })}
+                    >
+                      Lấy từ Title SEO để sửa
+                    </button>
+                  ) : (doc.draft.h1 ?? "").trim() !== doc.draft.title.trim() && doc.draft.title.trim() ? (
+                    <button
+                      type="button"
+                      className="font-medium text-accent hover:underline"
+                      onClick={() => head({ h1: doc.draft.title })}
+                    >
+                      Đồng bộ theo Title SEO
+                    </button>
+                  ) : null}
+                </div>
+              </section>
+            </>
           )}
 
           <fieldset disabled={stream.busy && !drafting && !proposal} className="flex min-w-0 flex-col gap-4">

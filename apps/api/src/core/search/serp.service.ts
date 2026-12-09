@@ -42,14 +42,32 @@ export class SerpService {
     return (await this.fresh(query))?.results;
   }
 
-  async get(query: string): Promise<SerpEntry & { cached: boolean }> {
+  async get(
+    query: string,
+    options?: { minResults?: number },
+  ): Promise<SerpEntry & { cached: boolean }> {
+    const minResults = options?.minResults ?? 0;
     const hit = await this.fresh(query);
-    if (hit) return { ...hit, cached: true };
-    const { results, creditsLeft } = await this.client.search(query);
-    this.creditsLeft = creditsLeft;
-    const entry = { results, fetchedAt: new Date(this.now()).toISOString() };
-    await this.store.write(cacheKey(query), entry);
-    return { ...entry, cached: false };
+    if (hit && hit.results.length >= minResults) {
+      return { ...hit, cached: true };
+    }
+    try {
+      const { results, creditsLeft } = await this.client.search(query);
+      this.creditsLeft = creditsLeft;
+      const filtered = results.filter((r) => isPage(r.url));
+      if (hit && filtered.length <= hit.results.length) {
+        return { ...hit, cached: true };
+      }
+      const entry = {
+        results: filtered,
+        fetchedAt: new Date(this.now()).toISOString(),
+      };
+      await this.store.write(cacheKey(query), entry);
+      return { ...entry, cached: false };
+    } catch (error) {
+      if (hit && hit.results.length > 0) return { ...hit, cached: true };
+      throw error;
+    }
   }
 
   async related(query: string) {

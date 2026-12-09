@@ -112,6 +112,15 @@ const BOILERPLATE_SUBSTRINGS = [
   'san pham',
   'khach hang',
   'bai viet',
+  'cong ty',
+  'co phan',
+  'tnhh',
+  'ctcp',
+  'cty',
+  'sxtm',
+  'tmdv',
+  'jsc',
+  'ltd',
 ];
 
 export function normalizeLsiKey(text: string): string {

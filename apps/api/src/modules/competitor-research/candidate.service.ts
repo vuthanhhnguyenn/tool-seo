@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import {
   effective,
   type AddManualCandidates,
@@ -7,6 +12,10 @@ import {
   type CandidateMetric,
   type Editable,
 } from '@seo/shared';
+import { loadRuleConfig } from '../../core/rules/config/rule-config';
+import type { KeywordToolClient } from '../../core/search/keywordtool.client';
+import { KEYWORD_TOOL, VOLUME_STORE } from '../../core/search/search.module';
+import type { VolumeStore } from '../../core/search/volume';
 import {
   cleanCandidatePhrase,
   extractKeywordCandidates,
@@ -26,7 +35,122 @@ function aiField<T>(ai: T, aiReason?: string): Editable<T> {
 
 @Injectable()
 export class CandidateService {
-  constructor(private readonly repo: CompetitorRepo) {}
+  constructor(
+    private readonly repo: CompetitorRepo,
+    @Optional()
+    @Inject(VOLUME_STORE)
+    private readonly volumeStore: VolumeStore | null = null,
+    @Optional()
+    @Inject(KEYWORD_TOOL)
+    private readonly keywordTool: Pick<
+      KeywordToolClient,
+      'suggestions'
+    > | null = null,
+  ) {}
+
+  /** Lấy volume miễn phí từ KeywordTool MCP (cache 7 ngày) + kho VolumeStore dùng chung với Nghiên cứu từ khóa. */
+  private async fetchFreeVolumesMap(
+    seedKeyword: string,
+    keywords: string[],
+  ): Promise<Map<string, { volume: number; fetchedAt: string }>> {
+    const result = new Map<string, { volume: number; fetchedAt: string }>();
+    const now = new Date().toISOString();
+
+    if (this.keywordTool) {
+      try {
+        const ideas = await this.keywordTool.suggestions(seedKeyword);
+        for (const idea of ideas) {
+          if (typeof idea.volume === 'number' && idea.volume > 0) {
+            const norm = normalizeCandidateKey(idea.text);
+            if (norm) {
+              result.set(norm, {
+                volume: Math.round(idea.volume),
+                fetchedAt: now,
+              });
+            }
+            await this.volumeStore?.write(idea.text.toLowerCase(), {
+              volume: Math.round(idea.volume),
+              fetchedAt: now,
+            });
+          }
+        }
+      } catch {
+        // Không làm gián đoạn trích xuất nếu KeywordTool giới hạn lượt
+      }
+    }
+
+    if (this.volumeStore) {
+      for (const kw of keywords) {
+        const norm = normalizeCandidateKey(kw);
+        if (!norm || result.has(norm)) continue;
+        try {
+          const cached =
+            (await this.volumeStore.read(kw.toLowerCase())) ??
+            (await this.volumeStore.read(norm));
+          if (
+            cached &&
+            typeof cached.volume === 'number' &&
+            cached.volume > 0
+          ) {
+            result.set(norm, {
+              volume: Math.round(cached.volume),
+              fetchedAt: cached.fetchedAt,
+            });
+          }
+        } catch {
+          // Bỏ qua lỗi đọc lẻ
+        }
+      }
+    }
+
+    return result;
+  }
+
+  /** Bổ sung volume miễn phí cho các từ khóa ứng viên hiện có của lượt chạy (không cần crawl lại). */
+  async enrichFreeVolumes(
+    runId: number,
+  ): Promise<{ runId: number; enriched: number }> {
+    const run = await this.repo.run(runId);
+    if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
+    const list = await this.repo.candidates(runId);
+    if (list.length === 0) return { runId, enriched: 0 };
+
+    const freeVols = await this.fetchFreeVolumesMap(
+      run.focusKeyword,
+      list.map((c) => effective(c.keyword)),
+    );
+    let enriched = 0;
+    for (const c of list) {
+      if (c.metrics.some((m) => m.name === 'search_volume' && m.value > 0))
+        continue;
+      const found = freeVols.get(c.normalizedKey);
+      if (!found) continue;
+      const nextMetrics: CandidateMetric[] = [
+        ...c.metrics,
+        {
+          name: 'search_volume',
+          value: found.volume,
+          provider: 'keywordtool',
+          fetchedAt: found.fetchedAt,
+          url: null,
+        },
+      ];
+      await this.repo.upsertCandidate({
+        runId,
+        normalizedKey: c.normalizedKey,
+        keyword: c.keyword,
+        variants: c.variants,
+        evidence: c.evidence,
+        metrics: nextMetrics,
+        intentHint: c.intentHint,
+        intent: c.intent,
+        contentType: c.contentType,
+        decision: c.decision,
+      });
+      enriched += 1;
+    }
+    return { runId, enriched };
+  }
 
   /** Extracts sourced candidates from pages + classifications + domain keywords, preserving user edits. */
   async extractForRun(runId: number): Promise<number> {
@@ -50,9 +174,18 @@ export class CandidateService {
       sectionsByPage.set(s.pageId, list);
     }
 
+    const competitorBrands = (() => {
+      try {
+        return loadRuleConfig().competitors;
+      } catch {
+        return [];
+      }
+    })();
+
     const extracted = extractKeywordCandidates({
       seedKeyword: run.focusKeyword,
       secondaryKeywords: run.secondaryKeywords,
+      competitorBrands,
       pages: pages.map((p) => {
         const cls = classifications.get(p.id);
         return {
@@ -85,8 +218,30 @@ export class CandidateService {
       (await this.repo.candidates(runId)).map((c) => [c.normalizedKey, c]),
     );
 
+    const freeVolumes = await this.fetchFreeVolumesMap(
+      run.focusKeyword,
+      extracted.map((e) => e.keyword),
+    );
+
     for (const item of extracted) {
       const prev = existingByKey.get(item.normalizedKey);
+      const hasVol = item.metrics.some(
+        (m) => m.name === 'search_volume' && m.value > 0,
+      );
+      const freeVol = hasVol ? undefined : freeVolumes.get(item.normalizedKey);
+      const mergedMetrics: CandidateMetric[] = freeVol
+        ? [
+            ...item.metrics,
+            {
+              name: 'search_volume',
+              value: freeVol.volume,
+              provider: 'keywordtool',
+              fetchedAt: freeVol.fetchedAt,
+              url: null,
+            },
+          ]
+        : item.metrics;
+
       await this.repo.upsertCandidate({
         runId,
         normalizedKey: item.normalizedKey,
@@ -95,7 +250,7 @@ export class CandidateService {
           : aiField(item.keyword),
         variants: item.variants,
         evidence: item.evidence,
-        metrics: item.metrics,
+        metrics: mergedMetrics,
         intentHint: item.intentHint,
         intent: prev
           ? { ...prev.intent, ai: prev.intent.ai ?? item.intentHint }

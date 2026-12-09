@@ -370,7 +370,7 @@ export type CandidateEvidence = z.infer<typeof CandidateEvidenceSchema>;
 export const CandidateMetricSchema = z.object({
   name: z.enum(["search_volume", "rank_group", "rank_absolute"]),
   value: z.number().int().min(0),
-  provider: z.enum(["dataforseo", "geekflare", "manual"]),
+  provider: z.enum(["dataforseo", "geekflare", "keywordtool", "manual"]),
   fetchedAt: z.string(),
   url: z.string().url().nullable(),
 });
