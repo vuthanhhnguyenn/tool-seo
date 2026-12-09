@@ -91,6 +91,18 @@ def review_draft(request: Request, article_id: int, user: str = User):
     return sse(service.review(article_id))
 
 
+class MissingRef(BaseModel):
+    quote: str | None = None
+
+
+@router.post("/draft/drop-missing")
+def drop_missing(request: Request, article_id: int, body: MissingRef):
+    service = _edits(request)
+    current_draft(service.store, views.require_article(service.store, article_id))
+    # Như draft/fix: chỉ đề xuất, không ghi nên không khóa bài.
+    return sse(service.drop_missing(article_id, body.quote))
+
+
 @router.post("/skips")
 def add_skip(request: Request, article_id: int, body: Skip, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _edits(request).add_skip(article_id, body))

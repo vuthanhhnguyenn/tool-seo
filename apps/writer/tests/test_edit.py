@@ -290,3 +290,39 @@ def test_fixing_a_named_finding_uses_the_stored_report(client, llm, store, be):
     assert [(p["sectionIndex"], p["text"]) for p in proposals] == [(1, "Mục hai đã sửa.")]
     assert proposals[0]["findings"] == [{"ruleId": "R-0", "message": "lỗi 0", "quote": "Mục hai"}]
     assert (len(store.list_versions(article)), read(client, article)["draftVersionId"]) == before
+
+
+def with_missing(client, llm, store, be):
+    article = written(client, llm, store, be)
+    doc = read(client, article)["draft"]
+    doc["draft"]["sections"][0]["text"] = "Hộp dày 3 lớp. Giá [CẦN BỔ SUNG: giá] mỗi thùng."
+    doc["draft"]["sections"][1]["text"] = "Mục hai."
+    client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
+    llm.asked.clear()
+    return article
+
+
+def test_drop_missing_proposes_only_parts_with_a_placeholder(client, llm, store, be):
+    article = with_missing(client, llm, store, be)
+    versions = len(store.list_versions(article))
+    llm.streams = [["Hộp dày 3 lớp."]]
+    got = events(post(client, article, "draft/drop-missing", {"quote": None}))
+    proposals = [p for n, p in got if n == "proposal"]
+    assert [(p["sectionIndex"], p["text"]) for p in proposals] == [(0, "Hộp dày 3 lớp.")]
+    assert proposals[0]["findings"][0]["quote"] == "[CẦN BỔ SUNG: giá]"
+    assert "[CẦN BỔ SUNG: giá]" in llm.asked[0][1] and len(store.list_versions(article)) == versions
+
+
+def test_drop_missing_refuses_a_rewrite_that_keeps_a_placeholder_or_adds_a_number(client, llm, store, be):
+    article = with_missing(client, llm, store, be)
+    for answer in ["Hộp dày 3 lớp. Giá [CẦN BỔ SUNG: giá].", "Hộp dày 3 lớp, giá 12.000đ."]:
+        llm.streams = [[answer]]
+        got = events(post(client, article, "draft/drop-missing", {"quote": None}))
+        assert not [p for n, p in got if n == "proposal"]
+        assert any(n == "status" and "không bỏ được" in p["message"] for n, p in got)
+
+
+def test_drop_missing_with_a_quote_touches_only_that_part(client, llm, store, be):
+    article = with_missing(client, llm, store, be)
+    got = events(post(client, article, "draft/drop-missing", {"quote": "[CẦN BỔ SUNG: phí ship]"}))
+    assert ("status", {"message": "Không còn chỗ [CẦN BỔ SUNG] nào"}) in got and llm.asked == []

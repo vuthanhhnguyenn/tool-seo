@@ -33,12 +33,14 @@ type Props = {
   highlights?: Highlight[];
   /** The user clicked a [CẦN BỔ SUNG] placeholder: ask for the missing fact and replace it. */
   fill?: (quote: string) => void;
+  /** Ask the AI to rewrite the sentence without this missing fact. */
+  drop?: (quote: string) => void;
   /** Extra controls under the heading, e.g. sapo ideas. */
   extra?: React.ReactNode;
 };
 
 /** The sentences to check, one line each; a missing fact is a button that fills it in. */
-function Marks({ marks, fill }: { marks: Highlight[]; fill: (quote: string) => void }) {
+function Marks({ marks, fill, drop }: { marks: Highlight[]; fill: (quote: string) => void; drop?: (quote: string) => void }) {
   return (
     <ul className="flex flex-col gap-1 text-sm">
       {marks.map((mark, i) => (
@@ -47,7 +49,13 @@ function Marks({ marks, fill }: { marks: Highlight[]; fill: (quote: string) => v
             <button type="button" className="rounded bg-danger/10 px-1 text-left font-medium text-danger underline decoration-dotted" title="Bấm để điền thông tin còn thiếu" onClick={() => fill(mark.quote)}>
               {mark.quote}
             </button>
-          ) : (
+          ) : null}
+          {mark.kind === "missing" && drop && (
+            <button type="button" className="link ml-2" onClick={() => drop(mark.quote)}>
+              Bỏ chỗ này
+            </button>
+          )}
+          {mark.kind === "missing" ? null : (
             <>
               <span className="text-muted">Kiểm lại thông số: </span>
               <mark className="rounded bg-yellow/40 px-1">{mark.quote}</mark>
@@ -93,7 +101,7 @@ export function DraftSection(props: Props) {
           onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
         />
       )}
-      {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={(quote) => props.fill?.(quote)} />}
+      {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={(quote) => props.fill?.(quote)} drop={props.drop} />}
       {fix && !live && (
         <div className="flex flex-col gap-2 text-sm">
           <p className="font-medium">Đề xuất sửa lỗi (chưa lưu)</p>

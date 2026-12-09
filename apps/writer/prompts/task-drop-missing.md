@@ -1,0 +1,1 @@
+Viết lại "Nội dung hiện tại" để bỏ hết các chỗ trong <cho_thieu>. Mỗi câu chứa chỗ thiếu: viết lại câu đó cho trôi mà không cần thông tin bị thiếu; câu chỉ có nghĩa nhờ thông tin đó thì xóa cả câu. Không điền số, giá, thời hạn hay cam kết nào thay vào. Giữ nguyên phần còn lại, không thêm ý mới. Không được còn chuỗi "[CẦN BỔ SUNG".

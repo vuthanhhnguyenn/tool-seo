@@ -135,7 +135,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   }
 
   /** One streamed proposal run: draft/fix (one finding or all blocking ones) or draft/review (the whole article). */
-  async function runFixStream(path: string, body: unknown, kind: "fix" | "review") {
+  async function runFixStream(path: string, body: unknown, kind: "fix" | "review" | "drop") {
     setFixError(null);
     setManual(0);
     if (!(await autosave.flush())) return;
@@ -384,6 +384,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
         discard={() => setProposal(null)}
         highlights={drafting ? undefined : highlightsFor(text)}
         fill={(quote) => fillMissing(index, quote)}
+        drop={stream.busy || fixStream.busy ? undefined : (quote) => runFixStream(`${base}/draft/drop-missing`, { quote }, "drop")}
         extra={
           index === INTRO && doc && !drafting ? (
             <Ideas articleId={detail.id} field="sapo" before={autosave.flush} use={(o: IdeaOption) => setText(INTRO, o.text, o.claims)} />
@@ -420,6 +421,11 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
             </button>
           )}
           {missing > 0 && <span className="text-sm text-muted">còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền</span>}
+          {missing > 0 && (
+            <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop")}>
+              AI bỏ các chỗ thiếu ({missing})
+            </button>
+          )}
           {stream.busy && (
             <button type="button" className={button} onClick={stream.abort}>
               Dừng

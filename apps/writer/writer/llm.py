@@ -29,7 +29,7 @@ HEADROOM_CLAUDE, HEADROOM_OTHER = 4000, 2000
 # light: short, simple answers.
 TASK_KIND = {
     "outline": "planning", "outline-fix": "planning", "outline-edit": "planning", "outline-edit-section": "planning",
-    "intro": "writing", "section": "writing", "section-fix": "polish", "edit": "polish", "review": "polish",
+    "intro": "writing", "section": "writing", "section-fix": "polish", "drop-missing": "polish", "edit": "polish", "review": "polish",
     "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
     "faq": "light", "images": "light",
 }

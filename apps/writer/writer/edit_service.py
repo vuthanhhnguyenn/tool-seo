@@ -1,5 +1,6 @@
 """Bước 12: sửa tay, AI sửa đoạn chọn, đề xuất sửa lỗi, rà cả bài, cho qua lỗi và phiên bản."""
 
+import re
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -21,6 +22,10 @@ KIND_LABELS = {
     "lap_y": "Lặp ý", "lac_de": "Lạc đề", "dai_dong": "Dài dòng",
     "mau_thuan": "Mâu thuẫn", "loi_chan": "Lỗi chặn", "thieu_y": "Thiếu ý",
 }
+
+
+MISSING = re.compile(r"\[CẦN BỔ SUNG[^\]]*\]")
+NUMBER = re.compile(r"\d[\d.,]*")
 
 
 def _norm(text: str) -> str:
@@ -155,6 +160,44 @@ class EditService(DraftService):
         except (LlmError, BeError, ApiError) as error:
             yield event("error", {"message": str(error)})
 
+    def drop_missing(self, article_id: int, quote: str | None) -> Iterator[str]:
+        """Đề xuất viết lại các mục còn [CẦN BỔ SUNG] mà không cần thông tin đó. Không lưu gì."""
+        try:
+            article = views.require_article(self.store, article_id)
+            outline = current_outline(self.store, article)["content"]
+            parts = parts_of(current_draft(self.store, article)["content"])
+            targets = {}
+            for part in parts:
+                found = [m for m in MISSING.findall(part.text) if quote is None or m == quote]
+                if found and part.complete:
+                    targets[part.index] = (part, found)
+            if not targets:
+                yield event("status", {"message": "Không còn chỗ [CẦN BỔ SUNG] nào"})
+                return
+            yield event("status", {"message": f"AI đang bỏ chỗ thiếu ở {len(targets)} mục"})
+            cached = self._cached(article, outline)
+            with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
+                jobs = {
+                    pool.submit(self._rewrite, outline, index, cached, "\n".join([
+                        section_packet(outline, index),
+                        tagged("du_lieu", "Nội dung hiện tại:\n" + part.text),
+                        tagged("cho_thieu", "\n".join(found)),
+                    ]), "drop-missing"): (index, part, found)
+                    for index, (part, found) in targets.items()
+                }
+                for job in as_completed(jobs):
+                    index, part, found = jobs[job]
+                    got = job.result()
+                    # Không giữ đề xuất còn chỗ thiếu hoặc có con số mới: số mới là AI tự điền.
+                    added = set(NUMBER.findall(got.text if got else "")) - set(NUMBER.findall(part.text))
+                    if not got or not got.complete or MISSING.search(got.text) or added:
+                        yield event("status", {"message": f"AI không bỏ được chỗ thiếu ở mục {heading_of(outline, index)}"})
+                        continue
+                    yield _proposal(index, got.text, [
+                        {"ruleId": "Chỗ thiếu", "message": "Bỏ thông tin chưa có", "quote": q} for q in found])
+        except (LlmError, BeError, ApiError) as error:
+            yield event("error", {"message": str(error)})
+
     def _fix_question(self, doc: dict, current: Part, findings: list[dict]) -> str:
         return "\n".join([
             section_packet(doc, current.index),
@@ -162,12 +205,12 @@ class EditService(DraftService):
             tagged("loi", findings_text(findings)),
         ])
 
-    def _rewrite(self, doc: dict, index: int, cached: list[str], question: str) -> Part | None:
+    def _rewrite(self, doc: dict, index: int, cached: list[str], question: str, task: str = "section-fix") -> Part | None:
         """One section rewrite outside the streaming loop. None when nothing could be written."""
         limit = self._request(doc, index)[1]
         raw, complete = "", True
         try:
-            for chunk in self.llm.stream_text("section-fix", load_prompt("writer", task="section-fix"), cached, question, limit):
+            for chunk in self.llm.stream_text(task, load_prompt("writer", task=task), cached, question, limit):
                 raw += chunk
         except LlmIncomplete:
             complete = False
