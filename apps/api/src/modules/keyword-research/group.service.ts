@@ -35,6 +35,13 @@ const MIN_COVERAGE = 0.8;
 /** More clusters than this and the editor is asked once more for fewer. */
 const MAX_CLUSTERS = 14;
 const TARGET_CLUSTERS = 12;
+/** A cluster bigger than this is probably two articles. */
+const MAX_SIZE = 35;
+
+/** What would send the plan back to the editor: too many clusters, blobs. */
+const problems = (plan: { members: unknown[] }[]) =>
+  Math.max(0, plan.length - MAX_CLUSTERS) +
+  plan.filter((g) => g.members.length > MAX_SIZE).length;
 const placement = z.object({
   placed: z.array(z.object({ id: z.number(), clusterId: z.number() })),
   newGroups: z.array(groupShape),
@@ -171,19 +178,32 @@ export class GroupService {
     words: KeywordRow[],
   ): Promise<Plan[] | null> {
     const first = await this.editRound(runId, words, draft, '(không có)');
-    if (!first || first.plan.length <= MAX_CLUSTERS) return first?.plan ?? null;
-    // Too many clusters: one more round that asks for fewer and for splitting blobs.
+    if (!first || problems(first.plan) === 0) return first?.plan ?? null;
+    // Too many clusters or a blob: one more round that asks for fewer and for splitting.
+    const asks: string[] = [];
+    if (first.plan.length > MAX_CLUSTERS)
+      asks.push(
+        `Bản bạn vừa đưa có ${first.plan.length} cụm, quá nhiều: gộp xuống tối đa ${TARGET_CLUSTERS} cụm.`,
+      );
+    for (const g of first.plan.filter((x) => x.members.length > MAX_SIZE))
+      asks.push(
+        `Cụm "${g.name}" có ${g.members.length} từ, trên ${MAX_SIZE} từ: tách theo mục đích (bán hàng với kiến thức, hai công dụng khác nhau).`,
+      );
+    asks.push(
+      'Không giữ cụm gom từ rời không cùng chủ đề (thương hiệu, an toàn, khác): đưa từng từ về bài trả lời được nó.',
+    );
     const again = await this.editRound(
       runId,
       words,
       first.plan,
-      `Bản bạn vừa đưa có ${first.plan.length} cụm, quá nhiều. Gộp xuống tối đa ${TARGET_CLUSTERS} cụm; cụm nào trên 30 từ thì tách theo mục đích (bán hàng với kiến thức, hai công dụng khác nhau).`,
+      asks.join(' '),
     );
-    const best = again && again.plan.length < first.plan.length ? again : first;
-    if (best.plan.length > MAX_CLUSTERS)
+    const best =
+      again && problems(again.plan) < problems(first.plan) ? again : first;
+    if (problems(best.plan) > 0)
       await this.repo.note(
         runId,
-        `Còn ${best.plan.length} cụm sau khi biên tập, nhiều hơn dự kiến`,
+        `Sau khi biên tập còn ${best.plan.length} cụm, lớn nhất ${Math.max(...best.plan.map((g) => g.members.length))} từ: nhiều hơn dự kiến`,
       );
     return best.plan;
   }

@@ -100,13 +100,15 @@ describe('GroupService.group', () => {
       c[0].task,
       c[0].task === 'cl-refine' ? 0 : ids(c[0]).length,
     ]);
+    // One cluster of 150 words is a blob, so the editor is asked a second time.
     expect(tasks.map((t) => t[0])).toEqual([
       'cl-group',
+      'cl-refine',
       'cl-refine',
       'cl-assign',
     ]);
     expect(tasks[0][1]).toBe(150);
-    expect(tasks[2][1]).toBe(10);
+    expect(tasks[3][1]).toBe(10);
     expect(await clustered(w)).toBe(160);
   });
 
@@ -204,6 +206,30 @@ describe('GroupService.group', () => {
     expect(refines).toBe(2);
     expect(await w.repo.clusters(w.run)).toHaveLength(3);
     expect(call.mock.calls.at(-1)![0].vars).toHaveProperty('luu_y');
+  });
+
+  it('asks the editor again to split a cluster over 35 words', async () => {
+    const w = await world(40);
+    let refines = 0;
+    const call = jest.fn((o: Call) => {
+      const all = (o.vars.tu_khoa ?? o.vars.cum_nhap)
+        .split('\n')
+        .filter((l) => /^\d+:/.test(l))
+        .map((l) => Number(l.split(':')[0]));
+      if (o.task === 'cl-refine') {
+        refines++;
+        const groups =
+          refines === 1
+            ? [group(all.slice(0, 38)), group(all.slice(38))]
+            : [0, 10, 20, 30].map((i) => group(all.slice(i, i + 10)));
+        return Promise.resolve({ analysis: '', groups });
+      }
+      return Promise.resolve({ groups: [group(all)], unsure: [] });
+    });
+    await new GroupService(w.repo, { call } as never).group(w.run);
+    expect(refines).toBe(2);
+    expect(await w.repo.clusters(w.run)).toHaveLength(4);
+    expect(call.mock.calls.at(-1)![0].vars.luu_y).toContain('trên 35 từ');
   });
 
   it('keeps the draft when the editor fails or loses words', async () => {
