@@ -8,20 +8,13 @@ import { button, field, primary, Problem } from "../../../_components/ui";
 import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
 import { locationRows } from "../_utils/locations";
-import { CHIPS, inView, keyToView, proof, viewToKey, visible, type Chip, type Proof, type Sort, type View } from "../_utils/workspace";
+import { CHIPS, inView, keyToView, unsure, viewToKey, visible, type Chip, type Sort, type View } from "../_utils/workspace";
 import { ClusterPanel } from "./cluster-panel";
 import { CompetitorButton } from "./competitor-button";
 import { KeywordPanel } from "./keyword-panel";
 import { LocationGather } from "./location-gather";
 import type { Send, SendMany } from "./run-view";
 
-const PROOF: Record<Proof, [string, string]> = {
-  google: ["badge badge-accent", "Google ✓"],
-  guess: ["badge badge-orange", "AI đoán"],
-  waiting: ["badge", "Chờ tra"],
-  failed: ["badge badge-danger", "Tra lỗi"],
-  none: ["", ""],
-};
 const SIDE: [View, string][] = [
   ["all", "Tất cả từ"],
   ["review", "Cần xem"],
@@ -90,8 +83,6 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             label={effective(r.cluster.name)}
             count={r.members.length}
             active={shown === r.cluster.id}
-            dot={r.members.some((k) => k.serpState === "done")}
-            flag={r.tier === "chance"}
             onClick={() => go(r.cluster.id)}
           />
         ))}
@@ -199,14 +190,13 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                       <th className="num" aria-sort={sort?.by === "volume" ? (sort.down ? "descending" : "ascending") : "none"}>
                         <button type="button" onClick={() => order("volume")}>Lượt tìm{arrow("volume")}</button>
                       </th>
-                      <th>Kiểm chứng</th>
+                      <th>Ghi chú</th>
                       {shown === "review" && <th>Quyết định</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((k) => {
                       const status = effective(k.status);
-                      const [tone, text] = PROOF[proof(k)];
                       const head = current && effective(current.cluster.headKeywordId) === k.id;
                       return (
                         <tr key={k.id} className={`row-link ${picked.includes(k.id) ? "bg-accent/10" : ""}`} onClick={() => setWord(k.id)}>
@@ -227,7 +217,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                             </div>
                           </td>
                           <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
-                          <td>{tone && <span className={tone}>{text}</span>}</td>
+                          <td>{unsure(k) && <span className="badge badge-orange">AI chưa chắc</span>}</td>
                           {shown === "review" && (
                             <td onClick={(e) => e.stopPropagation()}>
                               <span className="flex gap-1.5">
@@ -296,16 +286,10 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   );
 }
 
-function NavItem({ label, count, active, dot, flag, onClick }: { label: string; count: number; active: boolean; dot?: boolean; flag?: boolean; onClick: () => void }) {
+function NavItem({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-current={active ? "true" : undefined} onClick={onClick} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${active ? "bg-accent text-on-accent" : "hover:bg-raised"}`}>
-      {dot !== undefined && (
-        <span aria-label={dot ? "Đã kiểm chứng" : "Chưa kiểm chứng"} title={dot ? "Đã kiểm chứng trên Google" : "Chưa kiểm chứng"}>
-          {dot ? "●" : "○"}
-        </span>
-      )}
       <span className="min-w-0 flex-1 break-words">{label}</span>
-      {flag && <span className="badge badge-orange">Nên làm</span>}
       <span className={active ? "" : "text-muted"}>{count}</span>
     </button>
   );
@@ -316,7 +300,6 @@ type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competi
 function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProps) {
   const c = row.cluster;
   const kind = effective(c.intent);
-  const checked = row.members.some((k) => k.serpState === "done");
   return (
     <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
       <div className="flex min-w-0 flex-col gap-1">
@@ -324,8 +307,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
           <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
-          <span>Hạng Hupuna: {c.ownPosition ?? "—"}</span>
-          {!done ? <span className="badge">Cụm dự kiến</span> : !checked && <span className="badge badge-orange">Chưa kiểm chứng</span>}
+          {!done && <span className="badge">Cụm dự kiến</span>}
           {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}
           {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
         </p>

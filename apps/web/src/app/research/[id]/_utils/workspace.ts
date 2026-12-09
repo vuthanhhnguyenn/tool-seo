@@ -1,30 +1,23 @@
 // What the keyword workspace shows: which words, in which order, and how sure each one is.
-import { effective, isEdited, type KeywordDto, type RunDetailDto } from "@seo/shared";
+import { effective, type KeywordDto } from "@seo/shared";
 
 /** A view is the whole list, one side list, the id of a cluster, or a place (`null` = not gathered yet). */
 export type View = "all" | "review" | "drop" | "notes" | number | { location: string | null };
-export type Chip = "quiet" | "guess" | "ai";
+export type Chip = "quiet" | "unsure" | "ai";
 export type Sort = { by: "text" | "volume"; down: boolean };
 
 export const CHIPS: [Chip, string, string][] = [
   ["quiet", "Lượt 0 / chưa có số", "Từ chưa thấy lượt tìm, vẫn có thể có khách"],
-  ["guess", "AI đoán", "AI xếp vào cụm, chưa kiểm chứng trên Google"],
-  ["ai", "Từ AI đề xuất", "Không đến từ gợi ý tìm kiếm hay Google Ads"],
+  ["unsure", "AI chưa chắc", "AI xếp vào cụm nhưng chưa chắc, nên xem lại"],
+  ["ai", "Từ AI đề xuất", "Không đến từ gợi ý tìm kiếm"],
 ];
 
-export type Proof = "google" | "guess" | "waiting" | "failed" | "none";
-
-/** How a word's place in its cluster is known. */
-export function proof(k: KeywordDto): Proof {
-  if (k.serpState === "done") return "google";
-  if (k.serpState === "failed") return "failed";
-  if (effective(k.clusterId) !== null) return "guess";
-  return k.serpState === "pending" ? "waiting" : "none";
-}
+/** The grouping was not sure this word belongs where it is. */
+export const unsure = (k: KeywordDto) => k.doubtful && effective(k.clusterId) !== null;
 
 const matches: Record<Chip, (k: KeywordDto) => boolean> = {
   quiet: (k) => !k.volume,
-  guess: (k) => proof(k) === "guess",
+  unsure,
   ai: (k) => k.source === "ai",
 };
 
@@ -62,11 +55,4 @@ export function visible(keywords: KeywordDto[], view: View, chips: Chip[], searc
       : // A word without a number goes below zero, so it is never read as a measured zero.
         way * ((a.volume ?? -1) - (b.volume ?? -1)),
   );
-}
-
-/** Edits that grouping the words again would overwrite. */
-export function lostOnRecluster(d: Pick<RunDetailDto, "keywords" | "clusters">): number {
-  const moved = d.keywords.filter((k) => isEdited(k.clusterId)).length;
-  const changed = d.clusters.filter((c) => isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)).length;
-  return moved + changed;
 }

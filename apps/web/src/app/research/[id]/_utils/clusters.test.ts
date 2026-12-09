@@ -35,23 +35,12 @@ const cluster = (id: number, ownPosition: number | null, head: number): ClusterD
 const detail = (clusters: ClusterDto[], keywords: KeywordDto[]) => ({ clusters, keywords }) as RunDetailDto;
 
 describe("clusterRows", () => {
-  it("puts positions 5 to 20 first, then unranked, then the top 4", () => {
-    const rows = clusterRows(
-      detail([cluster(1, 2, 1), cluster(2, null, 2), cluster(3, 14, 3), cluster(4, 5, 4)], [keyword(1, 1), keyword(2, 2), keyword(3, 3), keyword(4, 4)]),
-    );
-    expect(rows.map((r) => [r.cluster.id, r.tier])).toEqual([
-      [4, "chance"],
-      [3, "chance"],
-      [2, "none"],
-      [1, "top"],
-    ]);
-  });
-
-  it("ranks by search volume inside a tier and hides clusters left empty", () => {
-    const rows = clusterRows(detail([cluster(1, 6, 1), cluster(2, 18, 2), cluster(3, null, 9)], [keyword(1, 1, 10), keyword(2, 2, 500)]));
+  it("ranks by total search volume, unknown last, whatever the old position was, and hides empty clusters", () => {
+    const rows = clusterRows(detail([cluster(1, 6, 1), cluster(2, null, 2), cluster(3, 2, 3), cluster(4, null, 9)], [keyword(1, 1, 10), keyword(2, 2, 500), keyword(3, 3)]));
     expect(rows.map((r) => [r.cluster.id, r.volume])).toEqual([
       [2, 500],
       [1, 10],
+      [3, null],
     ]);
   });
 

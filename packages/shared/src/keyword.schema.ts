@@ -63,24 +63,10 @@ export const ClusterEditSchema = z.object({
 });
 export type ClusterEdit = z.infer<typeof ClusterEditSchema>;
 
-export const SearchRequestSchema = z.object({
-  lookups: z.number().int().min(0),
-});
-
 export const RerunSchema = z.object({
   step: z.enum(["filter", "cluster"]),
   confirm: z.boolean().default(false),
 });
-
-export const QuoteSchema = z.object({
-  need: z.number(),
-  cached: z.number(),
-  credits: z.number(),
-  cap: z.number(),
-  waiting: z.number(),
-  creditsLeft: z.number().nullable(),
-});
-export type Quote = z.infer<typeof QuoteSchema>;
 
 const editable = <T extends z.ZodType>(value: T) =>
   z.object({
@@ -157,11 +143,3 @@ export const RunStartedSchema = z.object({
 /** The CSV as base64; the API accepts JSON bodies up to 4 MB. */
 export const VolumeUploadSchema = z.object({ file: z.string().min(1) });
 export const VolumeResultSchema = z.object({ matched: z.number() });
-
-export const VolumeFetchSchema = z.object({
-  matched: z.number(),
-  asked: z.number(),
-  skipped: z.number(),
-  cost: z.number(),
-});
-export type VolumeFetch = z.infer<typeof VolumeFetchSchema>;

@@ -1,6 +1,6 @@
-import type { ClusterDto, KeywordDto } from "@seo/shared";
+import type { KeywordDto } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { inView, keyToView, lostOnRecluster, proof, viewToKey, visible, type View } from "./workspace";
+import { inView, keyToView, unsure, viewToKey, visible, type View } from "./workspace";
 
 const value = <T,>(ai: T) => ({ ai, edited: null, editedBy: null, editedAt: null });
 const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): KeywordDto => ({
@@ -24,8 +24,8 @@ const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): Keywor
 describe("keyword workspace", () => {
   const list = [word(1, "a", { volume: 10, serpState: "done" }), word(2, "b", { volume: 0 }), word(3, "c"), word(4, "d", { status: value("drop" as const) })];
 
-  it("tells checked words from guesses", () => {
-    expect(list.map(proof).slice(0, 2)).toEqual(["google", "guess"]);
+  it("marks words the AI was not sure about, only while they sit in a cluster", () => {
+    expect([word(1, "a", { doubtful: true }), word(2, "b"), word(3, "c", { doubtful: true, clusterId: value<number | null>(null) })].map(unsure)).toEqual([true, false, false]);
   });
 
   it("filters quiet words and sorts unknown volume below zero", () => {
@@ -59,11 +59,5 @@ describe("keyword workspace", () => {
     for (const v of views) expect(keyToView(viewToKey(v))).toEqual(v);
     expect(keyToView("all")).toBe("all");
     expect(keyToView("7")).toBe(7);
-  });
-
-  it("counts the edits that grouping again would overwrite", () => {
-    const moved = word(5, "e", { clusterId: { ai: 1, edited: 2, editedBy: "u", editedAt: "t" } });
-    const renamed = { name: { ai: "x", edited: "y", editedBy: "u", editedAt: "t" }, intent: value(null), headKeywordId: value(1) } as unknown as ClusterDto;
-    expect(lostOnRecluster({ keywords: [...list, moved], clusters: [renamed] })).toBe(2);
   });
 });

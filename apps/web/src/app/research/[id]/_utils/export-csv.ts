@@ -2,7 +2,7 @@
 import { effective, type KeywordDto, type RunDetailDto } from "@seo/shared";
 import { DROP, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
 
-const HEADER = ["Cụm", "Từ khóa", "Vai trò", "Ý định tìm kiếm", "Trạng thái", "Lượt tìm", "Vị trí hupuna.com (cụm)", "Nguồn", "Lý do loại"];
+const HEADER = ["Cụm", "Từ khóa", "Vai trò", "Ý định tìm kiếm", "Trạng thái", "Lượt tìm", "Nguồn", "Lý do loại"];
 
 /** Keywords and Google titles are outside text: never let a spreadsheet run them as formulas. */
 function cell(value: string | number | null): string {
@@ -22,7 +22,6 @@ export function toCsv({ keywords, clusters }: RunDetailDto): string {
       intent ? INTENT[intent] : "",
       KEYWORD_STATUS[effective(k.status)],
       k.volume,
-      c?.ownPosition ?? null,
       SOURCE[k.source],
       effective(k.status) === "drop" && k.dropReason ? (DROP[k.dropReason as keyof typeof DROP] ?? k.dropReason) : "",
     ];

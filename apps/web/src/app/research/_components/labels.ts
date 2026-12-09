@@ -3,8 +3,8 @@ import type { DropReason, Intent, KeywordSource, KeywordStatus, RunStatus } from
 export const RUN_STATUS: Record<RunStatus, string> = {
   collecting: "Đang thu thập",
   filtering: "Đang lọc",
-  awaiting_budget: "Chờ duyệt",
-  searching: "Đang tra Google",
+  awaiting_budget: "Chờ gom cụm",
+  searching: "Đang tra",
   clustering: "Đang phân cụm",
   done: "Xong",
   failed: "Lỗi",
