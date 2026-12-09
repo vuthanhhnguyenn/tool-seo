@@ -15,8 +15,6 @@ import {
 /** Words grouped in one call; more get placed into those clusters afterwards. */
 export const MAX_GROUPED = 150;
 const PLACE_BATCH = 100;
-/** PG-01 message for ids left out: those are placed later instead of failing the run. */
-const MISSING = 'Thiếu id';
 const groupShape = z.object({
   headId: z.number(),
   memberIds: z.array(z.number()),
@@ -91,7 +89,8 @@ export class GroupService {
       return { ...out, inputIds: first.map((k) => k.id) };
     };
     try {
-      const { output, report } = await runWithFixes({
+      // The rules only steer the one fix round: whatever is usable is kept.
+      const { output } = await runWithFixes({
         input: await ask(''),
         rules: groupRules,
         judgeIds: [],
@@ -101,28 +100,27 @@ export class GroupService {
         fix: (_i, f) => ask(f.map((x) => x.message).join('\n')),
         maxFixes: 1,
       });
-      const broken = report.findings.filter(
-        (f) => !f.message.startsWith(MISSING),
-      );
-      if (!report.passed && broken.length)
-        throw new Error(broken.map((f) => f.message).join('; '));
-      // Read every intent before clearing, so a bad answer loses nothing.
-      const groups = output.groups.map((g) => ({
-        ...g,
-        intent: IntentSchema.parse(g.intent),
-      }));
-      await clear();
       const byId = new Map(first.map((k) => [k.id, k]));
-      const unsure = new Set(output.unsure);
       const grouped = new Set<number>();
-      for (const g of groups) {
-        const members = g.memberIds
-          .map((id) => byId.get(id))
-          .filter((k): k is KeywordRow => k !== undefined);
-        if (members.length === 0) continue;
-        await this.addGroup(runId, g, members, unsure);
-        for (const m of members) grouped.add(m.id);
-      }
+      const groups = output.groups.flatMap((g) => {
+        // A word stays in the first group that lists it.
+        const members: KeywordRow[] = [];
+        for (const id of g.memberIds) {
+          const k = byId.get(id);
+          if (k && !grouped.has(id)) {
+            grouped.add(id);
+            members.push(k);
+          }
+        }
+        if (members.length === 0) return [];
+        const intent = IntentSchema.safeParse(g.intent);
+        return [{ ...g, intent: intent.success ? intent.data : null, members }];
+      });
+      if (groups.length === 0)
+        throw new Error('AI không trả về cụm nào dùng được');
+      await clear();
+      const unsure = new Set(output.unsure);
+      for (const g of groups) await this.addGroup(runId, g, g.members, unsure);
       await this.place(
         runId,
         wanted.filter((k) => !grouped.has(k.id)),
@@ -155,7 +153,7 @@ export class GroupService {
 
   private async addGroup(
     runId: number,
-    g: { headId: number; name: string; intent: Intent; reason: string },
+    g: { headId: number; name: string; intent: Intent | null; reason: string },
     members: KeywordRow[],
     unsure: Set<number>,
   ): Promise<void> {
@@ -164,7 +162,7 @@ export class GroupService {
       ? members.reduce((a, b) => ((b.volume ?? -1) > (a.volume ?? -1) ? b : a))
       : (members.find((m) => m.id === g.headId) ?? members[0]);
     const clusterId = await this.repo.addCluster(runId, {
-      name: aiValue(g.name.trim()),
+      name: aiValue(g.name.trim() || head.text),
       headKeywordId: aiValue(head.id),
       intent: aiValue<Intent | null>(g.intent),
       reason: g.reason,

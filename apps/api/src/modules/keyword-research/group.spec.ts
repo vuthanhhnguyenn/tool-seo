@@ -121,6 +121,31 @@ describe('GroupService.group', () => {
     expect(await notes(w)).toContain('1 từ chưa xếp được vào cụm');
   });
 
+  it('keeps the clusters when the AI only breaks cosmetic rules', async () => {
+    const w = await world(3);
+    const call = jest.fn((o: Call) => {
+      const [a, b, c] = ids(o);
+      return Promise.resolve({
+        groups: [
+          {
+            ...group([a, b]),
+            name: 'Thùng carton đóng hàng và chuyển nhà giá rẻ',
+            reason: '',
+          },
+          // A word listed twice stays where it was first put; a bad intent is left empty.
+          { ...group([b, c]), headId: a, intent: 'mua' },
+        ],
+        unsure: [],
+      });
+    });
+    await new GroupService(w.repo, { call } as never).group(w.run);
+    const clusters = await w.repo.clusters(w.run);
+    expect(clusters.map((c) => c.intent.ai)).toEqual(['commercial', null]);
+    expect(await clustered(w)).toBe(3);
+    const keywords = await w.repo.keywords(w.run);
+    expect(keywords[1].clusterId.ai).toBe(clusters[0].id);
+  });
+
   it('a failed grouping leaves no clusters and a note', async () => {
     const w = await world(3);
     const call = jest.fn().mockRejectedValue(new Error('AI hỏng'));
