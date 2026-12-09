@@ -111,3 +111,10 @@ Thay quy tắc "mở rộng khi không khớp tên" ở trên, vì nó sai với
   - Bản đúng đã có trong danh sách thì loại bản sai (lý do `sai_chinh_ta`, chuyển lượt tìm sang bản đúng nếu bản đúng chưa có số). Chưa có thì sửa tại chỗ, lý do ghi lại chữ cũ.
   - Không sửa từ gốc người dùng nhập.
 
+## Gom cụm có bước biên tập (2026-12-09, người dùng chọn cách B)
+
+- Gom cụm gồm hai lượt AI: gom nháp, rồi một lượt "biên tập viên SEO" đọc cả bản nháp, gộp cụm trùng bài, chuyển từ xếp nhầm, sửa ý định, ghi phân tích vào "Ghi chú" của lượt chạy. Prompt: `cl-group.md`, `cl-refine.md`.
+- Cả hai lượt và bước xếp từ vào cụm dùng bậc model mới `plan` (`OPENCODE_MODEL_PLAN`, mặc định `qwen3.8-max`, tắt thinking). Chọn sau khi so sánh Haiku 5.5, GLM-5.3, Qwen3.8-max trên cùng 137 từ: 15, 12 và 8 cụm.
+- Bản biên tập chỉ được dùng khi phủ ít nhất 80% số từ; id lạ hoặc lặp bị bỏ, từ bị sót đi qua bước xếp từ. Lỗi hoặc làm mất nhiều từ thì dùng bản nháp và ghi chú.
+- Kết quả trên lượt #20: 9 cụm cho 137 từ, mọi từ đều có cụm, khoảng 2 phút cho cả bước gom.
+
