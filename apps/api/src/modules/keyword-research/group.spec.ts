@@ -24,7 +24,7 @@ describe('differentSpec', () => {
 
 type Call = {
   task: string;
-  vars: { tu_khoa: string; cum?: string; cum_nhap: string };
+  vars: { tu_khoa: string; cum?: string; cum_nhap: string; luu_y?: string };
 };
 const ids = (o: Call) =>
   o.vars.tu_khoa
@@ -181,6 +181,31 @@ describe('GroupService.group', () => {
     expect(await notes(w)).toContain('Hai cụm nháp trả lời cùng một bài');
   });
 
+  it('asks the editor again when there are too many clusters, and keeps the shorter plan', async () => {
+    const w = await world(30);
+    let refines = 0;
+    const call = jest.fn((o: Call) => {
+      const all = (o.vars.tu_khoa ?? o.vars.cum_nhap)
+        .split('\n')
+        .filter((l) => /^\d+:/.test(l))
+        .map((l) => Number(l.split(':')[0]));
+      if (o.task === 'cl-refine') {
+        refines++;
+        // First round keeps 15 clusters of two words; the second merges them into 3.
+        const size = refines === 1 ? 2 : 10;
+        const groups = [];
+        for (let i = 0; i < all.length; i += size)
+          groups.push(group(all.slice(i, i + size)));
+        return Promise.resolve({ analysis: `Vòng ${refines}.`, groups });
+      }
+      return Promise.resolve({ groups: [group(all)], unsure: [] });
+    });
+    await new GroupService(w.repo, { call } as never).group(w.run);
+    expect(refines).toBe(2);
+    expect(await w.repo.clusters(w.run)).toHaveLength(3);
+    expect(call.mock.calls.at(-1)![0].vars).toHaveProperty('luu_y');
+  });
+
   it('keeps the draft when the editor fails or loses words', async () => {
     const lossy = await world(4);
     const call = jest.fn((o: Call) =>
@@ -190,7 +215,7 @@ describe('GroupService.group', () => {
     );
     await new GroupService(lossy.repo, { call } as never).group(lossy.run);
     expect(await clustered(lossy)).toBe(4);
-    expect(await notes(lossy)).toContain('dùng bản nháp');
+    expect(await notes(lossy)).toContain('dùng bản trước đó');
 
     const broken = await world(4);
     const fails = jest.fn((o: Call) =>
@@ -202,7 +227,7 @@ describe('GroupService.group', () => {
       broken.run,
     );
     expect(await clustered(broken)).toBe(4);
-    expect(await notes(broken)).toContain('dùng bản nháp');
+    expect(await notes(broken)).toContain('dùng bản trước đó');
   });
 
   it('places words the editor left out and ignores unknown or repeated ids', async () => {

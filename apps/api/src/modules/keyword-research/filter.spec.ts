@@ -1,7 +1,7 @@
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runRules } from '../../core/rules/engine/runner';
 import { type FilterInput, filterRules } from './rules/filter.rules';
-import { FilterService, seedFacts } from './filter.service';
+import { FilterService, matchingProducts, seedFacts } from './filter.service';
 import { runScope } from './scope';
 import { fakeCatalog, memoryRepo } from './testing';
 
@@ -71,7 +71,9 @@ describe('filter rules', () => {
 });
 
 describe('FilterService', () => {
-  type Opts = { vars: { tu_khoa: string; san_pham_moi: string } };
+  type Opts = {
+    vars: { tu_khoa: string; san_pham_moi: string; san_pham_khop: string };
+  };
   const idsOf = (o: Opts) =>
     o.vars.tu_khoa.split('\n').map((l) => Number(l.split(':')[0]));
   const answerAll = (extra: (id: number) => object = () => ({})) =>
@@ -240,6 +242,13 @@ describe('FilterService', () => {
     ]);
   });
 
+  it('tells the AI which catalog products the seed names', async () => {
+    const call = answerAll();
+    const m = await make(call, ['hạt giống rẻ']);
+    await m.service.filter(m.run);
+    expect(call.mock.calls[0][0].vars.san_pham_khop).toBeDefined();
+  });
+
   it('never drops a seed on its own', async () => {
     const call = answerAll(() => ({
       keep: false,
@@ -311,6 +320,30 @@ describe('FilterService', () => {
     await m.service.filter(m.run);
     expect(ai).toHaveBeenCalledTimes(1);
     expect((await m.repo.keywords(m.run))[0].status.ai).toBe('keep');
+  });
+});
+
+describe('matchingProducts', () => {
+  const product = (name: string) => ({
+    id: 1,
+    name,
+    url: 'u',
+    groupIds: [1],
+    attributes: [],
+    description: '',
+  });
+  it('lists the products whose name holds every product word of a seed', () => {
+    const names = matchingProducts(
+      [
+        product('Băng dính in logo'),
+        product('Dụng Cụ Cắt Băng Dính'),
+        product('Băng dính in logo'),
+        product('Hộp carton'),
+        product('Băng keo'),
+      ],
+      ['giá băng dính'],
+    );
+    expect(names).toEqual(['Băng dính in logo', 'Dụng Cụ Cắt Băng Dính']);
   });
 });
 

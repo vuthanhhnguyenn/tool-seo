@@ -3,6 +3,9 @@ Bạn là biên tập viên SEO của một công ty bao bì. Bạn nhận một
 Bản gom nháp, mỗi cụm một khối, mỗi dòng "id: từ khóa (lượt tìm nếu có)":
 {{cum_nhap}}
 
+Lưu ý của lần trước, nếu có:
+{{luu_y}}
+
 Làm theo thứ tự:
 1. "analysis": phân tích ngắn (tối đa 12 câu): người tìm đang cần những gì, cụm nháp nào trùng bài, cụm nào là chỗ nhét đồ thừa, từ nào xếp nhầm, ý định nào gán sai, và cụm nào bạn gộp hay tách vì sao.
 2. "groups": kế hoạch cuối cùng sau khi sửa.

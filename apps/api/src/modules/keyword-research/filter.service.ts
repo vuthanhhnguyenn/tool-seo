@@ -12,7 +12,7 @@ import {
   type Verdict,
 } from './rules/filter.rules';
 import { type CatalogReaderPort, productFacts } from './collect.service';
-import { INTENT_WORDS } from './rules/expand.rules';
+import { INTENT_WORDS, onTopic } from './rules/expand.rules';
 import { runScope } from './scope';
 import { GroupService } from './group.service';
 import { mapLimit } from '../../core/search/pool';
@@ -56,6 +56,19 @@ const seedWords = (seeds: string[]) =>
       .flatMap((s) => normKey(s).split(' '))
       .filter((w) => w && !INTENT_WORDS.has(w)),
   );
+
+const MAX_MATCHING = 25;
+
+/** Names of the catalog products that hold every product word of a seed, each once. */
+export function matchingProducts(
+  products: Product[],
+  seeds: string[],
+): string[] {
+  const names = products
+    .filter((p) => onTopic(p.name, seeds.join(',')))
+    .map((p) => p.name);
+  return [...new Set(names)].slice(0, MAX_MATCHING);
+}
 
 /** Product facts with the products a seed names first, so the AI sees the right kind of goods. */
 export function seedFacts(products: Product[], seeds: string[]): string[] {
@@ -126,6 +139,7 @@ export class FilterService {
 
     const scope = runScope(this.catalog, run.groupId);
     const groups = scope.groups;
+    const matching = matchingProducts(scope.products, run.seeds);
     const facts = seedFacts(scope.products, run.seeds)
       .slice(0, MAX_FACTS)
       .join('\n');
@@ -142,7 +156,15 @@ export class FilterService {
     await this.repo.progress(runId, 45, `AI đang lọc ${todo.length} từ`);
     await mapLimit(batches, 4, async (batch) => {
       try {
-        await this.judgeBatch(runId, run, batch, groups, facts, fixes);
+        await this.judgeBatch(
+          runId,
+          run,
+          batch,
+          groups,
+          facts,
+          matching,
+          fixes,
+        );
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
         await this.hold(runId, batch, why);
@@ -180,6 +202,7 @@ export class FilterService {
     batch: KeywordRow[],
     groups: { id: number; name: string }[],
     facts: string,
+    matching: string[],
     fixes: Fix[],
   ): Promise<void> {
     const base: FilterInput = {
@@ -197,6 +220,8 @@ export class FilterService {
           tu_khoa: batch.map((k) => `${k.id}: ${k.text}`).join('\n'),
           nhom: groups.map((g) => `${g.id}: ${g.name}`).join('\n'),
           san_pham: facts,
+          san_pham_khop:
+            matching.join('\n') || '(không có sản phẩm nào có tên khớp từ gốc)',
           san_pham_moi: newProductFlag(run.newProduct),
           loi: errors || '(không có)',
         },

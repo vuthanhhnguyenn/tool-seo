@@ -6,11 +6,14 @@ Từ khóa cần chấm, mỗi dòng "id: từ khóa":
 Nhóm sản phẩm, mỗi dòng "id: tên":
 {{nhom}}
 
+Sản phẩm công ty có tên khớp từ gốc (đây là loại hàng công ty bán):
+{{san_pham_khop}}
+
 Sản phẩm công ty, những sản phẩm khớp từ gốc đứng đầu (chỉ để tham khảo: danh sách này thiếu và có thể thừa):
 {{san_pham}}
 
 Phát triển sản phẩm mới: {{san_pham_moi}}
-- "tắt": giữ từ về loại hàng công ty bán, kể cả quy cách không thấy trong danh sách trên. Chỉ loại với lý do khong_ban_san_pham_nay khi rõ ràng là một loại hàng khác hẳn các nhóm sản phẩm.
+- "tắt": giữ từ về đúng loại hàng của các sản phẩm khớp từ gốc ở trên, kể cả quy cách, màu, công dụng, giá, chỗ mua, câu hỏi kiến thức về loại hàng đó. Từ nói về một LOẠI HÀNG khác thì loại với lý do khong_ban_san_pham_nay, dù cùng tên gọi chung: ví dụ khi sản phẩm khớp là băng dính đóng gói và in logo, thì băng dính điện, băng dính bạc chịu nhiệt, băng dính cảnh báo, băng dính chống trơn là loại hàng khác. Thiết bị, dịch vụ công ty không bán cũng loại. Nếu mục sản phẩm khớp trống thì chỉ loại khi rõ ràng khác hẳn các nhóm sản phẩm, còn lại đánh "unsure": true.
 - "bật": công ty đang muốn làm hàng mới. Từ về một sản phẩm gần với nhóm hàng hiện có mà công ty chưa bán vẫn được giữ, gắn vào nhóm gần nhất. Không được loại với lý do khong_ban_san_pham_nay.
 
 Lỗi của lần chấm trước, nếu có:

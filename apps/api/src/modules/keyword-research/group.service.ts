@@ -32,6 +32,9 @@ const refined = z.object({
 });
 /** The editor's plan counts when it covers at least this share of the words. */
 const MIN_COVERAGE = 0.8;
+/** More clusters than this and the editor is asked once more for fewer. */
+const MAX_CLUSTERS = 14;
+const TARGET_CLUSTERS = 12;
 const placement = z.object({
   placed: z.array(z.object({ id: z.number(), clusterId: z.number() })),
   newGroups: z.array(groupShape),
@@ -167,14 +170,39 @@ export class GroupService {
     draft: Plan[],
     words: KeywordRow[],
   ): Promise<Plan[] | null> {
-    const inDraft = new Set(draft.flatMap((g) => g.members.map((m) => m.id)));
-    const blocks = draft.map(
+    const first = await this.editRound(runId, words, draft, '(không có)');
+    if (!first || first.plan.length <= MAX_CLUSTERS) return first?.plan ?? null;
+    // Too many clusters: one more round that asks for fewer and for splitting blobs.
+    const again = await this.editRound(
+      runId,
+      words,
+      first.plan,
+      `Bản bạn vừa đưa có ${first.plan.length} cụm, quá nhiều. Gộp xuống tối đa ${TARGET_CLUSTERS} cụm; cụm nào trên 30 từ thì tách theo mục đích (bán hàng với kiến thức, hai công dụng khác nhau).`,
+    );
+    const best = again && again.plan.length < first.plan.length ? again : first;
+    if (best.plan.length > MAX_CLUSTERS)
+      await this.repo.note(
+        runId,
+        `Còn ${best.plan.length} cụm sau khi biên tập, nhiều hơn dự kiến`,
+      );
+    return best.plan;
+  }
+
+  /** One editor round over a plan; null when it fails or loses too many words. */
+  private async editRound(
+    runId: number,
+    words: KeywordRow[],
+    from: Plan[],
+    hint: string,
+  ): Promise<{ plan: Plan[] } | null> {
+    const inPlan = new Set(from.flatMap((g) => g.members.map((m) => m.id)));
+    const blocks = from.map(
       (g) =>
         `## ${g.name} (${g.intent ?? ''})` +
         NL_ +
         g.members.map(line).join(NL_),
     );
-    const loose = words.filter((k) => !inDraft.has(k.id));
+    const loose = words.filter((k) => !inPlan.has(k.id));
     if (loose.length)
       blocks.push('## Chưa xếp' + NL_ + loose.map(line).join(NL_));
     try {
@@ -182,7 +210,7 @@ export class GroupService {
         task: 'cl-refine',
         tier: 'plan',
         promptFile: 'keyword-research/cl-refine.md',
-        vars: { cum_nhap: blocks.join(NL_ + NL_) },
+        vars: { cum_nhap: blocks.join(NL_ + NL_), luu_y: hint },
         schema: refined,
         temperature: 0.2,
         maxOutputTokens: 12_000,
@@ -207,7 +235,7 @@ export class GroupService {
       if (taken.size < words.length * MIN_COVERAGE) {
         await this.repo.note(
           runId,
-          'AI biên tập cụm làm mất nhiều từ, dùng bản nháp',
+          'AI biên tập cụm làm mất nhiều từ, dùng bản trước đó',
         );
         return null;
       }
@@ -216,10 +244,13 @@ export class GroupService {
           runId,
           `Phân tích gom cụm: ${out.analysis.trim().slice(0, 1500)}`,
         );
-      return plan;
+      return { plan };
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      await this.repo.note(runId, `AI biên tập cụm lỗi, dùng bản nháp: ${why}`);
+      await this.repo.note(
+        runId,
+        `AI biên tập cụm lỗi, dùng bản trước đó: ${why}`,
+      );
       return null;
     }
   }
