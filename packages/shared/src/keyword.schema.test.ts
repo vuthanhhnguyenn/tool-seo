@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CompanyInfoSchema } from "./catalog.schema";
-import { CreateRunSchema, KeywordEditSchema, KeywordSchema } from "./keyword.schema";
+import { CreateRunSchema, KeywordEditSchema, KeywordEditsSchema, KeywordSchema } from "./keyword.schema";
 
 describe("CreateRunSchema", () => {
   const run = (seeds: string[]) =>
@@ -130,5 +130,13 @@ describe("CompanyInfoSchema", () => {
         competitors: ["A"],
       },
     );
+  });
+});
+
+describe("KeywordEditsSchema", () => {
+  it("takes one id per edit and at most 500 edits", () => {
+    expect(KeywordEditsSchema.parse({ edits: [{ id: 1, status: "drop" }] }).edits[0].id).toBe(1);
+    expect(() => KeywordEditsSchema.parse({ edits: [{ status: "drop" }] })).toThrow();
+    expect(() => KeywordEditsSchema.parse({ edits: Array.from({ length: 501 }, (_, i) => ({ id: i })) })).toThrow();
   });
 });

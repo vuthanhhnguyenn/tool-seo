@@ -12,6 +12,7 @@ import {
   ClusterEditSchema,
   CreateRunSchema,
   KeywordEditSchema,
+  KeywordEditsSchema,
   RerunSchema,
   SearchRequestSchema,
   VolumeUploadSchema,
@@ -112,6 +113,12 @@ export class ResearchController {
   @Get('clusters/:id/handoff')
   handoff(@Param('id', ParseIntPipe) id: number) {
     return this.research.handoff(id);
+  }
+
+  @Patch('keywords')
+  async editKeywords(@Body() body: unknown, @CurrentUser() user: string) {
+    const { edits } = parse(KeywordEditsSchema, body);
+    return { edited: await this.research.editKeywords(edits, user) };
   }
 
   @Patch('keywords/:id')

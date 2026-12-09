@@ -10,6 +10,7 @@ import { BUSY, RUN_STATUS } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
+import { keywordId, withPending, type PendingEdits } from "../_utils/pending";
 import { lostOnRecluster, keyToView, viewToKey, type View } from "../_utils/workspace";
 import { BudgetGate } from "./budget-gate";
 import { Workspace } from "./workspace";
@@ -86,6 +87,9 @@ export function RunView({ runId }: { runId: number }) {
   const detail = useLoad(RunDetailSchema, `research/runs/${runId}?v=${version}`, isBusy);
   const groups = useLoad(Groups, "catalog/groups");
   const [problem, setProblem] = useState<string | null>(null);
+  /** Status changes shown before the save and the reload finish. */
+  const [pending, setPending] = useState<PendingEdits>({});
+  const [seen, setSeen] = useState(detail.data);
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<View | null>(() => {
     if (typeof window === "undefined") return null;
@@ -104,14 +108,27 @@ export function RunView({ runId }: { runId: number }) {
     return () => clearTimeout(t);
   }, [notice]);
 
+  /** Shows the edits at once; they go when the next reload brings the saved run. */
+  const showNow = (edits: { path: string; body: unknown }[]) =>
+    setPending((all) => {
+      const next = { ...all };
+      for (const e of edits) {
+        const id = keywordId(e.path);
+        if (id !== null) next[id] = e.body as PendingEdits[number];
+      }
+      return next;
+    });
+
   const send: Send = async (path, method, body) => {
     setSending(true);
     setProblem(null);
+    if (method === "PATCH") showNow([{ path, body }]);
     try {
       await callBe(anything, path, jsonBody(method, body ?? {}));
       setNotice("Đã lưu thay đổi");
     } catch (cause) {
       setProblem(errorMessage(cause));
+      setPending({});
     } finally {
       setSending(false);
     }
@@ -123,10 +140,16 @@ export function RunView({ runId }: { runId: number }) {
     setSending(true);
     setProblem(null);
     try {
-      for (const e of edits) await callBe(anything, e.path, jsonBody("PATCH", e.body));
+      showNow(edits);
+      const ids = edits.map((e) => keywordId(e.path));
+      // Keyword edits go in one request; anything else one by one as before.
+      if (ids.every((id) => id !== null))
+        await callBe(anything, "research/keywords", jsonBody("PATCH", { edits: edits.map((e, i) => ({ ...(e.body as object), id: ids[i] })) }));
+      else for (const e of edits) await callBe(anything, e.path, jsonBody("PATCH", e.body));
       setNotice("Đã lưu thay đổi");
     } catch (cause) {
       setProblem(errorMessage(cause));
+      setPending({});
     } finally {
       setSending(false);
     }
@@ -156,7 +179,12 @@ export function RunView({ runId }: { runId: number }) {
     await send(`research/runs/${runId}/reopen`, "POST");
   }
 
-  const d = detail.data;
+  // A run read after the save already holds the edits; while one is still saving they stay shown.
+  if (detail.data !== seen) {
+    setSeen(detail.data);
+    if (!sending && Object.keys(pending).length > 0) setPending({});
+  }
+  const d = detail.data && withPending(detail.data, pending);
   if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : (
     <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
       <div className="skeleton h-4 w-48" />

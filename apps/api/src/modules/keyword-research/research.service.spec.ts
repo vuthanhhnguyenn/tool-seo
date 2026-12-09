@@ -152,6 +152,30 @@ describe('ResearchService.editKeyword', () => {
   });
 });
 
+describe('ResearchService.editKeywords', () => {
+  it('applies every edit of one request', async () => {
+    const w = await world();
+    const got = await w.service.editKeywords(
+      [
+        { id: w.low.id, status: 'drop' },
+        { id: w.high.id, status: 'keep' },
+      ],
+      'u',
+    );
+    expect(got).toBe(2);
+    expect(effective((await w.repo.keyword(w.low.id))!.status)).toBe('drop');
+    expect(effective((await w.repo.keyword(w.high.id))!.status)).toBe('keep');
+  });
+
+  it('still moves the head when its keyword leaves the cluster', async () => {
+    const w = await world();
+    await w.service.editKeywords([{ id: w.head.id, clusterId: w.second }], 'u');
+    expect(effective((await w.repo.cluster(w.first))!.headKeywordId)).toBe(
+      w.high.id,
+    );
+  });
+});
+
 describe('ResearchService.prepareLocations', () => {
   async function runAt(status: RunStatus) {
     const w = await world();

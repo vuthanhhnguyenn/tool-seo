@@ -11,8 +11,10 @@ import {
   type Editable,
   effective,
   type KeywordEdit,
+  type KeywordEdits,
   type RunStatus,
 } from '@seo/shared';
+import { mapLimit } from '../../core/search/pool';
 import { normKey } from './keyword';
 import { parsePlannerCsv } from './planner-csv';
 import { aiValue, ResearchRepo } from './research.repo';
@@ -76,15 +78,29 @@ export class ResearchService {
     if (!k) throw new NotFoundException(`Không có từ khóa ${id}`);
     const reset = edit.reset ?? false;
     const from = effective(k.clusterId);
-    await this.repo.updateKeyword(id, {
+    const next = {
       status: apply(k.status, edit.status, reset, user),
       groupId: apply(k.groupId, edit.groupId, reset, user),
       clusterId: apply(k.clusterId, edit.clusterId, reset, user),
       location: apply(k.location, edit.location, reset, user),
-    });
-    const moved = effective((await this.repo.keyword(id))!.clusterId);
+    };
+    await this.repo.updateKeyword(id, next);
+    const moved = effective(next.clusterId);
     if (from !== null && from !== moved) await this.replaceHead(from, id, user);
-    return this.repo.keyword(id);
+    return { ...k, ...next };
+  }
+
+  /** A selection kept or dropped at once: one request, edits run a few at a time. */
+  async editKeywords(
+    edits: KeywordEdits['edits'],
+    user: string,
+  ): Promise<number> {
+    // Moves between clusters may change a head, so those go one by one.
+    const moves = edits.some((e) => e.clusterId !== undefined || e.reset);
+    await mapLimit(edits, moves ? 1 : 8, ({ id, ...edit }) =>
+      this.editKeyword(id, edit, user),
+    );
+    return edits.length;
   }
 
   /** A cluster whose head moved away takes its most searched remaining keyword. */

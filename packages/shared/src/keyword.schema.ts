@@ -49,6 +49,12 @@ export const KeywordEditSchema = z.object({
 });
 export type KeywordEdit = z.infer<typeof KeywordEditSchema>;
 
+/** Many keyword edits in one request, so keeping or dropping a selection is one round trip. */
+export const KeywordEditsSchema = z.object({
+  edits: z.array(KeywordEditSchema.extend({ id: z.number().int() })).min(1).max(500),
+});
+export type KeywordEdits = z.infer<typeof KeywordEditsSchema>;
+
 export const ClusterEditSchema = z.object({
   name: z.string().trim().min(1).optional(),
   headKeywordId: z.number().int().optional(),
