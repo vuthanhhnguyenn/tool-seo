@@ -111,8 +111,10 @@ export const KeywordSchema = z.object({
   serpState: SerpStateSchema,
   /** Which suggestion sources showed this keyword. */
   seenIn: z.array(z.enum(["google", "ddg"])),
-  /** The AI grouping was not sure, so it is checked on Google by itself. */
+  /** The AI grouping was not sure this word belongs to its cluster. */
   doubtful: z.boolean(),
+  /** What the AI filter would do with the word, also when it left the choice to the user. */
+  suggestion: z.enum(["keep", "drop"]).nullable().default(null),
 });
 export type KeywordDto = z.infer<typeof KeywordSchema>;
 

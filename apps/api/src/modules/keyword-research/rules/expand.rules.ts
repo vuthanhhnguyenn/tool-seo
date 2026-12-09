@@ -59,7 +59,7 @@ const has = (text: string, phrase: string) =>
   ` ${normKey(text)} `.includes(` ${normKey(phrase)} `);
 
 // Words of a seed that say what the buyer wants to do, not which product it is.
-const INTENT_WORDS = new Set(
+export const INTENT_WORDS = new Set(
   'gia mua ban si le re loai noi o dau cach nao tot nhat bao nhieu la gi cua cho'.split(
     ' ',
   ),

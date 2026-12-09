@@ -13,6 +13,7 @@ import {
   type Verdict,
 } from './rules/filter.rules';
 import { type CatalogReaderPort, productFacts } from './collect.service';
+import { INTENT_WORDS } from './rules/expand.rules';
 import { GroupService } from './group.service';
 import { mapLimit } from '../../core/search/pool';
 import { newProductFlag, normKey } from './keyword';
@@ -23,7 +24,6 @@ import {
   type RunRow,
 } from './research.repo';
 
-export const CONFIDENCE_LIMIT = 0.7;
 const BATCH = 30;
 const MAX_FACTS = 120;
 // Findings of these rules mean the batch as a whole cannot be trusted.
@@ -36,11 +36,36 @@ const answer = z.object({
       dropReason: DropReasonSchema.nullable(),
       groupId: z.number().nullable(),
       confidence: z.number(),
+      /** Only when the AI cannot tell whether the word is about a product the company sells. */
+      unsure: z.boolean().default(false),
       reason: z.string(),
     }),
   ),
 });
 const cfg = loadRuleConfig();
+
+type Product = ReturnType<CatalogReaderPort['products']>[number];
+
+/** The product words of the seeds: buying words and accents left out. */
+const seedWords = (seeds: string[]) =>
+  new Set(
+    seeds
+      .flatMap((s) => normKey(s).split(' '))
+      .filter((w) => w && !INTENT_WORDS.has(w)),
+  );
+
+/** Product facts with the products a seed names first, so the AI sees the right kind of goods. */
+export function seedFacts(products: Product[], seeds: string[]): string[] {
+  const wanted = seedWords(seeds);
+  const named = (p: Product) =>
+    normKey(p.name)
+      .split(' ')
+      .some((w) => wanted.has(w));
+  return productFacts([
+    ...products.filter(named),
+    ...products.filter((p) => !named(p)),
+  ]);
+}
 
 @Injectable()
 export class FilterService {
@@ -99,10 +124,12 @@ export class FilterService {
     const all = this.catalog.groups();
     const ids = descendants(all, run.groupId);
     const groups = all.filter((g) => ids.includes(g.id));
-    const facts = productFacts(this.catalog.products(run.groupId))
+    const facts = seedFacts(this.catalog.products(run.groupId), run.seeds)
       .slice(0, MAX_FACTS)
       .join('\n');
 
+    // Alphabetical, so variants of one need land in the same batch.
+    todo.sort((a, b) => normKey(a.text).localeCompare(normKey(b.text), 'vi'));
     const batches = Array.from(
       { length: Math.ceil(todo.length / BATCH) },
       (_, i) => todo.slice(i * BATCH, (i + 1) * BATCH),
@@ -198,7 +225,7 @@ export class FilterService {
         await this.hold(runId, [k], 'kết quả không đạt rule');
         continue;
       }
-      const unsure = !run.auto && v.confidence < CONFIDENCE_LIMIT;
+      const unsure = !run.auto && v.unsure;
       // A seed was typed by the user, so only the user may drop it.
       const droppedSeed = k.source === 'seed' && !v.keep;
       const status =
@@ -209,6 +236,7 @@ export class FilterService {
         dropReason: v.dropReason,
         confidence: v.confidence,
         reason: v.reason,
+        suggestion: v.keep ? 'keep' : 'drop',
       });
     }
   }

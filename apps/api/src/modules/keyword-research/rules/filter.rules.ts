@@ -10,6 +10,7 @@ export type Verdict = {
   dropReason: string | null;
   groupId: number | null;
   confidence: number;
+  unsure?: boolean;
   reason: string;
 };
 export type FilterInput = {

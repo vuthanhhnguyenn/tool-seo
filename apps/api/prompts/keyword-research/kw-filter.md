@@ -6,7 +6,7 @@ Từ khóa cần chấm, mỗi dòng "id: từ khóa":
 Nhóm sản phẩm, mỗi dòng "id: tên":
 {{nhom}}
 
-Sản phẩm công ty (chỉ để tham khảo: danh sách này thiếu và có thể thừa):
+Sản phẩm công ty, những sản phẩm khớp từ gốc đứng đầu (chỉ để tham khảo: danh sách này thiếu và có thể thừa):
 {{san_pham}}
 
 Phát triển sản phẩm mới: {{san_pham_moi}}
@@ -23,5 +23,6 @@ Trả "verdicts", mỗi id đầu vào đúng một mục:
 - "groupId": nếu giữ, id nhóm sản phẩm cụ thể nhất khớp với từ; nếu loại thì null.
 - Loại với lý do trung_bien_the khi hai từ cùng một nhu cầu và chỉ khác chữ đệm; giữ từ ngắn và tự nhiên nhất.
 - Loại với lý do y_dinh_khong_phuc_vu khi từ dài, gượng, khó có người thật gõ.
-- "confidence": 0 đến 1, mức bạn chắc chắn. Không rõ từ có đúng loại hàng của công ty hay không thì để thấp.
+- "confidence": 0 đến 1, mức bạn chắc chắn về quyết định.
+- "unsure": true chỉ khi bạn không biết từ này có nói về loại hàng của các nhóm sản phẩm trên hay không. Từ về loại hàng đó (kể cả quy cách, màu, ứng dụng, giá, chỗ mua, câu hỏi kiến thức) là giữ, "unsure": false, dù quy cách không có trong danh sách sản phẩm.
 - "reason": tối đa 2 câu, nêu nhóm hàng, sản phẩm hoặc chi tiết cụ thể làm căn cứ. Cấm trả lời chung chung như "vì phù hợp".

@@ -47,6 +47,7 @@ export type KeywordRow = {
   serpState: SerpState;
   seenIn: ('google' | 'ddg')[];
   doubtful: boolean;
+  suggestion: 'keep' | 'drop' | null;
 };
 
 export type ClusterRow = {

@@ -122,7 +122,12 @@ export class ResearchRepo {
 
   /** Rows written before the location step existed still answer with a usable value. */
   private withLocation(row: KeywordRow): KeywordRow {
-    return { ...row, location: row.location ?? aiValue<string | null>(null) };
+    return {
+      ...row,
+      location: row.location ?? aiValue<string | null>(null),
+      // Rows written before the filter kept its lean.
+      suggestion: row.suggestion ?? null,
+    };
   }
 
   async keywords(runId: number): Promise<KeywordRow[]> {
@@ -166,6 +171,7 @@ export class ResearchRepo {
           serpState: 'none',
           seenIn: item.seenIn ?? [],
           doubtful: false,
+          suggestion: null,
         }),
       );
     }

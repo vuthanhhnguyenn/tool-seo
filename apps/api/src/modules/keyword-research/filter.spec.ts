@@ -1,7 +1,7 @@
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runRules } from '../../core/rules/engine/runner';
 import { type FilterInput, filterRules } from './rules/filter.rules';
-import { FilterService } from './filter.service';
+import { FilterService, seedFacts } from './filter.service';
 import { fakeCatalog, memoryRepo } from './testing';
 
 const cfg = loadRuleConfig();
@@ -151,17 +151,32 @@ describe('FilterService', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
-  it('sends unsure verdicts to review and keeps dropped words stored', async () => {
+  it('asks the user only when the AI says it is unsure, and stores its lean', async () => {
     const call = answerAll((id) =>
       id === 1
-        ? { confidence: 0.69 }
+        ? { confidence: 0.4, unsure: true }
         : id === 2
-          ? { confidence: 0.7 }
+          ? { confidence: 0.5 }
           : { keep: false, dropReason: 'khac_nganh', groupId: null },
     );
     const m = await make(call, ['a', 'b', 'c']);
     await m.service.filter(m.run);
     expect(await states(m)).toEqual(['review', 'keep', 'drop']);
+    expect((await m.repo.keywords(m.run)).map((k) => k.suggestion)).toEqual([
+      'keep',
+      'keep',
+      'drop',
+    ]);
+  });
+
+  it('sends words in alphabetical batches so variants sit together', async () => {
+    const call = answerAll();
+    const m = await make(call, ['màng pe xanh', 'băng keo', 'màng pe đen']);
+    await m.service.filter(m.run);
+    const sent = call.mock.calls[0][0].vars.tu_khoa
+      .split('\n')
+      .map((l) => l.split(': ')[1]);
+    expect(sent).toEqual(['băng keo', 'màng pe đen', 'màng pe xanh']);
   });
 
   it('never drops a seed on its own', async () => {
@@ -235,5 +250,34 @@ describe('FilterService', () => {
     await m.service.filter(m.run);
     expect(ai).toHaveBeenCalledTimes(1);
     expect((await m.repo.keywords(m.run))[0].status.ai).toBe('keep');
+  });
+});
+
+describe('seedFacts', () => {
+  const product = (name: string) => ({
+    id: 1,
+    name,
+    url: 'u',
+    groupIds: [1],
+    attributes: [],
+    description: '',
+  });
+  it('puts products named by a seed first, accents and buying words ignored', () => {
+    const facts = seedFacts(
+      [
+        product('Hộp carton nắp đối'),
+        product('Màng PE khổ 50cm'),
+        product('Băng keo trong'),
+        product('Màng PE đen'),
+      ],
+      ['giá mang pe'],
+    );
+    expect(facts.slice(0, 2)).toEqual(['Màng PE khổ 50cm', 'Màng PE đen']);
+    expect(facts).toHaveLength(4);
+  });
+  it('matches whole words only', () => {
+    expect(
+      seedFacts([product('Hộp in opera'), product('Màng PE')], ['pe'])[0],
+    ).toBe('Màng PE');
   });
 });
