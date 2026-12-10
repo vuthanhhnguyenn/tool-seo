@@ -14,6 +14,8 @@ from writer.brief import reference
 from writer.context import render_reference, request_data, safe, tagged
 from writer.errors import ApiError
 from writer.llm import Llm, LlmError, LlmIncomplete
+from writer.models import ReviewEdit, ReviewEdits
+from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
@@ -99,11 +101,13 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
 
 
 class DraftService:
-    def __init__(self, store: Store, be: BeClient, llm: Llm, concurrency: int = 4, knowledge_dir: str = "./data/knowledge", cluster: int = 2):
+    def __init__(self, store: Store, be: BeClient, llm: Llm, concurrency: int = 4, knowledge_dir: str = "./data/knowledge", cluster: int = 2,
+                 refine: bool = True):
         self.store, self.be, self.llm = store, be, llm
         self.knowledge_dir = knowledge_dir
         self.concurrency = max(1, concurrency)
         self.cluster = max(1, cluster)
+        self.refine = refine
 
     def approve_outline(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)
@@ -211,6 +215,20 @@ class DraftService:
         self.store.update_article(article_id, draft_version_id=version, status="draft", approved_version_id=None)
         return version
 
+    def _refine(self, article: dict, doc: dict, parts: list[Part], cached: list[str]) -> tuple[list[Part], list[ReviewEdit]]:
+        """Một lượt đọc cả bài, sửa thẳng chỗ lặp ý, lạc đề, dài dòng; code bỏ các sửa không an toàn."""
+        sections = doc["outline"]["sections"]
+        blocks = []
+        for p in parts:
+            if p.index == INTRO:
+                blocks.append(f"[mục -1] Mở bài (đang {len(p.text.split())} từ)\n{p.text}")
+            else:
+                s = sections[p.index]
+                blocks.append(f"[mục {p.index}] {s['heading']} (dự kiến {s['targetWords']} từ, đang {len(p.text.split())} từ)\n{p.text}")
+        data = tagged("du_lieu", "\n\n".join(blocks))
+        edits = self.llm.json_call("refine", load_prompt("writer", task="refine"), cached, data, ReviewEdits, 2500).edits
+        return apply_edits(parts, edits)
+
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         parts: dict[int, Part] = {}
         faq: list[dict] = []
@@ -272,9 +290,21 @@ class DraftService:
             ordered = [parts[i] for i in order]
             # Code rules only: the judge runs on "Chấm kỹ (AI)" and rewriting is not done here.
             report = self.check(article, doc, assemble(doc, ordered, faq))
-            yield event("report", {"report": report})
             saved = True
             self._save(article_id, assemble(doc, ordered, faq), report, "ai", "AI viết bài", user)
+            if self.refine:
+                yield event("status", {"message": "AI đang biên tập cả bài"})
+                try:
+                    ordered, applied = self._refine(article, doc, ordered, cached)
+                except (LlmError, BeError) as error:
+                    applied = []
+                    yield event("status", {"message": f"Không biên tập được, giữ bản AI viết: {error}"})
+                if applied:
+                    report = self.check(article, doc, assemble(doc, ordered, faq))
+                    self._save(article_id, assemble(doc, ordered, faq), report, "ai", f"AI biên tập: {len(applied)} chỗ", user)
+                    yield event("refined", {"applied": len(applied), "edits": [
+                        {"sectionIndex": e.section_index, "kind": e.kind, "reason": e.reason} for e in applied]})
+            yield event("report", {"report": report})
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError) as error:
             rescue()

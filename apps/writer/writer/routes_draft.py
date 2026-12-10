@@ -17,7 +17,7 @@ router = APIRouter(prefix="/writing/articles/{article_id}")
 def _drafts(request: Request) -> DraftService:
     s = request.app.state
     return DraftService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir,
-                        cluster=s.settings.writer_cluster)
+                        cluster=s.settings.writer_cluster, refine=s.settings.writer_refine)
 
 
 @router.post("/outline/approve")

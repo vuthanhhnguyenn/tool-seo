@@ -95,7 +95,7 @@ class ByHeading(FakeLlm):
 def run_with(client, llm, store, be, replies):
     article = ready(client, llm, store)
     fake = ByHeading(replies)
-    got = list(DraftService(store, be, fake, concurrency=3).generate(article, "u"))
+    got = list(DraftService(store, be, fake, concurrency=3, refine=False).generate(article, "u"))
     saved = store.get_version(store.get_article(article)["draft_version_id"])["content"]
     return fake, got, saved
 
@@ -154,7 +154,7 @@ def test_service_down_stops_at_the_first_part(client, llm, store):
 def test_leaving_midway_keeps_what_was_written(client, llm, store, be):
     article = ready(client, llm, store)
     llm.streams = [["Một."], ["Hai."], ["Mở."]]
-    stream = DraftService(store, be, llm, concurrency=1).generate(article, "u")
+    stream = DraftService(store, be, llm, concurrency=1, refine=False).generate(article, "u")
     for message in stream:
         if message.startswith("event: section_end"):
             break
@@ -235,7 +235,7 @@ def test_section_packet_tells_the_writer_the_layout():
 
 def run_cluster(llm, store, be, article, cluster):
     """Chạy generate với concurrency 1 cho chắc thứ tự gọi, rồi lấy bài đã lưu."""
-    got = list(DraftService(store, be, llm, concurrency=1, cluster=cluster).generate(article, "u"))
+    got = list(DraftService(store, be, llm, concurrency=1, cluster=cluster, refine=False).generate(article, "u"))
     saved = store.get_version(store.get_article(article)["draft_version_id"])["content"]
     return got, saved
 
@@ -316,3 +316,83 @@ def test_section_packet_marks_the_differentiating_section():
     ]}}
     assert "Mục khác biệt" in section_packet(doc, 0)
     assert "Mục khác biệt" not in section_packet(doc, 1)
+
+
+REPEATED = "Hộp dày 3 lớp. Hộp dày 3 lớp."
+
+
+def parse_sse(text):
+    out = []
+    for block in text.split("\n\n"):
+        if block.strip():
+            name, data = block.split("\n", 1)
+            out.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return out
+
+
+def run_refine(llm, store, be, article, refine=True):
+    raw = list(DraftService(store, be, llm, concurrency=1, cluster=2, refine=refine).generate(article, "u"))
+    got = parse_sse("".join(raw))
+    drafts = [v for v in store.list_versions(article) if v["kind"] == "draft"]
+    return got, drafts
+
+
+def edit(**extra):
+    return {"sectionIndex": 0, "quote": REPEATED, "replacement": "Hộp dày 3 lớp.", "reason": "lặp ý", "kind": "lap_y"} | extra
+
+
+def test_refine_applies_edits_and_saves_a_second_version(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit()]}]
+    got, drafts = run_refine(llm, store, be, article)
+    assert len(drafts) == 2
+    current = store.get_version(store.get_article(article)["draft_version_id"])["content"]
+    assert current["draft"]["sections"][0]["text"] == "Hộp dày 3 lớp."
+    assert drafts[0]["note"] == "AI biên tập: 1 chỗ"
+    refined = [d for n, d in got if n == "refined"]
+    assert refined and refined[0]["applied"] == 1 and refined[0]["edits"][0]["kind"] == "lap_y"
+    assert got[-1][0] == "done"
+
+
+def test_the_original_version_stays_restorable(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit()]}]
+    _, drafts = run_refine(llm, store, be, article)
+    original = min(drafts, key=lambda d: d["id"])
+    assert store.get_version(original["id"])["content"]["draft"]["sections"][0]["text"] == REPEATED
+
+
+def test_a_refine_failure_keeps_the_original_and_still_finishes(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [LlmError("hỏng")]
+    got, drafts = run_refine(llm, store, be, article)
+    assert len(drafts) == 1
+    assert not any(n == "refined" for n, _ in got) and got[-1][0] == "done"
+
+
+def test_unsafe_edits_are_not_applied(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit(replacement="Hộp dày 7 lớp.")]}]  # 7 không có trong bài
+    got, drafts = run_refine(llm, store, be, article)
+    assert len(drafts) == 1 and not any(n == "refined" for n, _ in got)
+
+
+def test_refine_off_makes_no_call(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    run_refine(llm, store, be, article, refine=False)
+    assert not any(task == "refine" for task, *_ in llm.asked)
+
+
+def test_the_refine_prompt_lists_planned_and_actual_words(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": []}]
+    run_refine(llm, store, be, article)
+    asked = [a for a in llm.asked if a[0] == "refine"]
+    assert asked and "[mục 0] Một (dự kiến 600 từ, đang 8 từ)" in asked[0][1]
+    assert "[mục -1] Mở bài" in asked[0][1]

@@ -178,7 +178,7 @@ export const ExportPackageSchema = z.object({
 export type ExportPackage = z.infer<typeof ExportPackageSchema>;
 
 /** Names of the events the writer streams. */
-export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "done", "error"] as const;
+export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "refined", "done", "error"] as const;
 export type WritingEvent = (typeof WRITING_EVENTS)[number];
 
 /** Saving the article answers the same way as saving the outline. */
