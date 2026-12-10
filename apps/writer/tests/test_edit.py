@@ -12,7 +12,7 @@ from writer.routes_draft import FindingRef, fix_draft
 
 def written(client, llm, store, be, parts=None, final=None):
     article = ready(client, llm, store)
-    llm.streams = parts or [["Mở bài."], ["Hộp dày 3 lớp. Bạn dễ đóng gói."], ["Mục hai."]]
+    llm.streams = parts or [["Hộp dày 3 lớp. Bạn dễ đóng gói."], ["Mục hai."], ["Mở bài."]]
     generate(client, article)
     if final:
         store.set_report(store.get_article(article)["draft_version_id"], final)
@@ -43,7 +43,7 @@ def test_saving_drops_claims_of_removed_sentences_and_clears_approval(client, ll
 def test_editing_a_cut_part_by_hand_completes_it(client, llm, store, be):
     from writer.llm import LlmIncomplete
 
-    article = written(client, llm, store, be, parts=[["Mở."], ["Một."], ["nửa", LlmIncomplete("x")]])
+    article = written(client, llm, store, be, parts=[["Một."], ["nửa", LlmIncomplete("x")], ["Mở."]])
     doc = read(client, article)["draft"]
     client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
     assert read(client, article)["draft"]["incomplete"] == [1]
