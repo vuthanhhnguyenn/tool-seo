@@ -5,7 +5,7 @@ Biên tập cả bài một lượt. Mục tiêu: bài gọn, mỗi ý chỉ nó
 3. dai_dong: câu thừa, câu chốt lặp ý, đoạn nói chung chung không có số hay ví dụ. Rút gọn hoặc xóa. Mục dài hơn dự kiến trên 20% thì cắt phần lặp và dài dòng trước.
 4. mau_thuan: hai chỗ nói trái nhau, hoặc cùng một vật gọi bằng hai tên (ví dụ "màng chít" và "màng quấn"). Thống nhất theo tên dùng nhiều nhất.
 5. thieu_y: chỉ khi một ý "phải nói" của mục hoàn toàn chưa có; chèn một câu, dùng thông tin đã có trong bài hoặc <tham_khao>.
-Mỗi sửa gồm sectionIndex (số trong "[mục N]", 0 là mở bài), quote (chép nguyên văn, từng chữ, một câu hoặc đoạn ngắn có trong mục đó), replacement, reason (một câu: nêu rõ ý đã có ở mục nào), kind.
+Mỗi sửa gồm sectionIndex (số trong "[mục N]"; mở bài là -1), quote (chép nguyên văn, từng chữ, một câu hoặc đoạn ngắn có trong mục đó), replacement, reason (một câu: nêu rõ ý đã có ở mục nào), kind.
 Quy tắc:
 - Không thêm số, thông số, giá, cam kết hay chuyện riêng của Hupuna; không đổi mức chắc chắn ("có thể", "thường" giữ nguyên); giữ chỗ [CẦN BỔ SUNG].
 - Không sửa bảng số liệu, mở bài (trừ khi lặp nguyên câu của mục khác) và câu trả lời 40 đến 60 từ đầu mỗi mục, trừ khi chúng lặp ý.
