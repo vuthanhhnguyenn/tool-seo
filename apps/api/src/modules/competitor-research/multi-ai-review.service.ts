@@ -19,7 +19,11 @@ import { CORE, type AiCallDoc } from '../../core/db/collections';
 import { nextId } from '../../core/db/counters';
 import { MONGO } from '../../core/db/mongo.module';
 import { createProvider } from '../../core/llm/create-provider';
-import type { LlmProvider, ProviderConfig } from '../../core/llm/llm.type';
+import {
+  LlmError,
+  type LlmProvider,
+  type ProviderConfig,
+} from '../../core/llm/llm.type';
 import { providersFromEnv } from '../../core/llm/providers.config';
 import { toStrictSchema } from '../../core/llm/strict-schema';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
@@ -228,15 +232,36 @@ export class MultiAiReviewService {
           let rawOutput: string | null = null;
           let resolvedModel = model;
           try {
-            const res = await client.generate({
-              tier: 'lite',
-              system: systemPrompt,
-              prompt,
-              schemaName: 'competitor_candidate_review',
-              jsonSchema,
-              temperature: 0.1,
-              maxOutputTokens: 2200,
-            });
+            let res;
+            try {
+              res = await client.generate({
+                tier: 'lite',
+                system: systemPrompt,
+                prompt,
+                schemaName: 'competitor_candidate_review',
+                jsonSchema,
+                temperature: 0.1,
+                maxOutputTokens: 3200,
+              });
+            } catch (firstErr) {
+              if (
+                firstErr instanceof LlmError &&
+                (firstErr.code === 'SCHEMA' || firstErr.code === 'EMPTY')
+              ) {
+                // Retry once for transient Groq/OpenAI-compat json_validate_failed or truncated JSON
+                res = await client.generate({
+                  tier: 'lite',
+                  system: systemPrompt,
+                  prompt,
+                  schemaName: 'competitor_candidate_review',
+                  jsonSchema,
+                  temperature: 0.2,
+                  maxOutputTokens: 3200,
+                });
+              } else {
+                throw firstErr;
+              }
+            }
             rawOutput = res.text;
             resolvedModel = res.model || model;
 
