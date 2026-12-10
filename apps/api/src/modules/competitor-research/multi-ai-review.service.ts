@@ -19,7 +19,11 @@ import { CORE, type AiCallDoc } from '../../core/db/collections';
 import { nextId } from '../../core/db/counters';
 import { MONGO } from '../../core/db/mongo.module';
 import { createProvider } from '../../core/llm/create-provider';
-import type { LlmProvider, ProviderConfig } from '../../core/llm/llm.type';
+import {
+  LlmError,
+  type LlmProvider,
+  type ProviderConfig,
+} from '../../core/llm/llm.type';
 import { providersFromEnv } from '../../core/llm/providers.config';
 import { toStrictSchema } from '../../core/llm/strict-schema';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
@@ -177,20 +181,29 @@ export class MultiAiReviewService {
     }
 
     const preparedBatches = batches.map((batch, batchIdx) => {
-      const payload = batch.map((c) => ({
-        candidateId: c.id,
-        keyword: effective(c.keyword),
-        intentHint: c.intentHint,
-        evidence: c.evidence.slice(0, 3).map((e) => ({
-          id: e.id,
-          source: e.source,
-          text: e.text.slice(0, 120),
-          url: e.url,
-          pageKind: e.pageKind,
-          pageIntent: e.pageIntent,
-        })),
-        metrics: c.metrics,
-      }));
+      const payload = batch.map((c) => {
+        const competitorDomains = [
+          ...new Set(c.evidence.map((e) => e.domain).filter(Boolean)),
+        ];
+        return {
+          candidateId: c.id,
+          keyword: effective(c.keyword),
+          intentHint: c.intentHint,
+          competitorDomainCount: competitorDomains.length,
+          competitorDomains: competitorDomains.slice(0, 5),
+          hupunaCovered: c.hupunaCoverage?.covered ?? null,
+          evidence: c.evidence.slice(0, 3).map((e) => ({
+            id: e.id,
+            source: e.source,
+            text: e.text.slice(0, 120),
+            url: e.url,
+            domain: e.domain,
+            pageKind: e.pageKind,
+            pageIntent: e.pageIntent,
+          })),
+          metrics: c.metrics,
+        };
+      });
       const prompt = bodyTemplate
         .replace(/\{\{catalog\}\}/g, wrapData('catalog', catalogContext))
         .replace(
@@ -219,15 +232,36 @@ export class MultiAiReviewService {
           let rawOutput: string | null = null;
           let resolvedModel = model;
           try {
-            const res = await client.generate({
-              tier: 'lite',
-              system: systemPrompt,
-              prompt,
-              schemaName: 'competitor_candidate_review',
-              jsonSchema,
-              temperature: 0.1,
-              maxOutputTokens: 2200,
-            });
+            let res;
+            try {
+              res = await client.generate({
+                tier: 'lite',
+                system: systemPrompt,
+                prompt,
+                schemaName: 'competitor_candidate_review',
+                jsonSchema,
+                temperature: 0.1,
+                maxOutputTokens: 3200,
+              });
+            } catch (firstErr) {
+              if (
+                firstErr instanceof LlmError &&
+                (firstErr.code === 'SCHEMA' || firstErr.code === 'EMPTY')
+              ) {
+                // Retry once for transient Groq/OpenAI-compat json_validate_failed or truncated JSON
+                res = await client.generate({
+                  tier: 'lite',
+                  system: systemPrompt,
+                  prompt,
+                  schemaName: 'competitor_candidate_review',
+                  jsonSchema,
+                  temperature: 0.2,
+                  maxOutputTokens: 3200,
+                });
+              } else {
+                throw firstErr;
+              }
+            }
             rawOutput = res.text;
             resolvedModel = res.model || model;
 

@@ -27,7 +27,8 @@ export const timeoutFor = (path: string[]) => {
   if (
     path.includes("ai-edit") ||
     path.includes("semantic-keywords") ||
-    path.includes("enrich-volume")
+    path.includes("enrich-volume") ||
+    path.includes("playground")
   )
     return 60_000;
   return 15_000;

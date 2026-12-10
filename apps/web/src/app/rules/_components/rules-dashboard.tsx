@@ -17,8 +17,9 @@ import {
   type RuleModule,
 } from "@seo/shared";
 import { callBe, errorMessage } from "@/lib/be-client";
+import { RulePlaygroundChat } from "./rule-playground-chat";
 
-type TabKey = "rules" | "phrases" | "health" | "audit";
+type TabKey = "rules" | "phrases" | "health" | "audit" | "playground";
 
 const MODULE_LABELS: Record<RuleModule, string> = {
   keyword_research: "Nghiên cứu từ khóa",
@@ -70,6 +71,7 @@ function summarizeSnapshot(obj: Record<string, unknown> | null): string {
 
 export function RulesDashboard() {
   const [tab, setTab] = useState<TabKey>("rules");
+  const [playgroundRuleKey, setPlaygroundRuleKey] = useState<string | null>(null);
   const [days, setDays] = useState<number>(30);
 
   // Rules tab state
@@ -188,6 +190,10 @@ export function RulesDashboard() {
       else if (tab === "phrases") void loadPhrases();
       else if (tab === "health") void loadHealth();
       else if (tab === "audit") void loadAudit();
+      else if (tab === "playground") {
+        void loadRules();
+        void loadPhrases();
+      }
     }, 0);
     return () => globalThis.clearTimeout(id);
   }, [tab, loadRules, loadPhrases, loadHealth, loadAudit]);
@@ -403,7 +409,7 @@ export function RulesDashboard() {
         </div>
       )}
 
-      {/* 4 Tabs */}
+      {/* 5 Tabs */}
       <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
         {(
           [
@@ -411,6 +417,7 @@ export function RulesDashboard() {
             { key: "phrases", label: "Từ điển & Từ cấm" },
             { key: "health", label: "Thống kê định kỳ" },
             { key: "audit", label: "Audit Log" },
+            { key: "playground", label: "💬 Trợ lý kiểm thử Rule" },
           ] as const
         ).map((t) => (
           <button
@@ -571,13 +578,25 @@ export function RulesDashboard() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right align-top">
-                        <button
-                          type="button"
-                          onClick={() => openEditRule(r)}
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          Sửa rule
-                        </button>
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlaygroundRuleKey(r.key);
+                              setTab("playground");
+                            }}
+                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                          >
+                            Kiểm thử
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditRule(r)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            Sửa rule
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -932,6 +951,20 @@ export function RulesDashboard() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB 5: TRỢ LÝ KIỂM THỬ RULE */}
+      {tab === "playground" && (
+        <RulePlaygroundChat
+          rules={rules}
+          phrases={phrases}
+          initialRuleKey={playgroundRuleKey}
+          onAppliedChange={async () => {
+            await Promise.all([loadRules(), loadPhrases()]);
+          }}
+          onError={(msg) => setError(msg)}
+          onToast={(msg) => showToast(msg)}
+        />
       )}
 
       {/* MODAL: SỬA RULE */}

@@ -187,4 +187,52 @@ describe('candidate-extractor', () => {
     expect(keys.has('hop carton dong hang shopee')).toBe(true);
     expect(keys.has('tieu chi chon mua hop carton chat luong')).toBe(true);
   });
+
+  it('filters e-commerce UI chrome and off-topic headings while keeping topical packaging keywords', () => {
+    const result = extractKeywordCandidates({
+      seedKeyword: 'hộp carton nắp đối',
+      pages: [
+        {
+          id: 20,
+          url: 'https://cartongiare.com/products/hop-carton-nap-doi',
+          domain: 'cartongiare.com',
+          title: 'Hộp carton nắp đối giá rẻ',
+          snippet: null,
+          h1: 'Hộp carton nắp đối 3 lớp',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            { tag: 'h2', text: 'Đăng nhập tài khoản' },
+            { tag: 'h2', text: 'Khôi phục mật khẩu' },
+            { tag: 'h2', text: 'Giỏ hàng của bạn' },
+            { tag: 'h2', text: 'Sản phẩm đã xem' },
+            { tag: 'h2', text: 'Chính sách bảo mật thông tin' },
+            { tag: 'h2', text: 'Ưu đãi thành viên VIP' },
+            { tag: 'h2', text: 'Tuyển đại lý toàn quốc' },
+            { tag: 'h2', text: 'Thùng carton đóng hàng 3 lớp' },
+            { tag: 'h2', text: 'Kích thước hộp carton nắp đối phổ biến' },
+          ],
+        },
+      ],
+    });
+
+    const keys = new Set(result.map((c) => c.normalizedKey));
+
+    // Auth/cart/footer UI chrome & off-topic headings are excluded
+    expect(keys.has('dang nhap tai khoan')).toBe(false);
+    expect(keys.has('khoi phuc mat khau')).toBe(false);
+    expect(keys.has('gio hang cua ban')).toBe(false);
+    expect(keys.has('san pham da xem')).toBe(false);
+    expect(keys.has('chinh sach bao mat thong tin')).toBe(false);
+    expect(keys.has('uu dai thanh vien vip')).toBe(false);
+    expect(keys.has('tuyen dai ly toan quoc')).toBe(false);
+
+    // Relevant packaging keywords (including hộp <-> thùng synonyms) are preserved
+    expect(keys.has('hop carton nap doi')).toBe(true);
+    expect(keys.has('hop carton nap doi 3 lop')).toBe(true);
+    expect(keys.has('thung carton dong hang 3 lop')).toBe(true);
+    expect(keys.has('kich thuoc hop carton nap doi pho bien')).toBe(true);
+  });
 });

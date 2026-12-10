@@ -1,3 +1,4 @@
+import { Inject, Optional } from '@nestjs/common';
 import {
   InjectQueue,
   OnWorkerEvent,
@@ -16,11 +17,16 @@ import { PageClassifierService } from './page-classifier.service';
 import { PageFetcherService } from './page-fetcher.service';
 import { ReferenceOutlineService } from './reference-outline.service';
 import { SerpDiscoveryService } from './serp-discovery.service';
+import {
+  MAX_CRAWL_SUBPAGES_PER_DOMAIN,
+  SitemapExplorerService,
+} from './sitemap-explorer.service';
 
 export type CompetitorJob =
   | { runId: number; step: 'serp' }
   | { runId: number; step: 'selection' }
   | { runId: number; step: 'domain' }
+  | { runId: number; step: 'add_domain'; domain: string }
   | { runId: number; step: 'review'; roundId: number }
   | { runId: number; step: 'outline' };
 
@@ -38,6 +44,9 @@ export class CompetitorProcessor extends WorkerHost {
     private readonly candidateService: CandidateService,
     private readonly multiAiReview: MultiAiReviewService,
     private readonly referenceOutline: ReferenceOutlineService,
+    @Optional()
+    @Inject(SitemapExplorerService)
+    private readonly sitemapExplorer: SitemapExplorerService | null = null,
   ) {
     super();
   }
@@ -85,26 +94,122 @@ export class CompetitorProcessor extends WorkerHost {
         return { runId, roundId };
       }
 
-      if (step === 'domain') {
-        await job.updateProgress(10);
-        await this.domainKeywords.analyzeRun(runId);
+      if (step === 'add_domain') {
+        if (!this.sitemapExplorer) {
+          throw new Error('SitemapExplorerService chưa sẵn sàng');
+        }
+        const run = await this.repo.run(runId);
+        if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
+        const filterKw =
+          run.researchMode === 'domain'
+            ? (run.secondaryKeywords[0] ?? '')
+            : run.focusKeyword;
+        await job.updateProgress(15);
+        const { urlsToCrawl } = await this.sitemapExplorer.exploreSingleDomain(
+          runId,
+          job.data.domain,
+          filterKw,
+          MAX_CRAWL_SUBPAGES_PER_DOMAIN + 1,
+        );
+        await job.updateProgress(40);
+        if (urlsToCrawl.length > 0) {
+          await this.fetcher.crawlUrls(
+            runId,
+            urlsToCrawl,
+            async (completed, total) => {
+              await job.updateProgress(
+                40 + Math.floor((completed / total) * 40),
+              );
+            },
+          );
+        }
+        await this.repo.refreshDomainCrawlCounts?.(runId);
         await job.updateProgress(85);
+        await this.pageClassifier.classifyRun(runId);
+        await job.updateProgress(92);
         await this.candidateService.extractForRun(runId);
+        await this.comparison.compare(runId);
+        await this.repo.setStatus(runId, 'done');
         await job.updateProgress(100);
-        const autoReview = await this.enqueueAutoReview(runId, job.id);
-        if (autoReview) return autoReview;
+        return { runId };
+      }
+
+      if (step === 'domain') {
+        if (this.sitemapExplorer) {
+          const run = await this.repo.run(runId);
+          if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
+          await this.repo.setStatus(runId, 'sitemap_loading');
+          await job.updateProgress(10);
+          const filterKw = run.secondaryKeywords[0] ?? '';
+          const { urlsToCrawl } =
+            await this.sitemapExplorer.exploreSingleDomain(
+              runId,
+              run.focusKeyword,
+              filterKw,
+              20,
+            );
+          await job.updateProgress(35);
+          if (urlsToCrawl.length > 0) {
+            await this.repo.setSelectedUrls(runId, urlsToCrawl);
+            await this.repo.setStatus(runId, 'crawling');
+            await this.fetcher.crawlUrls(
+              runId,
+              urlsToCrawl,
+              async (completed, total) => {
+                await job.updateProgress(
+                  35 + Math.floor((completed / total) * 45),
+                );
+              },
+            );
+          }
+          await this.repo.refreshDomainCrawlCounts?.(runId);
+          await this.repo.setStatus(runId, 'analyzing');
+          await job.updateProgress(84);
+          await this.pageClassifier.classifyRun(runId);
+          await job.updateProgress(90);
+          await this.candidateService.extractForRun(runId);
+          await this.comparison.compare(runId);
+          await this.repo.setStatus(
+            runId,
+            urlsToCrawl.length > 0 ? 'done' : 'partial',
+          );
+          await job.updateProgress(100);
+          const autoReview = await this.enqueueAutoReview(runId, job.id);
+          if (autoReview) return autoReview;
+        } else {
+          await job.updateProgress(10);
+          await this.domainKeywords.analyzeRun(runId);
+          await job.updateProgress(85);
+          await this.candidateService.extractForRun(runId);
+          await job.updateProgress(100);
+          const autoReview = await this.enqueueAutoReview(runId, job.id);
+          if (autoReview) return autoReview;
+        }
       } else if (step === 'serp') {
         await job.updateProgress(10);
         await this.discovery.discover(runId);
         const run = await this.repo.run(runId);
         if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
-        const urls = (await this.repo.pages(runId))
-          .sort(
-            (left, right) =>
-              (left.position ?? Infinity) - (right.position ?? Infinity),
-          )
-          .slice(0, MAX_COMPETITOR_URLS_PER_RUN)
-          .map((page) => page.url);
+
+        let urls: string[];
+        if (this.sitemapExplorer) {
+          await job.updateProgress(35);
+          const explored = await this.sitemapExplorer.exploreRunFromSerp(
+            runId,
+            async (pct) => {
+              await job.updateProgress(35 + Math.floor((pct / 100) * 55));
+            },
+          );
+          urls = explored.urlsToCrawl;
+        } else {
+          urls = (await this.repo.pages(runId))
+            .sort(
+              (left, right) =>
+                (left.position ?? Infinity) - (right.position ?? Infinity),
+            )
+            .slice(0, MAX_COMPETITOR_URLS_PER_RUN)
+            .map((page) => page.url);
+        }
 
         if (urls.length > 0) {
           await this.repo.setSelectedUrls(runId, urls);
@@ -120,7 +225,13 @@ export class CompetitorProcessor extends WorkerHost {
             },
           );
           await job.updateProgress(100);
-          return { runId, nextJobId };
+          return this.sitemapExplorer
+            ? {
+                runId,
+                nextJobId,
+                nextLabel: 'Crawl trang con & trích xuất từ khóa',
+              }
+            : { runId, nextJobId };
         }
 
         await job.updateProgress(100);
@@ -139,6 +250,7 @@ export class CompetitorProcessor extends WorkerHost {
         await this.fetcher.crawlRun(runId, async (completed, total) => {
           await job.updateProgress(20 + Math.floor((completed / total) * 60));
         });
+        await this.repo.refreshDomainCrawlCounts?.(runId);
         const afterCrawlStatus = (await this.repo.run(runId))?.status ?? 'done';
         await this.repo.setStatus(runId, 'analyzing');
         await job.updateProgress(85);

@@ -95,7 +95,12 @@ export class PageClassifierService {
         seedKeyword: run.focusKeyword,
       });
       results.set(page.id, classified);
-      if (classified.ambiguous && !page.crawlError) {
+      if (
+        classified.ambiguous &&
+        !page.crawlError &&
+        Boolean(page.fetchedAt || page.title || page.snippet) &&
+        ambiguousPages.length < 25
+      ) {
         ambiguousPages.push({
           pageId: page.id,
           url: page.url,

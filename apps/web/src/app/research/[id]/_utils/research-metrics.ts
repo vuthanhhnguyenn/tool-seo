@@ -96,6 +96,7 @@ export function computeResearchMetrics(
   const targetClusters = activeCluster ? [activeCluster] : detail.clusters;
   for (const c of targetClusters) {
     const it = effective(c.intent);
+    if (!it) continue;
     const weight = keptAll.filter((k) => effective(k.clusterId) === c.id).length || 1;
     intentCounts[it] += weight;
     intentTotal += weight;
@@ -137,7 +138,7 @@ export function computeResearchMetrics(
       keywordCount: r.members.length,
       volume: vol,
       pct: Math.min(100, Math.max(6, Math.round((basis / maxMetric) * 100))),
-      intent: effective(r.cluster.intent),
+      intent: effective(r.cluster.intent) ?? "informational",
     };
   });
 

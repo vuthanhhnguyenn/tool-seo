@@ -101,6 +101,113 @@ const BOILERPLATE_KEYS = new Set([
   'phuong thuc thanh toan',
 ]);
 
+/** Patterns for e-commerce/auth/cart/modal/footer UI chrome that are never SEO keywords. */
+const UI_BOILERPLATE_RE =
+  /\b(?:dang nhap|dang ky|dang xuat|tai khoan|mat khau|khoi phuc mat khau|quen mat khau|tao tai khoan|thong tin tai khoan|gio hang|thanh toan|tong tien|don hang cua|kiem tra don hang|tra cuu don hang|san pham da xem|san pham ban chay|san pham noi bat|san pham moi|san pham khac|san pham cung loai|co the ban quan tam|co the ban thich|bai viet noi bat|bai viet moi|bai viet cung chuyen muc|tin tuc moi|danh gia san pham|nhan xet khach hang|viet danh gia|binh luan|de lai binh luan|gui binh luan|tra loi binh luan|chinh sach|dieu khoan|ho tro truc tuyen|tu van truc tuyen|chat voi chung toi|nhan tin khuyen mai|dang ky nhan|ket noi voi chung toi|mang xa hoi|ban do chi duong|he thong chi nhanh|he thong showroom|gio lam viec|thoi gian lam viec|thong tin chuyen khoan|cam ket cua|ly do nen chon|tai sao nen chon|khach hang noi gi|doi tac cua chung toi|login|sign in|sign up|forgot password|reset password|my account|shopping cart|checkout|related posts|related products|leave a reply|leave a comment)\b/;
+
+/** Stopwords and overly generic commercial modifiers ignored when building core topic tokens from seed. */
+const TOPIC_IGNORED_TOKENS = new Set([
+  'va',
+  'cua',
+  'cho',
+  'voi',
+  'tai',
+  'la',
+  'gi',
+  'cac',
+  'nhung',
+  'mot',
+  'trong',
+  'tren',
+  'duoi',
+  'tu',
+  'den',
+  'khi',
+  'de',
+  'bi',
+  'duoc',
+  'co',
+  'khong',
+  'nhu',
+  'nay',
+  'do',
+  'theo',
+  'gia',
+  're',
+  'mua',
+  'ban',
+  'hang',
+  'si',
+  'le',
+  'cao',
+  'cap',
+  'tot',
+  'nhat',
+  'dep',
+  'nho',
+  'lon',
+  'o',
+  'dau',
+  'cach',
+  'chon',
+  'dung',
+  'lam',
+  'nhieu',
+  'top',
+  'loai',
+  'uy',
+  'tin',
+  'chat',
+  'luong',
+  'tphcm',
+  'hcm',
+  'ha',
+  'noi',
+  'sai',
+  'gon',
+  'viet',
+  'nam',
+]);
+
+/** Tight packaging-domain synonym groups so closely related terms (e.g. hộp <-> thùng) pass the topic gate. */
+const PACKAGING_TOPIC_SYNONYMS: readonly (readonly string[])[] = [
+  ['hop', 'thung', 'carton', 'box', 'bia'],
+  ['keo', 'dinh', 'tape'],
+  ['pe', 'chit', 'mang'],
+  ['xop', 'foam', 'bong'],
+  ['tui', 'nilon', 'zip', 'kraft'],
+];
+
+const SCRAPED_PAGE_SOURCES = new Set<CandidateSource>([
+  'page_title',
+  'serp_title',
+  'page_h1',
+  'page_h2',
+  'page_h3',
+]);
+
+function buildTopicTokens(
+  seedKey: string,
+  secondaryKeywords: string[],
+): Set<string> {
+  const rawKeys = [
+    seedKey,
+    ...secondaryKeywords.map((k) => normalizeCandidateKey(k)),
+  ].filter(Boolean);
+  const allTokens = rawKeys
+    .flatMap((k) => k.split(' '))
+    .filter((t) => t.length >= 2);
+  const core = new Set(allTokens.filter((t) => !TOPIC_IGNORED_TOKENS.has(t)));
+  const tokens = core.size > 0 ? core : new Set(allTokens);
+
+  for (const group of PACKAGING_TOPIC_SYNONYMS) {
+    if (group.some((t) => tokens.has(t))) {
+      for (const synonym of group) tokens.add(synonym);
+    }
+  }
+  return tokens;
+}
+
 const LEADING_INDEX =
   /^(?:(?:buoc|phan|muc|chuong)\s+)?\d+(?:\.\d+)*\s*[.):\-–—]\s*/i;
 
@@ -494,9 +601,15 @@ function isUsablePhrase(
   text: string,
   key: string,
   allowSingleWord = false,
+  skipBoilerplateFilter = false,
 ): boolean {
   if (!key || key.length < 4) return false;
-  if (BOILERPLATE_KEYS.has(key)) return false;
+  if (
+    !skipBoilerplateFilter &&
+    (BOILERPLATE_KEYS.has(key) || UI_BOILERPLATE_RE.test(key))
+  ) {
+    return false;
+  }
   const words = key.split(' ').filter(Boolean);
   if (!allowSingleWord && words.length < 2) return false;
   if (words.length > 10 || text.length > 75) return false;
@@ -584,6 +697,9 @@ export function extractKeywordCandidates(
       .filter((t) => t.length >= 2 && !GENERIC_SINGLE_WORDS.has(t)),
   );
   const allSeedTokens = new Set(seedKey.split(' ').filter((t) => t.length >= 2));
+  const topicTokens = seedKey
+    ? buildTopicTokens(seedKey, input.secondaryKeywords ?? [])
+    : new Set<string>();
   const brandSlugs = extractDomainBrandSlugs(
     input.pages.map((p) => p.domain),
     seedKey,
@@ -606,7 +722,23 @@ export function extractKeywordCandidates(
   ) => {
     const cleaned = cleanCandidatePhrase(raw, opts?.stripBrandSuffix ?? false);
     const key = normalizeCandidateKey(cleaned);
-    if (!isUsablePhrase(cleaned, key, opts?.allowSingleWord)) return;
+    if (
+      !isUsablePhrase(
+        cleaned,
+        key,
+        opts?.allowSingleWord,
+        opts?.skipBrandFilter,
+      )
+    ) {
+      return;
+    }
+    if (
+      topicTokens.size > 0 &&
+      SCRAPED_PAGE_SOURCES.has(ev.source) &&
+      !key.split(' ').some((t) => topicTokens.has(t))
+    ) {
+      return;
+    }
     if (
       !opts?.skipBrandFilter &&
       isThirdPartyBrandPhrase(
@@ -743,15 +875,16 @@ export function extractKeywordCandidates(
     const isRoundup = isSupplierRoundupPage(page.title, page.h1);
 
     if (page.title) {
+      const pageTitle = page.title;
       const source: CandidateSource = page.crawlError
         ? 'serp_title'
         : 'page_title';
       addPhrase(
-        page.title,
-        { ...baseEv, source, text: page.title },
+        pageTitle,
+        { ...baseEv, source, text: pageTitle },
         { stripBrandSuffix: true, boost: 4 },
       );
-      const titleSegments = splitSegments(page.title);
+      const titleSegments = splitSegments(pageTitle);
       titleSegments.forEach((seg, idx) => {
         // In HTML <title>, the final segment after | or - is almost always the competitor site/brand name.
         if (titleSegments.length >= 2 && idx === titleSegments.length - 1) {
@@ -762,17 +895,18 @@ export function extractKeywordCandidates(
           );
           if (!sharesSeed) return;
         }
-        addPhrase(seg, { ...baseEv, source, text: page.title }, { boost: 3 });
+        addPhrase(seg, { ...baseEv, source, text: pageTitle }, { boost: 3 });
       });
     }
 
     if (page.h1) {
+      const pageH1 = page.h1;
       addPhrase(
-        page.h1,
-        { ...baseEv, source: 'page_h1', text: page.h1 },
+        pageH1,
+        { ...baseEv, source: 'page_h1', text: pageH1 },
         { stripBrandSuffix: true, boost: 5 },
       );
-      const h1Segments = splitSegments(page.h1);
+      const h1Segments = splitSegments(pageH1);
       h1Segments.forEach((seg, idx) => {
         if (h1Segments.length >= 2 && idx === h1Segments.length - 1) {
           const segKey = normalizeCandidateKey(seg);
@@ -784,7 +918,7 @@ export function extractKeywordCandidates(
         }
         addPhrase(
           seg,
-          { ...baseEv, source: 'page_h1', text: page.h1 },
+          { ...baseEv, source: 'page_h1', text: pageH1 },
           { boost: 4 },
         );
       });
@@ -861,16 +995,30 @@ export function extractKeywordCandidates(
     );
   }
 
-  // Sort by source strength & evidence breadth, then cap at MAX_CANDIDATES
+  // Sort by source strength, multi-competitor domain coverage & evidence breadth, then cap at MAX_CANDIDATES
   const sorted = [...buckets.entries()]
     .map(([normalizedKey, bucket]) => {
       const uniqueUrls = new Set(
         bucket.evidence.map((e) => e.url).filter(Boolean),
       ).size;
+      const uniqueDomains = new Set(
+        bucket.evidence.map((e) => e.domain).filter(Boolean),
+      ).size;
       const volume =
         bucket.metrics.find((m) => m.name === 'search_volume')?.value ?? -1;
+      const effectiveUrls =
+        uniqueDomains > 0
+          ? Math.min(uniqueUrls, uniqueDomains * 2)
+          : uniqueUrls;
+      const effectiveEvidence =
+        uniqueDomains > 0
+          ? Math.min(bucket.evidence.length, uniqueDomains * 3)
+          : bucket.evidence.length;
       const rankScore =
-        bucket.priorityBoost * 10 + uniqueUrls * 5 + bucket.evidence.length * 2;
+        bucket.priorityBoost * 10 +
+        uniqueDomains * 12 +
+        effectiveUrls * 4 +
+        effectiveEvidence * 2;
       return { normalizedKey, bucket, rankScore, volume };
     })
     .sort(

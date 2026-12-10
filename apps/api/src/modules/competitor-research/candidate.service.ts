@@ -11,7 +11,9 @@ import {
   type CandidateEvidence,
   type CandidateMetric,
   type Editable,
+  type HupunaCoverage,
 } from '@seo/shared';
+import { CatalogService } from '../../core/catalog/catalog.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import type { KeywordToolClient } from '../../core/search/keywordtool.client';
 import { KEYWORD_TOOL, VOLUME_STORE } from '../../core/search/search.module';
@@ -46,7 +48,27 @@ export class CandidateService {
       KeywordToolClient,
       'suggestions'
     > | null = null,
+    @Optional()
+    @Inject(CatalogService)
+    private readonly catalog: Pick<CatalogService, 'posts'> | null = null,
   ) {}
+
+  private computeHupunaCoverage(keyword: string): HupunaCoverage | null {
+    if (!this.catalog || typeof this.catalog.posts !== 'function') return null;
+    try {
+      const hits = this.catalog.posts(keyword);
+      if (hits.length > 0) {
+        return {
+          covered: true,
+          matchedTitle: hits[0].title,
+          matchedUrl: hits[0].url,
+        };
+      }
+      return { covered: false, matchedTitle: null, matchedUrl: null };
+    } catch {
+      return null;
+    }
+  }
 
   /** Lấy volume miễn phí từ KeywordTool MCP (cache 7 ngày) + kho VolumeStore dùng chung với Nghiên cứu từ khóa. */
   private async fetchFreeVolumesMap(
@@ -183,8 +205,12 @@ export class CandidateService {
     })();
 
     const extracted = extractKeywordCandidates({
-      seedKeyword: run.focusKeyword,
-      secondaryKeywords: run.secondaryKeywords,
+      seedKeyword:
+        run.researchMode === 'domain'
+          ? (run.secondaryKeywords[0] ?? '')
+          : run.focusKeyword,
+      secondaryKeywords:
+        run.researchMode === 'domain' ? [] : run.secondaryKeywords,
       competitorBrands,
       pages: pages.map((p) => {
         const cls = classifications.get(p.id);
@@ -219,7 +245,9 @@ export class CandidateService {
     );
 
     const freeVolumes = await this.fetchFreeVolumesMap(
-      run.focusKeyword,
+      run.researchMode === 'domain'
+        ? (run.secondaryKeywords[0] ?? run.focusKeyword)
+        : run.focusKeyword,
       extracted.map((e) => e.keyword),
     );
 
@@ -257,8 +285,14 @@ export class CandidateService {
           : aiField(item.intentHint),
         contentType: prev ? prev.contentType : aiField(null),
         decision: prev ? prev.decision : aiField('pending'),
+        hupunaCoverage: this.computeHupunaCoverage(item.keyword),
       });
     }
+
+    await this.repo.deleteStaleUneditedCandidates(
+      runId,
+      extracted.map((item) => item.normalizedKey),
+    );
 
     return extracted.length;
   }

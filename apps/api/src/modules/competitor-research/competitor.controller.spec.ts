@@ -168,7 +168,7 @@ describe('CompetitorController', () => {
     expect(await controller.detail(domain.id)).toMatchObject({
       focusKeyword: 'example.com',
       selectedUrls: [],
-      status: 'domain_loading',
+      status: 'sitemap_loading',
     });
   });
 

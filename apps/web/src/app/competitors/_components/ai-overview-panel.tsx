@@ -82,8 +82,9 @@ export function AiOverviewPanel({
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-[#686b7a]">
-                  Bức tranh nhu cầu tìm kiếm &amp; độ cạnh tranh tổng hợp từ Top{" "}
-                  {workspace.pages.length} trang đối thủ Google Việt Nam
+                  {(workspace.domains?.length ?? 0) > 0
+                    ? `Tổng hợp từ ${workspace.domains?.length ?? 0} website đối thủ · ${workspace.pages.length} trang & trang con từ Sitemap (${workspace.pages.filter((p) => p.fetchedAt && !p.crawlError).length} trang đã crawl sâu)`
+                    : `Bức tranh nhu cầu tìm kiếm & độ cạnh tranh tổng hợp từ Top ${workspace.pages.length} trang đối thủ Google Việt Nam`}
                 </p>
               </div>
             </div>

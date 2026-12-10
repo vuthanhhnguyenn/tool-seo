@@ -55,10 +55,16 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
     by_index = {p.index: p for p in parts}
     indexes = [INTRO, *range(len(outline["sections"]))]
     text = {i: by_index[i].text if i in by_index else "" for i in indexes}
-    head = head or {"title": outline["titles"][doc["chosenTitle"]], "meta": outline["meta"], "slug": outline["slug"]}
+    head = head or {
+        "title": outline["titles"][doc["chosenTitle"]],
+        "h1": outline["titles"][doc["chosenTitle"]],
+        "meta": outline["meta"],
+        "slug": outline["slug"],
+    }
     return {
         "draft": {
             "title": head["title"],
+            "h1": head.get("h1") or head["title"],
             "meta": head["meta"],
             "slug": head["slug"],
             "focusKeyword": outline["focusKeyword"],

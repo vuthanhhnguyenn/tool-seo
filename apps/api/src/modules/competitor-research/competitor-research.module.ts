@@ -23,6 +23,7 @@ import { PageFetcherService } from './page-fetcher.service';
 import { ReferenceOutlineService } from './reference-outline.service';
 import { SemanticKeywordsService } from './semantic-keywords.service';
 import { SerpDiscoveryService } from './serp-discovery.service';
+import { SitemapExplorerService } from './sitemap-explorer.service';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { SerpDiscoveryService } from './serp-discovery.service';
     MultiAiReviewService,
     ReferenceOutlineService,
     SemanticKeywordsService,
+    SitemapExplorerService,
   ],
   exports: [CompetitorService],
 })

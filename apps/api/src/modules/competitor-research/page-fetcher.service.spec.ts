@@ -1,3 +1,4 @@
+import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
 import {
   CRAWL_CONCURRENT,
   extractMetaDescription,
@@ -38,6 +39,31 @@ describe('PageFetcherService extraction', () => {
       '<html><head><title>Test</title><script>secret secret</script><style>.a{}</style></head>' +
       '<body><main><h1>Test</h1><p>Nội dung công khai.</p></main></body></html>';
     expect(extractPage(html).wordCount).toBeGreaterThan(0);
+  });
+
+  it('ignores headings inside forms, modals, headers, navs, asides and footers', () => {
+    const html = `
+      <html><head><title>Hộp carton nắp đối</title></head>
+      <body>
+        <header><nav><h2>Danh mục sản phẩm</h2></nav></header>
+        <div class="product-page">
+          <h1>Hộp carton nắp đối 3 lớp</h1>
+          <h2>Thông số hộp carton nắp đối</h2>
+        </div>
+        <div class="auth-modal">
+          <form><h2>Đăng nhập tài khoản</h2></form>
+          <dialog><h2>Khôi phục mật khẩu</h2></dialog>
+        </div>
+        <aside><h3>Sản phẩm đã xem</h3></aside>
+        <footer><h2>Thông tin liên hệ</h2></footer>
+      </body></html>`;
+
+    const result = extractPage(html);
+    expect(result.h1).toBe('Hộp carton nắp đối 3 lớp');
+    expect(result.sections.map((s) => s.text)).toEqual([
+      'Hộp carton nắp đối 3 lớp',
+      'Thông số hộp carton nắp đối',
+    ]);
   });
 
   it('infers basic public page types', () => {
@@ -111,10 +137,10 @@ describe('PageFetcherService crawl outcomes', () => {
     expect(result.sections).toHaveLength(2);
   });
 
-  it('crawls up to 20 URLs in bounded batches and reports progress', async () => {
+  it('crawls up to MAX_COMPETITOR_URLS_PER_RUN URLs in bounded batches and reports progress', async () => {
     const repo = new CompetitorRepo(mongo.db, mongo.client);
     const urls = Array.from(
-      { length: 21 },
+      { length: MAX_COMPETITOR_URLS_PER_RUN + 1 },
       (_, index) => `https://93.184.216.34/page-${index}`,
     );
     const run = await createRun(repo, urls);
@@ -135,9 +161,14 @@ describe('PageFetcherService crawl outcomes', () => {
 
     const results = await fetcher.crawlRun(run.id, onProgress);
 
-    expect(results).toHaveLength(20);
-    expect(onProgress).toHaveBeenLastCalledWith(20, 20);
-    expect(onProgress).toHaveBeenCalledTimes(Math.ceil(20 / CRAWL_CONCURRENT));
+    expect(results).toHaveLength(MAX_COMPETITOR_URLS_PER_RUN);
+    expect(onProgress).toHaveBeenLastCalledWith(
+      MAX_COMPETITOR_URLS_PER_RUN,
+      MAX_COMPETITOR_URLS_PER_RUN,
+    );
+    expect(onProgress).toHaveBeenCalledTimes(
+      Math.ceil(MAX_COMPETITOR_URLS_PER_RUN / CRAWL_CONCURRENT),
+    );
   });
 
   it('marks HTTP and timeout/redirect-like errors on the page only', async () => {
