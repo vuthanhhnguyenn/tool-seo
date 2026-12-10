@@ -4,7 +4,7 @@ import { ArticleDetailSchema, type ArticleDetail, type DraftDoc, type OutlineDoc
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { Problem } from "../../../_components/ui";
-import type { Tab } from "../_utils/steps";
+import type { Tab, WriteProgress } from "../_utils/steps";
 import { ArticleHeader } from "./article-header";
 import { DraftEditor } from "./draft-editor";
 import { ExportTab } from "./export-tab";
@@ -22,6 +22,7 @@ export function Editor({ articleId }: { articleId: number }) {
   const [attempt, setAttempt] = useState(0);
   const [autoStart, setAutoStart] = useState(false);
   const [notice, setNotice] = useState("");
+  const [progress, setProgress] = useState<WriteProgress | null>(null);
   const [history, setHistory] = useState(false);
   const [checksRequest, setChecksRequest] = useState(0);
 
@@ -90,7 +91,7 @@ export function Editor({ articleId }: { articleId: number }) {
 
   return (
     <>
-      <ArticleHeader detail={detail} tab={tab} notice={notice} openStep={openStep} openHistory={() => setHistory(true)} />
+      <ArticleHeader detail={detail} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => setHistory(true)} />
       {tab !== "outline" && <WritingOverview detail={detail} openChecks={() => openStep(2)} />}
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"}>
@@ -98,7 +99,7 @@ export function Editor({ articleId }: { articleId: number }) {
       </div>
       {hasDraftTab(detail) && (
         <div hidden={tab !== "draft"}>
-          <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} />
+          <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} onProgress={setProgress} />
         </div>
       )}
       {tab === "export" && <ExportTab detail={detail} patch={patch} openDraft={() => setTab("draft")} />}

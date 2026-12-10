@@ -272,7 +272,9 @@ class DraftService:
             sections = order[1:]
             clusters = [sections[i:i + self.cluster] for i in range(0, len(sections), self.cluster)]
             done: list[tuple[str, str]] = []
-            for cluster in clusters:
+            lanes = len(clusters) + 1
+            for number, cluster in enumerate(clusters, 1):
+                yield event("status", {"message": f"Đang viết cụm {number}/{lanes}", "cluster": number, "clusters": lanes})
                 for index in cluster:
                     pool.submit(self._write_part, doc, index, cached, events, stop, tuple(done))
                 yield from pump(set(cluster))
@@ -280,6 +282,7 @@ class DraftService:
                 done += [(heading_of(doc, i), parts[i].text) for i in cluster if parts[i].text]
             # Làn cuối: mở bài và FAQ đọc được toàn bộ thân bài.
             seen = tuple(done)
+            yield event("status", {"message": f"Đang viết cụm {lanes}/{lanes}", "cluster": lanes, "clusters": lanes})
             faq_job = pool.submit(self._faq, doc, cached, seen)
             pool.submit(self._write_part, doc, INTRO, cached, events, stop, seen)
             yield from pump({INTRO})

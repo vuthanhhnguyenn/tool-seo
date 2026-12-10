@@ -18,6 +18,7 @@ import { button, field, primary, Problem } from "../../../_components/ui";
 import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "../_utils/draft-stream";
 import { countByPart } from "../_utils/overview";
 import { seoCheck } from "../_utils/seo-check";
+import { writeProgress, type WriteProgress } from "../_utils/steps";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { Counter, LIMITS } from "./counter";
 import { DraftSection, type Highlight } from "./draft-section";
@@ -72,9 +73,11 @@ type Props = {
   patch: (part: Partial<ArticleDetail>) => void;
   /** Goes up each time the user asks to see the checks (step bar, header reminder). */
   checksRequest: number;
+  /** Tells the header card how far the AI has got (null when it is not writing). */
+  onProgress: (progress: WriteProgress | null) => void;
 };
 
-export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRequest }: Props) {
+export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRequest, onProgress }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.draft);
   const [report, setReport] = useState(detail.draftReport);
@@ -219,10 +222,14 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     let note = "";
     let applied = 0;
     await stream.run(`${base}/${path}`, body, (name, data) => {
-      const p = data as { message?: string; index?: number; text?: string; complete?: boolean; report?: unknown; detail?: unknown; applied?: number };
+      const p = data as { message?: string; index?: number; text?: string; complete?: boolean; report?: unknown; detail?: unknown; applied?: number; cluster?: number; clusters?: number };
       if (name === "status") {
         setMessage(p.message ?? "");
         note = p.message ?? "";
+        if (path === "draft/generate") {
+          const next = writeProgress(p);
+          if (next) onProgress(next);
+        }
       }
       if (name === "refined") applied = p.applied ?? 0;
       if (name === "section_start" || name === "delta" || name === "section_end") setLive((l) => applyEvent(l, { name, index: p.index, text: p.text, complete: p.complete }));
@@ -239,6 +246,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
       }
     });
     setMessage("");
+    onProgress(null);
     const done = final as ArticleDetail | null;
     const unchanged = note.startsWith("Không có đoạn nào") ? note : "";
     if (done) {

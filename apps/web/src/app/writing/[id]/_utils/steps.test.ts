@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articleSteps, draftStats } from "./steps";
+import { articleSteps, draftStats, writeProgress } from "./steps";
 
 const base = { tab: "outline" as const, hasDraft: false, outlineApproved: false, blockers: 0, approved: false };
 const states = (input: Parameters<typeof articleSteps>[0]) => articleSteps(input).map((s) => s.state);
@@ -33,5 +33,17 @@ describe("draftStats", () => {
 
   it("is null without a draft", () => {
     expect(draftStats(null)).toBeNull();
+  });
+});
+
+describe("writeProgress", () => {
+  it("shows the cluster and the share already finished", () => {
+    expect(writeProgress({ message: "Đang viết cụm 2/4", cluster: 2, clusters: 4 })).toEqual({ label: "Đang viết cụm 2/4", percent: 25 });
+  });
+  it("is full while rules and the edit pass run", () => {
+    expect(writeProgress({ message: "AI đang biên tập cả bài" })).toEqual({ label: "AI đang biên tập cả bài", percent: 100 });
+  });
+  it("ignores other status lines", () => {
+    expect(writeProgress({ message: "Đã xong 1/3 phần" })).toBeNull();
   });
 });

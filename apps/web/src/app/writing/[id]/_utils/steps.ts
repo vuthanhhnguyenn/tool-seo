@@ -23,3 +23,13 @@ export function draftStats(doc: { draft: { intro: string; sections: { text: stri
   const words = [intro, ...sections.map((s) => s.text)].reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0);
   return { words, sections: sections.length, faq: doc.faq.length };
 }
+
+export type WriteProgress = { label: string; percent: number };
+
+/** Header progress from a writer "status" event: cluster N of M while writing, full bar once only checks and the edit pass remain. */
+export function writeProgress(status: { message?: string; cluster?: number; clusters?: number }): WriteProgress | null {
+  const { message = "", cluster, clusters } = status;
+  if (cluster && clusters) return { label: message || `Đang viết cụm ${cluster}/${clusters}`, percent: Math.round(((cluster - 1) / clusters) * 100) };
+  if (message.startsWith("Đang chấm") || message.startsWith("AI đang biên tập")) return { label: message, percent: 100 };
+  return null;
+}

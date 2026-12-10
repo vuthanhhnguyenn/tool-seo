@@ -205,7 +205,9 @@ def test_progress_is_reported_as_parts_finish(client, llm, store, be):
     llm.streams = [list(p) for p in PARTS]
     got = generate(client, article)
     messages = [d["message"] for n, d in got if n == "status"]
-    assert messages == ["AI đang viết 3 phần theo cụm, cụm sau biết các mục trước đã viết gì", "Đã xong 1/3 phần", "Đã xong 2/3 phần", "Đã xong 3/3 phần", "Đang chấm rule"]
+    assert messages == ["AI đang viết 3 phần theo cụm, cụm sau biết các mục trước đã viết gì", "Đang viết cụm 1/2", "Đã xong 1/3 phần", "Đã xong 2/3 phần", "Đang viết cụm 2/2", "Đã xong 3/3 phần", "Đang chấm rule"]
+    clusters = [(d["cluster"], d["clusters"]) for n, d in got if n == "status" and "cluster" in d]
+    assert clusters == [(1, 2), (2, 2)]
     llm.streams = [["Mục một mới."]]
     again = events(client.post(f"/writing/articles/{article}/draft/sections/0/regenerate", headers=HEADERS))
     assert ("status", {"message": "AI đang viết lại: Một"}) in again

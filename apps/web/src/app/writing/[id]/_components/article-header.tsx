@@ -5,17 +5,19 @@ import Link from "next/link";
 import { button } from "../../../_components/ui";
 import { STATUS_LABEL } from "../../_components/article-list";
 import { openBlocking } from "../_utils/draft-stream";
-import { articleSteps, draftStats, WRITING_STEPS, type Tab } from "../_utils/steps";
+import { articleSteps, draftStats, WRITING_STEPS, type Tab, type WriteProgress } from "../_utils/steps";
 
 type Props = {
   detail: ArticleDetail;
   tab: Tab;
   notice: string;
+  /** Set while the AI writes the whole article. */
+  progress: WriteProgress | null;
   openStep: (index: number) => void;
   openHistory: () => void;
 };
 
-export function ArticleHeader({ detail, tab, notice, openStep, openHistory }: Props) {
+export function ArticleHeader({ detail, tab, notice, progress, openStep, openHistory }: Props) {
   const blockers = openBlocking(detail.draftReport, detail.skips).length;
   const stats = draftStats(detail.draft);
   const steps = articleSteps({
@@ -71,6 +73,20 @@ export function ArticleHeader({ detail, tab, notice, openStep, openHistory }: Pr
         ))}
       </ol>
       {draftNeedsAttention(detail, blockers, openStep)}
+      {progress && (
+        <div className="flex flex-col gap-1">
+          <p className="flex justify-between gap-3 text-sm">
+            <span>
+              <span className="spinner" aria-hidden="true" />
+              {progress.label}
+            </span>
+            <span className="font-semibold tabular-nums">{progress.percent}%</span>
+          </p>
+          <div className="progress" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label={progress.label}>
+            <div className="progress-fill progress-busy" style={{ width: `${progress.percent}%` }} />
+          </div>
+        </div>
+      )}
       {notice && (
         <p role="status" className="hint">
           {notice}
