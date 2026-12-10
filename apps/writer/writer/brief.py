@@ -77,7 +77,7 @@ def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str)
 
     suggestions = be.suggest(suggest_queries(article["focus_keyword"]))
     pack = be.competitor_semantic(run_id) if run_id and not unreadable else None
-    keyword_set = build_keyword_set(article, report, suggestions, pack)
+    keyword_set = build_keyword_set(article, report, suggestions, pack, company.get("competitors") or [])
 
     brief = {
         "intent": article["intent"],

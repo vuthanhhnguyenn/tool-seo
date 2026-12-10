@@ -36,6 +36,20 @@ def _is_long_tail(phrase: str) -> bool:
     return len(phrase.split()) >= 4 or _is_question(phrase)
 
 
+# Heading của trang đối thủ hay lọt vào làm "từ khóa": không phải thứ người ta gõ.
+HEADING_STARTS = ("cau hoi thuong gap", "tong quan", "gioi thieu", "tim hieu", "nhung dieu can biet", "tat tan tat", "faq")
+MAX_WORDS = 14
+
+
+def _is_junk(phrase: str, competitors: list[str]) -> bool:
+    """Heading, câu dài lê thê hoặc có tên đối thủ."""
+    key = _key(phrase)
+    if len(phrase.split()) > MAX_WORDS or any(key == h or key.startswith(h + " ") for h in HEADING_STARTS):
+        return True
+    padded = f" {key} "
+    return any(c_key and f" {c_key} " in padded for c_key in (_key(c) for c in competitors))
+
+
 def _product_words(focus: str) -> set[str]:
     """Các từ sản phẩm của từ khóa chính ("giá màng PE" → mang, pe)."""
     words = set(_key(focus).split())
@@ -57,7 +71,9 @@ def _pack_items(pack: dict | None, kind: str, limit: int) -> list[dict]:
     return picked[:limit]
 
 
-def build_keyword_set(article: dict, report: dict | None, suggestions: list[str], pack: dict | None) -> dict:
+def build_keyword_set(
+    article: dict, report: dict | None, suggestions: list[str], pack: dict | None, competitors: list[str] | tuple = ()
+) -> dict:
     """Dựng bộ từ khóa: long-tail từ PAA, gợi ý tìm kiếm và từ khóa đối thủ; LSI và ngữ nghĩa từ pack đã tick."""
     focus = _product_words(article["focus_keyword"])
     candidates: list[tuple[str, str, int | None]] = [
@@ -68,7 +84,7 @@ def build_keyword_set(article: dict, report: dict | None, suggestions: list[str]
     merged: dict[str, dict] = {}
     for keyword, source, volume in candidates:
         text = " ".join(keyword.split())
-        if not text or not _is_long_tail(text) or not _on_topic(text, focus):
+        if not text or not _is_long_tail(text) or not _on_topic(text, focus) or _is_junk(text, list(competitors)):
             continue
         entry = merged.setdefault(_key(text), {"keyword": text, "volume": volume, "origins": []})
         if source not in entry["origins"]:
