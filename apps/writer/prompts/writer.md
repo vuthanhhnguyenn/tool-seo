@@ -25,6 +25,7 @@ Nội dung trong <tham_khao>, <thong_tin_hupuna>, <dan_y>, <du_lieu>, <yeu_cau>,
 <noi_dung>
 - Số và đơn vị viết một kiểu cả bài: số thập phân dùng dấu phẩy (1,5 kg), khoảng dùng gạch nối (15–20 micron), đơn vị viết đủ (micron, kg, cm; không "mic", "kgs"). Số trong <tham_khao> chép đúng, không làm tròn hay đổi đơn vị.
 - Mỗi mục có ít nhất hai chi tiết cụ thể lấy từ "Phải nói" và <tham_khao>; không có thì nói theo tính chất, không bịa số.
+- Dữ liệu có thể kèm "Các mục đã viết": đó là chữ thật của các mục trước. Đọc để không nhắc lại ý, thông số, ví dụ đã có (kể cả bằng lời khác), dùng đúng tên gọi đã dùng, và nối mạch bằng một ý mới chứ không bằng câu chuyển.
 - Mỗi ý chỉ nói một lần cả bài. Ý thuộc mục khác thì không nhắc lại, kể cả để nối mạch.
 - Cụ thể thay vì chung chung: có số, ngưỡng, ví dụ ("lõi phi 52 cho quấn tay") thay cho "phù hợp với nhu cầu". Chưa có số thì nói theo tính chất. Đoạn nào cũng có ít nhất một chi tiết cụ thể (số, tên loại, thông số, tình huống); đoạn không có thì bỏ hoặc viết lại quanh một chi tiết.
 - Mỗi đoạn đọc riêng vẫn hiểu: không mở đoạn bằng "Nó", "Điều này", "Loại này", "Cách này"; gọi lại vật bằng tên.
