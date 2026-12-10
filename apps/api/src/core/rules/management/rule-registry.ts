@@ -247,9 +247,9 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description: 'Hai mục trong dàn ý không được trùng nhau về ý.',
   },
   'OL-10': {
-    title: 'FAQ lấy đúng từ PAA',
+    title: 'FAQ vừa đủ, không trùng heading',
     description:
-      'Checklist nội dung: câu FAQ phải nguyên văn từ PAA đã lấy, số câu từ 3 đến 6.',
+      'Chỉ cảnh báo: FAQ nên có 3 đến 6 câu và không trùng heading của một mục. PAA chỉ là gợi ý, không bắt buộc.',
   },
   'OL-11': {
     title: 'Mục kết có giá trị riêng',
@@ -309,6 +309,11 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'Thực thể phải được mục nào đó phủ',
     description:
       'Mỗi thực thể trong entities phải nằm trong mustCover, terms hay heading của ít nhất một mục.',
+  },
+  'OL-25': {
+    title: 'Hai mục không cùng phải nói một ý',
+    description:
+      'Chỉ cảnh báo: hai mục có ý "phải nói" trùng nhau thì bài sẽ lặp; mỗi ý chỉ để ở một mục.',
   },
   'OL-24': {
     title: 'Từ khóa dài đầu bộ nên được giao cho mục',

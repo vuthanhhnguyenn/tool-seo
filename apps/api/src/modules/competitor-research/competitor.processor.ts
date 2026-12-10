@@ -51,9 +51,7 @@ export class CompetitorProcessor extends WorkerHost {
     super();
   }
 
-  async process(
-    job: Job<CompetitorJob>,
-  ): Promise<{
+  async process(job: Job<CompetitorJob>): Promise<{
     runId: number;
     nextJobId?: string;
     nextLabel?: string;

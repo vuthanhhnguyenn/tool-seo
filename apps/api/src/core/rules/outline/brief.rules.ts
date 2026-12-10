@@ -35,6 +35,27 @@ function median(xs: number[]): number {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
+/** Words that carry no content when two "phải nói" lines are compared. */
+const COMMON = new Set(
+  'dùng cho theo hay và của là cần chọn các một những có được để khi với'.split(
+    ' ',
+  ),
+);
+const content = (s: string) =>
+  new Set(
+    words(s)
+      .map((w) => w.toLowerCase())
+      .filter((w) => !COMMON.has(w)),
+  );
+
+/** Two ideas overlap when they share 3 or more content words and half of the shorter one. */
+function overlaps(a: string, b: string): boolean {
+  const x = content(a);
+  const y = content(b);
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared >= 3 && shared >= Math.min(x.size, y.size) / 2;
+}
+
 export const briefRules: Rule<OutlineCheckInput>[] = [
   rule('OL-02', 'W', ({ outline }, cfg) =>
     outline.titles.flatMap((t) => {
@@ -65,16 +86,14 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
       ? []
       : [{ message: 'Nên có ít nhất 1 mục khác biệt' }],
   ),
-  rule('OL-10', 'H', ({ outline, brief }) => {
-    const paa = new Set(brief.paa.map(key));
+  // Advice only: PAA is a hint, the AI picks the questions customers ask (user, 2026-12-10).
+  rule('OL-10', 'W', ({ outline }) => {
+    const headings = new Set(outline.sections.map((s) => key(s.heading)));
     const out: Out[] = outline.faq
-      .filter((q) => !paa.has(key(q)))
-      .map((q) => ({ quote: q, message: 'Câu hỏi không có trong PAA đã lấy' }));
-    const min = Math.min(3, brief.paa.length);
-    if (outline.faq.length < min || outline.faq.length > 6)
-      out.push({ message: `Có ${outline.faq.length} câu FAQ, cần ${min}–6` });
-    if (brief.paa.length < 3)
-      out.push({ level: 'W', message: 'PAA có dưới 3 câu' });
+      .filter((q) => headings.has(key(q)))
+      .map((q) => ({ quote: q, message: 'Câu FAQ trùng heading của một mục' }));
+    if (outline.faq.length < 3 || outline.faq.length > 6)
+      out.push({ message: `Có ${outline.faq.length} câu FAQ, nên 3–6` });
     return out;
   }),
   rule('OL-11', 'W', ({ outline, brief }, cfg) =>
@@ -153,6 +172,23 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
         ]
       : [];
   }),
+  rule('OL-25', 'W', ({ outline }) =>
+    outline.sections.flatMap((a, i) =>
+      outline.sections.slice(i + 1).flatMap((b) => {
+        const pair = (a.mustCover ?? [])
+          .flatMap((x) => (b.mustCover ?? []).map((y) => [x, y] as const))
+          .find(([x, y]) => overlaps(x, y));
+        return pair
+          ? [
+              {
+                quote: a.heading,
+                message: `Mục "${a.heading}" và "${b.heading}" cùng phải nói: "${pair[0]}" / "${pair[1]}". Chỉ để ở một mục`,
+              },
+            ]
+          : [];
+      }),
+    ),
+  ),
   rule('G-01', 'H', ({ outline, facts }, cfg) =>
     published(outline).flatMap((t) =>
       [...cfg.commitments, ...cfg.safetyClaims]

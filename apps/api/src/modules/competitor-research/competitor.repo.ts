@@ -447,31 +447,29 @@ export class CompetitorRepo {
     note: string | null;
   }): Promise<CompetitorDomainRow> {
     const now = new Date().toISOString();
-    await this.db
-      .collection<CompetitorDomainDoc>(COMPETITOR.domains)
-      .updateOne(
-        { runId: input.runId, domain: input.domain },
-        {
-          $set: {
-            serpPosition: input.serpPosition,
-            serpUrl: input.serpUrl,
-            sitemapStatus: input.sitemapStatus,
-            sitemapUrl: input.sitemapUrl,
-            totalSitemapUrls: input.totalSitemapUrls,
-            matchedSubpageCount: input.matchedSubpageCount,
-            crawledSubpageCount: input.crawledSubpageCount,
-            note: input.note,
-            updatedAt: now,
-          },
-          $setOnInsert: {
-            _id: await nextId(this.db, COMPETITOR.domains),
-            runId: input.runId,
-            domain: input.domain,
-            createdAt: now,
-          },
+    await this.db.collection<CompetitorDomainDoc>(COMPETITOR.domains).updateOne(
+      { runId: input.runId, domain: input.domain },
+      {
+        $set: {
+          serpPosition: input.serpPosition,
+          serpUrl: input.serpUrl,
+          sitemapStatus: input.sitemapStatus,
+          sitemapUrl: input.sitemapUrl,
+          totalSitemapUrls: input.totalSitemapUrls,
+          matchedSubpageCount: input.matchedSubpageCount,
+          crawledSubpageCount: input.crawledSubpageCount,
+          note: input.note,
+          updatedAt: now,
         },
-        { upsert: true },
-      );
+        $setOnInsert: {
+          _id: await nextId(this.db, COMPETITOR.domains),
+          runId: input.runId,
+          domain: input.domain,
+          createdAt: now,
+        },
+      },
+      { upsert: true },
+    );
     const saved = await this.db
       .collection<CompetitorDomainDoc>(COMPETITOR.domains)
       .findOne({ runId: input.runId, domain: input.domain });

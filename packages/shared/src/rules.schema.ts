@@ -57,6 +57,8 @@ const OutlineSectionData = z.object({
   targetWords: z.number().int().positive(),
   covers: z.array(z.string()).optional(),
   differentiator: z.boolean().optional(),
+  /** How the section is laid out; absent means plain paragraphs. */
+  format: z.enum(["doan", "bang", "danh_sach", "cac_buoc"]).optional(),
 });
 
 /** An old section carries its aim in `goal`; reading it back fills `angle` from it. */

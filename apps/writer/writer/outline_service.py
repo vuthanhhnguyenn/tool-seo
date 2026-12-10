@@ -8,7 +8,7 @@ from writer.be_client import BeClient, BeError
 from writer.brief import build_brief
 from writer.context import render_facts, render_reference, request_data, tagged
 from writer.errors import ApiError
-from writer.keywords import SEMANTIC_LIMIT
+from writer.keywords import SEMANTIC_LIMIT, deaccent
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import Outline, OutlineDoc, OutlineSection
 from writer.prompts import load_prompt
@@ -51,10 +51,15 @@ def cut_short(error: Exception) -> bool:
     return isinstance(error, LlmIncomplete) or "bị cắt" in str(error)
 
 
-def keep_paa(outline: Outline, paa: list[str]) -> None:
-    """FAQ chỉ giữ nguyên văn câu có trong PAA (§6.3), nên OL-10 không còn bắt được lỗi do AI."""
-    allowed = set(paa)
-    outline.faq = [q for q in outline.faq if q in allowed]
+FAQ_HEADINGS = ("cau hoi thuong gap", "faq", "hoi dap")
+
+
+def drop_faq_sections(outline: Outline) -> None:
+    """Câu hỏi thường gặp đã có khối FAQ riêng: một mục H2 về FAQ chỉ làm bài lặp."""
+    outline.sections = [
+        s for s in outline.sections
+        if not any(deaccent(s.heading).startswith(h) for h in FAQ_HEADINGS)
+    ]
 
 
 def fill_semantic(brief: dict, answer: Outline) -> None:
@@ -168,7 +173,7 @@ class OutlineService:
                     raise
                 yield event("status", {"message": "Dàn ý bị cắt vì quá dài, AI viết lại ngắn hơn"})
                 answer = self.llm.json_call("outline", prompt, cached, f"{question}\n\n{SHORTER}", Outline, MAX_TOKENS)
-            keep_paa(answer, brief["paa"])
+            drop_faq_sections(answer)
             fill_semantic(brief, answer)
             doc = self._doc(article, answer, brief)
             yield event("status", {"message": "Đang chấm rule"})
@@ -200,7 +205,7 @@ class OutlineService:
                 tagged("loi", findings_text(problems)),
             ])
             answer = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"), cached, question, Outline, MAX_TOKENS)
-            keep_paa(answer, brief["paa"])
+            drop_faq_sections(answer)
             fill_semantic(brief, answer)
             fixed = self._doc(article, answer, brief, doc["chosenTitle"])
             yield event("status", {"message": "Đang chấm rule"})
@@ -246,7 +251,7 @@ class OutlineService:
         prompt = load_prompt("planner", task="outline-edit")
         if index is None:
             answer = self.llm.json_call("outline-edit", prompt, cached, "\n".join(parts), Outline, MAX_TOKENS)
-            keep_paa(answer, brief["paa"])
+            drop_faq_sections(answer)
             proposal = self._doc(article, answer, brief, doc["chosenTitle"])
         else:
             answer = self.llm.json_call("outline-edit-section", prompt, cached, "\n".join(parts), OutlineSection, 1500)

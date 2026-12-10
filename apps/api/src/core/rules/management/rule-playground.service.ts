@@ -25,7 +25,10 @@ import { classifyRules } from '../../../modules/competitor-research/rules/classi
 import { referenceOutlineRules } from '../../../modules/competitor-research/rules/outline.rules';
 import { reviewRules } from '../../../modules/competitor-research/rules/review.rules';
 import { sourceRules } from '../article/source.rules';
-import { structureRules, type ArticleCheckInput } from '../article/structure.rules';
+import {
+  structureRules,
+  type ArticleCheckInput,
+} from '../article/structure.rules';
 import { styleRules } from '../article/style.rules';
 import { surfaceRules } from '../article/surface.rules';
 import { loadRuleConfig } from '../config/rule-config';
@@ -535,7 +538,7 @@ export class RulePlaygroundService {
                 suggestedH1: outline.titles[0],
                 sections: outline.sections.map((s, idx) => ({
                   id: `sec-${idx + 1}`,
-                  tag: (s.level === 3 ? 'h3' : 'h2') as 'h2' | 'h3',
+                  tag: s.level === 3 ? 'h3' : 'h2',
                   heading: s.heading,
                   group: 'mandatory' as const,
                   reason: sampleText.trim().slice(0, 120),
@@ -697,7 +700,8 @@ export class RulePlaygroundService {
         model: 'ai-chain',
       });
     } catch (error) {
-      const errMsg = error instanceof Error ? error.message : 'AI tạm gián đoạn';
+      const errMsg =
+        error instanceof Error ? error.message : 'AI tạm gián đoạn';
       const fallbackReply = sandbox
         ? sandbox.findings.length > 0
           ? `Đã chạy Rule Engine thật và phát hiện ${sandbox.findings.length} lỗi (xem thẻ kết quả ở trên). Lưu ý: Trợ lý AI tạm thời không phản hồi (${errMsg}).`
