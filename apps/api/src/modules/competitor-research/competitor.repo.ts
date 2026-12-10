@@ -829,6 +829,36 @@ export class CompetitorRepo {
       );
   }
 
+  /** Removes previously extracted candidates no longer produced by the extractor,
+   * while preserving manual keywords and any candidate edited/decided by a user. */
+  async deleteStaleUneditedCandidates(
+    runId: number,
+    keepNormalizedKeys: string[],
+  ): Promise<number> {
+    const col = this.db.collection<CompetitorKeywordCandidateDoc>(
+      COMPETITOR.keywordCandidates,
+    );
+    const stale = await col
+      .find({
+        runId,
+        normalizedKey: { $nin: keepNormalizedKeys },
+        'decision.edited': null,
+        'keyword.edited': null,
+        'intent.edited': null,
+        'contentType.edited': null,
+        'evidence.source': { $ne: 'manual' },
+      })
+      .project<{ _id: number }>({ _id: 1 })
+      .toArray();
+    if (stale.length === 0) return 0;
+    const staleIds = stale.map((d) => d._id);
+    await col.deleteMany({ _id: { $in: staleIds } });
+    await this.db
+      .collection<CompetitorCandidateReviewDoc>(COMPETITOR.candidateReviews)
+      .deleteMany({ candidateId: { $in: staleIds } });
+    return staleIds.length;
+  }
+
   async updateCandidate(
     id: number,
     patch: Partial<{

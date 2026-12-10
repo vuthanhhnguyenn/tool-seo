@@ -133,6 +133,19 @@ export function extractSchemaTypes(html: string): string[] {
   return [...types];
 }
 
+/** Remove non-content UI chrome (scripts, nav, sidebar, footer, modals/forms) before text/heading extraction. */
+function stripNonContentBlocks(html: string): string {
+  let out = html;
+  // Run twice to catch nested blocks such as <form> inside <footer> or <aside>
+  for (let i = 0; i < 2; i++) {
+    out = out.replace(
+      /<(script|style|noscript|template|nav|aside|footer|form|dialog)\b[^>]*>[\s\S]*?<\/\1>/gi,
+      ' ',
+    );
+  }
+  return out;
+}
+
 export function extractPage(html: string): {
   title: string | null;
   metaDescription: string | null;
@@ -143,27 +156,42 @@ export function extractPage(html: string): {
   sections: CrawlResult['sections'];
 } {
   const title = extractTag(html, 'title');
-  const h1 = extractTag(html, 'h1');
   const metaDescription = extractMetaDescription(html);
   const schemaTypes = extractSchemaTypes(html);
 
-  let main =
-    html.match(/<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i)?.[2] ?? html;
-  main = main.replace(
-    /<(script|style|nav|aside|footer|header)\b[^>]*>[\s\S]*?<\/\1>/gi,
+  const mainRegion =
+    html.match(/<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i)?.[2] ?? null;
+  const cleanedMain = stripNonContentBlocks(mainRegion ?? html).replace(
+    /<header\b[^>]*>[\s\S]*?<\/header>/gi,
     ' ',
   );
-  const text = plainText(main);
+  const text = plainText(cleanedMain);
   const wordCount = text
     ? (text.normalize('NFC').match(/\S+/gu)?.length ?? 0)
     : 0;
   const contentExcerpt = text ? text.slice(0, 1500) : null;
 
+  // Prefer headings inside <article>/<main> (minus forms/nav/footer/modals); fall back to full page minus site chrome
+  const headingCandidatesInMain = mainRegion
+    ? stripNonContentBlocks(mainRegion)
+    : null;
+  const headingHtml =
+    headingCandidatesInMain && /<h[1-3]\b/i.test(headingCandidatesInMain)
+      ? headingCandidatesInMain
+      : stripNonContentBlocks(html).replace(
+          /<header\b[^>]*>[\s\S]*?<\/header>/gi,
+          ' ',
+        );
+
+  const h1 =
+    extractTag(headingHtml, 'h1') ??
+    extractTag(stripNonContentBlocks(html), 'h1');
+
   const sections: CrawlResult['sections'] = [];
   const heading = /<(h1|h2|h3)\b[^>]*>([\s\S]*?)<\/\1>/gi;
   let match: RegExpExecArray | null;
   let position = 0;
-  while ((match = heading.exec(html)) !== null) {
+  while ((match = heading.exec(headingHtml)) !== null) {
     const value = plainText(match[2]);
     if (value) {
       sections.push({

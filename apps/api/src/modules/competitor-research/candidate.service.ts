@@ -289,6 +289,11 @@ export class CandidateService {
       });
     }
 
+    await this.repo.deleteStaleUneditedCandidates(
+      runId,
+      extracted.map((item) => item.normalizedKey),
+    );
+
     return extracted.length;
   }
 
