@@ -109,10 +109,66 @@ const STOP_TOKENS = new Set([
   'tphcm',
   'ha',
   'noi',
+  'sai',
+  'gon',
   'vn',
   'viet',
   'nam',
+  'cach',
+  'chon',
+  'huong',
+  'dan',
+  'si',
+  'le',
+  'cao',
+  'cap',
+  'dep',
+  'top',
+  'review',
+  'so',
+  'sanh',
+  'dia',
+  'chi',
+  'noi',
+  've',
+  'de',
+  'duoc',
+  'bi',
 ]);
+
+/** Common Vietnamese deaccented homograph compounds that collide with packaging terms in accent-less URL slugs. */
+const HOP_HOMOGRAPH_RE =
+  /\b(?:ket|phu|tong|phoi|truong|hon|tap|thich|tuong|dung|tich|quy|giao|lien|sanh|xung)\s+hop\b|\bhop\s+(?:tac|dong|ly|le|tuoi|menh|phong\s+thuy|mau|nhau|nhat|thuc|phap|chuan|gu|dang|mat|vai|da|quan)\b/g;
+
+const GIAY_HOMOGRAPH_RE =
+  /\b(?:doi|di|mang|mua|phoi|giat|buoc|day|de|lot|tu|ke|hop)\s+giay\s+(?:the\s+thao|sneaker|da|cao\s+got|tay|luoi|boot|bot|chay\s+bo|bong\s+da|nam|nu|dep|vai|bup\s+be|sandal)\b|\bgiay\s+(?:the\s+thao|sneaker|cao\s+got|tay|luoi|boot|bot|chay\s+bo|bong\s+da|nam|nu|dep|bup\s+be|sandal|oxford|loafer|slip\s+on|chinh\s+hang|real|rep)\b|\b(?:vai|mot|hai|ba|5|10|30|60)\s+giay\b/g;
+
+const DO_HOMOGRAPH_RE =
+  /\b(?:bi|dau|mau|den|tao|son|hoa|ca\s+chua|thit|ruou|vang|la|da|mat|moi|go|nhiet|toc|chieu|muc|cap|cuong|nong|kinh|can|so|duong|huyet)\s+do\b|\bdo\s+(?:tuoi|tham|dam|nhat|am|cung|ben|day|rong|cao|dai|sau|chinh\s+xac|huyet\s+ap|nhiet|chieu\s+cao|can\s+nang)\b/g;
+
+function sanitizeSlugHomographs(
+  slugNormalized: string,
+  focusKeyword: string,
+): string {
+  const accentedSeed = focusKeyword.toLowerCase().normalize('NFC');
+  let cleaned = slugNormalized;
+  if (/\bhộp\b/.test(accentedSeed) && !/\bhợp\b/.test(accentedSeed)) {
+    cleaned = cleaned.replace(HOP_HOMOGRAPH_RE, ' ');
+  }
+  if (
+    /\bgiấy\b/.test(accentedSeed) &&
+    !/\b(?:giày|giây)\b/.test(accentedSeed)
+  ) {
+    cleaned = cleaned.replace(GIAY_HOMOGRAPH_RE, ' ');
+  }
+  if (
+    /\bđồ\b/.test(accentedSeed) &&
+    !/\b(?:đỏ|độ|đo)\b/.test(accentedSeed)
+  ) {
+    cleaned = cleaned.replace(DO_HOMOGRAPH_RE, ' ');
+  }
+  return cleaned.replace(/\s+/g, ' ').trim();
+}
 
 /** Packaging industry synonym families so "hộp carton" also finds "/thung-carton-..." sub-pages. */
 const SYNONYM_FAMILIES: string[][] = [
@@ -425,6 +481,22 @@ export function filterAndScoreSubpages(
   const coreTokens = kwTokens.filter((t) => !STOP_TOKENS.has(t));
   const matchTokens = coreTokens.length > 0 ? coreTokens : kwTokens;
   const kwPhrase = kwTokens.join(' ');
+
+  // Precompute contiguous bigrams (including packaging synonym variants) for multi-word queries
+  const headBigrams: string[] = [];
+  const allBigrams: string[] = [];
+  for (let i = 0; i < matchTokens.length - 1; i++) {
+    const leftVariants = expandTokenSynonyms(matchTokens[i]);
+    const rightVariants = expandTokenSynonyms(matchTokens[i + 1]);
+    for (const left of leftVariants) {
+      for (const right of rightVariants) {
+        const bg = `${left} ${right}`;
+        allBigrams.push(bg);
+        if (i === 0) headBigrams.push(bg);
+      }
+    }
+  }
+
   const nowMs = Date.now();
   const seen = new Set<string>();
   const scored: ScoredSubpage[] = [];
@@ -439,36 +511,64 @@ export function filterAndScoreSubpages(
     const combinedText = entry.anchorText
       ? `${slugText} ${entry.anchorText}`
       : slugText;
-    const urlTokens = new Set(tokenizeNormalized(combinedText));
-    const slugNormalized = tokenizeNormalized(combinedText).join(' ');
+    const rawSlugNormalized = tokenizeNormalized(combinedText).join(' ');
+    const slugNormalized = matchTokens.length > 0
+      ? sanitizeSlugHomographs(rawSlugNormalized, focusKeyword)
+      : rawSlugNormalized;
+    const urlTokens = new Set(
+      slugNormalized ? slugNormalized.split(' ') : [],
+    );
 
     let score = 0;
 
     if (matchTokens.length > 0) {
       let matchedCount = 0;
       let exactCount = 0;
-      for (const token of matchTokens) {
+      let headMatched = false;
+      for (let i = 0; i < matchTokens.length; i++) {
+        const token = matchTokens[i];
         if (urlTokens.has(token)) {
           matchedCount += 1;
           exactCount += 1;
+          if (i === 0) headMatched = true;
         } else {
           const synonyms = expandTokenSynonyms(token);
           if (synonyms.some((syn) => urlTokens.has(syn))) {
             matchedCount += 1;
+            if (i === 0) headMatched = true;
           }
         }
       }
 
       if (matchedCount === 0) continue;
-      // For multi-word queries (3+ core tokens), require at least 2 matching tokens to keep high precision
-      if (matchTokens.length >= 3 && matchedCount < 2) continue;
+      const paddedSlug = ` ${slugNormalized} `;
+      const hasHeadBigram = headBigrams.some((bg) =>
+        paddedSlug.includes(` ${bg} `),
+      );
+      const hasAnyBigram =
+        hasHeadBigram ||
+        allBigrams.some((bg) => paddedSlug.includes(` ${bg} `));
 
-      if (kwPhrase && slugNormalized.includes(kwPhrase)) {
-        score += 50;
+      // Require both tokens on 2-word queries (e.g. "hộp carton" / "thùng carton")
+      if (matchTokens.length === 2 && matchedCount < 2) continue;
+
+      // On 3+ word queries (e.g. "hộp giấy đựng đồ ăn"), require the head product noun
+      // PLUS either a contiguous bigram or >= 60% core token overlap to prevent unrelated articles
+      if (matchTokens.length >= 3) {
+        if (!headMatched) continue;
+        if (matchedCount < 2) continue;
+        const minOverlap = Math.ceil(matchTokens.length * 0.6);
+        if (!hasAnyBigram && matchedCount < minOverlap) continue;
+      }
+
+      if (kwPhrase && paddedSlug.includes(` ${kwPhrase} `)) {
+        score += 52;
       } else if (matchedCount === matchTokens.length) {
         score += exactCount === matchTokens.length ? 44 : 38;
       } else {
         score += Math.round((matchedCount / matchTokens.length) * 30);
+        if (hasHeadBigram) score += 12;
+        else if (hasAnyBigram) score += 6;
       }
     } else {
       // Domain-only scan without filter keyword: start with base score

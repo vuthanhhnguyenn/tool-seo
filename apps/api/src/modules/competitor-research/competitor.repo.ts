@@ -480,10 +480,12 @@ export class CompetitorRepo {
 
   async refreshDomainCrawlCounts(runId: number): Promise<void> {
     const pages = await this.pages(runId);
-    const byDomain = new Map<string, number>();
+    const crawledByDomain = new Map<string, number>();
+    const totalByDomain = new Map<string, number>();
     for (const p of pages) {
+      totalByDomain.set(p.domain, (totalByDomain.get(p.domain) ?? 0) + 1);
       if (p.fetchedAt && !p.crawlError) {
-        byDomain.set(p.domain, (byDomain.get(p.domain) ?? 0) + 1);
+        crawledByDomain.set(p.domain, (crawledByDomain.get(p.domain) ?? 0) + 1);
       }
     }
     const domains = await this.domains(runId);
@@ -495,12 +497,33 @@ export class CompetitorRepo {
           { _id: d.id },
           {
             $set: {
-              crawledSubpageCount: byDomain.get(d.domain) ?? 0,
+              matchedSubpageCount: totalByDomain.get(d.domain) ?? 0,
+              crawledSubpageCount: crawledByDomain.get(d.domain) ?? 0,
               updatedAt: now,
             },
           },
         );
     }
+  }
+
+  /** Deletes specific pages (e.g. off-topic sitemap false positives confirmed after crawl) along with their sections and classifications. */
+  async deletePagesByIds(runId: number, pageIds: number[]): Promise<number> {
+    if (pageIds.length === 0) return 0;
+    await this.transaction(async (session) => {
+      await this.db
+        .collection<CompetitorPageDoc>(COMPETITOR.pages)
+        .deleteMany({ runId, _id: { $in: pageIds } }, { session });
+      await this.db
+        .collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections)
+        .deleteMany({ pageId: { $in: pageIds } }, { session });
+      await this.db
+        .collection<CompetitorPageClassificationDoc>(
+          COMPETITOR.pageClassifications,
+        )
+        .deleteMany({ pageId: { $in: pageIds } }, { session });
+    });
+    await this.refreshDomainCrawlCounts(runId);
+    return pageIds.length;
   }
 
   async page(runId: number, url: string) {

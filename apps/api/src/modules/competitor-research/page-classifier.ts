@@ -76,6 +76,144 @@ const IRRELEVANT_TEXT_PATTERNS: [RegExp, string][] = [
   ],
 ];
 
+const ACCENTED_STOP_TOKENS = new Set([
+  'là',
+  'gì',
+  'và',
+  'của',
+  'cho',
+  'tại',
+  'ở',
+  'đâu',
+  'giá',
+  'rẻ',
+  'mua',
+  'bán',
+  'các',
+  'những',
+  'một',
+  'với',
+  'trong',
+  'trên',
+  'dưới',
+  'như',
+  'thế',
+  'nào',
+  'có',
+  'không',
+  'tốt',
+  'nhất',
+  'uy',
+  'tín',
+  'cách',
+  'chọn',
+  'hướng',
+  'dẫn',
+  'sỉ',
+  'lẻ',
+  'cao',
+  'cấp',
+  'đẹp',
+  'top',
+  'review',
+  'so',
+  'sánh',
+  'địa',
+  'chỉ',
+  'nơi',
+  'về',
+  'để',
+  'được',
+  'bị',
+  'hcm',
+  'tphcm',
+  'hà',
+  'nội',
+  'sài',
+  'gòn',
+  'việt',
+  'nam',
+]);
+
+const ACCENTED_SYNONYMS: readonly (readonly string[])[] = [
+  ['hộp', 'thùng', 'carton', 'box'],
+  ['giấy', 'kraft', 'carton'],
+  ['keo', 'dính'],
+  ['pe', 'chít', 'màng'],
+  ['xốp', 'bóng', 'foam'],
+  ['túi', 'bao'],
+];
+
+function tokenizeAccented(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+}
+
+function hasDiacritics(text: string): boolean {
+  const nfc = text.toLowerCase().normalize('NFC');
+  return deaccent(nfc) !== nfc;
+}
+
+/**
+ * Detects post-crawl Vietnamese diacritic topic mismatch (e.g. accent-less URL slug
+ * "ket-hop-giay-the-thao" matching "hộp giấy" before crawl, but real crawled title
+ * "Sự kết hợp quần jean với giày thể thao" has 0 accented overlap with "hộp giấy").
+ */
+export function isCrawledPageTopicMismatch(input: {
+  seedKeyword: string;
+  title: string | null;
+  h1: string | null;
+  headings?: string[];
+}): boolean {
+  const seed = input.seedKeyword.trim();
+  if (!seed || !hasDiacritics(seed)) return false;
+
+  const primaryText = [input.title, input.h1].filter(Boolean).join(' ').trim();
+  if (!primaryText || !hasDiacritics(primaryText)) return false;
+
+  const seedTokens = tokenizeAccented(seed).filter(
+    (t) => !ACCENTED_STOP_TOKENS.has(t),
+  );
+  if (seedTokens.length < 2) return false;
+
+  const pageText = [
+    input.title,
+    input.h1,
+    ...(input.headings ?? []).slice(0, 6),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const pageTokenSet = new Set(tokenizeAccented(pageText));
+  if (pageTokenSet.size === 0) return false;
+
+  const tokenMatches = (seedTok: string): boolean => {
+    if (pageTokenSet.has(seedTok)) return true;
+    for (const fam of ACCENTED_SYNONYMS) {
+      if (fam.includes(seedTok) && fam.some((s) => pageTokenSet.has(s))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const headMatched = tokenMatches(seedTokens[0]);
+  let matchedCount = 0;
+  for (const tok of seedTokens) {
+    if (tokenMatches(tok)) matchedCount += 1;
+  }
+
+  if (matchedCount === 0) return true;
+  if (!headMatched && matchedCount < Math.ceil(seedTokens.length * 0.5)) {
+    return true;
+  }
+  return false;
+}
+
 const NEWS_DOMAINS = [
   'vnexpress.net',
   'dantri.com.vn',
@@ -211,6 +349,20 @@ export function classifyPageByRules(
     if (pattern.test(fullNorm) && !pattern.test(seedNorm)) {
       add('irrelevant', 4, `nội dung ngoài ngành (${label})`);
     }
+  }
+  if (
+    isCrawledPageTopicMismatch({
+      seedKeyword: input.seedKeyword,
+      title: input.title,
+      h1: input.h1,
+      headings: input.headings,
+    })
+  ) {
+    add(
+      'irrelevant',
+      7,
+      'tiêu đề/heading sau khi crawl không khớp chủ đề từ khóa (sai nghĩa/khác dấu tiếng Việt)',
+    );
   }
 
   if (hostMatches(host, NEWS_DOMAINS)) {

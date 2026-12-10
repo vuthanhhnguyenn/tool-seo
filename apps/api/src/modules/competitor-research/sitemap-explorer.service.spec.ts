@@ -149,4 +149,40 @@ describe('sitemap-explorer.service', () => {
       'https://vietbox.vn/blogs/hop-carton-goi-hang-shopee',
     ]);
   });
+
+  it('rejects Vietnamese deaccent homograph false positives in sitemap slugs (hộp/hợp, giấy/giày, đồ/đỏ)', () => {
+    const entries = [
+      {
+        url: 'https://www.ketnoiads.com/43/ket-hop-giay-the-thao-voi-quan-jean',
+        lastmod: '2026-10-22',
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://www.ketnoiads.com/103/an-bi-do-co-giam-can-khong',
+        lastmod: '2026-10-22',
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://www.ketnoiads.com/san-pham/hop-giay-dung-do-an-kraft-750ml',
+        lastmod: '2026-10-22',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://www.ketnoiads.com/blog/hop-dung-com-giay-kraft-an-toan',
+        lastmod: '2026-10-22',
+        bucket: 'blog' as const,
+      },
+    ];
+
+    const matched = filterAndScoreSubpages(
+      entries,
+      'ketnoiads.com',
+      'hộp giấy đựng đồ ăn',
+      'sitemap',
+    );
+    expect(matched.map((m) => m.url)).toEqual([
+      'https://www.ketnoiads.com/san-pham/hop-giay-dung-do-an-kraft-750ml',
+      'https://www.ketnoiads.com/blog/hop-dung-com-giay-kraft-an-toan',
+    ]);
+  });
 });
