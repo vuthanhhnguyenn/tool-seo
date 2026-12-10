@@ -1,6 +1,6 @@
 import type { DraftDoc, RuleReportDto, Skip } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { aiFixCount, applyEvent, mergeUserEdits, missingCount, openBlocking, type StreamState } from "./draft-stream";
+import { aiFixCount, applyEvent, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "./draft-stream";
 
 const saved: DraftDoc = {
   draft: {
@@ -120,6 +120,17 @@ describe("missingCount", () => {
   it("is zero without a document or placeholders", () => {
     expect(missingCount(null)).toBe(0);
     expect(missingCount(saved)).toBe(0);
+  });
+});
+
+describe("refineNotice", () => {
+  it("is empty when the AI edited nothing", () => {
+    expect(refineNotice(0)).toBe("");
+  });
+  it("tells how many places were edited and how to go back", () => {
+    const notice = refineNotice(3);
+    expect(notice).toContain("3 chỗ");
+    expect(notice).toContain("Lịch sử bản");
   });
 });
 

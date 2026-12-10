@@ -57,3 +57,9 @@ export function missingCount(doc: DraftDoc | null): number {
   if (!doc) return 0;
   return [doc.draft.intro, ...doc.draft.sections.map((s) => s.text)].reduce((n, text) => n + (text.match(MISSING)?.length ?? 0), 0);
 }
+
+/** The AI's whole-article polish notice: empty when it edited nothing (spec §6.4). */
+export function refineNotice(applied: number): string {
+  if (applied <= 0) return "";
+  return `AI đã biên tập ${applied} chỗ (bỏ lặp ý, cắt dài dòng). Bấm "Lịch sử bản" để quay về bản trước khi biên tập.`;
+}

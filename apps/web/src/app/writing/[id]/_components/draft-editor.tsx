@@ -15,7 +15,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem } from "../../../_components/ui";
-import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, type StreamState } from "../_utils/draft-stream";
+import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, refineNotice, type StreamState } from "../_utils/draft-stream";
 import { seoCheck } from "../_utils/seo-check";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { Counter, LIMITS } from "./counter";
@@ -203,12 +203,14 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
     let final: ArticleDetail | null = null;
     let failure = "";
     let note = "";
+    let applied = 0;
     await stream.run(`${base}/${path}`, body, (name, data) => {
-      const p = data as { message?: string; index?: number; text?: string; complete?: boolean; report?: unknown; detail?: unknown };
+      const p = data as { message?: string; index?: number; text?: string; complete?: boolean; report?: unknown; detail?: unknown; applied?: number };
       if (name === "status") {
         setMessage(p.message ?? "");
         note = p.message ?? "";
       }
+      if (name === "refined") applied = p.applied ?? 0;
       if (name === "section_start" || name === "delta" || name === "section_end") setLive((l) => applyEvent(l, { name, index: p.index, text: p.text, complete: p.complete }));
       if (name === "report") {
         const r = RuleReportSchema.safeParse(p.report);
@@ -239,7 +241,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
       }
       setDrafting(false);
       if (path === "draft/generate") askReviewAfterRemount(next.id, next.draftVersionId);
-      return replace(next, unchanged);
+      return replace(next, [unchanged, refineNotice(applied)].filter(Boolean).join(" "));
     }
     // Stopped or failed: the writer keeps what it had written, so show that.
     setDrafting(false);
