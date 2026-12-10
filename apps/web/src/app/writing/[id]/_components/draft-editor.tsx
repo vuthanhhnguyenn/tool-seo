@@ -15,7 +15,8 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem } from "../../../_components/ui";
-import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, refineNotice, type StreamState } from "../_utils/draft-stream";
+import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "../_utils/draft-stream";
+import { countByPart } from "../_utils/overview";
 import { seoCheck } from "../_utils/seo-check";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { Counter, LIMITS } from "./counter";
@@ -23,7 +24,9 @@ import { DraftSection, type Highlight } from "./draft-section";
 import { Ideas } from "./ideas";
 import { RulePanel } from "./rule-panel";
 import type { EditAction, Preview } from "./selection-menu";
+import { SectionNav, type NavId, type NavItem } from "./section-nav";
 import { SeoPanel } from "./seo-panel";
+import { SidePanel } from "../../../research/[id]/_components/side-panel";
 import { SkipActions } from "./skip-actions";
 import { addProposal, dropProposal, type FixProposal, type FixProposals } from "../_utils/proposals";
 
@@ -67,9 +70,11 @@ type Props = {
   replace: (next: ArticleDetail, notice?: string) => void;
   saved: (draft: DraftDoc, report: RuleReportDto, versionId: number) => void;
   patch: (part: Partial<ArticleDetail>) => void;
+  /** Goes up each time the user asks to see the checks (step bar, header reminder). */
+  checksRequest: number;
 };
 
-export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props) {
+export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRequest }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.draft);
   const [report, setReport] = useState(detail.draftReport);
@@ -80,6 +85,15 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   /** The whole article is being written: the outline gives the sections. */
   const [whole, setWhole] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  /** The block shown on the right once the draft is written: title and meta, the intro, a section or the FAQ. */
+  const [selected, setSelected] = useState<NavId>("head");
+  const [checksOpen, setChecksOpen] = useState(false);
+  // A new request from the step bar opens the panel (state adjusted while rendering, not in an effect).
+  const [seenRequest, setSeenRequest] = useState(checksRequest);
+  if (checksRequest !== seenRequest) {
+    setSeenRequest(checksRequest);
+    setChecksOpen(true);
+  }
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [fixes, setFixes] = useState<FixProposals>({});
   const [message, setMessage] = useState("");
@@ -346,6 +360,24 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
   const doneParts = liveParts.filter((p) => p.state !== "writing").length;
   const specQuotes = (report?.findings ?? []).filter((f) => f.ruleId === "WR-62" && f.quote).map((f) => f.quote as string);
 
+  // Once the draft is written the page becomes a workspace: a list on the left, the chosen block on the right.
+  const workspace = Boolean(doc) && !drafting;
+  const blockerCount = openBlocking(report, detail.skips).length;
+  const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean).length;
+  const navItems: NavItem[] = (() => {
+    if (!doc) return [];
+    const texts: Record<number, string> = { [INTRO]: doc.draft.intro, ...Object.fromEntries(doc.draft.sections.map((x, i) => [i, x.text])) };
+    const found = countByPart(report, texts);
+    const of = (i: number) => ({ blockers: found[i]?.blockers ?? 0, advice: found[i]?.advice ?? 0 });
+    return [
+      { id: "head" as const, label: "Tiêu đề và meta", blockers: 0, advice: 0 },
+      { id: INTRO, label: "Sapo (mở bài)", words: wordsIn(doc.draft.intro), ...of(INTRO) },
+      ...doc.draft.sections.map((x, i) => ({ id: i, label: x.heading, words: wordsIn(x.text), indent: x.level === 3, ...of(i) })),
+      { id: "faq" as const, label: `Câu hỏi thường gặp (${doc.faq.length})`, blockers: 0, advice: 0 },
+    ];
+  })();
+  const shows = (id: NavId) => !workspace || selected === id;
+
   function highlightsFor(text: string): Highlight[] {
     const marks: Highlight[] = specQuotes.filter((q) => text.includes(q)).map((q) => ({ quote: q, kind: "spec" }));
     for (const m of text.matchAll(/\[CẦN BỔ SUNG[^\]]*\]/g)) marks.push({ quote: m[0], kind: "missing" });
@@ -422,6 +454,11 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
               AI sửa lỗi chặn ({fixN})
             </button>
           )}
+          {doc && (
+            <button type="button" className={button} onClick={() => setChecksOpen(true)}>
+              Kiểm tra SEO{blockerCount > 0 ? ` (${blockerCount} lỗi chặn)` : ""}
+            </button>
+          )}
           {missing > 0 && <span className="text-sm text-muted">còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền</span>}
           {missing > 0 && (
             <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop")}>
@@ -468,9 +505,10 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
         {fixError && <Problem message={fixError} />}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className={workspace ? "grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]" : "flex flex-col gap-4"}>
+        {workspace && <SectionNav items={navItems} selected={selected} select={setSelected} />}
         <div className="flex min-w-0 flex-col gap-4">
-          {doc && !drafting && (
+          {doc && !drafting && selected === "head" && (
             <>
               <section className="card flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
@@ -550,11 +588,15 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
           )}
 
           <fieldset disabled={stream.busy && !drafting && !proposal} className="flex min-w-0 flex-col gap-4">
-            {part(INTRO)}
-            {sections.map((_, i) => part(i))}
+            <div hidden={!shows(INTRO)}>{part(INTRO)}</div>
+            {sections.map((_, i) => (
+              <div key={i} hidden={!shows(i)}>
+                {part(i)}
+              </div>
+            ))}
           </fieldset>
 
-          {doc && !drafting && (
+          {doc && !drafting && selected === "faq" && (
             <section className="card flex flex-col gap-3">
               <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>
               {doc.faq.map((item, i) => (
@@ -585,18 +627,18 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch }: Props)
           )}
         </div>
 
-        <aside className="flex flex-col gap-4">
-          {doc && (
-            <SeoPanel
-              items={seoCheck(doc, doc.draft.focusKeyword, {
-                terms: detail.outline?.outline.sections.map((s) => s.terms),
-                longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
-              })}
-            />
-          )}
-          <RulePanel report={report} judge={judge} actions={actions} />
-        </aside>
       </div>
+      {checksOpen && doc && (
+        <SidePanel title="Kiểm tra SEO" close={() => setChecksOpen(false)}>
+          <SeoPanel
+            items={seoCheck(doc, doc.draft.focusKeyword, {
+              terms: detail.outline?.outline.sections.map((s) => s.terms),
+              longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
+            })}
+          />
+          <RulePanel report={report} judge={judge} actions={actions} />
+        </SidePanel>
+      )}
     </div>
   );
 }

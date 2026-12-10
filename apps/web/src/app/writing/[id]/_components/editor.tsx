@@ -1,16 +1,16 @@
 "use client"; // loads one article and switches between outline, article and export
 
 import { ArticleDetailSchema, type ArticleDetail, type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { button, Problem } from "../../../_components/ui";
+import { Problem } from "../../../_components/ui";
+import type { Tab } from "../_utils/steps";
+import { ArticleHeader } from "./article-header";
 import { DraftEditor } from "./draft-editor";
 import { ExportTab } from "./export-tab";
 import { OutlineEditor } from "./outline-editor";
+import { WritingOverview } from "./writing-overview";
 import { VersionsDrawer } from "./versions-drawer";
-
-type Tab = "outline" | "draft" | "export";
 
 const hasDraftTab = (d: ArticleDetail) => ["writing", "draft", "approved"].includes(d.status);
 
@@ -23,6 +23,7 @@ export function Editor({ articleId }: { articleId: number }) {
   const [autoStart, setAutoStart] = useState(false);
   const [notice, setNotice] = useState("");
   const [history, setHistory] = useState(false);
+  const [checksRequest, setChecksRequest] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -77,38 +78,27 @@ export function Editor({ articleId }: { articleId: number }) {
       </div>
     );
 
-  const tabs: { id: Tab; label: string; enabled: boolean }[] = [
-    { id: "outline", label: "Dàn ý", enabled: true },
-    { id: "draft", label: "Bài viết", enabled: hasDraftTab(detail) },
-    { id: "export", label: "Duyệt và xuất", enabled: detail.draft !== null },
-  ];
+  // Step bar: 0 outline, 1 write, 2 check (the checks sit beside the draft), 3 approve and export.
+  const openStep = (index: number) => {
+    if (index === 0) setTab("outline");
+    else if (index === 3) setTab("export");
+    else {
+      setTab("draft");
+      if (index === 2) setChecksRequest((n) => n + 1);
+    }
+  };
 
   return (
     <>
-      <p className="text-sm text-muted">
-        <Link href="/writing" className="link">
-          Danh sách bài
-        </Link>
-        {" · "}Từ khóa chính: <strong>{detail.focusKeyword}</strong>
-        <button type="button" className={`${button} ml-3`} onClick={() => setHistory(true)}>
-          Lịch sử bản
-        </button>
-      </p>
-      {notice && <p role="status" className="hint">{notice}</p>}
-      <div className="tabs">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" aria-pressed={tab === t.id} disabled={!t.enabled} className="disabled:opacity-40" onClick={() => setTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <ArticleHeader detail={detail} tab={tab} notice={notice} openStep={openStep} openHistory={() => setHistory(true)} />
+      {tab !== "outline" && <WritingOverview detail={detail} openChecks={() => openStep(2)} />}
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"}>
         <OutlineEditor key={generation} detail={detail} replace={replace} patch={patch} saved={saved} approved={approved} />
       </div>
       {hasDraftTab(detail) && (
         <div hidden={tab !== "draft"}>
-          <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} />
+          <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} />
         </div>
       )}
       {tab === "export" && <ExportTab detail={detail} patch={patch} openDraft={() => setTab("draft")} />}

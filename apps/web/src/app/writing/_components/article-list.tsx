@@ -9,7 +9,7 @@ import { button, Card, field, Problem } from "../../_components/ui";
 
 const ArticleListSchema = ArticleSummarySchema.array();
 
-const STATUS_LABEL: Record<ArticleStatus, string> = {
+export const STATUS_LABEL: Record<ArticleStatus, string> = {
   new: "Mới tạo",
   outline_review: "Duyệt dàn ý",
   writing: "Đang viết",
@@ -17,7 +17,7 @@ const STATUS_LABEL: Record<ArticleStatus, string> = {
   approved: "Đã duyệt",
 };
 
-const STATUS_TONE: Record<ArticleStatus, string> = {
+export const STATUS_TONE: Record<ArticleStatus, string> = {
   new: "",
   outline_review: "badge-blue",
   writing: "badge-orange",

@@ -1,0 +1,94 @@
+"use client"; // header card: back link, status line, step bar and the "more actions" menu
+
+import type { ArticleDetail } from "@seo/shared";
+import Link from "next/link";
+import { button } from "../../../_components/ui";
+import { STATUS_LABEL } from "../../_components/article-list";
+import { openBlocking } from "../_utils/draft-stream";
+import { articleSteps, draftStats, WRITING_STEPS, type Tab } from "../_utils/steps";
+
+type Props = {
+  detail: ArticleDetail;
+  tab: Tab;
+  notice: string;
+  openStep: (index: number) => void;
+  openHistory: () => void;
+};
+
+export function ArticleHeader({ detail, tab, notice, openStep, openHistory }: Props) {
+  const blockers = openBlocking(detail.draftReport, detail.skips).length;
+  const stats = draftStats(detail.draft);
+  const steps = articleSteps({
+    tab,
+    hasDraft: detail.draft !== null,
+    outlineApproved: detail.status !== "new" && detail.status !== "outline_review",
+    blockers,
+    approved: detail.approvedVersionId !== null,
+  });
+
+  return (
+    <section className="card flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <Link href="/writing" className="link self-start">
+            ← Danh sách bài
+          </Link>
+          <p className="text-base font-semibold break-words">{detail.focusKeyword}</p>
+          <p role="status" className="text-sm text-muted">
+            {STATUS_LABEL[detail.status]}
+            {stats && ` · ${stats.words.toLocaleString("vi-VN")} từ · ${stats.sections} mục · ${stats.faq} FAQ`}
+          </p>
+        </div>
+        <details className="menu">
+          <summary className={button}>Thao tác khác ▾</summary>
+          <div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.closest("details")?.removeAttribute("open");
+                openHistory();
+              }}
+            >
+              <span className="font-medium">Lịch sử bản</span>
+              <span className="text-muted">Xem và quay về bản cũ, kể cả bản trước khi AI biên tập</span>
+            </button>
+          </div>
+        </details>
+      </div>
+      <ol className="steps" aria-label="Các bước viết bài">
+        {steps.map((step, i) => (
+          <li key={WRITING_STEPS[i]} data-state={step.state} aria-current={step.state === "active" ? "step" : undefined}>
+            <button
+              type="button"
+              disabled={!step.enabled}
+              className="inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => openStep(i)}
+            >
+              <span>{step.state === "done" ? "✓" : i + 1}</span>
+              {WRITING_STEPS[i]}
+            </button>
+          </li>
+        ))}
+      </ol>
+      {draftNeedsAttention(detail, blockers, openStep)}
+      {notice && (
+        <p role="status" className="hint">
+          {notice}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** A reminder like "3 lỗi chặn cần xử lý · Xem ngay" so the user never has to guess what is left. */
+function draftNeedsAttention(detail: ArticleDetail, blockers: number, openStep: (index: number) => void) {
+  if (!detail.draft || detail.approvedVersionId !== null || blockers === 0) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-3 text-sm">
+      <span className="badge badge-danger">{blockers} lỗi chặn cần xử lý</span>
+      <button type="button" className="link" onClick={() => openStep(2)}>
+        Xem ngay
+      </button>
+    </p>
+  );
+}
