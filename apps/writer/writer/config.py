@@ -17,12 +17,18 @@ class Settings(BaseSettings):
     model_planning: str = "claude-haiku-5-5"
     model_writing: str = "gpt-6-luna"
     model_polish: str = "claude-haiku-5-5"
+    # The editing pass over the finished draft (refine).
+    model_editing: str = "claude-haiku-5-5"
     model_light: str = "deepseek-v4.1-flash"
     writer_effort: str = "low"
     # Reasoning effort of GPT models (medium was as good as high on trials, and faster).
     writer_gpt_effort: str = "medium"
     # Số phần của một bài được viết cùng lúc.
     writer_concurrency: int = 4
+    # How many articles run at once (1 = one by one).
+    writer_cluster: int = 2
+    # Whether the editing pass runs after drafting.
+    writer_refine: bool = True
     database_path: str = "./data/writer.db"
     # Cleaned product documents, one markdown file each (see writer/knowledge.py).
     knowledge_dir: str = "./data/knowledge"

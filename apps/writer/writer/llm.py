@@ -32,6 +32,7 @@ HEADROOM_GPT = 8000
 TASK_KIND = {
     "outline": "planning", "outline-fix": "planning", "outline-edit": "planning", "outline-edit-section": "planning",
     "intro": "writing", "section": "writing", "section-fix": "polish", "drop-missing": "polish", "edit": "polish", "review": "polish",
+    "refine": "editing",
     "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
     "faq": "light", "images": "light",
 }
@@ -80,7 +81,7 @@ class Llm:
         return text[:300]
 
     def model_for(self, task: str) -> str:
-        return self.models[TASK_KIND.get(task, "planning")]
+        return self.models.get(TASK_KIND.get(task, "planning")) or self.models["polish"]
 
     def _request(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
         system = [{"type": "text", "text": t} for t in [prompt.text, *cached]]
@@ -196,5 +197,5 @@ def make_llm(settings: Settings, store: Store) -> Llm:
         max_retries=0, timeout=120.0,
     )
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
-                "light": settings.model_light},
+                "light": settings.model_light, "editing": settings.model_editing},
                settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort)
