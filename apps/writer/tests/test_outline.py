@@ -1,6 +1,10 @@
 import pytest
 from fakes import HEADERS, FakeLlm, events, outline, report, section
 
+
+def section_with_format(heading, fmt):
+    return section(heading) | ({"format": fmt} if fmt else {})
+
 from writer.be_client import BeError
 from writer.brief import UNREADABLE
 from writer.llm import LlmError, LlmIncomplete
@@ -88,12 +92,29 @@ def test_cut_outline_retry_succeeds_and_saves(client, llm):
     assert got[-1][1]["detail"]["outline"]["outline"]["sections"][0]["heading"] == "Gọn"
 
 
-def test_faq_kept_only_if_verbatim_paa(client, llm):
-    a = create(client, questions=["Thùng carton đựng gì?", "Hộp giấy dày mấy lớp?"])
-    llm.answers = [outline("Mục một") | {"faq": ["Thùng carton đựng gì?", "Câu AI tự bịa"]}]
+def test_faq_is_the_ai_choice_not_limited_to_paa(client, llm):
+    a = create(client, questions=["Thùng carton đựng gì?"])
+    llm.answers = [outline("Mục một") | {"faq": ["Thùng carton đựng gì?", "Thùng carton 5 lớp chịu được bao nhiêu kg?"]}]
     detail = generate(client, a["id"])[-1][1]["detail"]
-    # Code lọc FAQ: chỉ câu nguyên văn có trong PAA được giữ (§6.3).
-    assert detail["outline"]["outline"]["faq"] == ["Thùng carton đựng gì?"]
+    # PAA chỉ là gợi ý: câu AI chọn ngoài PAA vẫn giữ.
+    assert detail["outline"]["outline"]["faq"] == ["Thùng carton đựng gì?", "Thùng carton 5 lớp chịu được bao nhiêu kg?"]
+
+
+def test_a_faq_section_is_dropped_because_the_faq_has_its_own_block(client, llm):
+    a = create(client)
+    llm.answers = [outline("Mục một", "Câu hỏi thường gặp về thùng carton", "Mục hai")]
+    detail = generate(client, a["id"])[-1][1]["detail"]
+    headings = [s["heading"] for s in detail["outline"]["outline"]["sections"]]
+    assert headings == ["Mục một", "Mục hai"]
+
+
+def test_section_format_is_kept_and_left_out_when_unset(client, llm):
+    a = create(client)
+    first = section_with_format("Các loại thùng", "bang")
+    llm.answers = [outline("Mục hai") | {"sections": [first, section_with_format("Mục hai", None)]}]
+    sections = generate(client, a["id"])[-1][1]["detail"]["outline"]["outline"]["sections"]
+    assert sections[0]["format"] == "bang"
+    assert "format" not in sections[1]
 
 
 def test_entities_fill_semantic_only_when_empty(client, be, llm):

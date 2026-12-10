@@ -1,0 +1,70 @@
+from writer.models import ReviewEdit
+from writer.parts import Part
+from writer.refine import apply_edits
+
+
+def edit(section, quote, replacement, kind="lap_y"):
+    return ReviewEdit(
+        section_index=section, quote=quote, replacement=replacement, reason="lặp ý", kind=kind
+    )
+
+
+def test_deleting_a_repeated_sentence_is_applied():
+    parts = [Part(0, "Màng PE dày 20 micron.", True), Part(1, "Băng keo trong. Màng PE dày 20 micron.", True)]
+    parts, applied = apply_edits(parts, [edit(1, "Màng PE dày 20 micron.", "")])
+    assert parts[0].text == "Màng PE dày 20 micron."
+    assert parts[1].text == "Băng keo trong."
+    assert len(applied) == 1
+
+
+def test_a_quote_that_is_not_in_the_section_is_skipped():
+    parts = [Part(0, "Màng PE dày 20 micron.", True)]
+    parts, applied = apply_edits(parts, [edit(0, "Băng keo dính tốt.", "")])
+    assert parts[0].text == "Màng PE dày 20 micron."
+    assert applied == []
+
+
+def test_a_replacement_that_adds_a_new_number_is_rejected():
+    parts = [Part(0, "Hộp carton 3 lớp. Màng dày 20 micron.", True)]
+    parts, applied = apply_edits(
+        parts,
+        [
+            edit(0, "Màng dày 20 micron.", "Màng dày 25 micron."),
+            edit(0, "Màng dày 20 micron.", "Màng dày 20 micron, mỏng hơn."),
+        ],
+    )
+    assert parts[0].text == "Hộp carton 3 lớp. Màng dày 20 micron, mỏng hơn."
+    assert len(applied) == 1
+
+
+def test_a_replacement_that_adds_a_promise_is_rejected():
+    parts = [Part(0, "Băng keo dính chắc.", True)]
+    parts, applied = apply_edits(
+        parts, [edit(0, "Băng keo dính chắc.", "Chúng tôi cam kết bảo hành: băng keo dính chắc.")]
+    )
+    assert parts[0].text == "Băng keo dính chắc."
+    assert applied == []
+
+
+def test_removing_a_placeholder_is_rejected():
+    parts = [Part(0, "Giá hộp: [CẦN BỔ SUNG: giá].", True)]
+    parts, applied = apply_edits(parts, [edit(0, "[CẦN BỔ SUNG: giá]", "Giá hộp tham khảo.")])
+    assert parts[0].text == "Giá hộp: [CẦN BỔ SUNG: giá]."
+    assert applied == []
+
+
+def test_thieu_y_inserts_after_the_quote():
+    parts = [Part(0, "Màng PE dày 20 micron. Giá tham khảo.", True)]
+    parts, applied = apply_edits(
+        parts, [edit(0, "Màng PE dày 20 micron.", "Cụ thể, màng dày 20 micron.", kind="thieu_y")]
+    )
+    assert parts[0].text == "Màng PE dày 20 micron. Cụ thể, màng dày 20 micron. Giá tham khảo."
+    assert len(applied) == 1
+
+
+def test_edits_apply_in_order_and_later_edits_see_earlier_ones():
+    parts = [Part(0, "Câu một lặp ý. Câu hai lạc đề.", True)]
+    edits = [edit(0, "Câu một lặp ý.", "Câu gọn."), edit(0, "Câu gọn. Câu hai lạc đề.", "Câu gọn.")]
+    parts, applied = apply_edits(parts, edits)
+    assert parts[0].text == "Câu gọn."
+    assert len(applied) == 2

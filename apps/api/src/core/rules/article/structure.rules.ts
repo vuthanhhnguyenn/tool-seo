@@ -46,6 +46,17 @@ const rule = (
 const norm = (s: string) => nfc(s).trim().toLowerCase().replace(/\s+/g, ' ');
 const short = (s: string) => s.trim().split(/\s+/).slice(0, 20).join(' ');
 const SHINGLE = 8;
+const ANSWER_MIN = 25;
+const ANSWER_MAX = 90;
+const VAGUE_MIN_WORDS = 45;
+const VAGUE_OPENERS = [
+  'nó',
+  'điều này',
+  'loại này',
+  'cách này',
+  'việc này',
+  'những điều này',
+];
 
 function shingles(text: string): Set<string> {
   const w = words(text).map((x) => x.toLowerCase());
@@ -150,6 +161,63 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
     }
     return out;
   }),
+  // WR-66: a section opens with a short answer block, not a long run-up (ibangtam, 2026-12-10).
+  rule('WR-66', 'W', ({ draft }) =>
+    draft.sections.flatMap((s) => {
+      if (/^\s*\|/m.test(s.text)) return [];
+      const first =
+        s.text
+          .split(/\n\s*\n/)
+          .map((p) => p.trim())
+          .find(Boolean) ?? '';
+      if (!first || /^([-*]|\d+[.)])\s/.test(first)) return [];
+      const n = words(first).length;
+      return n < ANSWER_MIN || n > ANSWER_MAX
+        ? [
+            {
+              quote: short(first),
+              message: `Mục "${s.heading}" mở bằng đoạn ${n} từ, nên ${ANSWER_MIN}–${ANSWER_MAX} từ trả lời thẳng`,
+            },
+          ]
+        : [];
+    }),
+  ),
+  // WR-67: a paragraph is readable on its own, so it never opens with "Nó", "Điều này"...
+  rule('WR-67', 'W', ({ draft }) =>
+    paragraphs(draft).flatMap((p) => {
+      const low = nfc(p).toLowerCase();
+      const hit = VAGUE_OPENERS.find((v) => low.startsWith(`${v} `));
+      return hit
+        ? [
+            {
+              quote: short(p),
+              message: `Đoạn mở bằng "${hit}", hãy gọi lại vật bằng tên`,
+            },
+          ]
+        : [];
+    }),
+  ),
+  // WR-68: a long paragraph with no number, acronym, proper name or example says nothing concrete.
+  rule('WR-68', 'W', ({ draft }) =>
+    paragraphs(draft).flatMap((p) => {
+      if (
+        /^\s*(\||[-*]\s|\d+[.)]\s)/.test(p) ||
+        words(p).length < VAGUE_MIN_WORDS
+      )
+        return [];
+      const rest = sentences(p)
+        .map((s) => words(s).slice(1).join(' '))
+        .join(' ');
+      return /\d|\p{Lu}/u.test(rest) || /ví dụ|chẳng hạn/i.test(rest)
+        ? []
+        : [
+            {
+              quote: short(p),
+              message: 'Đoạn dài mà không có số, tên riêng hay ví dụ nào',
+            },
+          ];
+    }),
+  ),
   rule('WR-64', 'W', ({ draft, terms }) => {
     const out: Out[] = [];
     const assigned: string[] = [];

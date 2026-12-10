@@ -51,6 +51,13 @@ def skipped(finding: dict, skips: list[dict]) -> bool:
     return any(same_finding(finding, s["ruleId"], s["quote"]) for s in skips)
 
 
+FORMATS = {
+    "bang": "bảng (markdown), mỗi hàng một loại, cột là tiêu chí so sánh",
+    "danh_sach": "danh sách gạch đầu dòng, mỗi ý một dòng",
+    "cac_buoc": "các bước đánh số theo thứ tự thao tác",
+}
+
+
 def _scope(section: dict) -> str:
     covers = "; ".join(section.get("mustCover") or [])
     return f"- {section['heading']}: {section.get('angle') or section.get('goal', '')}" + (f" ({covers})" if covers else "")
@@ -69,6 +76,8 @@ def section_packet(doc: dict, index: int) -> str:
         f"Viết mục: {s['heading']}",
         f"Vị trí trong bài: {position}",
         f"Mục này trả lời: {s.get('angle') or s.get('goal', '')}",
+        *([f"Dạng trình bày: {FORMATS[s['format']]}"] if s.get("format") in FORMATS else []),
+        *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),
         "Phải nói:",
         *[f"- {idea}" for idea in s.get("mustCover") or []],
         f"Từ khóa phụ của mục: {'; '.join(s.get('secondary') or []) or '(không có)'}",

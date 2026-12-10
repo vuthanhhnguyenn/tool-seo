@@ -147,6 +147,9 @@ describe('the v2 rule tiers (spec §7)', () => {
     ['WR-63', 'W'],
     ['WR-64', 'W'],
     ['WR-65', 'W'],
+    ['WR-66', 'W'],
+    ['WR-67', 'W'],
+    ['WR-68', 'W'],
     ['G-11', 'W'],
     ['G-19', 'W'],
   ];
@@ -160,7 +163,7 @@ describe('the v2 rule tiers (spec §7)', () => {
   const OUTLINE_LEVELS: [string, Level][] = [
     ['OL-01', 'H'],
     ['OL-03', 'H'],
-    ['OL-10', 'H'],
+    ['OL-10', 'W'],
     ['G-01', 'H'],
     ['G-07', 'H'],
     ['G-09', 'H'],
@@ -180,6 +183,8 @@ describe('the v2 rule tiers (spec §7)', () => {
     ['OL-20', 'W'],
     ['OL-23', 'W'],
     ['OL-24', 'W'],
+    ['OL-25', 'W'],
+    ['OL-26', 'W'],
     ['G-14', 'W'],
   ];
   it.each(OUTLINE_LEVELS)('%s defaults to %s', (id, level) =>
@@ -214,7 +219,35 @@ describe('brief rules', () => {
     ['OL-08', brief(), false],
     ['OL-08', brief({}, section({ differentiator: false })), true],
     ['OL-10', brief(), false],
-    ['OL-10', brief({}, { faq: ['Câu tự nghĩ?', ...outline.faq] }), true],
+    ['OL-10', brief({}, { faq: ['Câu tự nghĩ?'] }), true],
+    ['OL-26', brief(), false],
+    [
+      'OL-26',
+      brief({}, { meta: 'Màng PE các loại, khám phá ngay để chọn đúng.' }),
+      true,
+    ],
+    ['OL-25', brief(), false],
+    [
+      'OL-25',
+      brief(
+        {},
+        {
+          sections: [
+            {
+              ...outline.sections[0],
+              heading: 'A',
+              mustCover: ['Chọn đường kính lõi theo quấn tay hay máy'],
+            },
+            {
+              ...outline.sections[0],
+              heading: 'B',
+              mustCover: ['Lõi phi 52 dùng cho quấn tay'],
+            },
+          ],
+        },
+      ),
+      true,
+    ],
     ['OL-11', brief(), false],
     ['OL-11', brief({}, section({ heading: 'Kết luận' })), true],
     ['OL-16', brief(), false],
@@ -301,14 +334,45 @@ describe('brief rules', () => {
     expect(r[0]?.message).toContain('màng pe quấn pallet giá bao nhiêu');
     expect(r[0]?.message).toContain('cách quấn màng pe cho thùng nặng');
   });
-  it('OL-10 blocks at H', async () => {
+  it('OL-10 only advises, whatever the PAA says', async () => {
     const r = await runRules(
       briefRules.filter((x) => x.id === 'OL-10'),
-      brief({}, { faq: ['Câu tự nghĩ?'] }),
+      brief({ paa: [] }, { faq: ['Câu tự nghĩ?'] }),
       cfg,
     );
-    expect(r.passed).toBe(false);
-    expect(r.findings.every((f) => f.level === 'H')).toBe(true);
+    expect(r.passed).toBe(true);
+    expect(r.findings.length).toBeGreaterThan(0);
+    expect(r.findings.every((f) => f.level === 'W')).toBe(true);
+  });
+  it('OL-25 flags two sections that both have to say the same thing', async () => {
+    const twin = (heading: string, mustCover: string[]) => ({
+      ...outline.sections[0],
+      heading,
+      mustCover,
+    });
+    const overlapping = brief(
+      {},
+      {
+        sections: [
+          twin('Tiêu chí chọn', ['Chọn đường kính lõi theo quấn tay hay máy']),
+          twin('Quấn tay và quấn pallet', ['Lõi phi 52 dùng cho quấn tay']),
+        ],
+      },
+    );
+    const r = await findings('OL-25', overlapping);
+    expect(r).toHaveLength(1);
+    expect(r[0]?.message).toContain('Tiêu chí chọn');
+    expect(r[0]?.message).toContain('Quấn tay và quấn pallet');
+    const distinct = brief(
+      {},
+      {
+        sections: [
+          twin('Độ dày', ['Độ dày từ 20 đến 28 mic']),
+          twin('Giá', ['Giá theo định lượng và khổ rộng']),
+        ],
+      },
+    );
+    expect(await findings('OL-25', distinct)).toEqual([]);
   });
   it('OL-18 only flags a Top N heading with nothing planned', async () => {
     const planned = brief({}, section({ heading: 'Top 5 loại màng PE' }));

@@ -205,3 +205,49 @@ def test_the_client_sends_the_headers_opencode_needs():
     client = make_llm(Settings(api_key="k" * 32, opencode_api_key="go-key"), None).client
     assert client.default_headers["x-api-key"] == "go-key"
     assert client.default_headers["x-opencode-session"].startswith("seo-writer-")
+
+
+def test_refine_uses_the_editing_model():
+    llm = Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l", "editing": "e"})
+    assert llm.model_for("refine") == "e"
+
+
+def test_refine_falls_back_to_polish_without_an_editing_model():
+    llm = Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l"})
+    assert llm.model_for("refine") == "pol"
+
+
+def test_defaults_use_haiku_for_planning_and_editing():
+    from writer.config import Settings
+
+    settings = Settings(api_key="k" * 32)
+    assert settings.model_planning == settings.model_editing == "claude-haiku-5-5"
+    assert settings.writer_cluster == 2
+    assert settings.writer_refine is True
+
+
+def test_refine_uses_the_editing_model():
+    assert Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l", "editing": "e"}).model_for("refine") == "e"
+
+
+def test_refine_falls_back_to_polish_without_an_editing_model():
+    assert Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l"}).model_for("refine") == "pol"
+
+
+def test_defaults_use_haiku_for_planning_and_editing():
+    from writer.config import Settings
+
+    settings = Settings(api_key="k" * 32)
+    assert settings.model_planning == settings.model_editing == "claude-haiku-5-5"
+    assert settings.writer_cluster == 2
+    assert settings.writer_refine is True
+
+
+def test_gpt_models_get_an_effort_and_more_room_instead_of_thinking_off():
+    prompt = Prompt("p", "x", "v")
+    gpt = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"})
+    request = gpt._request("section", prompt, [], "u", 100)
+    assert request["output_config"] == {"effort": "medium"} and "thinking" not in request
+    assert request["max_tokens"] == 100 + 8000
+    high = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"}, gpt_effort="high")
+    assert high._request("section", prompt, [], "u", 100)["output_config"] == {"effort": "high"}

@@ -15,12 +15,20 @@ class Settings(BaseSettings):
     opencode_base_url: str = "https://opencode.ai/zen/go"
     # Each task uses the model that suits it (see TASK_KIND in llm.py).
     model_planning: str = "claude-haiku-5-5"
-    model_writing: str = "qwen3.8-flash"
+    model_writing: str = "gpt-6-luna"
     model_polish: str = "claude-haiku-5-5"
+    # The editing pass over the finished draft (refine).
+    model_editing: str = "claude-haiku-5-5"
     model_light: str = "deepseek-v4.1-flash"
     writer_effort: str = "low"
+    # Reasoning effort of GPT models (medium was as good as high on trials, and faster).
+    writer_gpt_effort: str = "medium"
     # Số phần của một bài được viết cùng lúc.
     writer_concurrency: int = 4
+    # Số mục của một cụm viết cùng lúc; cụm sau đọc chữ các cụm trước (1 = viết lần lượt).
+    writer_cluster: int = 2
+    # Whether the editing pass runs after drafting.
+    writer_refine: bool = True
     database_path: str = "./data/writer.db"
     # Cleaned product documents, one markdown file each (see writer/knowledge.py).
     knowledge_dir: str = "./data/knowledge"

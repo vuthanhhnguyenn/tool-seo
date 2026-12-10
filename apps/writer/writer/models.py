@@ -50,7 +50,7 @@ class RuleReport(Camel):
 
 
 class OutlineSection(Camel):
-    omit_when_none = ("covers", "differentiator")
+    omit_when_none = ("covers", "differentiator", "format")
     drop_always = ("goal", "source_ids")
     heading: str
     level: Literal[2, 3]
@@ -66,6 +66,8 @@ class OutlineSection(Camel):
     target_words: int = Field(gt=0)
     covers: list[str] | None = None
     differentiator: bool | None = None
+    # Dạng trình bày của mục: đoạn văn (mặc định, bỏ trống), bảng, danh sách hoặc các bước.
+    format: Literal["doan", "bang", "danh_sach", "cac_buoc"] | None = None
 
     @model_validator(mode="before")
     @classmethod

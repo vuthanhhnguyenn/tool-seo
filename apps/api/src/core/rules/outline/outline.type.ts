@@ -19,6 +19,8 @@ export type OutlineSection = {
   covers?: string[];
   /** section competitors do not have (OL-08) */
   differentiator?: boolean;
+  /** doan (paragraphs, default), bang (table), danh_sach (list) or cac_buoc (steps). */
+  format?: 'doan' | 'bang' | 'danh_sach' | 'cac_buoc';
   /** Legacy, unread: v1 outlines and the competitor adapter still carry them. */
   goal?: string;
   sourceIds?: string[];

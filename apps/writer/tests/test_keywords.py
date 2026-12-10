@@ -92,3 +92,18 @@ def test_long_tail_needs_every_product_word():
     ) == ["giá màng pe quấn pallet"]
     # Từ chỉ ý định ("giá") không bắt buộc phải có trong cụm.
     assert kept("giá màng pe", "mua màng pe ở đâu") == ["mua màng pe ở đâu"]
+
+
+def test_headings_competitors_and_run_on_sentences_are_not_long_tail():
+    a = article(questions=[
+        "Câu hỏi thường gặp về thùng carton",  # heading của trang đối thủ
+        "Tổng quan về thùng carton 3 lớp",
+        "Thùng carton giá bao nhiêu?",  # câu hỏi thật, giữ
+    ])
+    suggestions = [
+        "thùng carton vietbox giá rẻ",  # tên đối thủ
+        "thùng carton " + "rất " * 14 + "bền",  # câu dài lê thê
+        "thùng carton chuyển nhà 3 lớp",
+    ]
+    got = build_keyword_set(a, None, suggestions, None, competitors=["Vietbox"])["longTail"]
+    assert sorted(k["keyword"] for k in got) == ["Thùng carton giá bao nhiêu?", "thùng carton chuyển nhà 3 lớp"]

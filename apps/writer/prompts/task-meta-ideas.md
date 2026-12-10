@@ -1,1 +1,1 @@
-Đưa đúng 3 meta mới trong "options", theo luật meta ở trên, khớp tiêu đề đang chọn, khác nhau về ý mở đầu và khác meta đang có.
+Đưa đúng 3 meta mới trong "options", theo luật meta ở trên, khớp tiêu đề đang chọn, khác nhau về ý mở đầu và khác meta đang có. Mỗi meta có ít nhất 2 thông tin cụ thể của bài (các loại, tiêu chí, quy cách), trả lời trước rồi mới mời đọc.

@@ -1,1 +1,1 @@
-Viết lại "Nội dung hiện tại" cho hết các lỗi trong <loi>. Chỉ sửa chỗ bị nêu, giữ nguyên phần còn lại, độ dài tương đương. Lỗi về giá, cam kết hay chuyện riêng của Hupuna: bỏ hoặc viết lại câu đó mà không nêu thông tin không có trong <thong_tin_hupuna>.
+Viết lại "Nội dung hiện tại" cho hết các lỗi trong <loi>. Chỉ sửa chỗ bị nêu, giữ nguyên phần còn lại (kể cả bảng, danh sách, số liệu), không thêm ý mới, độ dài tương đương. Lỗi về giá, cam kết hay chuyện riêng của Hupuna: bỏ hoặc viết lại câu đó mà không nêu thông tin không có trong <thong_tin_hupuna>.
