@@ -2,14 +2,14 @@
 
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 from pydantic.alias_generators import to_camel
 
 Intent = Literal["informational", "commercial", "transactional", "navigational"]
 PageType = Literal["blog", "product"]
 ArticleStatus = Literal["new", "outline_review", "writing", "draft", "approved"]
 
-WRITING_EVENTS = ("status", "section_start", "delta", "section_end", "report", "proposal", "done", "error")
+WRITING_EVENTS = ("status", "section_start", "delta", "section_end", "report", "proposal", "refined", "done", "error")
 
 
 class Camel(BaseModel):
@@ -53,7 +53,16 @@ class OutlineSection(Camel):
     omit_when_none = ("covers", "differentiator", "format")
     drop_always = ("goal", "source_ids")
     heading: str
-    level: Literal[2, 3]
+    level: Literal[2, 3] = 2
+
+    @field_validator("level", mode="before")
+    @classmethod
+    def _level_from_tag(cls, value):
+        # Some models answer "H2" or "h3" instead of the number.
+        if isinstance(value, str) and value.strip().upper() in ("H2", "H3"):
+            return int(value.strip()[1])
+        return value
+
     """angle: one sentence — the question this section answers for the reader."""
     angle: str
     must_cover: list[str] = []
@@ -136,7 +145,7 @@ class OutlineDoc(Camel):
 
 class ArticleSection(Camel):
     heading: str
-    level: Literal[2, 3]
+    level: Literal[2, 3] = 2
     text: str
     source_ids: list[str] = []
 

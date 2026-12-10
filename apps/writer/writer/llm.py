@@ -70,9 +70,11 @@ def _parse_answer(content) -> object:
 
 class Llm:
     def __init__(self, store: Store, client, models: dict[str, str], effort: str = "low", secret: str = "",
-                 sleep: Callable[[float], None] = time.sleep, gpt_effort: str = "medium"):
+                 sleep: Callable[[float], None] = time.sleep, gpt_effort: str = "medium",
+                 stream_calls: bool = False, force_tool: bool = False):
         self.store, self.client, self.models = store, client, models
         self.effort, self.secret, self.sleep, self.gpt_effort = effort, secret, sleep, gpt_effort
+        self.stream_calls, self.force_tool = stream_calls, force_tool
 
     def _scrub(self, error: Exception) -> str:
         text = str(error) or type(error).__name__
@@ -118,7 +120,12 @@ class Llm:
         for attempt in range(ATTEMPTS):
             started = time.monotonic()
             try:
-                answer = self.client.messages.create(**request)
+                if self.stream_calls:
+                    # Some gateways (9router) answer a plain call with an event stream; read it as one.
+                    with self.client.messages.stream(**request) as stream:
+                        answer = stream.get_final_message()
+                else:
+                    answer = self.client.messages.create(**request)
                 if not getattr(answer, "content", None):
                     raise _Empty("Claude không trả về nội dung")
                 return answer, round((time.monotonic() - started) * 1000)
@@ -138,7 +145,8 @@ class Llm:
         content, problem = question, ""
         for _ in range(2):
             request = self._request(task, prompt, cached, content, max_tokens)
-            request |= {"tools": [tool], "tool_choice": {"type": "auto"}}
+            # "any" stops Haiku on hhtech from writing thousands of tokens around the tool call (4x slower).
+            request |= {"tools": [tool], "tool_choice": {"type": "any" if self.force_tool else "auto"}}
             # With a large brief Haiku thought until the limit and never sent the result.
             request.pop("output_config", None)
             request["thinking"] = {"type": "disabled"}
@@ -198,4 +206,5 @@ def make_llm(settings: Settings, store: Store) -> Llm:
     )
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
                 "light": settings.model_light, "editing": settings.model_editing},
-               settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort)
+               settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort,
+               stream_calls=settings.writer_stream_calls, force_tool=settings.writer_force_tool)

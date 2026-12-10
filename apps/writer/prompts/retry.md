@@ -1,1 +1,1 @@
-Câu trả lời trước không dùng được vì lỗi dưới đây. Sửa và trả lại toàn bộ kết quả.
+Câu trả lời trước không dùng được vì lỗi dưới đây. Làm lại toàn bộ kết quả, gọi công cụ một lần. Sửa đúng chỗ lỗi nêu (trường thiếu, sai kiểu, sai giá trị) và điền đủ mọi trường bắt buộc ở mọi phần tử, kể cả những phần tử không bị nêu lỗi.

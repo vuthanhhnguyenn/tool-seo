@@ -220,24 +220,7 @@ def test_refine_falls_back_to_polish_without_an_editing_model():
 def test_defaults_use_haiku_for_planning_and_editing():
     from writer.config import Settings
 
-    settings = Settings(api_key="k" * 32)
-    assert settings.model_planning == settings.model_editing == "claude-haiku-5-5"
-    assert settings.writer_cluster == 2
-    assert settings.writer_refine is True
-
-
-def test_refine_uses_the_editing_model():
-    assert Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l", "editing": "e"}).model_for("refine") == "e"
-
-
-def test_refine_falls_back_to_polish_without_an_editing_model():
-    assert Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l"}).model_for("refine") == "pol"
-
-
-def test_defaults_use_haiku_for_planning_and_editing():
-    from writer.config import Settings
-
-    settings = Settings(api_key="k" * 32)
+    settings = Settings(api_key="k" * 32, _env_file=None)
     assert settings.model_planning == settings.model_editing == "claude-haiku-5-5"
     assert settings.writer_cluster == 2
     assert settings.writer_refine is True
@@ -251,3 +234,11 @@ def test_gpt_models_get_an_effort_and_more_room_instead_of_thinking_off():
     assert request["max_tokens"] == 100 + 8000
     high = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"}, gpt_effort="high")
     assert high._request("section", prompt, [], "u", 100)["output_config"] == {"effort": "high"}
+
+
+def test_force_tool_sends_tool_choice_any(store):
+    client = FakeClient(created=[tool({"ok": True})])
+    forced = Llm(store, client, {"planning": "claude-m", "writing": "claude-m", "polish": "claude-m", "light": "claude-m"},
+                 sleep=lambda s: None, force_tool=True)
+    assert forced.json_call("outline", PROMPT, [], "dữ liệu", Answer, 500) == Answer(ok=True)
+    assert client.sent[0]["tool_choice"] == {"type": "any"}

@@ -277,3 +277,17 @@ def test_keyword_card_edits_survive_save_ai_edit_fix_and_regenerate(client, be, 
     llm.answers = [outline("Mục một")]
     assert generate(client, a["id"])[-1][1]["detail"]["outline"]["brief"]["keywordSet"] == mine
     assert "thùng carton tôi tự thêm" in llm.asked[-1][1]
+
+
+def test_a_section_level_given_as_an_h_tag_is_read_as_a_number():
+    from writer.models import OutlineSection
+
+    section = OutlineSection(heading="Màng PE là gì", level="H2", angle="a", secondary=[], target_words=100, format="doan")
+    assert section.level == 2
+    assert OutlineSection(heading="x", level="h3", angle="a", secondary=[], target_words=100, format="doan").level == 3
+
+
+def test_a_section_without_a_level_defaults_to_h2():
+    from writer.models import OutlineSection
+
+    assert OutlineSection(heading="x", angle="a", secondary=[], target_words=100, format="doan").level == 2

@@ -15,14 +15,18 @@ class Settings(BaseSettings):
     opencode_base_url: str = "https://opencode.ai/zen/go"
     # Each task uses the model that suits it (see TASK_KIND in llm.py).
     model_planning: str = "claude-haiku-5-5"
-    model_writing: str = "gpt-6-luna"
+    model_writing: str = "claude-haiku-5-5"
     model_polish: str = "claude-haiku-5-5"
     # The editing pass over the finished draft (refine).
     model_editing: str = "claude-haiku-5-5"
-    model_light: str = "deepseek-v4.1-flash"
+    model_light: str = "claude-haiku-5-5"
     writer_effort: str = "low"
     # Reasoning effort of GPT models (medium was as good as high on trials, and faster).
     writer_gpt_effort: str = "medium"
+    # Gửi mọi lượt gọi dạng stream (cần với 9router, nó trả luồng SSE kể cả khi không xin).
+    writer_stream_calls: bool = False
+    # Ép model gọi công cụ khi trả JSON (tool_choice any): nhanh hơn nhiều trên hhtech.
+    writer_force_tool: bool = True
     # Số phần của một bài được viết cùng lúc.
     writer_concurrency: int = 4
     # Số mục của một cụm viết cùng lúc; cụm sau đọc chữ các cụm trước (1 = viết lần lượt).
