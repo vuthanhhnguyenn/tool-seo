@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     writer_gpt_effort: str = "medium"
     # Số phần của một bài được viết cùng lúc.
     writer_concurrency: int = 4
-    # How many articles run at once (1 = one by one).
+    # Số mục của một cụm viết cùng lúc; cụm sau đọc chữ các cụm trước (1 = viết lần lượt).
     writer_cluster: int = 2
     # Whether the editing pass runs after drafting.
     writer_refine: bool = True
