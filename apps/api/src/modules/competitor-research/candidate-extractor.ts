@@ -696,9 +696,7 @@ export function extractKeywordCandidates(
       .split(' ')
       .filter((t) => t.length >= 2 && !GENERIC_SINGLE_WORDS.has(t)),
   );
-  const allSeedTokens = new Set(
-    seedKey.split(' ').filter((t) => t.length >= 2),
-  );
+  const allSeedTokens = new Set(seedKey.split(' ').filter((t) => t.length >= 2));
   const topicTokens = seedKey
     ? buildTopicTokens(seedKey, input.secondaryKeywords ?? [])
     : new Set<string>();

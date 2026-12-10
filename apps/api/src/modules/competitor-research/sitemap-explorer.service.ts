@@ -242,11 +242,7 @@ export function inferUrlBucket(
     ) {
       return 'blog';
     }
-    if (
-      /\/(?:collection|collections|danh-muc|category|product-category)\//.test(
-        path,
-      )
-    ) {
+    if (/\/(?:collection|collections|danh-muc|category|product-category)\//.test(path)) {
       return 'category';
     }
     if (/\/(?:product|products|san-pham|sp)\//.test(path)) {
@@ -405,10 +401,7 @@ function isJunkSubpageUrl(url: string): boolean {
     if (!path || path === '/' || path.length < 3) return true;
     if (ASSET_EXT_RE.test(path)) return true;
     if (JUNK_URL_PATH_RE.test(path)) return true;
-    if (
-      parsed.search &&
-      /[?&](?:sort|filter|order|page|paged|s|q|utm_)=/i.test(parsed.search)
-    ) {
+    if (parsed.search && /[?&](?:sort|filter|order|page|paged|s|q|utm_)=/i.test(parsed.search)) {
       return true;
     }
     return false;
@@ -634,12 +627,7 @@ export class SitemapExplorerService {
         if (res.status >= 300 && res.status < 400) {
           const loc = res.headers.get('location');
           if (!loc) {
-            return {
-              ok: false,
-              status: res.status,
-              text: '',
-              finalUrl: current,
-            };
+            return { ok: false, status: res.status, text: '', finalUrl: current };
           }
           current = new URL(loc, current).toString();
           continue;
@@ -748,11 +736,7 @@ export class SitemapExplorerService {
             .slice(0, MAX_CHILD_SITEMAPS_PER_DOMAIN);
 
           // Fetch child sitemaps with bounded concurrency
-          for (
-            let i = 0;
-            i < childUrls.length;
-            i += CHILD_SITEMAP_CONCURRENCY
-          ) {
+          for (let i = 0; i < childUrls.length; i += CHILD_SITEMAP_CONCURRENCY) {
             const batch = childUrls.slice(i, i + CHILD_SITEMAP_CONCURRENCY);
             const settled = await Promise.allSettled(
               batch.map(async (childUrl) => {
@@ -913,7 +897,9 @@ export class SitemapExplorerService {
     for (let i = 0; i < domainCandidates.length; i += DOMAIN_CONCURRENCY) {
       const batch = domainCandidates.slice(i, i + DOMAIN_CONCURRENCY);
       const batchResults = await Promise.all(
-        batch.map((cand) => this.exploreDomainWebsite(cand, run.focusKeyword)),
+        batch.map((cand) =>
+          this.exploreDomainWebsite(cand, run.focusKeyword),
+        ),
       );
       results.push(...batchResults);
       if (onProgress) {
@@ -963,7 +949,9 @@ export class SitemapExplorerService {
       urlsToCrawl.length > 0
         ? urlsToCrawl
         : serpPages
-            .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity))
+            .sort(
+              (a, b) => (a.position ?? Infinity) - (b.position ?? Infinity),
+            )
             .slice(0, MAX_COMPETITOR_URLS_PER_RUN)
             .map((p) => p.url);
 

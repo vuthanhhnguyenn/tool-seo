@@ -153,6 +153,8 @@ export class RuleManagementController {
 
   @Post('playground/stress-test')
   playgroundStressTest(@Body() body: unknown) {
-    return this.playground.stressTest(parse(RuleStressTestRequestSchema, body));
+    return this.playground.stressTest(
+      parse(RuleStressTestRequestSchema, body),
+    );
   }
 }

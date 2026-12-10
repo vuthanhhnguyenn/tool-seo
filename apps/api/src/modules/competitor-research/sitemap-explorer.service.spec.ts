@@ -20,11 +20,7 @@ describe('sitemap-explorer.service', () => {
 
     const picked = pickDirectCompetitorDomains(
       [
-        {
-          url: 'https://shopee.vn/hop-carton',
-          domain: 'shopee.vn',
-          position: 1,
-        },
+        { url: 'https://shopee.vn/hop-carton', domain: 'shopee.vn', position: 1 },
         {
           url: 'https://cartongiare.com/collections/hop-carton',
           domain: 'cartongiare.com',
@@ -107,9 +103,7 @@ describe('sitemap-explorer.service', () => {
       'https://cartongiare.com/blogs/news/kich-thuoc-hop-carton-dong-hang',
       'https://cartongiare.com/blogs/news/bang-gia-thung-carton-5-lop',
     ]);
-    expect(matched[0].relevanceScore).toBeGreaterThan(
-      matched[1].relevanceScore,
-    );
+    expect(matched[0].relevanceScore).toBeGreaterThan(matched[1].relevanceScore);
   });
 
   it('extracts internal links as fallback and selects balanced URLs to crawl', () => {
