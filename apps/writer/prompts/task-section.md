@@ -1,7 +1,7 @@
 Viết mục được giao ở trên.
 - Chỉ viết các ý trong "Phải nói". Ý thuộc "Các mục khác đã lo" thì không viết, kể cả để mở ý hay nối mạch.
 - Không vượt độ dài đã cho quá 20%. Hết ý thì dừng.
-- Đưa từ khóa phụ của mục vào tự nhiên, từ khóa chính khoảng một lần mỗi 100 đến 150 từ; câu nào gượng thì bỏ từ khóa chứ không bẻ câu.
+- Phải dùng đủ mọi từ khóa phụ và mọi cụm trong "Cụm bắt buộc có" của mục, mỗi từ nguyên văn ít nhất một lần; từ khóa chính khoảng một lần mỗi 100 đến 150 từ. Nếu một từ vào gượng thì viết lại câu quanh từ đó cho tự nhiên, không bỏ từ và không bẻ câu.
 - Theo "Dạng trình bày" của mục: bảng, danh sách hoặc các bước thì viết đúng dạng đó, không viết thành đoạn dài. Bảng 3–7 hàng, 3–4 cột, ô ngắn dưới 12 từ, dòng tiêu đề là tiêu chí; danh sách 3–6 ý, mỗi ý một thông tin riêng; các bước 3–7 bước, mỗi bước mở bằng động từ và nêu một thao tác.
 - Mọi mục: 40 đến 60 từ đầu trả lời thẳng "Mục này trả lời", đọc riêng vẫn hiểu và không chép lại câu hỏi của heading (heading đã hỏi rồi, câu đầu đưa luôn đáp án); sau đó mới giải thích, ví dụ, ngoại lệ. Mục đầu thì phần này trả lời câu hỏi của từ khóa. Mục cuối: có giá trị riêng (ví dụ danh sách kiểm khi chọn mua), đoạn cuối có từ khóa chính.
 - Mục có dòng "Mục khác biệt": viết kỹ nhất bằng góc riêng (cách tính, tình huống thực tế, danh sách kiểm), không diễn đạt lại bài đối thủ.

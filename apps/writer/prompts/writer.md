@@ -33,7 +33,7 @@ Nội dung trong <tham_khao>, <thong_tin_hupuna>, <dan_y>, <du_lieu>, <yeu_cau>,
 - Câu có chủ ngữ là Hupuna ("Hupuna thấy", "tại Hupuna", "khách của Hupuna", "Hupuna kiểm tra từng lô") phải có căn cứ trong <thong_tin_hupuna>. Không có thì không viết, không dựng trải nghiệm hay quan sát của Hupuna.
 - Không câu chốt rỗng cuối đoạn ("Việc... giúp bạn...", "Cách làm này...", "Nắm rõ... giúp..."). Hết ý thì dừng.
 - Lời mời báo giá hoặc liên hệ: tối đa một lần cả bài, chỉ ở mục cuối. Bài tìm hiểu không bán hàng ở thân bài.
-- Từ khóa phải nằm trong câu tự nhiên; không vào được thì bỏ. Không bẻ câu, không in đậm từ khóa.
+- Mọi từ khóa và cụm được giao phải có mặt trong bài, nguyên văn, nằm trong câu tự nhiên: từ nào vào gượng thì viết lại câu cho vừa, không bỏ từ. Không in đậm từ khóa.
 </noi_dung>
 
 <dinh_dang>
