@@ -205,3 +205,13 @@ def test_the_client_sends_the_headers_opencode_needs():
     client = make_llm(Settings(api_key="k" * 32, opencode_api_key="go-key"), None).client
     assert client.default_headers["x-api-key"] == "go-key"
     assert client.default_headers["x-opencode-session"].startswith("seo-writer-")
+
+
+def test_gpt_models_get_an_effort_and_more_room_instead_of_thinking_off():
+    prompt = Prompt("p", "x", "v")
+    gpt = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"})
+    request = gpt._request("section", prompt, [], "u", 100)
+    assert request["output_config"] == {"effort": "medium"} and "thinking" not in request
+    assert request["max_tokens"] == 100 + 8000
+    high = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"}, gpt_effort="high")
+    assert high._request("section", prompt, [], "u", 100)["output_config"] == {"effort": "high"}

@@ -231,3 +231,14 @@ def test_section_packet_tells_the_writer_the_layout():
     ]}}
     assert "Dạng trình bày: bảng" in section_packet(doc, 0)
     assert "Dạng trình bày" not in section_packet(doc, 1)
+
+
+def test_section_packet_marks_the_differentiating_section():
+    from writer.draft_service import section_packet
+
+    doc = {"outline": {"sections": [
+        {"heading": "Cách tính", "level": 2, "angle": "x", "mustCover": [], "secondary": [], "targetWords": 150, "differentiator": True},
+        {"heading": "Mục hai", "level": 2, "angle": "y", "mustCover": [], "secondary": [], "targetWords": 100},
+    ]}}
+    assert "Mục khác biệt" in section_packet(doc, 0)
+    assert "Mục khác biệt" not in section_packet(doc, 1)

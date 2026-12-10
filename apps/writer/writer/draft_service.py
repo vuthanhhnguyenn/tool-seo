@@ -77,6 +77,7 @@ def section_packet(doc: dict, index: int) -> str:
         f"Vị trí trong bài: {position}",
         f"Mục này trả lời: {s.get('angle') or s.get('goal', '')}",
         *([f"Dạng trình bày: {FORMATS[s['format']]}"] if s.get("format") in FORMATS else []),
+        *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),
         "Phải nói:",
         *[f"- {idea}" for idea in s.get("mustCover") or []],
         f"Từ khóa phụ của mục: {'; '.join(s.get('secondary') or []) or '(không có)'}",

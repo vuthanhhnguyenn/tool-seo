@@ -23,6 +23,8 @@ WAITS = (1, 3)
 # The models think before answering and that counts against max_tokens.
 # Claude thinks longer on the rewriting tasks, the others answer at once.
 HEADROOM_CLAUDE, HEADROOM_OTHER = 4000, 2000
+# GPT models cannot switch thinking off (they reject it with "none"): they get a reasoning effort and room for it.
+HEADROOM_GPT = 8000
 
 
 # planning: the outline; writing: drafting Vietnamese prose and copy; polish: fixing and editing that draft;
@@ -67,9 +69,9 @@ def _parse_answer(content) -> object:
 
 class Llm:
     def __init__(self, store: Store, client, models: dict[str, str], effort: str = "low", secret: str = "",
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep, gpt_effort: str = "medium"):
         self.store, self.client, self.models = store, client, models
-        self.effort, self.secret, self.sleep = effort, secret, sleep
+        self.effort, self.secret, self.sleep, self.gpt_effort = effort, secret, sleep, gpt_effort
 
     def _scrub(self, error: Exception) -> str:
         text = str(error) or type(error).__name__
@@ -89,11 +91,13 @@ class Llm:
         model = self.model_for(task)
         request = {
             "model": model,
-            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_OTHER),
+            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_GPT if model.startswith("gpt") else HEADROOM_OTHER),
             "system": system,
             "messages": [{"role": "user", "content": user}],
         }
-        if not model.startswith("claude"):
+        if model.startswith("gpt"):
+            request["output_config"] = {"effort": self.gpt_effort}
+        elif not model.startswith("claude"):
             # Left on, these models spend the whole output limit thinking and answer nothing.
             request["thinking"] = {"type": "disabled"}
         elif self.effort:
@@ -193,4 +197,4 @@ def make_llm(settings: Settings, store: Store) -> Llm:
     )
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
                 "light": settings.model_light},
-               settings.writer_effort, settings.opencode_api_key)
+               settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort)

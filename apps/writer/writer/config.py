@@ -15,10 +15,12 @@ class Settings(BaseSettings):
     opencode_base_url: str = "https://opencode.ai/zen/go"
     # Each task uses the model that suits it (see TASK_KIND in llm.py).
     model_planning: str = "claude-haiku-5-5"
-    model_writing: str = "qwen3.8-flash"
+    model_writing: str = "gpt-6-luna"
     model_polish: str = "claude-haiku-5-5"
     model_light: str = "deepseek-v4.1-flash"
     writer_effort: str = "low"
+    # Reasoning effort of GPT models (medium was as good as high on trials, and faster).
+    writer_gpt_effort: str = "medium"
     # Số phần của một bài được viết cùng lúc.
     writer_concurrency: int = 4
     database_path: str = "./data/writer.db"

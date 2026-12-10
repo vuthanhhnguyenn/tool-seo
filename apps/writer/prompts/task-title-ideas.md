@@ -1,1 +1,1 @@
-Đưa đúng 3 tiêu đề mới trong "options", theo luật tiêu đề ở trên, khác nhau về góc nhìn và khác các tiêu đề đang có.
+Đưa đúng 3 tiêu đề mới trong "options", theo luật tiêu đề ở trên, khác nhau về góc nhìn và khác các tiêu đề đang có. Mỗi tiêu đề dùng một móc thật khác nhau sau từ khóa (đối tượng cụ thể, điều bài giúp làm, câu hỏi trực tiếp).
