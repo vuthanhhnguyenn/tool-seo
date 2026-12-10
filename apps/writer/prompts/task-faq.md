@@ -1,1 +1,1 @@
-Trả lời lần lượt từng câu hỏi trên trong "answers", mỗi câu trả lời gọn trong 40 đến 60 từ, trả lời thẳng ngay câu đầu.
+Trả lời lần lượt từng câu hỏi trên trong "answers". Mỗi câu 40 đến 60 từ, câu đầu trả lời thẳng (có, không, con số, tên loại). Có số trong tài liệu thì nêu số. Không "như đã nêu ở trên", không câu chốt rỗng, không mời mua.

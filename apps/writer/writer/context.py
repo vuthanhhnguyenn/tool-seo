@@ -46,7 +46,7 @@ def request_data(article: dict, brief: dict) -> str:
     lines = [
         f"Từ khóa chính: {article['focus_keyword']}",
         f"Từ khóa phụ: {'; '.join(article['secondary']) or '(không có)'}",
-        f"Câu hỏi khách hay hỏi: {'; '.join(article['questions']) or '(không có)'}",
+        f"Gợi ý câu hỏi (tham khảo, không bắt buộc): {'; '.join(article['questions']) or '(không có)'}",
         f"Ý định tìm kiếm: {article['intent']}",
         f"Kiểu trang: {article['page_type']}",
         f"Ghi chú: {article['notes'] or '(không có)'}",

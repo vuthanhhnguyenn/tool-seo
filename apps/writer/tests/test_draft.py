@@ -220,3 +220,14 @@ def test_a_heading_written_inside_a_part_never_reaches_the_article(client, llm, 
     ]
     draft = generate(client, article)[-1][1]["detail"]["draft"]["draft"]
     assert [s["text"] for s in draft["sections"]] == ["Đoạn dẫn.", "Ý đầu.\n\nÝ sau."]
+
+
+def test_section_packet_tells_the_writer_the_layout():
+    from writer.draft_service import section_packet
+
+    doc = {"outline": {"sections": [
+        {"heading": "Các loại", "level": 2, "angle": "Có mấy loại", "mustCover": [], "secondary": [], "targetWords": 200, "format": "bang"},
+        {"heading": "Mục hai", "level": 2, "angle": "x", "mustCover": [], "secondary": [], "targetWords": 100},
+    ]}}
+    assert "Dạng trình bày: bảng" in section_packet(doc, 0)
+    assert "Dạng trình bày" not in section_packet(doc, 1)
