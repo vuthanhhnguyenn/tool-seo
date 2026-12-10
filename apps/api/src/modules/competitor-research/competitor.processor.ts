@@ -13,6 +13,7 @@ import { ComparisonService } from './comparison.service';
 import { CompetitorRepo } from './competitor.repo';
 import { DomainKeywordsService } from './domain-keywords.service';
 import { MultiAiReviewService } from './multi-ai-review.service';
+import { isCrawledPageTopicMismatch } from './page-classifier';
 import { PageClassifierService } from './page-classifier.service';
 import { PageFetcherService } from './page-fetcher.service';
 import { ReferenceOutlineService } from './reference-outline.service';
@@ -126,6 +127,7 @@ export class CompetitorProcessor extends WorkerHost {
         await this.repo.refreshDomainCrawlCounts?.(runId);
         await job.updateProgress(85);
         await this.pageClassifier.classifyRun(runId);
+        await this.pruneOffTopicDiscoveredPages(runId);
         await job.updateProgress(92);
         await this.candidateService.extractForRun(runId);
         await this.comparison.compare(runId);
@@ -166,6 +168,7 @@ export class CompetitorProcessor extends WorkerHost {
           await this.repo.setStatus(runId, 'analyzing');
           await job.updateProgress(84);
           await this.pageClassifier.classifyRun(runId);
+          await this.pruneOffTopicDiscoveredPages(runId);
           await job.updateProgress(90);
           await this.candidateService.extractForRun(runId);
           await this.comparison.compare(runId);
@@ -234,6 +237,9 @@ export class CompetitorProcessor extends WorkerHost {
             : { runId, nextJobId };
         }
 
+        if (this.sitemapExplorer) {
+          await this.repo.setStatus(runId, 'partial');
+        }
         await job.updateProgress(100);
       } else {
         const run = await this.repo.run(runId);
@@ -255,6 +261,7 @@ export class CompetitorProcessor extends WorkerHost {
         await this.repo.setStatus(runId, 'analyzing');
         await job.updateProgress(85);
         await this.pageClassifier.classifyRun(runId);
+        await this.pruneOffTopicDiscoveredPages(runId);
         await job.updateProgress(92);
         await this.candidateService.extractForRun(runId);
         await this.comparison.compare(runId);
@@ -277,6 +284,55 @@ export class CompetitorProcessor extends WorkerHost {
         await this.repo.setStatus(runId, 'failed', message);
       }
       throw error;
+    }
+  }
+
+  /** Loại bỏ các trang con từ sitemap/internal_link mà sau khi crawl đọc title/H1 có dấu xác nhận hoàn toàn lệch chủ đề. */
+  private async pruneOffTopicDiscoveredPages(runId: number): Promise<void> {
+    if (typeof this.repo.deletePagesByIds !== 'function') return;
+    const run = await this.repo.run(runId);
+    if (!run) return;
+    const seedKeyword =
+      run.researchMode === 'domain'
+        ? (run.secondaryKeywords[0] ?? '')
+        : run.focusKeyword;
+    if (!seedKeyword.trim()) return;
+
+    const [pages, sections] = await Promise.all([
+      this.repo.pages(runId),
+      this.repo.sections(runId),
+    ]);
+    const headingsByPage = new Map<number, string[]>();
+    for (const s of sections) {
+      const list = headingsByPage.get(s.pageId) ?? [];
+      list.push(s.text);
+      headingsByPage.set(s.pageId, list);
+    }
+
+    const offTopicIds: number[] = [];
+    for (const page of pages) {
+      // Never auto-delete direct SERP results; only prune discovered sitemap/internal_link false positives
+      if (page.source === 'serp' || !page.fetchedAt || page.crawlError) {
+        continue;
+      }
+      if (
+        isCrawledPageTopicMismatch({
+          seedKeyword,
+          title: page.title,
+          h1: page.h1,
+          headings: headingsByPage.get(page.id) ?? [],
+        })
+      ) {
+        offTopicIds.push(page.id);
+      }
+    }
+
+    if (offTopicIds.length > 0) {
+      await this.repo.deletePagesByIds(runId, offTopicIds);
+      await this.repo.addNote(
+        runId,
+        `Đã tự động loại ${offTopicIds.length} trang con từ sitemap lệch chủ đề sau khi đối chiếu tiêu đề tiếng Việt có dấu.`,
+      );
     }
   }
 

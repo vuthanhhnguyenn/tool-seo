@@ -51,6 +51,20 @@ describe('sitemap-explorer.service', () => {
     ]);
     expect(picked[0].serpCount).toBe(2);
     expect(picked[0].serpPosition).toBe(2);
+
+    // Must never fall back to marketplaces or electronics mega-chains even if SERP only returns them
+    const onlyMarketplaces = pickDirectCompetitorDomains(
+      [
+        { url: 'https://shopee.vn/tui-chong-soc', domain: 'shopee.vn', position: 1 },
+        {
+          url: 'https://www.dienmayxanh.com/tui-chong-soc',
+          domain: 'dienmayxanh.com',
+          position: 2,
+        },
+      ],
+      5,
+    );
+    expect(onlyMarketplaces).toEqual([]);
   });
 
   it('parses robots.txt sitemaps, sitemapindex, and urlset entries', () => {
@@ -147,6 +161,42 @@ describe('sitemap-explorer.service', () => {
     expect(toCrawl).toEqual([
       'https://vietbox.vn/hop-carton',
       'https://vietbox.vn/blogs/hop-carton-goi-hang-shopee',
+    ]);
+  });
+
+  it('rejects Vietnamese deaccent homograph false positives in sitemap slugs (hộp/hợp, giấy/giày, đồ/đỏ)', () => {
+    const entries = [
+      {
+        url: 'https://www.ketnoiads.com/43/ket-hop-giay-the-thao-voi-quan-jean',
+        lastmod: '2026-10-22',
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://www.ketnoiads.com/103/an-bi-do-co-giam-can-khong',
+        lastmod: '2026-10-22',
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://www.ketnoiads.com/san-pham/hop-giay-dung-do-an-kraft-750ml',
+        lastmod: '2026-10-22',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://www.ketnoiads.com/blog/hop-dung-com-giay-kraft-an-toan',
+        lastmod: '2026-10-22',
+        bucket: 'blog' as const,
+      },
+    ];
+
+    const matched = filterAndScoreSubpages(
+      entries,
+      'ketnoiads.com',
+      'hộp giấy đựng đồ ăn',
+      'sitemap',
+    );
+    expect(matched.map((m) => m.url)).toEqual([
+      'https://www.ketnoiads.com/san-pham/hop-giay-dung-do-an-kraft-750ml',
+      'https://www.ketnoiads.com/blog/hop-dung-com-giay-kraft-an-toan',
     ]);
   });
 });

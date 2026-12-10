@@ -92,7 +92,10 @@ export class PageClassifierService {
         contentExcerpt: page.contentExcerpt ?? null,
         schemaTypes: page.schemaTypes ?? [],
         wordCount: page.wordCount,
-        seedKeyword: run.focusKeyword,
+        seedKeyword:
+          run.researchMode === 'domain'
+            ? (run.secondaryKeywords[0] ?? '')
+            : run.focusKeyword,
       });
       results.set(page.id, classified);
       if (

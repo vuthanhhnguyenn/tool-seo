@@ -114,4 +114,37 @@ describe('classifyPageByRules', () => {
     expect(empty.kind).toBe('unknown');
     expect(empty.ambiguous).toBe(true);
   });
+
+  it('flags crawled pages whose accented Vietnamese title mismatches the seed keyword (homograph slugs)', () => {
+    const shoes = classifyPageByRules({
+      ...base,
+      seedKeyword: 'hộp giấy đựng đồ ăn',
+      url: 'https://www.ketnoiads.com/43/ket-hop-giay-the-thao-voi-quan-jean',
+      domain: 'ketnoiads.com',
+      title: 'Sự kết hợp quần jean với giày thể thao chuẩn gu theo nhiều phong cách',
+      h1: 'Sự kết hợp quần jean với giày thể thao',
+    });
+    expect(shoes.kind).toBe('irrelevant');
+
+    const pumpkin = classifyPageByRules({
+      ...base,
+      seedKeyword: 'hộp giấy đựng đồ ăn',
+      url: 'https://www.ketnoiads.com/103/an-bi-do-co-giam-can-khong',
+      domain: 'ketnoiads.com',
+      title: 'Ăn bí đỏ có giảm cân không? 5 cách nấu các ăn bí đỏ giảm cân hiệu quả',
+      h1: 'Ăn bí đỏ có giảm cân không?',
+    });
+    expect(pumpkin.kind).toBe('irrelevant');
+
+    const validBox = classifyPageByRules({
+      ...base,
+      seedKeyword: 'hộp giấy đựng đồ ăn',
+      url: 'https://baobigiay.vn/san-pham/hop-giay-dung-do-an-kraft',
+      domain: 'baobigiay.vn',
+      title: 'Hộp giấy đựng đồ ăn kraft 750ml chống thấm giá sỉ',
+      h1: 'Hộp giấy đựng đồ ăn kraft 750ml',
+      schemaTypes: ['Product'],
+    });
+    expect(validBox.kind).toBe('product');
+  });
 });
