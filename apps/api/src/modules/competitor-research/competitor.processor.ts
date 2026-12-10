@@ -237,6 +237,9 @@ export class CompetitorProcessor extends WorkerHost {
             : { runId, nextJobId };
         }
 
+        if (this.sitemapExplorer) {
+          await this.repo.setStatus(runId, 'partial');
+        }
         await job.updateProgress(100);
       } else {
         const run = await this.repo.run(runId);

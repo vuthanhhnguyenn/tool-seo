@@ -62,6 +62,18 @@ export const NON_COMPETITOR_DOMAINS = new Set([
   'bachhoaxanh.com',
   'cellphones.com.vn',
   'fptshop.com.vn',
+  'hoanghamobile.com',
+  'nguyenkim.com',
+  'mediamart.vn',
+  'phongvu.vn',
+  'gearvn.com',
+  'hacom.vn',
+  'anphatpc.com.vn',
+  'meta.vn',
+  'hasaki.vn',
+  'concung.com',
+  'fahasa.com',
+  'vatgia.com',
   'pinterest.com',
   'reddit.com',
   'linkedin.com',
@@ -256,7 +268,7 @@ export function pickDirectCompetitorDomains(
       b.serpCount - a.serpCount,
   );
   const direct = all.filter((d) => isDirectCompetitorDomain(d.domain));
-  return (direct.length > 0 ? direct : all).slice(0, maxDomains);
+  return direct.slice(0, maxDomains);
 }
 
 export function classifySitemapUrlBucket(url: string): CompetitorSitemapBucket {
@@ -988,6 +1000,12 @@ export class SitemapExplorerService {
       DEFAULT_TOP_COMPETITOR_DOMAINS,
     );
     if (domainCandidates.length === 0) {
+      if (serpPages.length > 0) {
+        await this.repo.addNote(
+          runId,
+          'SERP chỉ trả về sàn TMĐT / chuỗi bán lẻ lớn (không có website đối thủ trực tiếp). Hãy thử từ khóa cụ thể hơn (VD: thêm "đóng hàng", "xốp hơi", "giá sỉ") hoặc bấm "+ Thêm domain" để soi trực tiếp web đối thủ.',
+        );
+      }
       return { domains: [], urlsToCrawl: [] };
     }
 

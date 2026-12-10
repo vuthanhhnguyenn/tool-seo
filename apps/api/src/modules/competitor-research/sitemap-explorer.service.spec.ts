@@ -51,6 +51,20 @@ describe('sitemap-explorer.service', () => {
     ]);
     expect(picked[0].serpCount).toBe(2);
     expect(picked[0].serpPosition).toBe(2);
+
+    // Must never fall back to marketplaces or electronics mega-chains even if SERP only returns them
+    const onlyMarketplaces = pickDirectCompetitorDomains(
+      [
+        { url: 'https://shopee.vn/tui-chong-soc', domain: 'shopee.vn', position: 1 },
+        {
+          url: 'https://www.dienmayxanh.com/tui-chong-soc',
+          domain: 'dienmayxanh.com',
+          position: 2,
+        },
+      ],
+      5,
+    );
+    expect(onlyMarketplaces).toEqual([]);
   });
 
   it('parses robots.txt sitemaps, sitemapindex, and urlset entries', () => {
