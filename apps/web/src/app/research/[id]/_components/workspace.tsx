@@ -54,7 +54,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   const count = (v: View) => detail.keywords.filter((k) => inView(k, v)).length;
   const clusterName = (id: number | null) => {
     const row = clusters.find((r) => r.cluster.id === id);
-    return row ? effective(row.cluster.name) : "";
+    return row ? row.title : "";
   };
   const selectedWord = detail.keywords.find((k) => k.id === word);
   const selectedCluster = detail.clusters.find((c) => c.id === editing);
@@ -81,7 +81,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
         {clusters.map((r) => (
           <NavItem
             key={r.cluster.id}
-            label={effective(r.cluster.name)}
+            label={r.title}
             count={r.members.length}
             active={shown === r.cluster.id}
             onClick={() => go(r.cluster.id)}
@@ -116,7 +116,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
           ))}
           {clusters.map((r) => (
             <option key={r.cluster.id} value={viewToKey(r.cluster.id)}>
-              {effective(r.cluster.name)} ({r.members.length})
+              {r.title} ({r.members.length})
             </option>
           ))}
           {!places.gathered ? (
@@ -264,9 +264,9 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                 {detail.run.status === "done" && clusters.length > 0 && (
                   <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" disabled={sending} onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
                     <option value="">Chuyển sang cụm…</option>
-                    {clusters.map(({ cluster: c }) => (
+                    {clusters.map(({ cluster: c, title }) => (
                       <option key={c.id} value={c.id}>
-                        {effective(c.name)}
+                        {title}
                       </option>
                     ))}
                   </select>
@@ -317,7 +317,8 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
   return (
     <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="text-base font-semibold break-words">{effective(c.name)}</h2>
+        <h2 className="text-base font-semibold break-words">{row.title}</h2>
+        {row.topic !== row.title && <p className="text-sm text-muted break-words">Chủ đề: {row.topic}</p>}
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
           <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
@@ -336,7 +337,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
               <option value="">Gộp vào…</option>
               {others.map((r) => (
                 <option key={r.cluster.id} value={r.cluster.id}>
-                  {effective(r.cluster.name)}
+                  {r.title}
                 </option>
               ))}
             </select>

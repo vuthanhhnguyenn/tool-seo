@@ -50,6 +50,17 @@ describe("clusterRows", () => {
     expect(rows.map((r) => r.cluster.id)).toEqual([2, 1]);
   });
 
+  it("titles a cluster with its head keyword, the AI topic kept apart", () => {
+    const [row] = clusterRows(detail([cluster(1, null, 2)], [keyword(1, 1), keyword(2, 1)]));
+    expect(row.title).toBe("từ 2");
+    expect(row.topic).toBe("cụm 1");
+  });
+
+  it("falls back to the topic when the head keyword is gone", () => {
+    const [row] = clusterRows(detail([cluster(1, null, 99)], [keyword(1, 1)]));
+    expect(row.title).toBe("cụm 1");
+  });
+
   it("lists the head keyword first", () => {
     const [row] = clusterRows(detail([cluster(1, null, 2)], [keyword(1, 1), keyword(2, 1)]));
     expect(row.members.map((k) => k.id)).toEqual([2, 1]);

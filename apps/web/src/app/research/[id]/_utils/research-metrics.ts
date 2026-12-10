@@ -134,7 +134,7 @@ export function computeResearchMetrics(
     const basis = vol > 0 ? vol : r.members.length;
     return {
       id: r.cluster.id,
-      name: effective(r.cluster.name),
+      name: r.title,
       keywordCount: r.members.length,
       volume: vol,
       pct: Math.min(100, Math.max(6, Math.round((basis / maxMetric) * 100))),
