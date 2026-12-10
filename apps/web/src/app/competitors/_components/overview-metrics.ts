@@ -78,7 +78,13 @@ export function isQuickWinCandidate(c: KeywordCandidateDto): boolean {
   const kw = effective(c.keyword);
   const longTail = isLongTailKeyword(kw);
   if (c.consensus?.label === "nen_viet" && longTail) return true;
-  if (c.consensus && c.consensus.score >= 75 && longTail) return true;
+  if (
+    c.consensus &&
+    c.consensus.score !== null &&
+    c.consensus.score >= 75 &&
+    longTail
+  )
+    return true;
   return false;
 }
 
