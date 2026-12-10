@@ -146,6 +146,7 @@ class Claim(Camel):
 
 class ArticleDraft(Camel):
     title: str = ""
+    h1: str = ""
     meta: str = ""
     slug: str = ""
     focus_keyword: str
@@ -286,6 +287,7 @@ class ReviewEdits(Camel):
 
 class ExportPackage(Camel):
     title: str
+    h1: str = ""
     meta: str
     slug: str
     focus_keyword: str

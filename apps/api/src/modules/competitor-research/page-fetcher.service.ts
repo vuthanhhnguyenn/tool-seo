@@ -313,6 +313,28 @@ export class PageFetcherService {
     }
   }
 
+  async crawlUrls(
+    runId: number,
+    urls: string[],
+    onProgress?: (completed: number, total: number) => void | Promise<void>,
+  ): Promise<CrawlResult[]> {
+    const list = urls.slice(0, MAX_SELECTED_URLS);
+    if (list.length === 0) return [];
+    const results: CrawlResult[] = [];
+    for (let start = 0; start < list.length; start += CRAWL_CONCURRENT) {
+      const batch = list.slice(start, start + CRAWL_CONCURRENT);
+      const batchResults = await Promise.all(
+        batch.map((url) => this.crawlOne(runId, url)),
+      );
+      results.push(...batchResults);
+      await onProgress?.(
+        Math.min(start + batch.length, list.length),
+        list.length,
+      );
+    }
+    return results;
+  }
+
   async crawlRun(
     runId: number,
     onProgress?: (completed: number, total: number) => void | Promise<void>,
@@ -323,18 +345,7 @@ export class PageFetcherService {
     if (urls.length < 1) throw new Error('Chưa chọn URL đối thủ');
 
     await this.repo.setStatus(runId, 'crawling');
-    const results: CrawlResult[] = [];
-    for (let start = 0; start < urls.length; start += CRAWL_CONCURRENT) {
-      const batch = urls.slice(start, start + CRAWL_CONCURRENT);
-      const batchResults = await Promise.all(
-        batch.map((url) => this.crawlOne(runId, url)),
-      );
-      results.push(...batchResults);
-      await onProgress?.(
-        Math.min(start + batch.length, urls.length),
-        urls.length,
-      );
-    }
+    const results = await this.crawlUrls(runId, urls, onProgress);
 
     const successes = results.filter((result) => !result.crawlError).length;
     await this.repo.setStatus(

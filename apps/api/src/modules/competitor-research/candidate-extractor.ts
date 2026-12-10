@@ -743,15 +743,16 @@ export function extractKeywordCandidates(
     const isRoundup = isSupplierRoundupPage(page.title, page.h1);
 
     if (page.title) {
+      const pageTitle = page.title;
       const source: CandidateSource = page.crawlError
         ? 'serp_title'
         : 'page_title';
       addPhrase(
-        page.title,
-        { ...baseEv, source, text: page.title },
+        pageTitle,
+        { ...baseEv, source, text: pageTitle },
         { stripBrandSuffix: true, boost: 4 },
       );
-      const titleSegments = splitSegments(page.title);
+      const titleSegments = splitSegments(pageTitle);
       titleSegments.forEach((seg, idx) => {
         // In HTML <title>, the final segment after | or - is almost always the competitor site/brand name.
         if (titleSegments.length >= 2 && idx === titleSegments.length - 1) {
@@ -762,17 +763,18 @@ export function extractKeywordCandidates(
           );
           if (!sharesSeed) return;
         }
-        addPhrase(seg, { ...baseEv, source, text: page.title }, { boost: 3 });
+        addPhrase(seg, { ...baseEv, source, text: pageTitle }, { boost: 3 });
       });
     }
 
     if (page.h1) {
+      const pageH1 = page.h1;
       addPhrase(
-        page.h1,
-        { ...baseEv, source: 'page_h1', text: page.h1 },
+        pageH1,
+        { ...baseEv, source: 'page_h1', text: pageH1 },
         { stripBrandSuffix: true, boost: 5 },
       );
-      const h1Segments = splitSegments(page.h1);
+      const h1Segments = splitSegments(pageH1);
       h1Segments.forEach((seg, idx) => {
         if (h1Segments.length >= 2 && idx === h1Segments.length - 1) {
           const segKey = normalizeCandidateKey(seg);
@@ -784,7 +786,7 @@ export function extractKeywordCandidates(
         }
         addPhrase(
           seg,
-          { ...baseEv, source: 'page_h1', text: page.h1 },
+          { ...baseEv, source: 'page_h1', text: pageH1 },
           { boost: 4 },
         );
       });
@@ -861,16 +863,22 @@ export function extractKeywordCandidates(
     );
   }
 
-  // Sort by source strength & evidence breadth, then cap at MAX_CANDIDATES
+  // Sort by source strength, multi-competitor domain coverage & evidence breadth, then cap at MAX_CANDIDATES
   const sorted = [...buckets.entries()]
     .map(([normalizedKey, bucket]) => {
       const uniqueUrls = new Set(
         bucket.evidence.map((e) => e.url).filter(Boolean),
       ).size;
+      const uniqueDomains = new Set(
+        bucket.evidence.map((e) => e.domain).filter(Boolean),
+      ).size;
       const volume =
         bucket.metrics.find((m) => m.name === 'search_volume')?.value ?? -1;
       const rankScore =
-        bucket.priorityBoost * 10 + uniqueUrls * 5 + bucket.evidence.length * 2;
+        bucket.priorityBoost * 10 +
+        uniqueDomains * 8 +
+        uniqueUrls * 4 +
+        bucket.evidence.length * 2;
       return { normalizedKey, bucket, rankScore, volume };
     })
     .sort(

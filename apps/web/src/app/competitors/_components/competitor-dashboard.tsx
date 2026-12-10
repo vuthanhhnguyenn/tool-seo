@@ -39,6 +39,7 @@ import Link from "next/link";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { FromResearch } from "./from-research";
 import { AiOverviewPanel } from "./ai-overview-panel";
+import { CompetitorDomainsTree } from "./competitor-domains-tree";
 import { buildCandidatesCsv } from "./overview-metrics";
 import { SemanticKeywordsPanel } from "./semantic-keywords-panel";
 import { SendToWritingModal } from "./send-to-writing-modal";
@@ -195,6 +196,7 @@ function ErrorBanner({
 const STORAGE_KEY = "competitor_workspace_state_v1";
 const RUNNING_RUN_STATUSES = new Set([
   "serp_loading",
+  "sitemap_loading",
   "domain_loading",
   "queued",
   "crawling",
@@ -204,12 +206,14 @@ const RUNNING_RUN_STATUSES = new Set([
 export function CompetitorDashboard({ initialRunId = null, initialJobId = null }: { initialRunId?: number | null; initialJobId?: string | null }) {
   const [mode, setMode] = useState<"keyword" | "domain" | "research">("keyword");
   const [query, setQuery] = useState("");
+  const [domainFilterKeyword, setDomainFilterKeyword] = useState("");
+  const [candidateDomainFilter, setCandidateDomainFilter] = useState<string>("all");
   const [runId, setRunId] = useState<number | null>(initialRunId);
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [jobState, setJobState] = useState<{
     id: string;
     label: string;
-  } | null>(initialJobId ? { id: initialJobId, label: "Lấy SERP & phân tích đối thủ" } : null);
+  } | null>(initialJobId ? { id: initialJobId, label: "Lấy SERP & đọc sitemap đối thủ" } : null);
   const [hydratedState, setHydratedState] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -359,9 +363,16 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
       const run = await callBe(
         CompetitorRunSchema,
         "competitors/runs/direct",
-        jsonBody("POST", { query: query.trim(), mode }),
+        jsonBody("POST", {
+          query: query.trim(),
+          mode,
+          ...(mode === "domain" && domainFilterKeyword.trim()
+            ? { filterKeyword: domainFilterKeyword.trim() }
+            : {}),
+        }),
       );
       setRunId(run.id);
+      setCandidateDomainFilter("all");
       setActiveTab("overview");
 
       if (mode === "domain") {
@@ -370,14 +381,20 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           `competitors/runs/${run.id}/domain-keywords`,
           jsonBody("POST", {}),
         );
-        setJobState({ id: job.jobId, label: "Tra cứu domain (DataForSEO)" });
+        setJobState({
+          id: job.jobId,
+          label: "Đọc sitemap & phân tích domain đối thủ",
+        });
       } else {
         const serp = await callBe(
           CreateJobResponseSchema,
           `competitors/runs/${run.id}/serp`,
           jsonBody("POST", {}),
         );
-        setJobState({ id: serp.jobId, label: "Lấy SERP & phân tích đối thủ" });
+        setJobState({
+          id: serp.jobId,
+          label: "Lấy SERP & đọc sitemap đối thủ",
+        });
       }
       refresh();
     } catch (cause) {
@@ -594,7 +611,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                   }`}
                   onClick={() => setMode(value)}
                 >
-                  {value === "research" ? "Từ nghiên cứu từ khóa" : value === "keyword" ? "Từ khóa (SERP)" : "Domain (DataForSEO)"}
+                  {value === "research" ? "Từ nghiên cứu từ khóa" : value === "keyword" ? "Từ khóa (SERP + Sitemap)" : "Domain (Sitemap miễn phí)"}
                 </button>
               ))}
             </div>
@@ -603,17 +620,18 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               <FromResearch
                 onStarted={(id, jobId) => {
                   setRunId(id);
+                  setCandidateDomainFilter("all");
                   setActiveTab("overview");
                   setProblem(null);
-                  setJobState({ id: jobId, label: "Lấy SERP & phân tích đối thủ" });
+                  setJobState({ id: jobId, label: "Lấy SERP & đọc sitemap đối thủ" });
                   refresh();
                 }}
               />
             ) : (
-              <div className="flex min-w-[260px] flex-1 gap-2">
+              <div className="flex min-w-[260px] flex-1 flex-wrap gap-2">
                 <input
                   aria-label="Từ khóa hoặc domain"
-                  className={`${fieldCls} min-w-0 flex-1`}
+                  className={`${fieldCls} min-w-[200px] flex-1`}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -622,9 +640,21 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                   placeholder={
                     mode === "keyword"
                       ? "Nhập từ khóa tiếng Việt (ví dụ: hộp carton đóng hàng)..."
-                      : "Nhập domain đối thủ (ví dụ: tiephongplastic.com)..."
+                      : "Nhập domain đối thủ (ví dụ: cartongiare.com)..."
                   }
                 />
+                {mode === "domain" && (
+                  <input
+                    aria-label="Từ khóa lọc chủ đề (tùy chọn)"
+                    className={`${fieldCls} w-56`}
+                    value={domainFilterKeyword}
+                    onChange={(e) => setDomainFilterKeyword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void startResearch();
+                    }}
+                    placeholder="Lọc chủ đề (vd: hộp carton)..."
+                  />
+                )}
                 <button
                   type="button"
                   className={primaryBtn}
@@ -646,8 +676,10 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
 
           {mode === "domain" && (
             <p className="mt-2 text-xs text-muted">
-              Lưu ý chi phí: Tra cứu domain gọi DataForSEO Labs Ranked Keywords
-              (tính phí theo request, tối đa 100 từ khóa tại Google Việt Nam).
+              Miễn phí 100%: hệ thống tự đọc <code>robots.txt</code> và{" "}
+              <code>sitemap.xml</code> của domain đối thủ để lọc các trang con
+              viết về chủ đề cần soi, crawl chi tiết và trích xuất từ khóa đề
+              xuất.
             </p>
           )}
 
@@ -740,11 +772,14 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               ["overview", "Tổng quan", null],
               [
                 "competitors",
-                "Đối thủ",
+                "Đối thủ & Trang con",
                 wsData
-                  ? wsData.run.researchMode === "domain"
-                    ? wsData.domainKeywords.length
-                    : wsData.serpResults.length
+                  ? (wsData.domains?.length ?? 0) > 0
+                    ? `${wsData.domains?.length ?? 0} web · ${wsData.pages.length}`
+                    : wsData.run.researchMode === "domain" &&
+                        wsData.domainKeywords.length > 0
+                      ? wsData.domainKeywords.length
+                      : wsData.serpResults.length
                   : null,
               ],
               [
@@ -856,6 +891,19 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           ) : activeTab === "competitors" ? (
             <CompetitorsTab
               workspace={wsData}
+              candidates={candItems}
+              busy={jobState !== null}
+              onDomainAdded={(jobId, domain) => {
+                setJobState({
+                  id: jobId,
+                  label: `Đọc sitemap & crawl ${domain}`,
+                });
+                refresh();
+              }}
+              onFilterCandidatesByDomain={(dom) => {
+                setCandidateDomainFilter(dom);
+                setActiveTab("candidates");
+              }}
               onUpdated={refresh}
               onError={setProblem}
               onNotice={setNotice}
@@ -864,6 +912,8 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             <CandidatesTab
               workspace={wsData}
               candidates={candItems}
+              domainFilter={candidateDomainFilter}
+              onDomainFilterChange={setCandidateDomainFilter}
               loading={!candidates.data && !candidates.error}
               error={candidates.error}
               retry={candidates.reload}
@@ -1037,11 +1087,19 @@ function OverviewTab({
 
 function CompetitorsTab({
   workspace,
+  candidates,
+  busy,
+  onDomainAdded,
+  onFilterCandidatesByDomain,
   onUpdated,
   onError,
   onNotice,
 }: {
   workspace: CompetitorWorkspace;
+  candidates: KeywordCandidateDto[];
+  busy: boolean;
+  onDomainAdded: (jobId: string, domain: string) => void;
+  onFilterCandidatesByDomain: (domain: string) => void;
   onUpdated: () => void;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
@@ -1053,8 +1111,15 @@ function CompetitorsTab({
   });
   const [savingId, setSavingId] = useState<number | null>(null);
   const [reextracting, setReextracting] = useState(false);
+  const [viewMode, setViewMode] = useState<"tree" | "flat">("tree");
+  const hasDomains = (workspace.domains?.length ?? 0) > 0;
 
-  if (workspace.run.researchMode === "domain") {
+  // Legacy DataForSEO domain runs (before free sitemap mode)
+  if (
+    workspace.run.researchMode === "domain" &&
+    !hasDomains &&
+    workspace.domainKeywords.length > 0
+  ) {
     return (
       <section className="overflow-hidden rounded-xl border border-line bg-surface">
         <header className="border-b border-line px-5 py-4">
@@ -1155,7 +1220,50 @@ function CompetitorsTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+      {hasDomains && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex rounded-lg border border-line bg-surface p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode("tree")}
+              className={`rounded-md px-3 py-1.5 font-medium transition ${
+                viewMode === "tree"
+                  ? "bg-accent text-white"
+                  : "text-muted hover:text-text"
+              }`}
+            >
+              Cây Website &amp; Sitemap ({workspace.domains?.length ?? 0} đối thủ)
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("flat")}
+              className={`rounded-md px-3 py-1.5 font-medium transition ${
+                viewMode === "flat"
+                  ? "bg-accent text-white"
+                  : "text-muted hover:text-text"
+              }`}
+            >
+              Danh sách SERP phẳng ({workspace.serpResults.length})
+            </button>
+          </div>
+        </div>
+      )}
+
+      {hasDomains && viewMode === "tree" ? (
+        <CompetitorDomainsTree
+          workspace={workspace}
+          candidates={candidates}
+          busy={busy}
+          onDomainAdded={onDomainAdded}
+          onFilterCandidatesByDomain={onFilterCandidatesByDomain}
+          onReextract={() => void reextractCandidates()}
+          reextracting={reextracting}
+          onError={onError}
+          onNotice={onNotice}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-muted">
             <span>Loại trang:</span>
@@ -1394,6 +1502,8 @@ function CompetitorsTab({
           })}
         </div>
       )}
+        </>
+      )}
     </div>
   );
 }
@@ -1401,6 +1511,8 @@ function CompetitorsTab({
 function CandidatesTab({
   workspace,
   candidates,
+  domainFilter,
+  onDomainFilterChange,
   loading,
   error,
   retry,
@@ -1413,6 +1525,8 @@ function CandidatesTab({
 }: {
   workspace: CompetitorWorkspace;
   candidates: KeywordCandidateDto[];
+  domainFilter: string;
+  onDomainFilterChange: (domain: string) => void;
   loading: boolean;
   error: string | null;
   retry: () => void;
@@ -1426,6 +1540,7 @@ function CandidatesTab({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [subView, setSubView] = useState<"targets" | "semantic">("targets");
   const [onlyLongTail, setOnlyLongTail] = useState(false);
+  const [onlyContentGap, setOnlyContentGap] = useState(false);
   const [filterDecision, setFilterDecision] = useState<
     CandidateDecision | "all"
   >("all");
@@ -1445,8 +1560,28 @@ function CandidatesTab({
   const [importSource, setImportSource] = useState("Keyword Planner");
   const [importing, setImporting] = useState(false);
 
+  const availableDomains = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of candidates) {
+      const doms = new Set(
+        c.evidence
+          .map((e) => e.domain?.toLowerCase().replace(/^www\./, ""))
+          .filter(Boolean) as string[],
+      );
+      for (const d of doms) counts.set(d, (counts.get(d) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [candidates]);
+
+  const contentGapCount = useMemo(
+    () =>
+      candidates.filter((c) => c.hupunaCoverage && !c.hupunaCoverage.covered)
+        .length,
+    [candidates],
+  );
+
   // Xóa chọn khi đổi bộ lọc để thao tác hàng loạt chỉ tác động tập đang hiện.
-  const selectionFilterKey = `${filterDecision}|${filterLabel}|${onlyNeedsReview}|${showAll}`;
+  const selectionFilterKey = `${filterDecision}|${filterLabel}|${onlyNeedsReview}|${onlyLongTail}|${onlyContentGap}|${domainFilter}|${showAll}`;
   const [lastSelectionFilterKey, setLastSelectionFilterKey] =
     useState(selectionFilterKey);
   if (lastSelectionFilterKey !== selectionFilterKey) {
@@ -1500,6 +1635,14 @@ function CandidatesTab({
       candidates.filter((c) => {
         if (onlyLongTail && !isLongTailKeyword(effective(c.keyword)))
           return false;
+        if (onlyContentGap && c.hupunaCoverage?.covered !== false) return false;
+        if (domainFilter !== "all") {
+          const target = domainFilter.toLowerCase().replace(/^www\./, "");
+          const hasDom = c.evidence.some(
+            (e) => e.domain?.toLowerCase().replace(/^www\./, "") === target,
+          );
+          if (!hasDom) return false;
+        }
         if (filterDecision !== "all" && effective(c.decision) !== filterDecision)
           return false;
         if (filterLabel === "unreviewed" && c.consensus !== null) return false;
@@ -1513,6 +1656,8 @@ function CandidatesTab({
           return false;
         if (
           !showAll &&
+          domainFilter === "all" &&
+          !onlyContentGap &&
           filterLabel === "all" &&
           filterDecision === "all" &&
           !onlyNeedsReview &&
@@ -1527,6 +1672,8 @@ function CandidatesTab({
       filterLabel,
       onlyNeedsReview,
       onlyLongTail,
+      onlyContentGap,
+      domainFilter,
       showAll,
     ],
   );
@@ -1841,6 +1988,24 @@ function CandidatesTab({
             <option value="unreviewed">Chưa đánh giá AI</option>
           </select>
 
+          {availableDomains.length > 0 && (
+            <select
+              aria-label="Lọc theo website đối thủ"
+              className={fieldCls}
+              value={domainFilter}
+              onChange={(e) => onDomainFilterChange(e.target.value)}
+            >
+              <option value="all">
+                Mọi đối thủ ({availableDomains.length})
+              </option>
+              {availableDomains.map(([dom, cnt]) => (
+                <option key={dom} value={dom}>
+                  {dom} ({cnt})
+                </option>
+              ))}
+            </select>
+          )}
+
           <label className="flex items-center gap-2 text-xs text-text">
             <input
               type="checkbox"
@@ -1858,6 +2023,17 @@ function CandidatesTab({
             />
             Chỉ hiện Long-tail ({longTailCount})
           </label>
+
+          {contentGapCount > 0 && (
+            <label className="flex items-center gap-2 text-xs text-emerald-800">
+              <input
+                type="checkbox"
+                checked={onlyContentGap}
+                onChange={(e) => setOnlyContentGap(e.target.checked)}
+              />
+              Hupuna chưa có ({contentGapCount})
+            </label>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -2065,6 +2241,56 @@ function CandidatesTab({
                                 Long-tail
                               </span>
                             )}
+                            {(() => {
+                              const uniqueDoms = new Set(
+                                c.evidence
+                                  .map((e) =>
+                                    e.domain?.toLowerCase().replace(/^www\./, ""),
+                                  )
+                                  .filter(Boolean),
+                              ).size;
+                              const totalDoms = workspace.domains?.length ?? 0;
+                              if (uniqueDoms === 0) return null;
+                              return (
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    uniqueDoms >= 2
+                                      ? "bg-sky-50 text-sky-800"
+                                      : "bg-raised text-muted"
+                                  }`}
+                                  title="Số website đối thủ có bài/mục viết về từ khóa này"
+                                >
+                                  {totalDoms > 0
+                                    ? `${uniqueDoms}/${totalDoms} đối thủ`
+                                    : `${uniqueDoms} đối thủ`}
+                                </span>
+                              );
+                            })()}
+                            {c.hupunaCoverage &&
+                              (c.hupunaCoverage.covered ? (
+                                c.hupunaCoverage.matchedUrl ? (
+                                  <a
+                                    href={c.hupunaCoverage.matchedUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={
+                                      c.hupunaCoverage.matchedTitle ??
+                                      "Hupuna đã có bài liên quan"
+                                    }
+                                    className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 hover:underline"
+                                  >
+                                    Hupuna đã có ↗
+                                  </a>
+                                ) : (
+                                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                    Hupuna đã có
+                                  </span>
+                                )
+                              ) : (
+                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                  Cơ hội mới
+                                </span>
+                              ))}
                             {edited && (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                                 đã sửa

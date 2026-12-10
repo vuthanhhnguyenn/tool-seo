@@ -81,8 +81,9 @@ class ExportService(EditService):
         content = current_draft(self.store, article)["content"]
         draft = content["draft"]
         html, faq_html = to_html(draft, content["faq"])
+        h1 = (draft.get("h1") or "").strip() or draft["title"]
         return ExportPackage.model_validate({
-            "title": draft["title"], "meta": draft["meta"], "slug": draft["slug"],
+            "title": draft["title"], "h1": h1, "meta": draft["meta"], "slug": draft["slug"],
             "focusKeyword": draft["focusKeyword"], "secondaryKeywords": article["secondary"],
             "html": html, "faq": content["faq"], "faqHtml": faq_html, "faqSchema": faq_schema(content["faq"]),
             "images": article["images"],

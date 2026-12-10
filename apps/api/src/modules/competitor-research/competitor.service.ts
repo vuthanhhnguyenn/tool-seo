@@ -9,6 +9,7 @@ import {
   CandidateListSchema,
   CompetitorComparisonSchema,
   CompetitorDomainKeywordSchema,
+  CompetitorDomainSchema,
   CompetitorInsightDtoSchema,
   CompetitorOutlineHandoffSchema,
   CompetitorPageSchema,
@@ -119,13 +120,20 @@ export class CompetitorService {
         ? normalizeCompetitorDomain(input.query)
         : input.query;
 
+    const filterKeyword =
+      input.mode === 'domain' ? (input.filterKeyword?.trim() ?? '') : '';
+    const clusterName =
+      input.mode === 'domain' && filterKeyword
+        ? `${query} · ${filterKeyword}`
+        : query;
+
     const row = await this.repo.createRun({
       clusterId: null,
       researchMode: input.mode,
-      clusterName: query,
+      clusterName,
       intent: null,
       focusKeyword: query,
-      secondaryKeywords: [],
+      secondaryKeywords: filterKeyword ? [filterKeyword] : [],
       status: 'awaiting_selection',
       selectedUrls,
       startedBy,
@@ -142,6 +150,7 @@ export class CompetitorService {
       );
     if (
       run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
       run.status === 'domain_loading' ||
       run.status === 'crawling' ||
       run.status === 'analyzing'
@@ -159,13 +168,14 @@ export class CompetitorService {
       );
     if (
       run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
       run.status === 'domain_loading' ||
       run.status === 'crawling' ||
       run.status === 'analyzing'
     )
       throw new ConflictException('Lượt đối thủ đang được xử lý');
 
-    await this.repo.setStatus(id, 'domain_loading');
+    await this.repo.setStatus(id, 'sitemap_loading');
     return run.status;
   }
 
@@ -409,8 +419,13 @@ export class CompetitorService {
     ).length;
     const unreviewed = candidates.filter((c) => c.consensus === null).length;
 
+    const domains = ((await this.repo.domains?.(id)) ?? []).map((d) =>
+      CompetitorDomainSchema.parse(d),
+    );
+
     return CompetitorWorkspaceSchema.parse({
       run,
+      domains,
       serpResults: await this.serp(id),
       domainKeywords: await this.domainKeywords(id),
       pages,
@@ -467,14 +482,24 @@ export class CompetitorService {
         const flag = c.consensus?.needsReview ?? false;
         if (String(flag) !== query.needsReview) return false;
       }
+      if (query.domain) {
+        const target = query.domain.toLowerCase().replace(/^www\./, '');
+        const hasDomain = c.evidence.some(
+          (e) => e.domain?.toLowerCase().replace(/^www\./, '') === target,
+        );
+        if (!hasDomain) return false;
+      }
       return true;
     });
 
-    // Sort: approved/pending by consensus score desc, then evidence count desc
+    // Sort: consensus score desc, then unique competitor domains desc, then evidence count desc
     filtered.sort((a, b) => {
       const sa = a.consensus?.score ?? -1;
       const sb = b.consensus?.score ?? -1;
       if (sb !== sa) return sb - sa;
+      const da = new Set(a.evidence.map((e) => e.domain).filter(Boolean)).size;
+      const db = new Set(b.evidence.map((e) => e.domain).filter(Boolean)).size;
+      if (db !== da) return db - da;
       if (b.evidence.length !== a.evidence.length)
         return b.evidence.length - a.evidence.length;
       return a.id - b.id;
@@ -584,6 +609,7 @@ export class CompetitorService {
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
     if (
       run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
       run.status === 'domain_loading' ||
       run.status === 'crawling' ||
       run.status === 'analyzing'

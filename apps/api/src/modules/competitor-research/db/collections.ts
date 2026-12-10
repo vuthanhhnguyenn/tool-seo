@@ -2,14 +2,18 @@ import type {
   CandidateDecision,
   CandidateEvidence,
   CandidateMetric,
+  CompetitorDomainStatus,
   CompetitorInsight,
+  CompetitorPageSource,
   CompetitorPageType,
   CompetitorResearchMode,
   CompetitorRunStatus,
+  CompetitorSitemapBucket,
   Consensus,
   ContentType,
   Editable,
   FitLevel,
+  HupunaCoverage,
   Intent,
   PageKind,
   ReferenceOutlinePayload,
@@ -21,6 +25,7 @@ import type { IndexSpec } from '../../../core/db/indexes';
 
 export const COMPETITOR = {
   runs: 'competitor_runs',
+  domains: 'competitor_domains',
   domainKeywords: 'competitor_domain_keywords',
   pages: 'competitor_pages',
   pageSections: 'competitor_page_sections',
@@ -48,6 +53,22 @@ export type CompetitorRunDoc = {
   notes: string[];
   error: string | null;
   startedBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CompetitorDomainDoc = {
+  _id: number;
+  runId: number;
+  domain: string;
+  serpPosition: number | null;
+  serpUrl: string | null;
+  sitemapStatus: CompetitorDomainStatus;
+  sitemapUrl: string | null;
+  totalSitemapUrls: number;
+  matchedSubpageCount: number;
+  crawledSubpageCount: number;
+  note: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -84,6 +105,10 @@ export type CompetitorPageDoc = {
   schemaTypes: string[] | null;
   crawlError: string | null;
   fetchedAt: string | null;
+  source?: CompetitorPageSource;
+  sitemapBucket?: CompetitorSitemapBucket | null;
+  lastmod?: string | null;
+  relevanceScore?: number | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -145,6 +170,7 @@ export type CompetitorKeywordCandidateDoc = {
   contentType: Editable<ContentType | null>;
   decision: Editable<CandidateDecision>;
   consensus: Consensus | null;
+  hupunaCoverage?: HupunaCoverage | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -215,6 +241,7 @@ export type CompetitorSemanticKeywordsDoc = {
 type Row<T extends { _id: number }> = Omit<T, '_id'> & { id: number };
 
 export type CompetitorRunRow = Row<CompetitorRunDoc>;
+export type CompetitorDomainRow = Row<CompetitorDomainDoc>;
 export type CompetitorDomainKeywordRow = Row<CompetitorDomainKeywordDoc>;
 export type CompetitorPageRow = Row<CompetitorPageDoc>;
 export type CompetitorPageSectionRow = Row<CompetitorPageSectionDoc>;
@@ -232,6 +259,12 @@ export const COMPETITOR_INDEXES: IndexSpec[] = [
   { collection: COMPETITOR.runs, key: { clusterId: 1 } },
   { collection: COMPETITOR.runs, key: { status: 1 } },
   { collection: COMPETITOR.runs, key: { createdAt: -1 } },
+  { collection: COMPETITOR.domains, key: { runId: 1 } },
+  {
+    collection: COMPETITOR.domains,
+    key: { runId: 1, domain: 1 },
+    unique: true,
+  },
   { collection: COMPETITOR.domainKeywords, key: { runId: 1 } },
   { collection: COMPETITOR.domainKeywords, key: { keyword: 1 } },
   {

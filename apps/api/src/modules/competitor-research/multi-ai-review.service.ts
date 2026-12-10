@@ -177,20 +177,29 @@ export class MultiAiReviewService {
     }
 
     const preparedBatches = batches.map((batch, batchIdx) => {
-      const payload = batch.map((c) => ({
-        candidateId: c.id,
-        keyword: effective(c.keyword),
-        intentHint: c.intentHint,
-        evidence: c.evidence.slice(0, 3).map((e) => ({
-          id: e.id,
-          source: e.source,
-          text: e.text.slice(0, 120),
-          url: e.url,
-          pageKind: e.pageKind,
-          pageIntent: e.pageIntent,
-        })),
-        metrics: c.metrics,
-      }));
+      const payload = batch.map((c) => {
+        const competitorDomains = [
+          ...new Set(c.evidence.map((e) => e.domain).filter(Boolean)),
+        ];
+        return {
+          candidateId: c.id,
+          keyword: effective(c.keyword),
+          intentHint: c.intentHint,
+          competitorDomainCount: competitorDomains.length,
+          competitorDomains: competitorDomains.slice(0, 5),
+          hupunaCovered: c.hupunaCoverage?.covered ?? null,
+          evidence: c.evidence.slice(0, 3).map((e) => ({
+            id: e.id,
+            source: e.source,
+            text: e.text.slice(0, 120),
+            url: e.url,
+            domain: e.domain,
+            pageKind: e.pageKind,
+            pageIntent: e.pageIntent,
+          })),
+          metrics: c.metrics,
+        };
+      });
       const prompt = bodyTemplate
         .replace(/\{\{catalog\}\}/g, wrapData('catalog', catalogContext))
         .replace(

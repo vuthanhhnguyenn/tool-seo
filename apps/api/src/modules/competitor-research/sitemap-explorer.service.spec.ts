@@ -1,0 +1,152 @@
+import {
+  classifySitemapUrlBucket,
+  extractInternalLinks,
+  filterAndScoreSubpages,
+  isDirectCompetitorDomain,
+  parseRobotsSitemaps,
+  parseSitemapIndex,
+  parseSitemapUrlset,
+  pickDirectCompetitorDomains,
+  selectUrlsToCrawl,
+} from './sitemap-explorer.service';
+
+describe('sitemap-explorer.service', () => {
+  it('excludes marketplaces, news, social, and Hupuna when picking direct competitors', () => {
+    expect(isDirectCompetitorDomain('cartongiare.com')).toBe(true);
+    expect(isDirectCompetitorDomain('vietbox.vn')).toBe(true);
+    expect(isDirectCompetitorDomain('shopee.vn')).toBe(false);
+    expect(isDirectCompetitorDomain('hupuna.com')).toBe(false);
+    expect(isDirectCompetitorDomain('vi.wikipedia.org')).toBe(false);
+
+    const picked = pickDirectCompetitorDomains(
+      [
+        { url: 'https://shopee.vn/hop-carton', domain: 'shopee.vn', position: 1 },
+        {
+          url: 'https://cartongiare.com/collections/hop-carton',
+          domain: 'cartongiare.com',
+          position: 2,
+        },
+        {
+          url: 'https://vietbox.vn/hop-carton',
+          domain: 'vietbox.vn',
+          position: 3,
+        },
+        {
+          url: 'https://hupuna.com/hop-carton',
+          domain: 'hupuna.com',
+          position: 4,
+        },
+        {
+          url: 'https://cartongiare.com/blogs/hop-carton-3-lop',
+          domain: 'cartongiare.com',
+          position: 5,
+        },
+      ],
+      5,
+    );
+
+    expect(picked.map((d) => d.domain)).toEqual([
+      'cartongiare.com',
+      'vietbox.vn',
+    ]);
+    expect(picked[0].serpCount).toBe(2);
+    expect(picked[0].serpPosition).toBe(2);
+  });
+
+  it('parses robots.txt sitemaps, sitemapindex, and urlset entries', () => {
+    const robots = `
+      User-agent: *
+      Disallow: /cart
+      Sitemap: https://cartongiare.com/sitemap.xml
+    `;
+    expect(parseRobotsSitemaps(robots)).toEqual([
+      'https://cartongiare.com/sitemap.xml',
+    ]);
+
+    const indexXml = `
+      <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <sitemap><loc>https://cartongiare.com/sitemap_products_1.xml</loc></sitemap>
+        <sitemap><loc>https://cartongiare.com/sitemap_blogs_1.xml</loc></sitemap>
+        <sitemap><loc>https://cartongiare.com/sitemap_collections_1.xml</loc></sitemap>
+      </sitemapindex>
+    `;
+    const children = parseSitemapIndex(indexXml);
+    expect(children).toHaveLength(3);
+    expect(classifySitemapUrlBucket(children[0])).toBe('product');
+    expect(classifySitemapUrlBucket(children[1])).toBe('blog');
+    expect(classifySitemapUrlBucket(children[2])).toBe('category');
+
+    const urlsetXml = `
+      <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <url>
+          <loc>https://cartongiare.com/blogs/news/kich-thuoc-hop-carton-dong-hang</loc>
+          <lastmod>2026-11-01</lastmod>
+        </url>
+        <url>
+          <loc>https://cartongiare.com/blogs/news/bang-gia-thung-carton-5-lop</loc>
+        </url>
+        <url>
+          <loc>https://cartongiare.com/cart</loc>
+        </url>
+      </urlset>
+    `;
+    const entries = parseSitemapUrlset(urlsetXml, 'blog');
+    expect(entries).toHaveLength(3);
+
+    const matched = filterAndScoreSubpages(
+      entries,
+      'cartongiare.com',
+      'hộp carton',
+      'sitemap',
+    );
+    expect(matched.map((m) => m.url)).toEqual([
+      'https://cartongiare.com/blogs/news/kich-thuoc-hop-carton-dong-hang',
+      'https://cartongiare.com/blogs/news/bang-gia-thung-carton-5-lop',
+    ]);
+    expect(matched[0].relevanceScore).toBeGreaterThan(matched[1].relevanceScore);
+  });
+
+  it('extracts internal links as fallback and selects balanced URLs to crawl', () => {
+    const html = `
+      <a href="/blogs/hop-carton-goi-hang-shopee">Hộp carton gói hàng Shopee</a>
+      <a href="/lien-he">Liên hệ</a>
+      <a href="https://other.vn/hop-carton">External</a>
+    `;
+    const links = extractInternalLinks(
+      html,
+      'https://vietbox.vn/hop-carton',
+      'vietbox.vn',
+    );
+    expect(links).toHaveLength(2);
+
+    const matched = filterAndScoreSubpages(
+      links,
+      'vietbox.vn',
+      'hộp carton',
+      'internal_link',
+    );
+    expect(matched).toHaveLength(1);
+    expect(matched[0].title).toBe('Hộp carton gói hàng Shopee');
+
+    const toCrawl = selectUrlsToCrawl(
+      [
+        {
+          domain: 'vietbox.vn',
+          serpPosition: 1,
+          serpUrl: 'https://vietbox.vn/hop-carton',
+          sitemapStatus: 'fallback',
+          sitemapUrl: null,
+          totalSitemapUrls: 2,
+          subpages: matched,
+          note: null,
+        },
+      ],
+      7,
+      60,
+    );
+    expect(toCrawl).toEqual([
+      'https://vietbox.vn/hop-carton',
+      'https://vietbox.vn/blogs/hop-carton-goi-hang-shopee',
+    ]);
+  });
+});

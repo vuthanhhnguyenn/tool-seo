@@ -15,6 +15,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { randomUUID } from 'node:crypto';
 import {
+  AddCompetitorDomainSchema,
   AddManualCandidatesResultSchema,
   AddManualCandidatesSchema,
   AiEditReferenceOutlineSchema,
@@ -121,10 +122,6 @@ export class CompetitorController {
 
   @Post('runs/:id/domain-keywords')
   async discoverDomainKeywords(@Param('id', ParseIntPipe) id: number) {
-    if (!this.domainKeywords.isConfigured())
-      throw new BadRequestException(
-        'Cần cấu hình DATAFORSEO_LOGIN và DATAFORSEO_PASSWORD trong apps/api/.env',
-      );
     const previousStatus = await this.service.beginDomainKeywords(id);
     const jobId = randomUUID();
     try {
@@ -141,6 +138,35 @@ export class CompetitorController {
       await this.service.restoreStatus(id, previousStatus);
       throw error;
     }
+    return { jobId } satisfies CreateJobResponse;
+  }
+
+  @Post('runs/:id/domains')
+  async addCompetitorDomain(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const run = await this.service.detail(id);
+    if (
+      run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
+      run.status === 'domain_loading' ||
+      run.status === 'crawling' ||
+      run.status === 'analyzing'
+    ) {
+      throw new ConflictException('Lượt đối thủ đang được xử lý');
+    }
+    const { domain } = parse(AddCompetitorDomainSchema, body);
+    const jobId = randomUUID();
+    await this.queue.add(
+      COMPETITOR_QUEUE,
+      { runId: id, step: 'add_domain', domain },
+      {
+        jobId,
+        ...DEFAULT_JOB_OPTIONS,
+        attempts: 1,
+      },
+    );
     return { jobId } satisfies CreateJobResponse;
   }
 

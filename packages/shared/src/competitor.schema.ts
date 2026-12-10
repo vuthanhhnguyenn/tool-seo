@@ -5,6 +5,7 @@ import { IntentSchema } from "./handoff.schema";
 export const CompetitorRunStatusSchema = z.enum([
   "queued",
   "serp_loading",
+  "sitemap_loading",
   "domain_loading",
   "awaiting_selection",
   "crawling",
@@ -37,7 +38,65 @@ export type CompetitorPageType = z.infer<typeof CompetitorPageTypeSchema>;
 export const CompetitorSectionTagSchema = z.enum(["h1", "h2", "h3"]);
 export type CompetitorSectionTag = z.infer<typeof CompetitorSectionTagSchema>;
 
-export const MAX_COMPETITOR_URLS_PER_RUN = 20;
+export const MAX_COMPETITOR_URLS_PER_RUN = 60;
+
+export const CompetitorPageSourceSchema = z.enum([
+  "serp",
+  "sitemap",
+  "internal_link",
+]);
+export type CompetitorPageSource = z.infer<typeof CompetitorPageSourceSchema>;
+
+export const CompetitorSitemapBucketSchema = z.enum([
+  "blog",
+  "product",
+  "category",
+  "page",
+  "other",
+]);
+export type CompetitorSitemapBucket = z.infer<
+  typeof CompetitorSitemapBucketSchema
+>;
+
+export const CompetitorDomainStatusSchema = z.enum([
+  "ok",
+  "fallback",
+  "empty",
+  "blocked",
+  "pending",
+]);
+export type CompetitorDomainStatus = z.infer<
+  typeof CompetitorDomainStatusSchema
+>;
+
+export const CompetitorDomainSchema = z.object({
+  id: z.number().int().positive(),
+  runId: z.number().int().positive(),
+  domain: z.string(),
+  serpPosition: z.number().int().min(1).nullable(),
+  serpUrl: z.string().nullable(),
+  sitemapStatus: CompetitorDomainStatusSchema,
+  sitemapUrl: z.string().nullable(),
+  totalSitemapUrls: z.number().int().min(0),
+  matchedSubpageCount: z.number().int().min(0),
+  crawledSubpageCount: z.number().int().min(0),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type CompetitorDomainDto = z.infer<typeof CompetitorDomainSchema>;
+
+export const AddCompetitorDomainSchema = z.object({
+  domain: z.string().trim().min(3).max(255),
+});
+export type AddCompetitorDomain = z.infer<typeof AddCompetitorDomainSchema>;
+
+export const HupunaCoverageSchema = z.object({
+  covered: z.boolean(),
+  matchedTitle: z.string().nullable(),
+  matchedUrl: z.string().nullable(),
+});
+export type HupunaCoverage = z.infer<typeof HupunaCoverageSchema>;
 
 export const CreateCompetitorRunSchema = z.object({
   clusterId: z.number().int().positive(),
@@ -51,6 +110,8 @@ export type CreateCompetitorRun = z.infer<typeof CreateCompetitorRunSchema>;
 export const CreateDirectCompetitorRunSchema = z.object({
   query: z.string().trim().min(1).max(500),
   mode: z.enum(["keyword", "domain"]),
+  /** Optional topic/keyword filter when running in `domain` (free sitemap) mode. */
+  filterKeyword: z.string().trim().max(200).optional(),
 });
 export type CreateDirectCompetitorRun = z.infer<
   typeof CreateDirectCompetitorRunSchema
@@ -177,6 +238,10 @@ export const CompetitorPageSchema = z.object({
   wordCount: z.number().int().min(0).nullable(),
   crawlError: z.string().nullable(),
   fetchedAt: z.string().nullable(),
+  source: CompetitorPageSourceSchema.optional(),
+  sitemapBucket: CompetitorSitemapBucketSchema.nullable().optional(),
+  lastmod: z.string().nullable().optional(),
+  relevanceScore: z.number().min(0).max(100).nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -469,6 +534,7 @@ export const KeywordCandidateSchema = z.object({
   contentType: editableOf(ContentTypeSchema.nullable()),
   decision: editableOf(CandidateDecisionSchema),
   consensus: ConsensusSchema.nullable(),
+  hupunaCoverage: HupunaCoverageSchema.nullable().optional(),
   reviews: z.array(CandidateReviewSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -479,6 +545,7 @@ export const CandidateListQuerySchema = z.object({
   decision: CandidateDecisionSchema.optional(),
   label: z.enum(["nen_viet", "can_nhac", "loai", "unreviewed"]).optional(),
   needsReview: z.enum(["true", "false"]).optional(),
+  domain: z.string().trim().max(255).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -607,6 +674,7 @@ export const ReviewStartedSchema = z.object({
 
 export const CompetitorWorkspaceSchema = z.object({
   run: CompetitorRunSchema,
+  domains: z.array(CompetitorDomainSchema).optional(),
   serpResults: z.array(SerpDiscoveryItemSchema),
   domainKeywords: z.array(CompetitorDomainKeywordSchema),
   pages: z.array(CompetitorPageSchema),
