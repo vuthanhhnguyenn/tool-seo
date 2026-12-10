@@ -91,6 +91,18 @@ const cases: [string, ArticleCheckInput, boolean][] = [
   ['WR-24', input({ text: 'Giá: [CẦN BỔ SUNG: giá].' }), true],
   ['WR-32', input(), false],
   ['WR-32', input({ text: 'Thông số. Màng dày 0,5 mm.' }), true],
+  ['WR-66', input({ text: body(40) }), false],
+  ['WR-66', input({ text: 'Màng dày.' }), true],
+  ['WR-67', input({ text: 'Màng PE giúp hàng ổn định khi chở.' }), false],
+  [
+    'WR-67',
+    input({
+      text: body(30) + '\n\nĐiều này giúp hàng ổn định.',
+    }),
+    true,
+  ],
+  ['WR-68', input({ text: `${body(60)} dày 20 micron.` }), false],
+  ['WR-68', input({ text: body(60) }), true],
   ['WR-63', input(), false],
   [
     'WR-63',
@@ -224,5 +236,20 @@ describe('structure rules', () => {
       terms: [['sóng B']],
     });
     expect(r.map((f) => f.message)).toContain('"sóng B" lặp quá 4 lần cả bài');
+  });
+});
+
+describe('answer, opener and vague-paragraph edges (WR-66, WR-67, WR-68)', () => {
+  it('WR-66 skips a section that holds a table and flags a run-up that is too long', async () => {
+    const table = 'Các loại màng:\n\n| Loại | Dày |\n|---|---|\n| Tay | 15 |';
+    expect(await findings('WR-66', input({ text: table }))).toHaveLength(0);
+    expect(await findings('WR-66', input({ text: body(120) }))).toHaveLength(1);
+  });
+
+  it('WR-68 accepts an example in place of a number and ignores short paragraphs', async () => {
+    expect(
+      await findings('WR-68', input({ text: `${body(60)} ví dụ pallet.` })),
+    ).toHaveLength(0);
+    expect(await findings('WR-68', input({ text: body(20) }))).toHaveLength(0);
   });
 });

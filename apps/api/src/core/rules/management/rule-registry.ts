@@ -315,6 +315,11 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Chỉ cảnh báo: hai mục có ý "phải nói" trùng nhau thì bài sẽ lặp; mỗi ý chỉ để ở một mục.',
   },
+  'OL-26': {
+    title: 'Meta không dùng câu sáo',
+    description:
+      'Chỉ cảnh báo: meta dùng "khám phá ngay", "tìm hiểu thêm", "click ngay", "xem ngay"... thay cho thông tin cụ thể.',
+  },
   'OL-24': {
     title: 'Từ khóa dài đầu bộ nên được giao cho mục',
     description:
@@ -545,6 +550,21 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'Độ phủ cụm liên quan',
     description:
       'Mục chứa dưới một nửa số cụm liên quan được giao sẽ được nhắc; cả bài báo dòng "Đã có N/M cụm liên quan".',
+  },
+  'WR-66': {
+    title: 'Mục mở bằng đoạn trả lời ngắn',
+    description:
+      'Chỉ cảnh báo: đoạn đầu của mục (không phải bảng, danh sách) dài ngoài 25–90 từ thì không còn là câu trả lời thẳng.',
+  },
+  'WR-67': {
+    title: 'Đoạn đọc riêng vẫn hiểu',
+    description:
+      'Chỉ cảnh báo: đoạn mở bằng "Nó", "Điều này", "Loại này", "Cách này", "Việc này" thì phải gọi lại vật bằng tên.',
+  },
+  'WR-68': {
+    title: 'Không đoạn bọc gió',
+    description:
+      'Chỉ cảnh báo: đoạn từ 45 từ mà không có số, tên riêng, viết tắt hay ví dụ nào là nói chung chung.',
   },
   'WR-65': {
     title: 'Mật độ từ khóa chính 0,5–1,5%',

@@ -55,6 +55,9 @@ describe('rule registry (spec §7)', () => {
       'WR-63',
       'WR-64',
       'WR-65',
+      'WR-66',
+      'WR-67',
+      'WR-68',
       'OL-23',
       'OL-24',
     ])

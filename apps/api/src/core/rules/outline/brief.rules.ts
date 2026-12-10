@@ -56,7 +56,23 @@ function overlaps(a: string, b: string): boolean {
   return shared >= 3 && shared >= Math.min(x.size, y.size) / 2;
 }
 
+/** Calls to action that fill a meta without telling the reader anything. */
+const META_CLICHES = [
+  'khám phá ngay',
+  'tìm hiểu thêm',
+  'click ngay',
+  'xem ngay',
+  'đọc ngay',
+  'bấm vào đây',
+];
+
 export const briefRules: Rule<OutlineCheckInput>[] = [
+  rule('OL-26', 'W', ({ outline }) =>
+    META_CLICHES.filter((p) => containsPhrase(outline.meta, p)).map((p) => ({
+      quote: outline.meta,
+      message: `Meta dùng câu sáo "${p}"`,
+    })),
+  ),
   rule('OL-02', 'W', ({ outline }, cfg) =>
     outline.titles.flatMap((t) => {
       const out: Out[] = [];

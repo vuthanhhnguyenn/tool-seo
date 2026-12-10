@@ -147,6 +147,9 @@ describe('the v2 rule tiers (spec §7)', () => {
     ['WR-63', 'W'],
     ['WR-64', 'W'],
     ['WR-65', 'W'],
+    ['WR-66', 'W'],
+    ['WR-67', 'W'],
+    ['WR-68', 'W'],
     ['G-11', 'W'],
     ['G-19', 'W'],
   ];
@@ -181,6 +184,7 @@ describe('the v2 rule tiers (spec §7)', () => {
     ['OL-23', 'W'],
     ['OL-24', 'W'],
     ['OL-25', 'W'],
+    ['OL-26', 'W'],
     ['G-14', 'W'],
   ];
   it.each(OUTLINE_LEVELS)('%s defaults to %s', (id, level) =>
@@ -216,6 +220,12 @@ describe('brief rules', () => {
     ['OL-08', brief({}, section({ differentiator: false })), true],
     ['OL-10', brief(), false],
     ['OL-10', brief({}, { faq: ['Câu tự nghĩ?'] }), true],
+    ['OL-26', brief(), false],
+    [
+      'OL-26',
+      brief({}, { meta: 'Màng PE các loại, khám phá ngay để chọn đúng.' }),
+      true,
+    ],
     ['OL-25', brief(), false],
     [
       'OL-25',
