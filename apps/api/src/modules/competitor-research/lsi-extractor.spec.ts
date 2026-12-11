@@ -15,6 +15,27 @@ describe('LSI & Semantic Keywords', () => {
     );
   });
 
+  it('drops competitor brand names and generic words', () => {
+    const mk = (host: string) => ({
+      url: `https://${host}/mang-pe`,
+      title: 'Bao Bì Phú Thành - màng PE quấn pallet chống bụi',
+      h1: 'Khả năng sử dụng màng PE quấn pallet',
+      metaDescription: 'Cam kết chất lượng, màng PE quấn pallet chống bụi.',
+      contentExcerpt:
+        'Quá trình sử dụng màng PE quấn pallet chống bụi hiệu quả.',
+      headings: ['Quấn pallet chống bụi'],
+    });
+    const lsi = extractLsiFromPages('màng PE', [
+      mk('baobiphuthanh.com'),
+      mk('baobiphuthanh.vn'),
+    ]);
+    const keys = lsi.map((i) => i.normalizedKey);
+    expect(keys).not.toContain('phu thanh');
+    expect(keys).not.toContain('su dung');
+    expect(keys).not.toContain('kha nang');
+    expect(keys).toContain('quan pallet');
+  });
+
   it('extracts multi-page LSI phrases and filters boilerplate and seed keyword', () => {
     const pages = [
       {

@@ -25,6 +25,17 @@ const LlmSemanticSchema = z.object({
     )
     .min(1)
     .max(24),
+  /** AI rà từng cụm LSI do code rút: giữ hay bỏ (tên công ty, từ chung chung, lạc đề). */
+  lsiReview: z
+    .array(
+      z.object({
+        term: z.string().trim().min(1).max(120),
+        keep: z.boolean(),
+        reason: z.string().trim().max(240).optional(),
+      }),
+    )
+    .max(40)
+    .default([]),
 });
 
 @Injectable()
@@ -139,7 +150,7 @@ export class SemanticKeywordsService {
 
     const aiOut = await this.ai.call({
       task: 'competitor_semantic_keywords',
-      tier: 'lite',
+      tier: 'plan',
       promptFile: PROMPT_FILE,
       vars: {
         seed: run.focusKeyword,
@@ -149,9 +160,15 @@ export class SemanticKeywordsService {
       },
       schema: LlmSemanticSchema,
       temperature: 0.25,
-      maxOutputTokens: 1800,
+      maxOutputTokens: 3000,
     });
 
+    const dropped = new Set(
+      (aiOut.lsiReview ?? [])
+        .filter((r) => !r.keep)
+        .map((r) => normalizeLsiKey(r.term)),
+    );
+    const keptLsi = lsiItems.filter((i) => !dropped.has(i.normalizedKey));
     const totalPages = lsiItems[0]?.totalPages ?? 0;
     const seen = new Set<string>([
       normalizeLsiKey(run.focusKeyword),
@@ -183,7 +200,7 @@ export class SemanticKeywordsService {
 
     const saved = await this.repo.saveSemanticKeywords({
       runId,
-      items: [...lsiItems, ...aiSemantic, ...manualItems],
+      items: [...keptLsi, ...aiSemantic, ...manualItems],
       model: 'ai-lite',
     });
     return SemanticKeywordPackSchema.parse(saved);

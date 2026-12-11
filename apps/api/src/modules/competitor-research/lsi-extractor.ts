@@ -94,6 +94,85 @@ const STOPWORDS = new Set([
   'dat',
 ]);
 
+/** Từ chung chung: một cụm chỉ gồm các từ này (hoặc có một từ là tên công ty) thì không đáng làm từ khóa. */
+const GENERIC_TOKENS = new Set([
+  'su',
+  'dung',
+  'kha',
+  'nang',
+  'qua',
+  'trinh',
+  'hieu',
+  'yeu',
+  'cau',
+  'dac',
+  'diem',
+  'thiet',
+  'ke',
+  'moi',
+  'truong',
+  'doanh',
+  'nghiep',
+  'chat',
+  'luong',
+  'huong',
+  'dan',
+  'ket',
+  'noi',
+  'cam',
+  'mau',
+  'dep',
+  'ty',
+  'loai',
+  'cac',
+  'nhu',
+  'cau',
+  'gia',
+  'tri',
+  'thong',
+  'tin',
+  'noi',
+  'dung',
+  'phuong',
+  'phap',
+  'van',
+  'de',
+  'viec',
+  'nguoi',
+  'thuc',
+  'hien',
+  'tot',
+  'nhat',
+  'uy',
+  'tin',
+  'gia',
+  're',
+  'chuyen',
+  'nghiep',
+  'dich',
+  'vu',
+  'giai',
+  'phap',
+  'kinh',
+  'nghiem',
+  'nhieu',
+  'lua',
+  'chon',
+  'phu',
+  'hop',
+  'tu',
+  'van',
+  'bao',
+  'bi',
+  'thanh',
+  'cong',
+  'san',
+  'xuat',
+  'nha',
+  'may',
+  'xuong',
+]);
+
 const BOILERPLATE_SUBSTRINGS = [
   'xem them',
   'lien he',
@@ -173,7 +252,11 @@ function tokenizeSentence(sentence: string): { raw: string; norm: string }[] {
     .filter((t) => t.norm.length >= 2 && !/^\d+$/.test(t.norm));
 }
 
-function isValidPhrase(norms: string[], seedNorm: string): boolean {
+function isValidPhrase(
+  norms: string[],
+  seedNorm: string,
+  brandKeys: ReadonlySet<string>,
+): boolean {
   if (norms.length < 2 || norms.length > 3) return false;
   if (STOPWORDS.has(norms[0]) || STOPWORDS.has(norms[norms.length - 1])) {
     return false;
@@ -182,9 +265,40 @@ function isValidPhrase(norms: string[], seedNorm: string): boolean {
   if (joined.length < 5 || joined.length > 60) return false;
   if (joined === seedNorm) return false;
   if (BOILERPLATE_SUBSTRINGS.some((b) => joined.includes(b))) return false;
+  // Tên công ty đối thủ (lấy từ tên miền): bỏ cả cụm
+  const seedTokens = seedNorm.split(' ');
+  if (
+    !norms.some((n) => seedTokens.includes(n)) &&
+    brandKeys.has(joined.replace(/ /g, ''))
+  ) {
+    return false;
+  }
   // Require at least 2 non-stopword tokens
   const meaningful = norms.filter((n) => !STOPWORDS.has(n));
-  return meaningful.length >= 2;
+  if (meaningful.length < 2) return false;
+  // Cụm chỉ gồm từ chung chung ("sử dụng", "khả năng"...) không mang nghĩa sản phẩm
+  return norms.some((n) => !GENERIC_TOKENS.has(n));
+}
+
+/**
+ * Mọi đoạn con liền nhau của nhãn tên miền ("baobiphuthanh" → "phuthanh", "biphu"...),
+ * để nhận ra tên công ty đối thủ mà không cần danh sách riêng.
+ */
+function brandKeysFromPages(pages: LsiSourcePage[]): Set<string> {
+  const keys = new Set<string>();
+  for (const page of pages) {
+    let host = '';
+    try {
+      host = new URL(page.url).hostname.replace(/^www\./, '');
+    } catch {
+      continue;
+    }
+    const label = normalizeLsiKey(host.split('.')[0]).replace(/ /g, '');
+    for (let i = 0; i < label.length; i++) {
+      for (let j = i + 4; j <= label.length; j++) keys.add(label.slice(i, j));
+    }
+  }
+  return keys;
 }
 
 /**
@@ -200,6 +314,7 @@ export function extractLsiFromPages(
   if (totalPages === 0) return [];
 
   const seedNorm = normalizeLsiKey(seedKeyword);
+  const brandKeys = brandKeysFromPages(pages);
   const stats = new Map<
     string,
     {
@@ -231,7 +346,7 @@ export function extractLsiFromPages(
           for (let i = 0; i <= tokens.length - n; i++) {
             const slice = tokens.slice(i, i + n);
             const norms = slice.map((t) => t.norm);
-            if (!isValidPhrase(norms, seedNorm)) continue;
+            if (!isValidPhrase(norms, seedNorm, brandKeys)) continue;
             const key = norms.join(' ');
             const display = slice.map((t) => t.raw).join(' ');
 
