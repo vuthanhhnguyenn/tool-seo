@@ -48,17 +48,18 @@ Như thanh của AIKTP: tên bài + "1.046 từ · 6 mục · Bản nháp" bên 
 - Sau đó: sapo, rồi từng mục. Mỗi mục: heading hiện đúng cỡ H2/H3 (không còn huy hiệu "H2" xanh), chữ ở textarea không viền, nền trong suốt; viền và nền nhạt chỉ hiện khi rê chuột hoặc đang gõ.
 - Rê chuột vào một mục: thanh nhỏ nổi ở góc phải trên của mục: `Viết lại mục` · `Nhờ AI sửa` · số từ. Bàn phím: thanh hiện khi mục có focus.
 - Bôi đen chữ: hiện `SelectionMenu` ngay dưới đoạn (đã có), đầu menu ghi "AI sửa đoạn đã chọn".
-- Đề xuất sửa (diff), danh sách lỗi của mục, dòng "kiểm lại thông số", chỗ `[CẦN BỔ SUNG]` vẫn nằm ngay dưới mục như bây giờ, nhưng gọn: một khung xám nhạt, mỗi lỗi một dòng.
+- Lỗi của mục không còn là từng dòng dài dưới ô. Mỗi lỗi là một tag nhỏ (mã luật, ví dụ `WR-23`) ở cuối mục, kèm gạch chân chữ liên quan trong văn bản. Rê chuột hoặc focus vào tag mới hiện lời nhắn đầy đủ cùng hai nút `AI sửa` và `Cho qua`. Chỉ lỗi chặn duyệt (mức H) hiện sẵn một dải màu đỏ mảnh. Đề xuất sửa (diff) khi AI đã đưa ra vẫn nằm dưới mục, gọn trong một khung xám nhạt. Việc này theo phản hồi của người dùng ngày 11/12: "ghi tag nhỏ thôi, hover mới thấy".
+- Gạch chân phải khớp chữ: lớp đánh dấu và ô nhập dùng chung một bộ class (font, đệm, line-height); kiểm lại ở 768 và 1280 px.
 - Đang viết (stream): mục đang viết có con trỏ nhấp nháy như bây giờ; mục chưa tới hiện chữ xám "Chờ viết".
 - FAQ ở cuối bài, cùng kiểu chữ, câu hỏi in đậm, câu trả lời ngay dưới.
 
 ### Cột điểm (phải)
 
-Theo AIKTP: đồng hồ điểm, dưới là các thanh nhóm (dùng nhóm đã có trong `ScorePanel`: onpage, từ khóa, lỗi chặn, gợi ý), dưới nữa là danh sách tiêu chí xổ ra được. Cột dính theo màn hình (`sticky`) và **không có thanh cuộn riêng**; danh sách dài thì xổ/thu theo nhóm.
+Theo AIKTP: đồng hồ điểm, dưới là các thanh nhóm (dùng nhóm đã có trong `ScorePanel`: onpage, từ khóa, lỗi chặn, gợi ý), dưới nữa là danh sách tiêu chí xổ ra được. Cột dính theo màn hình (`sticky`) và **không có thanh cuộn riêng**; danh sách dài thì xổ/thu theo nhóm. Bấm một dòng checklist hoặc một từ khóa thì cuộn tới chỗ liên quan trong bài (từ khóa đã có; checklist thêm mới).
 
 ### Mục lục (trái)
 
-Danh sách tiêu đề mục, chữ nhỏ, mỗi mục một dòng (cắt bớt bằng dấu …, tên đủ hiện khi rê chuột), chấm đỏ nếu mục có lỗi chặn, chấm cam nếu có gợi ý. Bấm để cuộn tới. Dính theo màn hình.
+Dưới 1280 px mục lục và cột điểm thu thành nút mở panel, phần bài giữ chỗ chính. Danh sách tiêu đề mục, chữ nhỏ, mỗi mục một dòng (cắt bớt bằng dấu …, tên đủ hiện khi rê chuột), chấm đỏ nếu mục có lỗi chặn, chấm cam nếu có gợi ý. Bấm để cuộn tới. Dính theo màn hình.
 
 ### Thanh bước
 
@@ -71,6 +72,9 @@ Giữ nguyên logic `articleSteps`: bước đang mở là vòng tròn rỗng c�
 - **Đầu cụm**: tên cụm, ý định, tổng lượt tìm, một câu lý do của AI (đã lưu), và đúng một nút chính `Viết bài cho cụm này`; `Sửa cụm`, `Gộp vào…`, `Nghiên cứu đối thủ` vào menu `Thêm`.
 - **Thanh thao tác hàng loạt** (lỗi trong ảnh của người dùng): dính đáy, một hàng duy nhất: `Đã chọn n` · `Giữ` · `Loại` · menu `Thêm` (chuyển sang cụm, đặt làm từ chính, bỏ chọn tất cả) · bên phải `Nghiên cứu đối thủ` · `Viết bài luôn`. Không bao giờ rớt dòng ở ≥768 px.
 - **Cột trái** (danh sách cụm): tên cụm một dòng, cắt bằng …, tên đủ khi rê chuột.
+- **Thanh thao tác hàng loạt là một dock** gắn đáy khung trang, không phủ lên hàng cuối của bảng (bảng có đệm dưới bằng chiều cao dock).
+- **Nhãn nguồn từ AI**: từ do AI đề xuất có nhãn rõ ở bảng, kèm trạng thái đã duyệt hay chưa (đã có nhãn "AI đề xuất, chưa thấy ai gõ" cho từ chưa ai gõ).
+- **Số liệu**: cột số căn phải, `tabular-nums`, để không nhảy khi cập nhật.
 
 ## Chữ trên giao diện
 

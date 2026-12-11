@@ -150,11 +150,11 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
   }),
   rule('WR-10', 'W', (_i, cfg, text) => {
     const hits = cfg.contrasts.flatMap((p) => findPhrase(text, p));
-    return hits.length > 1
+    return hits.length > 2
       ? [
           {
             quote: quoteAt(text, Math.max(...hits)),
-            message: `Cấu trúc đối lập dùng ${hits.length} lần, tối đa 1`,
+            message: `Cấu trúc đối lập dùng ${hits.length} lần, tối đa 2`,
           },
         ]
       : [];

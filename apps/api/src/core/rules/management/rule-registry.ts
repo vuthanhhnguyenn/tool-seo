@@ -377,9 +377,9 @@ const RULE_META: Record<string, { title: string; description: string }> = {
       'Không dùng — hoặc – để chêm ý phụ giữa câu; mã sản phẩm có gạch ngang vẫn được.',
   },
   'WR-10': {
-    title: 'Cấu trúc đối lập dùng tối đa 1 lần',
+    title: 'Cấu trúc đối lập dùng tối đa 2 lần',
     description:
-      '"Không chỉ… mà còn", "không phải X mà là Y" chỉ được dùng một lần trong bài.',
+      '"Không chỉ… mà còn", "không phải X mà là Y" chỉ được dùng tối đa hai lần trong bài.',
   },
   'WR-11': {
     title: 'Liệt kê đúng số ý thật',
@@ -594,6 +594,11 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'Anchor nói được trang đích là gì',
     description:
       'Chỉ cảnh báo: anchor là "tại đây", "xem thêm", "click", "bấm vào đây", "link" hoặc "ở đây".',
+  },
+  'WR-72': {
+    title: 'Đoạn mở đầu trả lời thẳng',
+    description:
+      'Chỉ cảnh báo: đoạn đầu của phần mở bài ngoài 40–80 từ thì chưa phải câu trả lời gọn cho điều người đọc vừa tìm.',
   },
   // Edit & Export
   'EX-05': {

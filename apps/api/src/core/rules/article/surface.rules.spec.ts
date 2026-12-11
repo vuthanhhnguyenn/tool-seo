@@ -90,10 +90,14 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
   ['WR-09', 'Mã PE-50 khổ 10-20 cm.', false],
   [
     'WR-10',
-    'Màng không chỉ dai mà còn trong. Nó không những rẻ mà còn bền.',
+    'Màng không chỉ dai mà còn trong. Nó không những rẻ mà còn bền. Lõi không chỉ chắc mà còn nhẹ.',
     true,
   ],
-  ['WR-10', 'Màng không chỉ dai mà còn trong.', false],
+  [
+    'WR-10',
+    'Màng không chỉ dai mà còn trong. Nó không những rẻ mà còn bền.',
+    false,
+  ],
   ['WR-14', 'Đây là loại màng tốt nhất.', true],
   ['WR-14', 'Nên mua ít nhất 3 cuộn. Màng nhất định phải kín.', false],
   ['WR-16', 'Chúng tôi giao hàng.', true],

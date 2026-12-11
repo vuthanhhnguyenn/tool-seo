@@ -51,6 +51,8 @@ const short = (s: string) => s.trim().split(/\s+/).slice(0, 20).join(' ');
 const SHINGLE = 8;
 const ANSWER_MIN = 25;
 const ANSWER_MAX = 90;
+const CAPSULE_MIN = 40;
+const CAPSULE_MAX = 80;
 const VAGUE_MIN_WORDS = 60;
 const VAGUE_OPENERS = [
   'nó',
@@ -185,6 +187,23 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
         : [];
     }),
   ),
+  // WR-72: the opening paragraph answers the search at once, in 40-80 words (answer capsule).
+  rule('WR-72', 'W', ({ draft }) => {
+    const first =
+      draft.intro
+        .split(/\n\s*\n/)
+        .map((p) => p.trim())
+        .find(Boolean) ?? '';
+    const n = words(first).length;
+    return first && (n < CAPSULE_MIN || n > CAPSULE_MAX)
+      ? [
+          {
+            quote: short(first),
+            message: `Đoạn mở đầu dài ${n} từ, nên ${CAPSULE_MIN}–${CAPSULE_MAX} từ và trả lời thẳng câu hỏi tìm kiếm`,
+          },
+        ]
+      : [];
+  }),
   // WR-67: a paragraph is readable on its own, so it never opens with "Nó", "Điều này"...
   rule('WR-67', 'W', ({ draft }) =>
     paragraphs(draft).flatMap((p) => {
@@ -211,7 +230,8 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
       const rest = sentences(p)
         .map((s) => words(s).slice(1).join(' '))
         .join(' ');
-      return /\d|\p{Lu}/u.test(rest) || /ví dụ|ví như|chẳng hạn|cụ thể là/i.test(p)
+      return /\d|\p{Lu}/u.test(rest) ||
+        /ví dụ|ví như|chẳng hạn|cụ thể là/i.test(p)
         ? []
         : [
             {

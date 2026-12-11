@@ -72,7 +72,13 @@ const findings = async (id: string, i: ArticleCheckInput) =>
     )
   ).findings;
 
+const introOf = (intro: string): ArticleCheckInput => {
+  const base = input();
+  return { ...base, draft: { ...base.draft, intro } };
+};
 const cases: [string, ArticleCheckInput, boolean][] = [
+  ['WR-72', introOf(body(60)), false],
+  ['WR-72', introOf(body(20)), true],
   ['WR-01', input(), false],
   ['WR-01', input({ extra: true }), true],
   ['WR-03', input({ text: body(6) }), false],
@@ -236,6 +242,24 @@ describe('structure rules', () => {
       terms: [['sóng B']],
     });
     expect(r.map((f) => f.message)).toContain('"sóng B" lặp quá 4 lần cả bài');
+  });
+});
+
+describe('intro answer capsule (WR-72)', () => {
+  const withIntro = (intro: string): ArticleCheckInput => {
+    const base = input();
+    return { ...base, draft: { ...base.draft, intro } };
+  };
+  it('flags an opening paragraph outside 40-80 words and passes one inside', async () => {
+    expect(await findings('WR-72', withIntro(body(20)))).toHaveLength(1);
+    expect(await findings('WR-72', withIntro(body(95)))).toHaveLength(1);
+    expect(await findings('WR-72', withIntro(body(60)))).toHaveLength(0);
+  });
+  it('judges only the first paragraph and skips an empty intro', async () => {
+    expect(
+      await findings('WR-72', withIntro(`${body(60)}\n\n${body(10)}`)),
+    ).toHaveLength(0);
+    expect(await findings('WR-72', withIntro(''))).toHaveLength(0);
   });
 });
 
