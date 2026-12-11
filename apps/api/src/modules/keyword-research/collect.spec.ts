@@ -195,6 +195,29 @@ describe('CollectService with search suggestions', () => {
     ]);
   });
 
+  it('also asks the question forms people type', async () => {
+    const { repo } = await memoryRepo();
+    const call = jest.fn().mockResolvedValue({ variants: [] });
+    const query = jest.fn(() => Promise.resolve({ google: [], ddg: [] }));
+    const service = new CollectService(
+      repo,
+      fakeCatalog(),
+      { call } as never,
+      null,
+      { query },
+    );
+    const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
+    await service.collect(run);
+    const asked = query.mock.calls.map((c) => (c as unknown as string[])[0]);
+    expect(asked).toEqual(
+      expect.arrayContaining([
+        'thùng carton là gì',
+        'thùng carton loại nào',
+        'thùng carton có tốt không',
+      ]),
+    );
+  });
+
   it('starts AI and suggestions together and gives AI only the seeds', async () => {
     const { repo } = await memoryRepo();
     let releaseSuggestions!: () => void;

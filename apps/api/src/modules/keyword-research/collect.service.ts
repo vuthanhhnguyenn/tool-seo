@@ -29,11 +29,22 @@ const answer = z.object({
   variants: z.array(z.object({ text: z.string() })),
 });
 const cfg = loadRuleConfig();
-const MAX_SUGGESTIONS = 150;
+const MAX_SUGGESTIONS = 200;
 const MAX_ADDITIONS = 25;
 /** Keyword Tool returns hundreds per seed; each kept word is judged by the AI. */
 const MAX_TOOL_IDEAS = 100;
-const SUFFIXES = ['', ' giá', ' mua', ' loại'];
+// Buying words and the question forms people type; Google fills in the rest.
+const SUFFIXES = [
+  '',
+  ' giá',
+  ' mua',
+  ' loại',
+  ' là gì',
+  ' loại nào',
+  ' có tốt không',
+  ' nên chọn',
+  ' làm sao',
+];
 const SOURCES = [
   ['google', 'Google'],
   ['ddg', 'DuckDuckGo'],
