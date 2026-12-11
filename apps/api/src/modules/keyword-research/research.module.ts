@@ -17,6 +17,7 @@ import { KEYWORD_INDEXES } from './db/collections';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
 import { GroupService } from './group.service';
+import { MapService } from './map.service';
 import { LocationService } from './location.service';
 import { SuggestClient } from '../../core/search/suggest.client';
 import { KeywordToolClient } from '../../core/search/keywordtool.client';
@@ -55,6 +56,7 @@ import { ResearchService } from './research.service';
       ) => new CollectService(r, catalog, ai, store, suggest, tool),
     },
     GroupService,
+    MapService,
     FilterService,
     LocationService,
     ResearchProcessor,

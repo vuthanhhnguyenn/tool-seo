@@ -10,6 +10,8 @@ import {
 } from '@nestjs/common';
 import {
   ClusterEditSchema,
+  MapRequestSchema,
+  PatchClusterTargetSchema,
   CreateRunSchema,
   KeywordEditSchema,
   KeywordEditsSchema,
@@ -22,6 +24,7 @@ import { CurrentUser } from '../../core/auth/current-user.decorator';
 import { parse } from '../../core/common/parse';
 import { DEFAULT_JOB_OPTIONS, RESEARCH_QUEUE } from '../../core/jobs/queues';
 import type { ResearchJob } from './research.processor';
+import { MapService } from './map.service';
 import { ResearchRepo } from './research.repo';
 import { ResearchService } from './research.service';
 
@@ -30,6 +33,7 @@ export class ResearchController {
   constructor(
     private readonly repo: ResearchRepo,
     private readonly research: ResearchService,
+    private readonly mapper: MapService,
     @InjectQueue(RESEARCH_QUEUE) private readonly queue: Queue<ResearchJob>,
   ) {}
 
@@ -87,6 +91,22 @@ export class ResearchController {
   async assign(@Param('id', ParseIntPipe) id: number) {
     await this.research.prepareAssign(id);
     return this.enqueue({ runId: id, step: 'assign' });
+  }
+
+  /** One AI pass that gives every cluster a target page; hand edits are kept unless overwrite is asked. */
+  @Post('runs/:id/map')
+  map(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.mapper.run(id, parse(MapRequestSchema, body ?? {}).overwriteEdited);
+  }
+
+  @Patch('clusters/:id/target')
+  async editTarget(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+    @CurrentUser() user: string,
+  ) {
+    await this.mapper.edit(id, parse(PatchClusterTargetSchema, body).target, user);
+    return { ok: true };
   }
 
   @Get('clusters/:id/handoff')

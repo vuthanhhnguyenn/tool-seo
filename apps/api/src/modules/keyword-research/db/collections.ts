@@ -1,5 +1,6 @@
 // Collections of keyword research. Only this module's owner edits this file.
 import type {
+  ClusterTarget,
   Editable,
   Intent,
   KeywordSource,
@@ -60,6 +61,8 @@ export type ClusterRow = {
   evidence: string[];
   ownPosition: number | null;
   flagged: boolean;
+  /** The page this cluster is written for; absent until the keyword map runs. */
+  target?: Editable<ClusterTarget> | null;
 };
 
 /** Only what the repository filters on; rows are looked up by `_id`. */
