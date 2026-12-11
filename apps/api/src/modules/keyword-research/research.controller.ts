@@ -49,6 +49,18 @@ export class ResearchController {
   @Post('runs')
   async create(@Body() body: unknown, @CurrentUser() user: string) {
     const r = parse(CreateRunSchema, body);
+    if (!r.force) {
+      const since = new Date(
+        Date.now() - 30 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const similar = await this.repo.findSimilarRun(r.seeds, r.groupId, since);
+      if (similar) {
+        return {
+          similarRunId: similar.id,
+          similarCreatedAt: similar.createdAt,
+        };
+      }
+    }
     const runId = await this.repo.createRun(
       r.seeds,
       r.groupId,
