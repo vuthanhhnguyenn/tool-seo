@@ -22,6 +22,8 @@ const doc = (...levels: [string, 2 | 3][]): OutlineDoc => ({
   chosenTitle: 0,
   brief: {
     intent: "commercial",
+    intents: ["commercial"],
+    intentLayout: "blocks",
     pageType: "blog",
     requiredIdeas: [],
     paa: [],

@@ -230,7 +230,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'OL-05': {
     title: 'Thứ tự mục theo ý định tìm kiếm',
     description:
-      'Mục H2 sắp theo intent: informational đi từ định nghĩa đến cách chọn, transactional đi từ thông số đến đặt hàng.',
+      'Mục H2 sắp theo intent: informational đi từ định nghĩa đến cách chọn, transactional đi từ thông số đến đặt hàng. Bài nhiều intent chia khối thì xét trong từng khối; trộn đều thì không xét thứ tự.',
   },
   'OL-06': {
     title: 'Mục đầu trả lời thẳng câu hỏi chính',
@@ -324,6 +324,11 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'Meta không dùng câu sáo',
     description:
       'Chỉ cảnh báo: meta dùng "khám phá ngay", "tìm hiểu thêm", "click ngay", "xem ngay"... thay cho thông tin cụ thể.',
+  },
+  'OL-27': {
+    title: 'Mục theo đúng các ý định đã chọn',
+    description:
+      'Chỉ cảnh báo, chỉ khi bài có từ hai ý định: ý định nào cũng có mục, mục không mang ý định lạ; bố cục chia khối thì khối đầu là ý định chính và các mục cùng ý định đứng liền nhau.',
   },
   'OL-24': {
     title: 'Từ khóa dài đầu bộ nên được giao cho mục',
@@ -569,12 +574,26 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-68': {
     title: 'Không đoạn bọc gió',
     description:
-      'Chỉ cảnh báo: đoạn từ 45 từ mà không có số, tên riêng, viết tắt hay ví dụ nào là nói chung chung.',
+      'Chỉ cảnh báo: đoạn từ 60 từ mà không có số, tên riêng, viết tắt hay ví dụ nào là nói chung chung.',
   },
   'WR-65': {
     title: 'Mật độ từ khóa chính 0,5–1,5%',
     description:
       'Mật độ từ khóa chính tách khỏi WR-17 thành rule riêng; chỉ gợi ý.',
+  },
+  'WR-69': {
+    title: 'Có ít nhất 3 link nội bộ',
+    description:
+      'Chỉ cảnh báo: link nội bộ còn hiệu lực (anchor vẫn nằm trong mục) ít hơn 3. Link ngoài không tính.',
+  },
+  'WR-70': {
+    title: 'Mỗi trang đích chỉ link một lần',
+    description: 'Chỉ cảnh báo: cùng một URL được link từ hai chỗ trong bài.',
+  },
+  'WR-71': {
+    title: 'Anchor nói được trang đích là gì',
+    description:
+      'Chỉ cảnh báo: anchor là "tại đây", "xem thêm", "click", "bấm vào đây", "link" hoặc "ở đây".',
   },
   // Edit & Export
   'EX-05': {

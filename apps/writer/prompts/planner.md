@@ -32,7 +32,8 @@ Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi
 - Thông số, quy cách cụ thể (khổ, độ dày, lõi, định lượng) lấy từ <tham_khao>: ghi vào mustCover của mục phù hợp.
 - Cách chọn: đúng MỘT mục, nêu tiêu chí kèm số hoặc ngưỡng. Informational và commercial đều có.
 - Commercial: thêm lỗi thường gặp khi chọn và tình huống ví dụ (ai dùng loại nào). Informational: cách dùng hoặc các bước khi hợp, không có mục giá.
-- Giá và cách đặt hàng: chỉ khi bài là transactional hoặc commercial; informational thì không.
+- Giá và cách đặt hàng: chỉ ở mục có ý định transactional hoặc commercial; bài hay khối informational thì không.
+- Bài nhiều ý định: các điều theo ý định ở trên áp theo intent của từng mục (xem <nhieu_y_dinh>).
 - Mỗi thông tin (thông số, tiêu chí, cách chọn, lõi, khổ) chỉ ở MỘT mục; mục khác cần nhắc thì không ghi vào mustCover.
 </noi_dung>
 
@@ -40,7 +41,7 @@ Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi
 - 4–8 H2 (theo "Số H2" nếu được cho đúng số), tổng targetWords bám "Độ dài cả bài". H3 chỉ khi được dùng và một H2 có ≥2 H3. Từ khóa chính ở tối đa 2 H2.
 - Heading viết kiểu câu, đọc là biết nội dung. Tránh mở bằng "Tìm hiểu về", "Tổng quan về", "Những điều cần biết", "Tất tần tật", heading mồi ("bí quyết", "bật mí") và mục kết luận chung.
 - Mục đầu trả lời thẳng câu hỏi của từ khóa. Thứ tự theo ý định: informational = định nghĩa → phân loại → cách chọn, dùng; commercial = tiêu chí → so sánh → gợi ý theo nhu cầu; transactional = thông số → quy cách đóng gói → cách đặt hàng.
-- Ý định commercial hoặc transactional: mục nói về sản phẩm xây mustCover theo đặc điểm → ưu điểm → lợi ích cho người mua (FAB). Mở bài sẽ viết riêng theo vấn đề → hậu quả → giải pháp (PAS), các mục không mở lại lối đó.
+- Ý định commercial hoặc transactional (của bài, hoặc của mục khi bài nhiều ý định): mục nói về sản phẩm xây mustCover theo đặc điểm → ưu điểm → lợi ích cho người mua (FAB). Mở bài sẽ viết riêng theo vấn đề → hậu quả → giải pháp (PAS), các mục không mở lại lối đó.
 - Mỗi mục: format là "doan" (đoạn văn, mặc định), "bang" (so sánh), "danh_sach" (3 ý song song trở lên) hoặc "cac_buoc" (thao tác theo thứ tự); angle đúng một câu cho biết mục trả lời câu hỏi gì của người đọc; mustCover 2–5 ý, mỗi ý một dòng ngắn và mang chi tiết cụ thể (số, ngưỡng, tên loại, thông số lấy từ <tham_khao> khi có), vì người viết chỉ viết các ý này (viết "Quấn tay dùng lõi phi 52, dày 15–20 micron, khổ 50 cm", không viết "Giới thiệu màng quấn tay"); ý đầu là câu trả lời ngắn cho angle; secondary là từ khóa phụ và từ khóa dài giao cho mục, mỗi từ đúng một mục; terms là cụm LSI và thực thể ngữ nghĩa giao cho mục, tối đa 8, mỗi cụm đúng một mục; targetWords > 0; needsData là thông tin mức 3 mục cần. Không hai mục trùng ý.
 - Khoảng 70% số H2 là mục chính, trả lời thẳng điều tiêu đề hứa; khoảng 30% là mục phụ (bối cảnh, so sánh, trường hợp đặc biệt). Mục phụ quá một nửa là bài loãng.
 - H3 khi dùng thì viết dạng câu hỏi người đọc thật hỏi ("Lõi phi 76 dùng cho máy nào?").
@@ -55,6 +56,16 @@ Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi
 - Từ khóa phụ và từ khóa dài chỉ giao cho mục khi đúng chủ đề và công dụng của bài. Từ nói về công dụng hay loại hàng khác (ví dụ bài về màng quấn đóng gói mà có "chống thấm", "nhà kính"), tên công ty khác, hay chỉ là heading của trang khác thì bỏ, không gán.
 - "Heading bắt buộc giữ" giữ nguyên văn, vì người dùng đã sửa.
 </muc>
+
+<nhieu_y_dinh>
+Chỉ dùng khi "Ý định tìm kiếm" có từ hai ý định (dạng "commercial + transactional. Bố cục: ..."). Bài một ý định thì bỏ qua khối này và không có trường `intent` ở mục nào.
+- Mỗi mục có trường `intent`: một trong các ý định đã cho, là ý định mục đó phục vụ. Ý định đầu là ý định chính.
+- Bố cục "chia khối theo intent": các mục cùng intent đứng liền nhau thành một khối; khối đầu là ý định chính; trong mỗi khối theo thứ tự theo ý định ở <muc> của ý định đó. Mục đầu bài vẫn trả lời thẳng từ khóa và thuộc khối đầu.
+- Bố cục "trộn đều": không ép thứ tự theo ý định, xếp theo mạch đọc hợp lý; mỗi mục gán ý định nó phục vụ nhiều nhất.
+- Mọi ý định đã cho phải có ít nhất một mục mang nó.
+- FAB, mục giá và cách đặt, lỗi thường gặp khi chọn theo intent của từng mục. Mục informational hay mục so sánh (commercial) không thành mục bán hàng và không mời mua. Bài có cả commercial và transactional thì mục giá và cách đặt nằm ở khối transactional.
+- Mục cuối theo ý định của mục cuối, đúng bước của người đọc.
+</nhieu_y_dinh>
 
 <faq>
 Chọn 3 đến 6 câu khách hay hỏi về chủ đề, viết như người thật hỏi. Câu phải mới: không trùng heading hay ý của mục nào. "Gợi ý câu hỏi" trong dữ liệu chỉ để tham khảo, được dùng, sửa hoặc bỏ. Câu trả lời sau này viết gọn 40–60 từ, trả lời thẳng, nên chọn câu đáng trả lời ngắn (số đo, có hay không, nên hay không). Không có gì đáng hỏi thì để trống.

@@ -5,6 +5,8 @@ import {
   ArticleDetailSchema,
   ArticleFactsSchema,
   DraftAiEditSchema,
+  DraftDocSchema,
+  LinkSuggestionsSchema,
   ExportPackageSchema,
   OutlineDocSchema,
   ReviewEditsSchema,
@@ -26,6 +28,25 @@ describe("writing contract", () => {
 
   it("defaults the optional inputs of a new article", () => {
     expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 })).toMatchObject({ intent: "commercial", pageType: "blog", secondaryKeywords: [] });
+  });
+
+  it("keeps one to three distinct intents and a layout for a new article", () => {
+    const base = { focusKeyword: "a", groupId: 1 };
+    const plain = ArticleCreateSchema.parse(base);
+    expect(plain.intentLayout).toBe("blocks");
+    expect(plain.intents).toBeUndefined();
+    expect(ArticleCreateSchema.parse({ ...base, intents: ["commercial", "transactional"], intentLayout: "mixed" })).toMatchObject({
+      intents: ["commercial", "transactional"], intentLayout: "mixed",
+    });
+    expect(ArticleCreateSchema.safeParse({ ...base, intents: ["commercial", "commercial"] }).success).toBe(false);
+    expect(ArticleCreateSchema.safeParse({ ...base, intents: [] }).success).toBe(false);
+    expect(ArticleCreateSchema.safeParse({ ...base, intents: ["informational", "commercial", "transactional", "navigational"] }).success).toBe(false);
+  });
+
+  it("reads an article detail saved before several intents as its one intent", () => {
+    const { intents, intentLayout, ...old } = fixture;
+    void intents; void intentLayout;
+    expect(ArticleDetailSchema.parse(old)).toMatchObject({ intents: [fixture.intent], intentLayout: "blocks" });
   });
 
   it("gives a new article the default tone and shape, within limits", () => {
@@ -50,6 +71,13 @@ describe("writing contract", () => {
       secondary: [], terms: ["sóng B"], needsData: ["giá theo cỡ"], targetWords: 200,
     });
     expect(fresh.angle).toBe("Chọn thùng nào cho đồ nặng");
+  });
+
+  it("keeps the intent of an outline section only when it has one", () => {
+    const base = { heading: "Đặt mua", level: 2, angle: "a", secondary: [], targetWords: 200 };
+    expect(OutlineSectionSchema.parse({ ...base, intent: "transactional" }).intent).toBe("transactional");
+    expect("intent" in OutlineSectionSchema.parse(base)).toBe(false);
+    expect(OutlineSectionSchema.safeParse({ ...base, intent: "mua" }).success).toBe(false);
   });
 
   it("accepts an article check without sources and fills the new context", () => {
@@ -78,6 +106,15 @@ describe("writing contract", () => {
     expect(withKeyword.keywordSet.longTail[0]).toMatchObject({ source: "paa", volume: 90 });
   });
 
+  it("reads a brief saved before several intents as its one intent", () => {
+    expect(OutlineBriefSchema.parse({ intent: "informational", pageType: "blog" })).toMatchObject({
+      intents: ["informational"], intentLayout: "blocks",
+    });
+    expect(
+      OutlineBriefSchema.parse({ intent: "commercial", intents: ["commercial", "transactional"], intentLayout: "mixed", pageType: "blog" }),
+    ).toMatchObject({ intents: ["commercial", "transactional"], intentLayout: "mixed" });
+  });
+
   it("caps the whole-article review at 12 edits", () => {
     const edit = { sectionIndex: 1, quote: "câu cũ", replacement: "câu mới", reason: "lặp ý với mục 2", kind: "lap_y" as const };
     expect(ReviewEditsSchema.safeParse({ edits: [edit] }).success).toBe(true);
@@ -95,5 +132,32 @@ describe("writing contract", () => {
       title: "T", meta: "M", slug: "t", focusKeyword: "a", secondaryKeywords: [], html: "<p>x</p>", faq: [], faqHtml: "", images: [],
     });
     expect(exported.faqSchema).toBe("");
+  });
+});
+
+describe("link suggestions", () => {
+  it("reads the writer answer", () => {
+    const got = LinkSuggestionsSchema.parse({
+      suggestions: [{ sectionIndex: 0, anchor: "hộp carton", url: "https://x.vn/a/", title: "Hộp", kind: "internal", reason: "Xem thêm loại hộp." }],
+      note: "",
+    });
+    expect(got.suggestions[0].url).toBe("https://x.vn/a/");
+    expect(LinkSuggestionsSchema.parse({ suggestions: [], note: "Không có trang để link" }).note).toBe("Không có trang để link");
+  });
+});
+
+describe("draft links", () => {
+  const draft = { title: "t", meta: "m", slug: "s", focusKeyword: "k", secondary: {}, intro: "i", sections: [{ heading: "h", level: 2, text: "x" }] };
+  it("defaults to no links so older drafts and checks still parse", () => {
+    expect(DraftDocSchema.parse({ draft, faq: [], incomplete: [] }).links).toEqual([]);
+    expect(ArticleCheckRequestSchema.parse({ draft }).links).toEqual([]);
+  });
+  it("keeps a link with its section, anchor, url and kind", () => {
+    const link = { sectionIndex: -1, anchor: "hộp carton", url: "https://x.vn/a/", kind: "internal" };
+    expect(DraftDocSchema.parse({ draft, faq: [], incomplete: [], links: [link] }).links).toEqual([link]);
+  });
+  it("rejects a link with an unknown kind", () => {
+    const bad = { sectionIndex: 0, anchor: "a", url: "u", kind: "other" };
+    expect(DraftDocSchema.safeParse({ draft, faq: [], incomplete: [], links: [bad] }).success).toBe(false);
   });
 });

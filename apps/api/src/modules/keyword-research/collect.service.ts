@@ -30,7 +30,7 @@ const answer = z.object({
 });
 const cfg = loadRuleConfig();
 const MAX_SUGGESTIONS = 150;
-const MAX_ADDITIONS = 40;
+const MAX_ADDITIONS = 25;
 /** Keyword Tool returns hundreds per seed; each kept word is judged by the AI. */
 const MAX_TOOL_IDEAS = 100;
 const SUFFIXES = ['', ' giá', ' mua', ' loại'];

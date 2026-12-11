@@ -46,10 +46,11 @@ def other_headings(doc: dict, index: int) -> set[str]:
     return {s["heading"].strip().casefold() for i, s in enumerate(doc["outline"]["sections"]) if i != index}
 
 
-def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = None) -> dict:
+def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = None, links: list[dict] | None = None) -> dict:
     """A DraftDoc; parts not written yet are empty and listed as incomplete.
 
     `head` is the current article: its title, meta and slug may have been changed by the user.
+    `links` are the links already chosen; they sit beside the text and are kept when one part is rewritten.
     """
     outline = doc["outline"]
     by_index = {p.index: p for p in parts}
@@ -78,6 +79,7 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
         },
         "faq": faq,
         "incomplete": [i for i in indexes if i not in by_index or not by_index[i].complete],
+        "links": links or [],
     }
 
 

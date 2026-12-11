@@ -8,10 +8,27 @@ import {
   sentences,
   words,
 } from '../text/normalize';
-import { fullText, paragraphs } from './article.type';
+import { fullText, liveLinks, paragraphs } from './article.type';
 import type { ArticleCheckInput } from './structure.rules';
 
 const MAX_QUOTE_WORDS = 20;
+const MIN_INTERNAL_LINKS = 3;
+
+const bare = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .trim();
+const GENERIC_ANCHORS = [
+  'tại đây',
+  'xem thêm',
+  'click',
+  'bấm vào đây',
+  'link',
+  'ở đây',
+].map(bare);
 
 /** The sentence around a character index of the NFC text, cut to 20 words. */
 function quoteAt(text: string, index: number): string {
@@ -178,10 +195,17 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
     const out: { quote?: string; message: string }[] = [];
     for (const p of paragraphs(i.draft)) {
       const ss = sentences(p);
-      if (ss.length > 4)
+      const lines = p.split(/\r?\n/).filter((l) => l.trim());
+      const list =
+        lines.length > 1 &&
+        lines.every((l) => /^\s*(?:[-*]|\d+[.)])\s/.test(l));
+      const count = list
+        ? Math.max(...lines.map((l) => sentences(l).length))
+        : ss.length;
+      if (count > 4)
         out.push({
           quote: short(p),
-          message: `Đoạn có ${ss.length} câu, tối đa 4`,
+          message: `Đoạn có ${count} câu, tối đa 4`,
         });
       for (const s of ss)
         if (words(s).length > 35)
@@ -271,6 +295,41 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
       ? [{ message: `Mật độ từ khóa ${density.toFixed(2)}%, cần 0.5–1.5%` }]
       : [];
   }),
+  rule('WR-69', 'W', (i) => {
+    const n = liveLinks(i.draft, i.links ?? []).filter(
+      (l) => l.kind === 'internal',
+    ).length;
+    return n < MIN_INTERNAL_LINKS
+      ? [
+          {
+            message: `Mới có ${n} link nội bộ, nên có ít nhất ${MIN_INTERNAL_LINKS}`,
+          },
+        ]
+      : [];
+  }),
+  rule('WR-70', 'W', (i) => {
+    const seen = new Set<string>();
+    return liveLinks(i.draft, i.links ?? []).flatMap((l) => {
+      if (!seen.has(l.url)) {
+        seen.add(l.url);
+        return [];
+      }
+      return [
+        {
+          quote: l.anchor,
+          message: `Link ${l.url} đã dùng ở chỗ khác trong bài`,
+        },
+      ];
+    });
+  }),
+  rule('WR-71', 'W', (i) =>
+    liveLinks(i.draft, i.links ?? [])
+      .filter((l) => GENERIC_ANCHORS.includes(bare(l.anchor)))
+      .map((l) => ({
+        quote: l.anchor,
+        message: `Anchor "${l.anchor}" không nói trang đích là gì, đổi thành tên trang hoặc chủ đề`,
+      })),
+  ),
   rule('G-09', 'H', (_i, cfg, text) =>
     cfg.competitors.flatMap((n) =>
       findPhrase(text, n)

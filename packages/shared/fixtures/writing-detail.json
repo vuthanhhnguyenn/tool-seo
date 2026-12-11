@@ -5,6 +5,8 @@
   "questions": ["thùng carton chuyển nhà giá bao nhiêu"],
   "groupId": 36,
   "intent": "commercial",
+  "intents": ["commercial"],
+  "intentLayout": "blocks",
   "pageType": "blog",
   "notes": "",
   "facts": "",
@@ -28,6 +30,8 @@
     "chosenTitle": 0,
     "brief": {
       "intent": "commercial",
+      "intents": ["commercial"],
+      "intentLayout": "blocks",
       "pageType": "blog",
       "requiredIdeas": [],
       "paa": ["thùng carton chuyển nhà giá bao nhiêu"],
@@ -63,7 +67,8 @@
       ]
     },
     "faq": [{ "question": "Dùng mấy lớp?", "answer": "3 lớp." }],
-    "incomplete": []
+    "incomplete": [],
+    "links": []
   },
   "draftReport": { "ruleSetVersion": "v1", "passed": true, "findings": [{ "ruleId": "WR-22", "level": "W", "quote": "Có 2 cỡ.", "message": "kiểm tra" }] },
   "draftVersionId": 2,

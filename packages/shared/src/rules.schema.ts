@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IntentSchema } from "./handoff.schema";
 
 export const LevelSchema = z.enum(["H", "B", "W"]);
 
@@ -59,6 +60,8 @@ const OutlineSectionData = z.object({
   differentiator: z.boolean().optional(),
   /** How the section is laid out; absent means plain paragraphs. */
   format: z.enum(["doan", "bang", "danh_sach", "cac_buoc"]).optional(),
+  /** The intent this section serves; only set when the article has several intents. */
+  intent: IntentSchema.optional(),
 });
 
 /** An old section carries its aim in `goal`; reading it back fills `angle` from it. */
@@ -107,13 +110,28 @@ export const KeywordSetSchema = z.object({
 });
 export type KeywordSet = z.infer<typeof KeywordSetSchema>;
 
-export const OutlineBriefSchema = z.object({
+/** How an article with several intents is laid out: one block per intent, or mixed through every section. */
+export const IntentLayoutSchema = z.enum(["blocks", "mixed"]);
+export type IntentLayout = z.infer<typeof IntentLayoutSchema>;
+export const MAX_INTENTS = 3;
+
+/** One to three different intents; the first is the main one. */
+export const IntentListSchema = z
+  .array(IntentSchema)
+  .min(1)
+  .max(MAX_INTENTS)
+  .refine((list) => new Set(list).size === list.length, { message: "Mỗi ý định tìm kiếm chỉ chọn một lần" });
+
+const OutlineBriefObject = z.object({
   intent: z.enum([
     "informational",
     "commercial",
     "transactional",
     "navigational",
   ]),
+  /** Main intent first. A brief from before several intents has none: it is `[intent]`. */
+  intents: IntentListSchema.optional(),
+  intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: z.enum(["blog", "product"]),
   requiredIdeas: z
     .array(z.object({ id: z.string(), text: z.string() }))
@@ -134,6 +152,10 @@ export const OutlineBriefSchema = z.object({
   /** Product documents picked for the article (file names, without .md). */
   references: z.array(z.string()).default([]),
 });
+export const OutlineBriefSchema = OutlineBriefObject.transform((brief) => ({
+  ...brief,
+  intents: brief.intents ?? [brief.intent],
+}));
 
 export const OutlineCheckRequestSchema = z.object({
   outline: OutlineSchema,
@@ -144,6 +166,15 @@ export const OutlineCheckRequestSchema = z.object({
   catalogText: z.string().default(""),
   useJudge: z.boolean().default(false),
 });
+
+/** A link chosen for the article, kept beside the text: sectionIndex -1 is the intro. */
+export const DraftLinkSchema = z.object({
+  sectionIndex: z.number().int().min(-1),
+  anchor: z.string().min(1),
+  url: z.string().min(1),
+  kind: z.enum(["internal", "external"]),
+});
+export type DraftLink = z.infer<typeof DraftLinkSchema>;
 
 export const ArticleCheckRequestSchema = z.object({
   draft: ArticleDraftSchema,
@@ -157,6 +188,8 @@ export const ArticleCheckRequestSchema = z.object({
   longTail: z.array(z.string()).default([]),
   voiceSample: z.string().optional(),
   competitorTexts: z.array(z.string()).default([]),
+  /** Links picked for the article; the link rules read only those whose anchor is still in its section. */
+  links: z.array(DraftLinkSchema).default([]),
   useJudge: z.boolean().default(false),
   /** Run the judge even when code rules already block (approval needs its answer). */
   forceJudge: z.boolean().default(false),

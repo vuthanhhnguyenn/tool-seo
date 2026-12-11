@@ -1,3 +1,6 @@
+export type Intent =
+  'informational' | 'commercial' | 'transactional' | 'navigational';
+
 export type OutlineSection = {
   heading: string;
   level: 2 | 3;
@@ -21,6 +24,8 @@ export type OutlineSection = {
   differentiator?: boolean;
   /** doan (paragraphs, default), bang (table), danh_sach (list) or cac_buoc (steps). */
   format?: 'doan' | 'bang' | 'danh_sach' | 'cac_buoc';
+  /** The intent this section serves; only set when the article has several (OL-27). */
+  intent?: Intent;
   /** Legacy, unread: v1 outlines and the competitor adapter still carry them. */
   goal?: string;
   sourceIds?: string[];
@@ -50,7 +55,11 @@ export type KeywordItem = {
 
 /** What step 10 is given besides the keyword set (results of steps 7-9). */
 export type OutlineBrief = {
-  intent: 'informational' | 'commercial' | 'transactional' | 'navigational';
+  intent: Intent;
+  /** All chosen intents, main first; absent or one item means just `intent` (OL-27). */
+  intents?: Intent[];
+  /** blocks: one run of sections per intent, main first; mixed: any order (OL-27). */
+  intentLayout?: 'blocks' | 'mixed';
   pageType: 'blog' | 'product';
   requiredIdeas: { id: string; text: string }[];
   paa: string[];

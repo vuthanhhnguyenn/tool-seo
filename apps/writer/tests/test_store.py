@@ -49,8 +49,20 @@ def test_columns_added_to_old_database(tmp_path):
     with s._db() as db:
         article_columns = {r["name"] for r in db.execute("PRAGMA table_info(articles)")}
         call_columns = {r["name"] for r in db.execute("PRAGMA table_info(ai_calls)")}
-    assert {"facts", "competitor_run_id"} <= article_columns
+    assert {"facts", "competitor_run_id", "intents_json", "intent_layout"} <= article_columns
     assert "duration_ms" in call_columns
+
+
+def test_an_article_made_before_intents_reads_as_its_one_intent(tmp_path):
+    path = str(tmp_path / "old.db")
+    db = sqlite3.connect(path)
+    db.executescript(OLD_SCHEMA)
+    db.execute("INSERT INTO articles (focus_keyword, group_id, intent, created_by, created_at, updated_at)"
+               " VALUES ('hộp', 1, 'informational', 'u', 'x', 'x')")
+    db.commit()
+    db.close()
+    article = Store(path).get_article(1)
+    assert (article["intents"], article["intent_layout"]) == (["informational"], "blocks")
 
 
 def test_article_versions_round_trip(tmp_path):

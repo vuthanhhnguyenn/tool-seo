@@ -1,5 +1,5 @@
 // What a basket of picked words becomes: one article with a focus word and secondary words.
-import { effective, IntentSchema, type Intent, type KeywordDto, type RunDetailDto } from "@seo/shared";
+import { effective, IntentSchema, MAX_INTENTS, type Intent, type KeywordDto, type RunDetailDto } from "@seo/shared";
 import { keywordRunId } from "@/lib/competitor-handoff";
 
 export const MAX_SECONDARY = 30;
@@ -39,26 +39,48 @@ export function planPick(detail: RunDetailDto, pickedIds: number[], focusId: num
   return { usable, dropped, focusId: focus, secondary, warnings };
 }
 
-export type WritingPrefill = { focus: string; secondary: string[]; groupId: number | null; intent: Intent | null };
+/** The intents of the clusters the words belong to, in the order the words are given (put the focus word first). */
+export function pickedIntents(detail: RunDetailDto, ids: number[]): Intent[] {
+  const byId = new Map(detail.keywords.map((k) => [k.id, k]));
+  const clusters = new Map(detail.clusters.map((c) => [c.id, c]));
+  const out: Intent[] = [];
+  for (const id of ids) {
+    const keyword = byId.get(id);
+    const clusterId = keyword ? effective(keyword.clusterId) : null;
+    const cluster = clusterId == null ? undefined : clusters.get(clusterId);
+    const intent = cluster ? effective(cluster.intent) : null;
+    if (intent && !out.includes(intent)) out.push(intent);
+  }
+  return out.slice(0, MAX_INTENTS);
+}
+
+export type WritingPrefill = { focus: string; secondary: string[]; groupId: number | null; intents: Intent[] };
 
 /** Query string for the new-article form, so it opens with the picked words filled in. */
-export function writingQuery(p: { focus: string; secondary: string[]; groupId: number; intent: Intent | null }): string {
+export function writingQuery(p: { focus: string; secondary: string[]; groupId: number; intents: Intent[] }): string {
   const q = new URLSearchParams();
   q.set("focus", p.focus);
   for (const s of p.secondary) q.append("secondary", s);
   q.set("groupId", String(p.groupId));
-  if (p.intent) q.set("intent", p.intent);
+  for (const intent of p.intents) q.append("intent", intent);
   return `?${q.toString()}`;
 }
 
 /** Reads the query back; anything missing or broken comes out empty instead of failing. */
 export function parseWritingQuery(params: URLSearchParams): WritingPrefill {
   const group = Number(params.get("groupId"));
-  const intent = IntentSchema.safeParse(params.get("intent"));
+  const intents = params
+    .getAll("intent")
+    .flatMap((raw) => {
+      const parsed = IntentSchema.safeParse(raw);
+      return parsed.success ? [parsed.data] : [];
+    })
+    .filter((intent, i, all) => all.indexOf(intent) === i)
+    .slice(0, MAX_INTENTS);
   return {
     focus: params.get("focus")?.trim() ?? "",
     secondary: params.getAll("secondary").map((s) => s.trim()).filter(Boolean),
     groupId: Number.isInteger(group) && group > 0 ? group : null,
-    intent: intent.success ? intent.data : null,
+    intents,
   };
 }

@@ -6,6 +6,7 @@ import {
   RuleReportSchema,
   type ArticleDetail,
   type DraftDoc,
+  type DraftLink,
   type FindingDto,
   type IdeaOption,
   type RuleReportDto,
@@ -17,6 +18,7 @@ import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem } from "../../../_components/ui";
 import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "../_utils/draft-stream";
 import { keywordUsage } from "../_utils/keyword-usage";
+import { isStale, textsOf } from "../_utils/links";
 import { countByPart } from "../_utils/overview";
 import { seoCheck } from "../_utils/seo-check";
 import { draftStats, writeProgress, type WriteProgress } from "../_utils/steps";
@@ -24,6 +26,7 @@ import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { Counter, LIMITS } from "./counter";
 import { DraftSection, type Highlight } from "./draft-section";
 import { Ideas } from "./ideas";
+import { LinkPanel } from "./link-panel";
 import { RulePanel } from "./rule-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SectionNav, type NavId, type NavItem } from "./section-nav";
@@ -342,6 +345,20 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
       .filter(([index, fix]) => (index === INTRO ? doc.draft.intro : (doc.draft.sections[index]?.text ?? "")) === fix.before);
     setFixes({});
     if (usable.length > 0) change(usable.reduce((next, [index, fix]) => withText(next, index, fix.text, fix.claims), doc));
+  }
+
+  /** Links sit beside the text: they are saved on their own and never touch the text boxes. */
+  async function saveLinks(links: DraftLink[]) {
+    if (!(await autosave.flush())) throw new Error("Chưa lưu được bài, hãy thử lại");
+    const current = docRef.current;
+    if (!current) return;
+    const got = await callBe(OutlineSavedSchema, `${base}/draft/links`, jsonBody("PUT", { links }));
+    const texts = textsOf(current);
+    const next = { ...current, links: links.filter((l) => !isStale(l, texts)) };
+    docRef.current = next;
+    setDoc(next);
+    setReport(got.report);
+    saved(next, got.report, got.versionId);
   }
 
   async function judge() {
@@ -684,6 +701,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
               </button>
             </section>
           )}
+          {doc && !drafting && <LinkPanel base={base} doc={doc} flush={autosave.flush} busy={stream.busy || fixStream.busy} saveLinks={saveLinks} />}
         </div>
         {workspace && doc && (
           <div className="sticky top-4 hidden max-h-[calc(100vh-2rem)] overflow-y-auto xl:block">

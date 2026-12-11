@@ -105,6 +105,14 @@ describe('CatalogService', () => {
     expect(svc.posts('bai')).toEqual([
       { title: 'Bài viết', url: 'https://x.test/bai-viet' },
     ]);
+    expect(svc.linkTargets(['bài viết'])).toEqual([
+      {
+        id: 'post:0',
+        title: 'Bài viết',
+        url: 'https://x.test/bai-viet',
+        kind: 'post',
+      },
+    ]);
   });
 
   it('snapshot survives restart', async () => {

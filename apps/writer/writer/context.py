@@ -42,12 +42,28 @@ def used_keywords(store: Store, article_id: int) -> list[dict]:
     ]
 
 
+LAYOUTS = {"blocks": "chia khối theo intent", "mixed": "trộn đều"}
+
+
+def intents_of(data: dict) -> list[str]:
+    """The intents of an article or a brief, main first; data from before several intents has only `intent`."""
+    return list(data.get("intents") or [data["intent"]])
+
+
+def intent_line(article: dict) -> str:
+    """One intent reads exactly as before; several name the layout too."""
+    intents = intents_of(article)
+    if len(intents) == 1:
+        return intents[0]
+    return f"{' + '.join(intents)}. Bố cục: {LAYOUTS[article.get('intent_layout') or 'blocks']}"
+
+
 def request_data(article: dict, brief: dict) -> str:
     lines = [
         f"Từ khóa chính: {article['focus_keyword']}",
         f"Từ khóa phụ: {'; '.join(article['secondary']) or '(không có)'}",
         f"Gợi ý câu hỏi (tham khảo, không bắt buộc): {'; '.join(article['questions']) or '(không có)'}",
-        f"Ý định tìm kiếm: {article['intent']}",
+        f"Ý định tìm kiếm: {intent_line(article)}",
         f"Kiểu trang: {article['page_type']}",
         f"Ghi chú: {article['notes'] or '(không có)'}",
         f"Kênh liên hệ: {'có' if brief['hasContactChannel'] else 'chưa có'}",

@@ -60,6 +60,7 @@ describe('rule registry (spec §7)', () => {
       'WR-68',
       'OL-23',
       'OL-24',
+      'OL-27',
     ])
       expect([id, ids.has(id)]).toEqual([id, true]);
   });

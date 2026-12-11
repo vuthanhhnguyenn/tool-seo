@@ -185,6 +185,7 @@ describe('the v2 rule tiers (spec §7)', () => {
     ['OL-24', 'W'],
     ['OL-25', 'W'],
     ['OL-26', 'W'],
+    ['OL-27', 'W'],
     ['G-14', 'W'],
   ];
   it.each(OUTLINE_LEVELS)('%s defaults to %s', (id, level) =>
@@ -220,6 +221,12 @@ describe('brief rules', () => {
     ['OL-08', brief({}, section({ differentiator: false })), true],
     ['OL-10', brief(), false],
     ['OL-10', brief({}, { faq: ['Câu tự nghĩ?'] }), true],
+    ['OL-27', brief(), false],
+    [
+      'OL-27',
+      brief({ intent: 'commercial', intents: ['commercial', 'transactional'] }),
+      true,
+    ],
     ['OL-26', brief(), false],
     [
       'OL-26',
@@ -479,5 +486,109 @@ describe('edit rules still guard the untouched part', () => {
       cfg,
     );
     expect([id, r.findings.length > 0]).toEqual([id, expected]);
+  });
+});
+
+describe('OL-27 sections follow the chosen intents', () => {
+  type Intent = OutlineCheckInput['brief']['intent'];
+  const run27 = async (
+    intents: Intent[],
+    sectionIntents: (Intent | undefined)[],
+    intentLayout: 'blocks' | 'mixed' = 'blocks',
+  ) =>
+    (
+      await runRules(
+        briefRules.filter((r) => r.id === 'OL-27'),
+        brief(
+          { intent: intents[0], intents, intentLayout },
+          {
+            sections: sectionIntents.map((intent, i) => ({
+              ...outline.sections[0],
+              heading: `Mục ${i + 1}`,
+              ...(intent ? { intent } : {}),
+            })),
+          },
+        ),
+        cfg,
+      )
+    ).findings;
+
+  it('says nothing for a one-intent article', async () => {
+    expect(await run27(['commercial'], [undefined, undefined])).toEqual([]);
+  });
+
+  it('flags a block split in two in the blocks layout', async () => {
+    const r = await run27(
+      ['commercial', 'transactional'],
+      ['commercial', 'transactional', 'commercial'],
+    );
+    expect(r.map((f) => [f.ruleId, f.level])).toEqual([['OL-27', 'W']]);
+    expect(r[0].message).toContain('commercial');
+    expect(r[0].quote).toBe('Mục 3');
+  });
+
+  it('accepts contiguous blocks, a missing section intent counting as the main one', async () => {
+    expect(
+      await run27(
+        ['commercial', 'transactional'],
+        [undefined, 'commercial', 'transactional'],
+      ),
+    ).toEqual([]);
+  });
+
+  it('flags a chosen intent no section carries, in both layouts', async () => {
+    for (const layout of ['blocks', 'mixed'] as const) {
+      const r = await run27(
+        ['commercial', 'transactional'],
+        ['commercial', 'commercial'],
+        layout,
+      );
+      expect(r.some((f) => f.message.includes('transactional'))).toBe(true);
+    }
+  });
+
+  it('flags a section intent the article did not choose', async () => {
+    const r = await run27(
+      ['commercial', 'transactional'],
+      ['commercial', 'informational', 'transactional'],
+    );
+    expect(r.some((f) => f.quote === 'Mục 2')).toBe(true);
+  });
+
+  it('wants the main intent first in the blocks layout', async () => {
+    const r = await run27(
+      ['commercial', 'transactional'],
+      ['transactional', 'commercial'],
+    );
+    expect(r.map((f) => f.quote)).toEqual(['Mục 1']);
+    expect(r[0].message).toContain('ý định chính');
+  });
+
+  it('lets an H3 without intent follow its H2', async () => {
+    const r = await runRules(
+      briefRules.filter((x) => x.id === 'OL-27'),
+      brief(
+        { intent: 'commercial', intents: ['commercial', 'transactional'] },
+        {
+          sections: [
+            { ...outline.sections[0], heading: 'A', intent: 'commercial' },
+            { ...outline.sections[0], heading: 'B', intent: 'transactional' },
+            { ...outline.sections[0], heading: 'B1', level: 3 },
+          ],
+        },
+      ),
+      cfg,
+    );
+    expect(r.findings).toEqual([]);
+  });
+
+  it('lets the mixed layout interleave intents', async () => {
+    expect(
+      await run27(
+        ['commercial', 'transactional'],
+        ['commercial', 'transactional', 'commercial'],
+        'mixed',
+      ),
+    ).toEqual([]);
   });
 });

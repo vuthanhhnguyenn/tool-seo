@@ -251,5 +251,11 @@ describe('answer, opener and vague-paragraph edges (WR-66, WR-67, WR-68)', () =>
       await findings('WR-68', input({ text: `${body(60)} ví dụ pallet.` })),
     ).toHaveLength(0);
     expect(await findings('WR-68', input({ text: body(20) }))).toHaveLength(0);
+    expect(
+      await findings(
+        'WR-68',
+        input({ text: `${body(60)}. Chẳng hạn, pallet gỗ.` }),
+      ),
+    ).toHaveLength(0);
   });
 });

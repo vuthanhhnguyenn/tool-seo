@@ -21,6 +21,7 @@ const doc = (over: Partial<DraftDoc["draft"]> = {}): DraftDoc => ({
   },
   faq: [],
   incomplete: [],
+  links: [],
 });
 const failed = (d: DraftDoc) => seoCheck(d, d.draft.focusKeyword).filter((c) => !c.ok).map((c) => c.id);
 

@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     # The editing pass over the finished draft (refine).
     model_editing: str = "claude-haiku-5-5"
     model_light: str = "claude-haiku-5-5"
+    # Outside links the user allows, as JSON [{"title": "...", "url": "..."}]; empty means none are suggested.
+    external_links: str = "[]"
     writer_effort: str = "low"
     # Reasoning effort of GPT models (medium was as good as high on trials, and faster).
     writer_gpt_effort: str = "medium"

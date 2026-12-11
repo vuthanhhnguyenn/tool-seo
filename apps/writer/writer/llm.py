@@ -34,7 +34,7 @@ TASK_KIND = {
     "intro": "writing", "section": "writing", "section-fix": "polish", "drop-missing": "polish", "edit": "polish", "review": "polish",
     "refine": "editing",
     "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
-    "faq": "light", "images": "light",
+    "faq": "light", "images": "light", "links": "light",
 }
 
 

@@ -1,6 +1,6 @@
 import type { ClusterDto, Intent, KeywordDto, RunDetailDto } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { parseWritingQuery, planPick, writingQuery } from "./pick-plan";
+import { parseWritingQuery, pickedIntents, planPick, writingQuery } from "./pick-plan";
 
 const ed = <T>(ai: T) => ({ ai, edited: null, editedBy: null, editedAt: null });
 
@@ -92,7 +92,7 @@ describe("planPick", () => {
 });
 
 describe("writing query", () => {
-  const sample = { focus: "hộp xé mở nhanh", secondary: ["a & b", "c=d", "e #f", "đóng gói – quà"], groupId: 7, intent: "commercial" as Intent | null };
+  const sample = { focus: "hộp xé mở nhanh", secondary: ["a & b", "c=d", "e #f", "đóng gói – quà"], groupId: 7, intents: ["commercial"] as Intent[] };
 
   it("round-trips accents and special characters", () => {
     expect(parseWritingQuery(new URLSearchParams(writingQuery(sample)))).toEqual(sample);
@@ -108,6 +108,33 @@ describe("writing query", () => {
   });
 
   it("treats broken parameters as empty", () => {
-    expect(parseWritingQuery(new URLSearchParams("groupId=abc&intent=lạ"))).toEqual({ focus: "", secondary: [], groupId: null, intent: null });
+    expect(parseWritingQuery(new URLSearchParams("groupId=abc&intent=lạ"))).toEqual({ focus: "", secondary: [], groupId: null, intents: [] });
+  });
+
+  it("round-trips several intents in order", () => {
+    const two = { ...sample, intents: ["transactional", "commercial"] as Intent[] };
+    expect(writingQuery(two)).toContain("intent=transactional&intent=commercial");
+    expect(parseWritingQuery(new URLSearchParams(writingQuery(two)))).toEqual(two);
+  });
+
+  it("still reads an old link with one intent", () => {
+    expect(parseWritingQuery(new URLSearchParams("focus=a&intent=commercial")).intents).toEqual(["commercial"]);
+  });
+
+  it("drops unknown and repeated intents and keeps at most three", () => {
+    const q = "intent=commercial&intent=lạ&intent=commercial&intent=informational&intent=transactional&intent=navigational";
+    expect(parseWritingQuery(new URLSearchParams(q)).intents).toEqual(["commercial", "informational", "transactional"]);
+  });
+});
+
+describe("picked intents", () => {
+  it("lists the intents of the picked words' clusters in the order given, without repeats, at most three", () => {
+    const d = detail(
+      [keyword(11, 1), keyword(12, 1), keyword(21, 2), keyword(31, 3), keyword(41, 4), keyword(51, 5)],
+      [cluster(1, 11, "commercial"), cluster(2, 21, "transactional"), cluster(3, 31, null), cluster(4, 41, "informational"), cluster(5, 51, "navigational")],
+    );
+    expect(pickedIntents(d, [21, 11, 12, 31])).toEqual(["transactional", "commercial"]);
+    expect(pickedIntents(d, [11, 21, 41, 51])).toEqual(["commercial", "transactional", "informational"]);
+    expect(pickedIntents(d, [31])).toEqual([]);
   });
 });

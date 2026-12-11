@@ -1,7 +1,15 @@
 // Article writing (stage C): the contract between the web and the Python writer.
 import { z } from "zod";
 import { IntentSchema } from "./handoff.schema";
-import { ArticleDraftSchema, OutlineBriefSchema, OutlineSchema, RuleReportSchema } from "./rules.schema";
+import {
+  ArticleDraftSchema,
+  DraftLinkSchema,
+  IntentLayoutSchema,
+  IntentListSchema,
+  OutlineBriefSchema,
+  OutlineSchema,
+  RuleReportSchema,
+} from "./rules.schema";
 
 export const PageTypeSchema = z.enum(["blog", "product"]);
 export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "draft", "approved"]);
@@ -23,6 +31,10 @@ export const ArticleCreateSchema = z.object({
   questions: z.array(z.string()).max(10).default([]),
   groupId: z.number().int(),
   intent: IntentSchema.default("commercial"),
+  /** Absent means just `intent`; when given, `intent` is its first element. */
+  intents: IntentListSchema.optional(),
+  /** Ignored when there is a single intent. */
+  intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema.default("blog"),
   notes: z.string().default(""),
   /** "Thông tin của Hupuna cho bài này": the only source for level-3 facts. */
@@ -55,8 +67,21 @@ export const DraftDocSchema = z.object({
   faq: z.array(FaqItemSchema),
   /** parts that did not finish: section index, -1 is the intro */
   incomplete: z.array(z.number().int()),
+  /** Links picked for the article, kept beside the text and joined into the HTML only on export. */
+  links: z.array(DraftLinkSchema).default([]),
 });
 export type DraftDoc = z.infer<typeof DraftDocSchema>;
+
+export const LinkSuggestionSchema = z.object({
+  sectionIndex: z.number().int().min(-1),
+  anchor: z.string(),
+  url: z.string(),
+  title: z.string(),
+  kind: z.enum(["internal", "external"]),
+  reason: z.string(),
+});
+export type LinkSuggestion = z.infer<typeof LinkSuggestionSchema>;
+export const LinkSuggestionsSchema = z.object({ suggestions: z.array(LinkSuggestionSchema), note: z.string() });
 
 export const SkipSchema = z.object({ ruleId: z.string(), quote: z.string().nullable(), reason: z.string().min(5) });
 export type Skip = z.infer<typeof SkipSchema>;
@@ -83,13 +108,16 @@ export const VersionSummarySchema = z.object({
 });
 export type VersionSummary = z.infer<typeof VersionSummarySchema>;
 
-export const ArticleDetailSchema = z.object({
+const ArticleDetailObject = z.object({
   id: z.number(),
   focusKeyword: z.string(),
   secondaryKeywords: z.array(z.string()),
   questions: z.array(z.string()),
   groupId: z.number(),
   intent: IntentSchema,
+  /** Main intent first. Detail from before several intents has none: it is `[intent]`. */
+  intents: IntentListSchema.optional(),
+  intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema,
   notes: z.string(),
   facts: z.string().max(2000),
@@ -107,6 +135,10 @@ export const ArticleDetailSchema = z.object({
   images: z.array(ImageIdeaSchema),
   similarTitles: z.array(SimilarTitleSchema),
 });
+export const ArticleDetailSchema = ArticleDetailObject.transform((detail) => ({
+  ...detail,
+  intents: detail.intents ?? [detail.intent],
+}));
 export type ArticleDetail = z.infer<typeof ArticleDetailSchema>;
 
 export const OutlineAiEditSchema = z.object({

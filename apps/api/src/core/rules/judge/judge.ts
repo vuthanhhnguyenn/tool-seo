@@ -29,7 +29,7 @@ export const JUDGE_RULES: Record<string, { level: 'W'; text: string }> = {
   },
   'OL-05': {
     level: 'W',
-    text: 'Thứ tự H2 theo intent. Informational: định nghĩa, rồi phân loại và đặc điểm, rồi cách dùng và cách chọn. Commercial: tiêu chí chọn, rồi so sánh, rồi gợi ý theo nhu cầu. Transactional: thông số, rồi quy cách đóng gói, rồi cách đặt hàng. Chỉ vi phạm khi thứ tự bị đảo. Gộp hai bước vào một mục không tính.',
+    text: 'Thứ tự H2 theo intent. Informational: định nghĩa, rồi phân loại và đặc điểm, rồi cách dùng và cách chọn. Commercial: tiêu chí chọn, rồi so sánh, rồi gợi ý theo nhu cầu. Transactional: thông số, rồi quy cách đóng gói, rồi cách đặt hàng. Chỉ vi phạm khi thứ tự bị đảo. Gộp hai bước vào một mục không tính. Bài nhiều intent: bố cục chia khối thì xét thứ tự trong từng khối (các mục cùng intent), khối đầu là intent chính; bố cục trộn đều thì không xét thứ tự.',
   },
   'OL-06': {
     level: 'W',

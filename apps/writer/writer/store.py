@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS articles (
   questions_json TEXT NOT NULL DEFAULT '[]',
   group_id INTEGER NOT NULL,
   intent TEXT NOT NULL DEFAULT 'commercial',
+  intents_json TEXT NOT NULL DEFAULT '[]',
+  intent_layout TEXT NOT NULL DEFAULT 'blocks',
   page_type TEXT NOT NULL DEFAULT 'blog',
   notes TEXT NOT NULL DEFAULT '',
   facts TEXT NOT NULL DEFAULT '',
@@ -56,9 +58,9 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 """
 
 # Python name -> column name for the JSON columns.
-JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json"}
+JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json", "intents": "intents_json"}
 PLAIN_COLUMNS = {
-    "focus_keyword", "group_id", "intent", "page_type", "notes", "status",
+    "focus_keyword", "group_id", "intent", "intent_layout", "page_type", "notes", "status",
     "outline_version_id", "draft_version_id", "approved_version_id",
     "facts", "competitor_run_id",
 }
@@ -84,6 +86,9 @@ def _article(row: sqlite3.Row) -> dict:
     data = dict(row)
     for name, column in JSON_COLUMNS.items():
         data[name] = json.loads(data.pop(column))
+    # An article made before several intents existed has an empty list: its one intent.
+    if not data["intents"]:
+        data["intents"] = [data["intent"]]
     return data
 
 
@@ -106,6 +111,11 @@ class Store:
                 db.execute("ALTER TABLE articles ADD COLUMN facts TEXT NOT NULL DEFAULT ''")
             if "competitor_run_id" not in articles:
                 db.execute("ALTER TABLE articles ADD COLUMN competitor_run_id INTEGER")
+            # Databases made before an article could have several intents.
+            if "intents_json" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN intents_json TEXT NOT NULL DEFAULT '[]'")
+            if "intent_layout" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN intent_layout TEXT NOT NULL DEFAULT 'blocks'")
             if "duration_ms" not in {r["name"] for r in db.execute("PRAGMA table_info(ai_calls)")}:
                 db.execute("ALTER TABLE ai_calls ADD COLUMN duration_ms INTEGER")
 

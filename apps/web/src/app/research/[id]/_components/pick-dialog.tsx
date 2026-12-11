@@ -1,13 +1,13 @@
 "use client"; // confirms the focus word and secondary words before leaving for competitors or the writing form
 
-import { effective, type Intent, type RunDetailDto } from "@seo/shared";
+import type { RunDetailDto } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { errorMessage } from "@/lib/be-client";
 import { competitorLink, startFromKeywords } from "@/lib/competitor-handoff";
 import { button, primary } from "../../../_components/ui";
-import { MAX_SECONDARY, planPick, writingQuery, type RunRef } from "../_utils/pick-plan";
+import { MAX_SECONDARY, pickedIntents, planPick, writingQuery, type RunRef } from "../_utils/pick-plan";
 import { SidePanel } from "./side-panel";
 
 type Props = {
@@ -21,13 +21,6 @@ type Props = {
   onRemove: (id: number) => void;
   onDone: () => void;
 };
-
-/** One intent shared by every cluster of the picked words, else none (the form keeps its own default). */
-function sharedIntent(detail: RunDetailDto, ids: number[]): Intent | null {
-  const clusterIds = new Set(detail.keywords.filter((k) => ids.includes(k.id)).flatMap((k) => effective(k.clusterId) ?? []));
-  const intents = new Set(detail.clusters.filter((c) => clusterIds.has(c.id)).flatMap((c) => effective(c.intent) ?? []));
-  return intents.size === 1 ? [...intents][0] : null;
-}
 
 export function PickDialog({ detail, pickedIds, competitors, competitorsReady, mode, onClose, onRemove, onDone }: Props) {
   const router = useRouter();
@@ -43,7 +36,7 @@ export function PickDialog({ detail, pickedIds, competitors, competitorsReady, m
     if (!focus) return;
     const secondary = plan.secondary.map((k) => k.text);
     if (mode === "writing") {
-      router.push(`/writing${writingQuery({ focus: focus.text, secondary, groupId: detail.run.groupId, intent: sharedIntent(detail, plan.usable.map((k) => k.id)) })}`);
+      router.push(`/writing${writingQuery({ focus: focus.text, secondary, groupId: detail.run.groupId, intents: pickedIntents(detail, [focus.id, ...plan.secondary.map((k) => k.id)]) })}`);
       onDone();
       return;
     }

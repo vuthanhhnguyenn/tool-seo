@@ -118,3 +118,29 @@ def test_references_come_from_matching_files(store, be, knowledge):
     brief, docs, text = build_brief(store, be, article(focus_keyword="xốp nổ"), [], knowledge)
     assert brief["references"] == [] and docs == [] and text == ""
     assert OutlineBrief.model_validate(brief)
+
+
+def test_one_intent_line_is_unchanged():
+    from writer.context import intent_line, request_data
+    one = article(style={})
+    assert intent_line(one) == "commercial"
+    assert intent_line(one | {"intents": ["commercial"], "intent_layout": "mixed"}) == "commercial"
+    brief = {"hasContactChannel": False, "lockedHeadings": []}
+    assert "Ý định tìm kiếm: commercial\n" in request_data(one | {"notes": ""}, brief)
+
+
+def test_several_intents_line_names_them_and_the_layout():
+    from writer.context import intent_line, request_data
+    two = article(style={}, notes="", intents=["commercial", "transactional"])
+    assert intent_line(two | {"intent_layout": "blocks"}) == "commercial + transactional. Bố cục: chia khối theo intent"
+    assert intent_line(two | {"intent_layout": "mixed"}) == "commercial + transactional. Bố cục: trộn đều"
+    brief = {"hasContactChannel": False, "lockedHeadings": []}
+    assert "Ý định tìm kiếm: commercial + transactional. Bố cục: trộn đều" in request_data(two | {"intent_layout": "mixed"}, brief)
+
+
+def test_brief_carries_the_intents_and_layout(store, be, knowledge):
+    brief, _, _ = build_brief(store, be, article(intents=["commercial", "informational"], intent_layout="mixed"), [], knowledge)
+    assert (brief["intent"], brief["intents"], brief["intentLayout"]) == ("commercial", ["commercial", "informational"], "mixed")
+    assert OutlineBrief.model_validate(brief).intents == ["commercial", "informational"]
+    old, _, _ = build_brief(store, be, article(), [], knowledge)
+    assert (old["intents"], old["intentLayout"]) == (["commercial"], "blocks")

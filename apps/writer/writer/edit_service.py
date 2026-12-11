@@ -1,5 +1,6 @@
 """Bước 12: sửa tay, AI sửa đoạn chọn, đề xuất sửa lỗi, rà cả bài, cho qua lỗi và phiên bản."""
 
+import json
 import re
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -10,7 +11,8 @@ from writer.context import tagged
 from writer.draft_service import DraftService, current_draft, same_finding, section_packet, skipped
 from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
-from writer.models import DraftDoc, ReviewEdits, Skip
+from writer.links import LinkPicks, Target, check_picks, live_links
+from writer.models import DraftDoc, DraftLink, ReviewEdits, Skip
 from writer.outline_service import current_outline, dump, findings_text, fixable
 from writer.parts import INTRO, Part, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
@@ -52,6 +54,15 @@ def _proposal(index: int, text: str, findings: list[dict]) -> str:
     })
 
 
+def _external_targets(raw: str) -> list[Target]:
+    """Outside links the user allowed in EXTERNAL_LINKS; a broken list means none."""
+    try:
+        items = json.loads(raw or "[]")
+        return [Target(id=f"ext:{i}", title=str(t["title"]), url=str(t["url"]), kind="external") for i, t in enumerate(items)]
+    except (ValueError, TypeError, KeyError):
+        return []
+
+
 class EditService(DraftService):
     def save(self, article_id: int, doc: DraftDoc, user: str) -> dict:
         article = views.require_article(self.store, article_id)
@@ -60,6 +71,8 @@ class EditService(DraftService):
         incoming = dump(doc)
         draft = incoming["draft"]
         draft["claims"] = []
+        # Links belong to the saved version: the client cannot change them here, only through set_links.
+        incoming["links"] = old.get("links", [])
         texts = {-1: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
         before = {-1: old["draft"]["intro"], **{i: s["text"] for i, s in enumerate(old["draft"]["sections"])}}
         # A part stays unfinished until someone writes it: AI or the user.
@@ -69,6 +82,48 @@ class EditService(DraftService):
         report = self.check(article, outline, incoming)
         version = self._save(article_id, incoming, report, "user", "Người sửa bài", user)
         return {"versionId": version, "report": report}
+
+    def set_links(self, article_id: int, links: list[DraftLink], user: str) -> dict:
+        """Saves the chosen links beside the text; a link whose anchor is gone from its section is not kept."""
+        article = views.require_article(self.store, article_id)
+        outline = current_outline(self.store, article)["content"]
+        content = current_draft(self.store, article)["content"]
+        draft = content["draft"]
+        texts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
+        kept = live_links(texts, [dump(l) for l in links])
+        incoming = {**content, "links": kept}
+        report = self.check(article, outline, incoming)
+        version = self._save(article_id, incoming, report, "user", f"Chọn link: {len(kept)}", user)
+        return {"versionId": version, "report": report}
+
+    def suggest_links(self, article_id: int, external_links: str = "[]") -> dict:
+        """Suggests links for the written article; nothing is saved. The AI only chooses among pages the code supplies."""
+        try:
+            article = views.require_article(self.store, article_id)
+            outline = current_outline(self.store, article)["content"]
+            content = current_draft(self.store, article)["content"]
+            draft = content["draft"]
+            parts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
+            existing = [DraftLink.model_validate(l) for l in content.get("links", [])]
+            targets = [Target.model_validate(t) for t in self.be.link_targets([article["focus_keyword"], *article["secondary"]])]
+            targets += _external_targets(external_links)
+            if not targets:
+                return {"suggestions": [], "note": "Không có trang để link"}
+            body = "\n\n".join(
+                f"[mục {i}] {'Mở bài' if i == INTRO else draft['sections'][i]['heading']}\n{text}" for i, text in parts.items() if text)
+            pages = "\n".join(f"{t.id} | {t.kind} | {t.title}" for t in targets)
+            chosen = "\n".join(f"mục {l.section_index}: {l.anchor}" for l in existing) or "(chưa có)"
+            question = "\n".join([tagged("du_lieu", f"Bài cần gắn link:\n{body}"), tagged("trang_dich", pages), tagged("link_da_co", chosen)])
+            got = self.llm.json_call("links", load_prompt("writer", task="links"), self._cached(article, outline), question, LinkPicks, 1500)
+            kept = check_picks(got.links, parts, targets, existing)
+            suggestions = [
+                {"sectionIndex": p.section_index, "anchor": p.anchor, "url": t.url, "title": t.title,
+                 "kind": "external" if t.kind == "external" else "internal", "reason": p.reason}
+                for p, t in kept
+            ]
+            return {"suggestions": suggestions, "note": "" if suggestions else "AI không thấy chỗ hợp lý để link"}
+        except (LlmError, BeError) as error:
+            raise ApiError(502, "LINKS_FAILED", str(error)) from None
 
     def ai_edit(self, article_id: int, index: int, selection: str | None, action: str, instruction: str | None) -> Iterator[str]:
         """Streams a replacement and ends with a proposal; nothing is saved."""

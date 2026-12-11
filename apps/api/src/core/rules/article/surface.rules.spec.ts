@@ -1,6 +1,6 @@
 import { loadRuleConfig } from '../config/rule-config';
 import { runRules } from '../engine/runner';
-import type { ArticleDraft } from './article.type';
+import { liveLinks, type ArticleDraft } from './article.type';
 import type { ArticleCheckInput } from './structure.rules';
 import { surfaceRules } from './surface.rules';
 
@@ -46,6 +46,36 @@ function inputFrom(input: string | SurfaceCaseInput): ArticleCheckInput {
 
 const longBody =
   'Cuộn dài 300 mét, lõi giấy chắc. '.repeat(40) + 'Chọn màng PE theo khổ.';
+
+const threeLinks = [
+  {
+    sectionIndex: 0,
+    anchor: 'hộp carton',
+    url: 'https://x.vn/a/',
+    kind: 'internal' as const,
+  },
+  {
+    sectionIndex: 0,
+    anchor: 'bảng giá hộp carton',
+    url: 'https://x.vn/b/',
+    kind: 'internal' as const,
+  },
+  {
+    sectionIndex: 0,
+    anchor: 'băng keo dán thùng',
+    url: 'https://x.vn/c/',
+    kind: 'internal' as const,
+  },
+];
+const linkedDraft = {
+  sections: [
+    {
+      heading: 'A',
+      level: 2 as const,
+      text: 'Hộp carton, bảng giá hộp carton, băng keo dán thùng.',
+    },
+  ],
+};
 
 const cases: [string, string | SurfaceCaseInput, boolean][] = [
   ['WR-04', 'Màng PE bền ✅', true],
@@ -158,6 +188,34 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
   ['G-09', filler, false],
   ['G-16', 'Gọi 0912 345 678 để đặt.', true],
   ['G-16', 'Liên hệ Hupuna để đặt hàng.', false],
+  ['WR-69', { links: [] }, true],
+  ['WR-69', { links: threeLinks, draft: linkedDraft }, false],
+  [
+    'WR-70',
+    { links: [...threeLinks, { ...threeLinks[0] }], draft: linkedDraft },
+    true,
+  ],
+  ['WR-70', { links: threeLinks, draft: linkedDraft }, false],
+  [
+    'WR-71',
+    {
+      links: [
+        ...threeLinks,
+        { ...threeLinks[0], anchor: 'Tại đây', url: 'https://x.vn/z/' },
+      ],
+      draft: {
+        sections: [
+          {
+            heading: 'A',
+            level: 2,
+            text: 'Hộp carton, bảng giá hộp carton, băng keo dán thùng. Bấm Tại đây.',
+          },
+        ],
+      },
+    },
+    true,
+  ],
+  ['WR-71', { links: threeLinks, draft: linkedDraft }, false],
 ];
 
 const cfgWithCompetitor = { ...cfg, competitors: ['Acme'] };
@@ -167,6 +225,17 @@ describe('surface rules', () => {
   it.each(cases)('%s case %# → findings=%s', async (id, input, expected) => {
     const r = await runRules(onlyRule(id), inputFrom(input), cfgWithCompetitor);
     expect([id, r.findings.length > 0]).toEqual([id, expected]);
+  });
+
+  it('WR-23 counts sentences per bullet line, not per whole list', async () => {
+    const list =
+      '- Câu một. Câu hai.\n- Câu ba. Câu bốn.\n- Câu năm. Câu sáu.\n- Câu bảy. Câu tám.';
+    const r = await runRules(
+      onlyRule('WR-23'),
+      inputFrom(list),
+      cfgWithCompetitor,
+    );
+    expect(r.findings).toHaveLength(0);
   });
 
   it('every surface rule has one clean and one flagged case', () => {
@@ -190,7 +259,13 @@ describe('surface rules', () => {
         cfgWithCompetitor,
       );
       for (const f of r.findings) {
-        if (id === 'WR-17' || id === 'WR-49' || id === 'WR-65') continue; // absence rules have nothing to quote
+        if (
+          id === 'WR-17' ||
+          id === 'WR-49' ||
+          id === 'WR-65' ||
+          id === 'WR-69'
+        )
+          continue; // absence rules have nothing to quote
         expect([
           id,
           (f.quote ?? '').split(/\s+/).length <= 20 && !!f.quote,
@@ -309,5 +384,90 @@ describe('G-16: contact channels allowed when they are in the facts', () => {
       cfg,
     );
     expect(r.findings).toEqual([]);
+  });
+});
+
+describe('link rules (W): WR-69 few internal links, WR-70 repeated URL, WR-71 empty anchor', () => {
+  const ids = ['WR-69', 'WR-70', 'WR-71'];
+  const body =
+    'Chọn hộp carton theo hàng. Xem bảng giá hộp carton và băng keo dán thùng.';
+  const link = (
+    anchor: string,
+    url: string,
+    kind: 'internal' | 'external' = 'internal',
+  ) => ({
+    sectionIndex: 0,
+    anchor,
+    url,
+    kind,
+  });
+  const run = async (links: ReturnType<typeof link>[], text = body) =>
+    (
+      await runRules(
+        surfaceRules.filter((x) => ids.includes(x.id)),
+        inputFrom({
+          draft: { sections: [{ heading: 'A', level: 2, text }] },
+          links,
+        }),
+        cfg,
+      )
+    ).findings;
+  const three = [
+    link('hộp carton', 'https://x.vn/a/'),
+    link('bảng giá hộp carton', 'https://x.vn/b/'),
+    link('băng keo dán thùng', 'https://x.vn/c/'),
+  ];
+
+  it('keeps only links whose anchor is still in its section', () => {
+    const draft = inputFrom(body).draft;
+    expect(
+      liveLinks(draft, [...three, link('đã bị sửa mất', 'https://x.vn/d/')]),
+    ).toEqual(three);
+    expect(liveLinks(draft, [{ ...three[0], sectionIndex: 5 }])).toEqual([]);
+  });
+  it('WR-69 asks for three internal links, external ones do not count', async () => {
+    expect((await run(three)).map((f) => f.ruleId)).toEqual([]);
+    const two = [
+      ...three.slice(0, 2),
+      link('băng keo dán thùng', 'https://y.vn/', 'external'),
+    ];
+    expect((await run(two)).map((f) => [f.ruleId, f.level])).toEqual([
+      ['WR-69', 'W'],
+    ]);
+    expect((await run([])).map((f) => f.ruleId)).toEqual(['WR-69']);
+  });
+  it('WR-70 flags a URL used twice', async () => {
+    const twice = [...three, link('hộp carton', 'https://x.vn/a/')];
+    expect((await run(twice)).map((f) => f.ruleId)).toEqual(['WR-70']);
+  });
+  it('WR-71 flags a generic anchor, accents and case ignored', async () => {
+    const text = body + ' Bấm Tại đây để xem.';
+    const bad = [...three, link('Tại đây', 'https://x.vn/e/')];
+    expect((await run(bad, text)).map((f) => f.ruleId)).toEqual(['WR-71']);
+    expect(
+      (
+        await run(
+          [...three, link('TAI DAY', 'https://x.vn/e/')],
+          text.replace('Tại đây', 'TAI DAY'),
+        )
+      ).map((f) => f.ruleId),
+    ).toEqual(['WR-71']);
+  });
+  it('ignores a stale link everywhere', async () => {
+    const stale = [...three, link('cụm đã sửa', 'https://x.vn/a/')];
+    expect((await run(stale)).map((f) => f.ruleId)).toEqual([]);
+  });
+  it('leaves every older rule exactly as it was with or without links', async () => {
+    const old = surfaceRules.filter((x) => !ids.includes(x.id));
+    const a = await runRules(old, inputFrom(body), cfg);
+    const b = await runRules(
+      old,
+      inputFrom({
+        draft: { sections: [{ heading: 'A', level: 2, text: body }] },
+        links: three,
+      }),
+      cfg,
+    );
+    expect(b.findings).toEqual(a.findings);
   });
 });

@@ -2,7 +2,7 @@
 import type { RuleConfig } from '../config/rule-config';
 import type { Finding, Level, Rule } from '../engine/types';
 import { containsPhrase, nfc, words } from '../text/normalize';
-import type { OutlineCheckInput } from './outline.type';
+import type { Intent, OutlineCheckInput } from './outline.type';
 
 type Out = { quote?: string; message: string; level?: Level };
 const rule = (
@@ -66,7 +66,58 @@ const META_CLICHES = [
   'bấm vào đây',
 ];
 
+/** Each section's intent: its own, else its H2's (for an H3), else the main intent. */
+function sectionIntents(
+  sections: OutlineCheckInput['outline']['sections'],
+  main: Intent,
+): Intent[] {
+  let h2: Intent = main;
+  return sections.map((s) => {
+    const own = s.intent ?? (s.level === 3 ? h2 : main);
+    if (s.level === 2) h2 = own;
+    return own;
+  });
+}
+
+/** An article with several intents: the sections must carry them as the layout says. */
+function intentFindings({ outline, brief }: OutlineCheckInput): Out[] {
+  const chosen = brief.intents?.length ? brief.intents : [brief.intent];
+  if (chosen.length < 2) return [];
+  const main = chosen[0];
+  const of = sectionIntents(outline.sections, main);
+  const out: Out[] = [];
+  outline.sections.forEach((s) => {
+    if (s.intent && !chosen.includes(s.intent))
+      out.push({
+        quote: s.heading,
+        message: `Mục mang ý định "${s.intent}" không thuộc các ý định đã chọn (${chosen.join(', ')})`,
+      });
+  });
+  for (const i of chosen)
+    if (!of.includes(i))
+      out.push({ message: `Chưa có mục nào cho ý định "${i}"` });
+  if ((brief.intentLayout ?? 'blocks') === 'blocks') {
+    if (outline.sections.length && of[0] !== main)
+      out.push({
+        quote: outline.sections[0].heading,
+        message: `Bố cục chia khối: khối đầu phải là ý định chính "${main}"`,
+      });
+    const closed = new Set<Intent>();
+    of.forEach((i, n) => {
+      if (n === 0 || i === of[n - 1]) return;
+      closed.add(of[n - 1]);
+      if (closed.has(i))
+        out.push({
+          quote: outline.sections[n].heading,
+          message: `Bố cục chia khối: mục thuộc ý định "${i}" bị tách khỏi khối của nó`,
+        });
+    });
+  }
+  return out;
+}
+
 export const briefRules: Rule<OutlineCheckInput>[] = [
+  rule('OL-27', 'W', intentFindings),
   rule('OL-26', 'W', ({ outline }) =>
     META_CLICHES.filter((p) => containsPhrase(outline.meta, p)).map((p) => ({
       quote: outline.meta,

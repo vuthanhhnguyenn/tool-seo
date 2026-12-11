@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from writer import views
 from writer.be_client import BeClient, BeError
 from writer.brief import reference
-from writer.context import render_reference, request_data, safe, tagged
+from writer.context import intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import ReviewEdit, ReviewEdits
@@ -60,9 +60,15 @@ FORMATS = {
 }
 
 
-def _scope(section: dict) -> str:
+def _several_intents(doc: dict) -> bool:
+    brief = doc.get("brief") or {}
+    return bool(brief) and len(intents_of(brief)) > 1
+
+
+def _scope(section: dict, tag_intent: bool = False) -> str:
     covers = "; ".join(section.get("mustCover") or [])
-    return f"- {section['heading']}: {section.get('angle') or section.get('goal', '')}" + (f" ({covers})" if covers else "")
+    intent = f" [{section['intent']}]" if tag_intent and section.get("intent") else ""
+    return f"- {section['heading']}{intent}: {section.get('angle') or section.get('goal', '')}" + (f" ({covers})" if covers else "")
 
 
 def _written_block(written: Sequence[tuple[str, str]]) -> list[str]:
@@ -74,10 +80,12 @@ def _written_block(written: Sequence[tuple[str, str]]) -> list[str]:
 def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = ()) -> str:
     """Việc của riêng một phần, kèm phạm vi các mục khác để không viết lấn."""
     sections = doc["outline"]["sections"]
-    others = [_scope(s) for i, s in enumerate(sections) if i != index]
+    several = _several_intents(doc)
+    others = [_scope(s, several) for i, s in enumerate(sections) if i != index]
     seen = _written_block(written) if written else []
     if index == INTRO:
-        lines = ["Viết: Mở bài.", *seen, "Các mục phía sau đã lo, không viết trước:", *others]
+        main = [f"Ý định chính của bài: {intents_of(doc['brief'])[0]}"] if several else []
+        lines = ["Viết: Mở bài.", *main, *seen, "Các mục phía sau đã lo, không viết trước:", *others]
         return tagged("du_lieu", "\n".join(lines))
     s = sections[index]
     position = "đầu" if index == 0 else "cuối" if index == len(sections) - 1 else "giữa"
@@ -85,6 +93,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         f"Viết mục: {s['heading']}",
         f"Vị trí trong bài: {position}",
         f"Mục này trả lời: {s.get('angle') or s.get('goal', '')}",
+        *([f"Ý định của mục này: {s['intent']}"] if several and s.get("intent") else []),
         *([f"Dạng trình bày: {FORMATS[s['format']]}"] if s.get("format") in FORMATS else []),
         *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),
         "Phải nói:",
@@ -127,7 +136,7 @@ class DraftService:
         outline = doc["outline"]
         plan = [f"Người đọc: {outline.get('reader') or '(không nêu)'}",
                 f"Bài cần đạt: {outline.get('articleGoal') or '(không nêu)'}",
-                *[_scope(s) for s in outline["sections"]]]
+                *[_scope(s, _several_intents(doc)) for s in outline["sections"]]]
         return [
             f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>",
             f"<thong_tin_hupuna>\n{safe(facts)}\n</thong_tin_hupuna>",
@@ -150,6 +159,7 @@ class DraftService:
             "facts": facts, "catalogText": catalog_text,
             "terms": [s.get("terms") or [] for s in doc["outline"]["sections"]],
             "longTail": [k["keyword"] for k in keywords.get("longTail", [])],
+            "links": draft_doc.get("links", []),
             "useJudge": judge, "forceJudge": judge,
         })
 
@@ -347,7 +357,7 @@ class DraftService:
             part = make_part(index, raw, complete, other_headings(doc, index))
             yield event("section_end", {"index": index, "complete": part.complete})
             parts[index + 1] = part
-            draft_doc = assemble(doc, parts, old["faq"], old["draft"])
+            draft_doc = assemble(doc, parts, old["faq"], old["draft"], old.get("links"))
             report = self.check(article, doc, draft_doc)
             yield event("report", {"report": report})
             self._save(article_id, draft_doc, report, "ai", f"AI viết lại: {heading_of(doc, index)}", user)

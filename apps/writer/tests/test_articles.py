@@ -35,3 +35,38 @@ def test_duplicate_keeps_facts_and_competitor_run(client):
     ).json()
     copy = client.post(f"/writing/articles/{made['id']}/duplicate", headers=HEADERS).json()
     assert (copy["facts"], copy["competitorRunId"]) == ("Giao trong 2 ngày", 7)
+
+
+def _create(client, **extra):
+    return client.post("/writing/articles", json={"focusKeyword": "thùng carton", "groupId": 36, **extra}, headers=HEADERS)
+
+
+def test_several_intents_are_saved_in_order(client):
+    made = _create(client, intents=["commercial", "transactional"], intentLayout="mixed").json()
+    assert made["intents"] == ["commercial", "transactional"]
+    assert (made["intent"], made["intentLayout"]) == ("commercial", "mixed")
+    again = client.get(f"/writing/articles/{made['id']}", headers=HEADERS).json()
+    assert (again["intents"], again["intentLayout"]) == (["commercial", "transactional"], "mixed")
+
+
+def test_old_body_with_only_intent_still_works(client):
+    made = _create(client, intent="informational").json()
+    assert (made["intents"], made["intent"], made["intentLayout"]) == (["informational"], "informational", "blocks")
+
+
+def test_the_main_intent_is_the_first_of_the_list(client):
+    made = _create(client, intent="informational", intents=["transactional", "informational"]).json()
+    assert (made["intent"], made["intents"]) == ("transactional", ["transactional", "informational"])
+
+
+def test_bad_intent_lists_are_refused(client):
+    for bad in (["commercial", "commercial"], [], ["informational", "commercial", "transactional", "navigational"]):
+        response = _create(client, intents=bad)
+        assert response.status_code == 422, bad
+    assert client.get("/writing/articles", headers=HEADERS).json() == []
+
+
+def test_duplicate_keeps_the_intents_and_layout(client):
+    made = _create(client, intents=["commercial", "transactional"], intentLayout="mixed").json()
+    copy = client.post(f"/writing/articles/{made['id']}/duplicate", headers=HEADERS).json()
+    assert (copy["intents"], copy["intentLayout"]) == (["commercial", "transactional"], "mixed")

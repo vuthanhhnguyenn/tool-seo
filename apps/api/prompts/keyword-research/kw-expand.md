@@ -19,7 +19,7 @@ Phát triển sản phẩm mới: {{san_pham_moi}}
 Lỗi của lần sinh trước, nếu có:
 {{loi}}
 
-Đưa 20 đến 40 từ khóa còn thiếu trong danh sách đã tìm được: nhu cầu, cách dùng hoặc quy cách chưa ai nhắc. Ít mà đúng tốt hơn nhiều mà gượng.
+Đưa tối đa 15 đến 25 từ khóa còn thiếu trong danh sách đã tìm được: nhu cầu, cách dùng hoặc quy cách chưa ai nhắc. Chỉ đưa từ bạn chắc là người mua thật sự gõ; không chắc thì bỏ. Trả ít, kể cả danh sách rỗng, còn hơn thêm từ gượng.
 
 Luật:
 - Viết như người thật gõ vào ô tìm kiếm: ngắn, chữ thường, tiếng Việt có dấu, 2 đến 8 từ, cùng giọng với các từ đã tìm được.

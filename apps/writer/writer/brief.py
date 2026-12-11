@@ -6,7 +6,7 @@ nói cho người dùng biết dàn ý chỉ dựa trên từ khóa).
 """
 
 from writer.be_client import BeError
-from writer.context import render_facts, used_keywords
+from writer.context import intents_of, render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent
 from writer.knowledge import load_knowledge
 
@@ -81,6 +81,8 @@ def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str)
 
     brief = {
         "intent": article["intent"],
+        "intents": intents_of(article),
+        "intentLayout": article.get("intent_layout") or "blocks",
         "pageType": article["page_type"],
         "requiredIdeas": _required_ideas(handoff or {}),
         "paa": article["questions"],

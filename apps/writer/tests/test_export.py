@@ -91,3 +91,52 @@ def test_image_ideas_are_saved_on_the_article(client, llm, store, be):
     got = post(client, article, "images").json()
     assert [x["alt"] for x in got["images"]] == ["alt 0", "alt 1", "alt 2"]
     assert llm.asked[-1][0] == "images"
+
+
+DRAFT = {
+    "intro": "Mở bài về hộp carton.",
+    "sections": [{"heading": "Một", "level": 2, "text": "Chọn hộp carton nắp gài hoặc hộp 5 lớp."}],
+}
+INTERNAL = {"sectionIndex": 0, "anchor": "hộp carton nắp gài", "url": "https://hupuna.com/sp/nap-gai/", "kind": "internal"}
+EXTERNAL = {"sectionIndex": 0, "anchor": "hộp 5 lớp", "url": "https://tcvn.gov.vn/bao-bi/?a=1&b=2", "kind": "external"}
+
+
+def test_export_joins_links_into_the_html_without_touching_the_text():
+    body, _ = to_html(DRAFT, [], [INTERNAL, EXTERNAL])
+    assert '<a href="https://hupuna.com/sp/nap-gai/">hộp carton nắp gài</a>' in body
+    assert 'target="_blank"' in body and 'rel="noopener"' in body and "hộp 5 lớp</a>" in body
+    assert DRAFT["sections"][0]["text"] == "Chọn hộp carton nắp gài hoặc hộp 5 lớp."
+
+
+def test_internal_links_carry_no_target_and_external_ones_open_in_a_new_tab():
+    body, _ = to_html(DRAFT, [], [INTERNAL, EXTERNAL])
+    internal = next(a for a in body.split("<a ") if "nap-gai" in a)
+    assert "target" not in internal.split(">")[0]
+    external = next(a for a in body.split("<a ") if "tcvn" in a)
+    assert 'href="https://tcvn.gov.vn/bao-bi/?a=1&amp;b=2" target="_blank" rel="noopener"' in "<a " + external
+
+
+def test_a_link_whose_anchor_was_edited_away_is_not_exported():
+    gone = {**INTERNAL, "anchor": "cụm đã bị sửa"}
+    body, _ = to_html(DRAFT, [], [gone])
+    assert "<a" not in body
+
+
+def test_unsafe_urls_and_hand_written_markup_are_stripped():
+    bad = {**INTERNAL, "url": "javascript:alert(1)"}
+    body, _ = to_html(DRAFT, [], [bad])
+    assert "javascript" not in body
+    typed = {"intro": 'Xem <a href="https://x.vn" onclick="x()" target="_blank">đây</a>.', "sections": DRAFT["sections"]}
+    out, _ = to_html(typed, [], [])
+    assert "onclick" not in out and "target" not in out
+
+
+def test_urls_with_brackets_and_spaces_stay_one_link():
+    odd = {**INTERNAL, "url": "https://hupuna.com/a (b)/"}
+    body, _ = to_html(DRAFT, [], [odd])
+    assert "hộp carton nắp gài</a>" in body and "%28b%29" in body
+
+
+def test_without_links_the_html_is_what_it_was():
+    assert to_html(DRAFT, []) == to_html(DRAFT, [], [])
+    assert "<a" not in to_html(DRAFT, [])[0]

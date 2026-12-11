@@ -1,3 +1,4 @@
+import type { DraftLink } from '@seo/shared';
 import { sentences } from '../text/normalize';
 
 export type ArticleSection = {
@@ -21,6 +22,15 @@ export type ArticleDraft = {
   /** Legacy: drafts saved before v2 carried cited sentences; accepted, unread. */
   claims?: { sentence: string; sourceId: string }[];
 };
+
+/** Links whose anchor is still written in its section (-1 is the intro); an edited-away anchor drops its link. */
+export function liveLinks(a: ArticleDraft, links: DraftLink[]): DraftLink[] {
+  return links.filter((l) => {
+    const text =
+      l.sectionIndex === -1 ? a.intro : a.sections[l.sectionIndex]?.text;
+    return text !== undefined && text.includes(l.anchor);
+  });
+}
 
 /** Paragraphs of the whole article, intro first. Paragraphs are separated by blank lines. */
 export function paragraphs(a: ArticleDraft): string[] {

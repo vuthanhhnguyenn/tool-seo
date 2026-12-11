@@ -18,6 +18,7 @@ const saved: DraftDoc = {
   },
   faq: [],
   incomplete: [1],
+  links: [],
 };
 
 describe("applyEvent", () => {

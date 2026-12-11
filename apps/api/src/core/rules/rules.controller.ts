@@ -55,6 +55,7 @@ function forRules(outline: z.infer<typeof OutlineSchema>): RulesOutline {
       targetWords: s.targetWords,
       covers: s.covers,
       differentiator: s.differentiator,
+      intent: s.intent,
     })),
   };
 }
@@ -75,6 +76,7 @@ export class RulesController {
       terms: req.terms,
       longTail: req.longTail,
       competitorTexts: req.competitorTexts,
+      links: req.links,
     };
     const code = await runRules(articleRules, input, cfg);
     const findings = [...code.findings];

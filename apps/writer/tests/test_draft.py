@@ -398,3 +398,40 @@ def test_the_refine_prompt_lists_planned_and_actual_words(client, llm, store, be
     asked = [a for a in llm.asked if a[0] == "refine"]
     assert asked and "[mục 0] Một (dự kiến 600 từ, đang 8 từ)" in asked[0][1]
     assert "[mục -1] Mở bài" in asked[0][1]
+
+
+def _two_intent_doc(intents=("commercial", "transactional")):
+    return {
+        "brief": {"intent": intents[0], "intents": list(intents)},
+        "outline": {"sections": [
+            {"heading": "So sánh 3 lớp và 5 lớp", "level": 2, "angle": "x", "mustCover": [], "secondary": [], "targetWords": 200,
+             "intent": "commercial"},
+            {"heading": "Đặt mua thùng", "level": 2, "angle": "y", "mustCover": [], "secondary": [], "targetWords": 200,
+             "intent": "transactional"},
+            {"heading": "Mục cũ", "level": 2, "angle": "z", "mustCover": [], "secondary": [], "targetWords": 100},
+        ]},
+    }
+
+
+def test_section_packet_tells_each_section_its_own_intent():
+    from writer.draft_service import section_packet
+    doc = _two_intent_doc()
+    assert "Ý định của mục này: transactional" in section_packet(doc, 1)
+    assert "Ý định của mục này: commercial" in section_packet(doc, 0)
+    assert "Ý định của mục này" not in section_packet(doc, 2)  # mục cũ chưa gán intent
+    assert "- Đặt mua thùng [transactional]: y" in section_packet(doc, 0)
+
+
+def test_the_intro_of_a_several_intent_article_gets_the_main_intent():
+    from writer.draft_service import section_packet
+    from writer.parts import INTRO
+    assert "Ý định chính của bài: commercial" in section_packet(_two_intent_doc(), INTRO)
+
+
+def test_a_one_intent_article_packet_has_no_intent_lines():
+    from writer.draft_service import section_packet
+    from writer.parts import INTRO
+    doc = _two_intent_doc(intents=("commercial",))
+    for index in (0, 1, INTRO):
+        packet = section_packet(doc, index)
+        assert "Ý định" not in packet and "[transactional]" not in packet

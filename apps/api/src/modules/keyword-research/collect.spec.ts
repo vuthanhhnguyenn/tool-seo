@@ -65,6 +65,21 @@ const cases: [string, ExpandInput, boolean][] = [
   ['KW-04', input(['thùng carton đà nẵng']), false],
   ['KW-05', input(['thùng carton', 'hộp carton']), true],
   ['KW-05', input(['thùng carton', 'thung  carton']), false],
+  ['KW-08', input(['thùng carton giá sỉ', 'thùng carton sóng B']), true],
+  [
+    'KW-08',
+    input([
+      'giá thùng carton 3 lớp',
+      'giá thùng carton 5 lớp',
+      'giá thùng carton nhỏ',
+    ]),
+    false,
+  ],
+  [
+    'KW-03',
+    input(Array.from({ length: 31 }, (_, i) => `thùng carton loại ${i}`)),
+    false,
+  ],
 ];
 
 describe('expand rules', () => {

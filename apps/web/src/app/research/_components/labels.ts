@@ -31,6 +31,12 @@ export const INTENT: Record<Intent, string> = {
   transactional: "Mua hàng (Transactional)",
   navigational: "Điều hướng (Navigational)",
 };
+export const INTENT_SHORT: Record<Intent, string> = {
+  informational: "Tìm hiểu",
+  commercial: "So sánh",
+  transactional: "Mua hàng",
+  navigational: "Điều hướng",
+};
 export const DROP: Record<DropReason, string> = {
   khac_nganh: "Khác ngành",
   ten_doi_thu: "Tên đối thủ",

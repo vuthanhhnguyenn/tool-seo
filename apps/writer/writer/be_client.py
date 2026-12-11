@@ -61,6 +61,9 @@ class BeClient:
     def site_posts(self, q: str) -> list[dict]:
         return self._call("GET", "/catalog/posts", params={"q": q})
 
+    def link_targets(self, terms: list[str]) -> list[dict]:
+        return self._call("GET", "/catalog/link-targets", params=[("q", t) for t in terms if t.strip()])
+
     def check_outline(self, body: dict) -> dict:
         return self._call("POST", "/rules/check-outline", json=body)
 

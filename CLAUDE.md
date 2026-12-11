@@ -67,7 +67,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Có đúng một H1; H2/H3 đúng thứ bậc
 - Ảnh có alt
 - Không chứa từ cấm (danh sách cấu hình được)
-- Không có rule về link trong phase 1
+- Link (chốt 2026-12-11): ba luật mức W, không chặn duyệt: ít hơn 3 link nội bộ (WR-69), một URL lặp (WR-70), anchor chung chung như "tại đây" (WR-71). Chỉ tính link còn hiệu lực (anchor vẫn nằm trong mục).
 
 ## Quy tắc bắt buộc với AI
 
@@ -100,7 +100,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Đăng bài hoặc ghi bất cứ gì vào WordPress
 - Theo dõi thứ hạng hằng tuần, content decay
 - Topical map, sitemap
-- Internal link, backlink, anchor text, rule onpage về link
+- Backlink về website (offsite). Gợi ý link nội bộ và link ngoài trong bài đã nằm trong phạm vi từ 2026-12-11: sau khi viết, người dùng bấm "Gợi ý link", nhận hoặc bỏ từng đề xuất; link lưu riêng cạnh bài (`DraftDoc.links`), chỉ ghép vào HTML khi xuất. Link ngoài chỉ lấy từ `EXTERNAL_LINKS`
 - Tự phát hiện và xử lý cannibalization (301, canonical)
 - Google Search Console, Ahrefs
 

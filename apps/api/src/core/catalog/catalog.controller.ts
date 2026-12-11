@@ -39,6 +39,12 @@ export class CatalogController {
     return this.catalog.posts(typeof q === 'string' ? q : '');
   }
 
+  @Get('catalog/link-targets')
+  linkTargets(@Query('q') q?: string | string[]) {
+    const terms = Array.isArray(q) ? q : q ? [q] : [];
+    return this.catalog.linkTargets(terms.filter((t) => typeof t === 'string'));
+  }
+
   @Get('settings/company')
   company() {
     return this.catalog.company();

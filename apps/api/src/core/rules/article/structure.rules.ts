@@ -1,4 +1,5 @@
 // Structure rules of a written article against its approved outline (spec §7).
+import type { DraftLink } from '@seo/shared';
 import type { Finding, Level, Rule } from '../engine/types';
 import type { Outline } from '../outline/outline.type';
 import { deaccent } from '../text/deaccent';
@@ -29,6 +30,8 @@ export type ArticleCheckInput = {
   /** The article's long-tail keywords (WR-50). */
   longTail: string[];
   competitorTexts: string[];
+  /** Links picked for the article, kept beside the text (WR-69 to WR-71). */
+  links?: DraftLink[];
 };
 
 type Out = { quote?: string; message: string };
@@ -48,7 +51,7 @@ const short = (s: string) => s.trim().split(/\s+/).slice(0, 20).join(' ');
 const SHINGLE = 8;
 const ANSWER_MIN = 25;
 const ANSWER_MAX = 90;
-const VAGUE_MIN_WORDS = 45;
+const VAGUE_MIN_WORDS = 60;
 const VAGUE_OPENERS = [
   'nó',
   'điều này',
@@ -208,7 +211,7 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
       const rest = sentences(p)
         .map((s) => words(s).slice(1).join(' '))
         .join(' ');
-      return /\d|\p{Lu}/u.test(rest) || /ví dụ|chẳng hạn/i.test(rest)
+      return /\d|\p{Lu}/u.test(rest) || /ví dụ|ví như|chẳng hạn|cụ thể là/i.test(p)
         ? []
         : [
             {

@@ -40,3 +40,18 @@ def test_new_article_limits():
         ArticleCreate(focusKeyword="", groupId=1)
     with pytest.raises(ValidationError):
         ArticleCreate(focusKeyword="a", groupId=1, secondaryKeywords=["x"] * 31)
+
+
+def test_old_brief_reads_its_one_intent():
+    from writer.models import OutlineBrief
+    old = OutlineBrief.model_validate({"intent": "informational", "pageType": "blog"})
+    assert (old.intents, old.intent_layout) == (["informational"], "blocks")
+    both = OutlineBrief.model_validate({"intent": "commercial", "intents": ["commercial", "transactional"],
+                                        "intentLayout": "mixed", "pageType": "blog"})
+    assert both.model_dump(by_alias=True)["intents"] == ["commercial", "transactional"]
+
+
+def test_outline_section_intent_is_kept_only_when_set():
+    base = {"heading": "Đặt mua", "level": 2, "angle": "a", "secondary": [], "targetWords": 200}
+    assert OutlineSection.model_validate(base | {"intent": "transactional"}).model_dump(by_alias=True)["intent"] == "transactional"
+    assert "intent" not in OutlineSection.model_validate(base).model_dump(by_alias=True)

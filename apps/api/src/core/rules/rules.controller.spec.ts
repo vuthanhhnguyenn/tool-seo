@@ -153,6 +153,33 @@ describe('RulesController.checkOutline', () => {
     ).toBe(true);
   });
 
+  it('keeps the intent of each section for the rules', async () => {
+    const o = outline();
+    const r = await controller.checkOutline({
+      outline: {
+        ...o,
+        sections: [
+          { ...o.sections[0], heading: 'A', intent: 'commercial' },
+          { ...o.sections[0], heading: 'B', intent: 'commercial' },
+        ],
+      },
+      brief: {
+        ...brief(),
+        intent: 'commercial',
+        intents: ['commercial', 'transactional'],
+      },
+    });
+    // the transactional block is missing: only visible if section intents reached the rule
+    expect(
+      r.findings.some(
+        (f) => f.ruleId === 'OL-27' && f.message.includes('transactional'),
+      ),
+    ).toBe(true);
+    expect(
+      r.findings.some((f) => f.ruleId === 'OL-27' && f.quote === 'A'),
+    ).toBe(false);
+  });
+
   it('accepts an outline saved before v2, reading angle from goal', async () => {
     const old = outline() as Record<string, unknown>;
     const sections = old.sections as Record<string, unknown>[];

@@ -7,7 +7,7 @@ from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
 from writer.export_service import ExportService
-from writer.models import ArticleDetail, DraftAiEdit, DraftDoc, ExportPackage, Skip, VersionSummary
+from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftDoc, DraftLink, ExportPackage, Skip, VersionSummary
 from writer.routes_articles import User, _held
 from writer.sse import locked_sse, sse
 
@@ -59,6 +59,21 @@ def _edits(request: Request) -> EditService:
 @router.put("/draft")
 def save_draft(request: Request, article_id: int, body: DraftDoc, user: str = User) -> dict:
     return _held(request, article_id, lambda: _edits(request).save(article_id, body, user))
+
+
+class DraftLinksBody(Camel):
+    links: list[DraftLink]
+
+
+@router.put("/draft/links")
+def save_links(request: Request, article_id: int, body: DraftLinksBody, user: str = User) -> dict:
+    return _held(request, article_id, lambda: _edits(request).set_links(article_id, body.links, user))
+
+
+@router.post("/draft/links/suggest")
+def suggest_links(request: Request, article_id: int, user: str = User) -> dict:
+    external = request.app.state.settings.external_links
+    return _held(request, article_id, lambda: _edits(request).suggest_links(article_id, external))
 
 
 @router.post("/draft/ai-edit")

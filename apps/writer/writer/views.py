@@ -26,6 +26,8 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
         "questions": a["questions"],
         "groupId": a["group_id"],
         "intent": a["intent"],
+        "intents": a["intents"],
+        "intentLayout": a["intent_layout"],
         "pageType": a["page_type"],
         "notes": a["notes"],
         "facts": a["facts"],

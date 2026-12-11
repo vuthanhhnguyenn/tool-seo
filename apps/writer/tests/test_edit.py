@@ -326,3 +326,56 @@ def test_drop_missing_with_a_quote_touches_only_that_part(client, llm, store, be
     article = with_missing(client, llm, store, be)
     got = events(post(client, article, "draft/drop-missing", {"quote": "[CẦN BỔ SUNG: phí ship]"}))
     assert ("status", {"message": "Không còn chỗ [CẦN BỔ SUNG] nào"}) in got and llm.asked == []
+
+
+LINK = {"sectionIndex": 0, "anchor": "Hộp dày 3 lớp", "url": "https://x.vn/hop/", "kind": "internal"}
+DEAD = {"sectionIndex": 0, "anchor": "không có trong mục", "url": "https://x.vn/khac/", "kind": "internal"}
+
+
+def put_links(client, article, links):
+    return client.put(f"/writing/articles/{article}/draft/links", json={"links": links}, headers=HEADERS).json()
+
+
+def test_choosing_links_saves_a_version_and_drops_dead_anchors(client, llm, store, be):
+    article = written(client, llm, store, be)
+    versions = len(store.list_versions(article))
+    saved = put_links(client, article, [LINK, DEAD])
+    after = read(client, article)
+    assert after["draft"]["links"] == [LINK] and saved["versionId"] == after["draftVersionId"]
+    assert len(store.list_versions(article)) == versions + 1
+    assert be.article_calls[-1]["links"] == [LINK]
+
+
+def test_saving_text_keeps_the_links_and_ignores_links_from_the_client(client, llm, store, be):
+    article = written(client, llm, store, be)
+    put_links(client, article, [LINK])
+    doc = read(client, article)["draft"]
+    doc["links"] = [DEAD]
+    doc["draft"]["sections"][1]["text"] = "Mục hai đã sửa."
+    client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
+    assert read(client, article)["draft"]["links"] == [LINK]
+
+
+def test_a_draft_saved_without_links_still_saves(client, llm, store, be):
+    article = written(client, llm, store, be)
+    doc = read(client, article)["draft"]
+    doc.pop("links")
+    assert client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS).status_code == 200
+    assert read(client, article)["draft"]["links"] == []
+
+
+def test_rewriting_one_section_keeps_the_links(client, llm, store, be):
+    article = written(client, llm, store, be)
+    put_links(client, article, [LINK])
+    llm.streams = [["Mục hai viết lại."]]
+    events(post(client, article, "draft/sections/1/regenerate"))
+    assert read(client, article)["draft"]["links"] == [LINK]
+    assert be.article_calls[-1]["links"] == [LINK]
+
+
+def test_changing_links_needs_a_new_approval(client, llm, store, be):
+    article = written(client, llm, store, be)
+    store.update_article(article, approved_version_id=1, status="approved")
+    put_links(client, article, [LINK])
+    after = read(client, article)
+    assert (after["approvedVersionId"], after["status"]) == (None, "draft")

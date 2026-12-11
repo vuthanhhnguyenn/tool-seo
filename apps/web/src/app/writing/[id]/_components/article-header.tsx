@@ -3,6 +3,7 @@
 import type { ArticleDetail } from "@seo/shared";
 import Link from "next/link";
 import { button } from "../../../_components/ui";
+import { INTENT_SHORT } from "../../../research/_components/labels";
 import { STATUS_LABEL } from "../../_components/article-list";
 import { openBlocking } from "../_utils/draft-stream";
 import { articleSteps, draftStats, WRITING_STEPS, type Tab, type WriteProgress } from "../_utils/steps";
@@ -40,6 +41,11 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
             {STATUS_LABEL[detail.status]}
             {stats && ` · ${stats.words.toLocaleString("vi-VN")} từ · ${stats.sections} mục · ${stats.faq} FAQ`}
           </p>
+          {detail.intents.length > 1 && (
+            <p className="text-sm text-muted">
+              Ý định: {detail.intents.map((i) => INTENT_SHORT[i]).join(" + ")} ({detail.intentLayout === "mixed" ? "trộn đều" : "chia khối"})
+            </p>
+          )}
         </div>
         <details className="menu">
           <summary className={button}>Thao tác khác ▾</summary>

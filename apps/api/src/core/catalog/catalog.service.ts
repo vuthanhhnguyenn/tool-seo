@@ -11,6 +11,7 @@ import {
 } from '../db/collections';
 import { fromDoc, toDoc } from '../db/ids';
 import { MONGO, MONGO_CLIENT } from '../db/mongo.module';
+import { matchLinkTargets, type LinkTarget } from './match-link-targets';
 import { matchPosts } from './match-posts';
 import {
   type CatalogProduct,
@@ -30,7 +31,7 @@ export type SyncResult = { products: number; groups: number; posts: number };
 type Snapshot = {
   groups: ProductGroup[];
   products: (CatalogProduct & { syncedAt: string })[];
-  posts: { title: string; url: string }[];
+  posts: { title: string; url: string; type: 'post' | 'page' }[];
   company: CompanyInfo;
 };
 
@@ -80,7 +81,11 @@ export class CatalogService implements OnModuleInit {
     this.snapshot = {
       groups: groupDocs.map((g) => fromDoc(g)),
       products: productDocs.map((p) => fromDoc(p)),
-      posts: postDocs.map((p) => ({ title: p.title, url: p.url })),
+      posts: postDocs.map((p) => ({
+        title: p.title,
+        url: p.url,
+        type: p.type,
+      })),
       company: CompanyInfoSchema.parse(companyDoc?.value ?? {}),
     };
   }
@@ -174,7 +179,15 @@ export class CatalogService implements OnModuleInit {
   }
 
   posts(query: string): { title: string; url: string }[] {
-    return matchPosts(this.snapshot.posts, query);
+    return matchPosts(this.snapshot.posts, query).map(({ title, url }) => ({
+      title,
+      url,
+    }));
+  }
+
+  /** Pages and products an article may link to, best word match first. */
+  linkTargets(terms: string[]): LinkTarget[] {
+    return matchLinkTargets(this.snapshot.posts, this.snapshot.products, terms);
   }
 
   company(): CompanyInfo {

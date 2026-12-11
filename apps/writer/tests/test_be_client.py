@@ -113,3 +113,14 @@ def test_suggest_passes_queries_through_and_fails_quietly():
     assert be.suggest(["thùng carton", "giá thùng carton"]) == ["giá thùng carton", "cách dán băng keo"]
     assert be.suggest(["boom"]) == []  # gợi ý lỗi thì nhóm long-tail chỉ còn PAA và đối thủ
     assert client(lambda r: httpx.Response(200, json={})).suggest(["x"]) == []
+
+
+def test_link_targets_sends_one_q_per_term_and_skips_blank_ones():
+    seen = {}
+
+    def handler(request):
+        seen["q"] = request.url.params.get_list("q")
+        return httpx.Response(200, json=[{"id": "post:0", "title": "t", "url": "u", "kind": "post"}])
+
+    got = client(handler).link_targets(["hộp carton", " ", "băng keo"])
+    assert seen["q"] == ["hộp carton", "băng keo"] and got[0]["id"] == "post:0"

@@ -8,6 +8,8 @@ import {
   type ArticleCreate,
   type ArticleDetail,
   type Intent,
+  type IntentLayout,
+  MAX_INTENTS,
 } from "@seo/shared";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -17,6 +19,7 @@ import { jsonBody, useLoad } from "@/lib/use-load";
 import { button, Card, field, Problem, primary } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
 import { parseWritingQuery } from "../../research/[id]/_utils/pick-plan";
+import { toggleIntent } from "../_utils/intent-pick";
 import { StyleFields } from "./style-fields";
 
 const Groups = ProductGroupSchema.array();
@@ -38,7 +41,8 @@ export function NewArticle() {
   const [groupId, setGroupId] = useState<number | null>(prefill.groupId);
   const knownGroup = groupId !== null && (groups.data?.some((g) => g.id === groupId) ?? true);
   const currentGroup = (knownGroup ? groupId : null) ?? groups.data?.[0]?.id ?? null;
-  const [intent, setIntent] = useState<Intent>(prefill.intent ?? "commercial");
+  const [intents, setIntents] = useState<Intent[]>(prefill.intents.length > 0 ? prefill.intents : ["commercial"]);
+  const [intentLayout, setIntentLayout] = useState<IntentLayout>("blocks");
   const [pageType, setPageType] = useState<ArticleCreate["pageType"]>("blog");
   const [secondaryText, setSecondaryText] = useState(prefill.secondary.join("\n"));
   const [questionsText, setQuestionsText] = useState("");
@@ -60,7 +64,9 @@ export function NewArticle() {
       secondaryKeywords: parseLines(secondaryText),
       questions: parseLines(questionsText),
       groupId: currentGroup,
-      intent,
+      intent: intents[0],
+      intents,
+      intentLayout,
       pageType,
       notes,
       facts,
@@ -145,16 +151,34 @@ export function NewArticle() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Ý định tìm kiếm</span>
-            <select value={intent} onChange={(e) => setIntent(e.target.value as Intent)} className={field}>
-              {(Object.keys(INTENT) as Intent[]).map((key) => (
-                <option key={key} value={key}>
-                  {INTENT[key]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <fieldset className="flex flex-col gap-1 text-sm">
+            <legend className="font-medium">Ý định tìm kiếm (chọn 1 đến {MAX_INTENTS})</legend>
+            {(Object.keys(INTENT) as Intent[]).map((key) => {
+              const ticked = intents.includes(key);
+              return (
+                <label key={key} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={ticked}
+                    disabled={!ticked && intents.length >= MAX_INTENTS}
+                    onChange={() => setIntents((current) => toggleIntent(current, key))}
+                  />
+                  <span>{INTENT[key]}</span>
+                  {ticked && intents.length > 1 && <span className="badge">{intents[0] === key ? "chính" : `phụ ${intents.indexOf(key)}`}</span>}
+                </label>
+              );
+            })}
+            <span className="text-xs text-muted">Ý định tick đầu tiên là ý định chính của bài.</span>
+            {intents.length > 1 && (
+              <label className="mt-1 flex flex-col gap-1">
+                <span className="font-medium">Bố cục bài</span>
+                <select value={intentLayout} onChange={(e) => setIntentLayout(e.target.value as IntentLayout)} className={field}>
+                  <option value="blocks">Chia khối theo intent (mỗi intent một nhóm mục)</option>
+                  <option value="mixed">Trộn đều (các ý đan xen trong từng mục)</option>
+                </select>
+              </label>
+            )}
+          </fieldset>
 
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Kiểu bài</span>

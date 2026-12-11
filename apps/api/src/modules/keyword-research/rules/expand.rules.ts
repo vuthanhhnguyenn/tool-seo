@@ -13,7 +13,10 @@ export type ExpandInput = {
   competitors: string[];
 };
 
-const MAX_VARIANTS = 50;
+const MAX_VARIANTS = 30;
+// Openings the model likes to stamp onto every keyword; each may appear twice.
+const TEMPLATES = ['gia', 'noi mua', 'cach chon', 'so sanh'];
+const MAX_PER_TEMPLATE = 2;
 const PRICE = /\d[\d.,]*\s*(d|dong|vnd|k|nghin|ngan|trieu)(?![a-z])/;
 const PROMO = ['khuyen mai', 'giam gia', 'sale', 'flash sale', 'uu dai'];
 const PLACES = [
@@ -149,6 +152,31 @@ export const expandRules: Rule<ExpandInput>[] = [
     const length = words(v.text).length;
     return length >= 2 && length <= 8 ? null : 'Từ khóa phải dài 2 đến 8 từ';
   }),
+  {
+    id: 'KW-08',
+    level: 'B',
+    enforce: ['C'],
+    check: (i) => {
+      const used = new Map<string, number>();
+      return i.variants.flatMap((v): Finding[] => {
+        const key = ` ${normKey(v.text)} `;
+        const t = TEMPLATES.find((p) => key.startsWith(` ${p} `));
+        if (!t) return [];
+        const n = (used.get(t) ?? 0) + 1;
+        used.set(t, n);
+        return n > MAX_PER_TEMPLATE
+          ? [
+              {
+                ruleId: 'KW-08',
+                level: 'B',
+                quote: v.text,
+                message: `Nhân khuôn: quá ${MAX_PER_TEMPLATE} từ mở bằng "${t}"`,
+              },
+            ]
+          : [];
+      });
+    },
+  },
   {
     id: 'KW-05',
     level: 'B',

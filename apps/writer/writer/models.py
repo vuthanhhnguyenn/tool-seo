@@ -7,6 +7,8 @@ from pydantic.alias_generators import to_camel
 
 Intent = Literal["informational", "commercial", "transactional", "navigational"]
 PageType = Literal["blog", "product"]
+IntentLayout = Literal["blocks", "mixed"]
+MAX_INTENTS = 3
 ArticleStatus = Literal["new", "outline_review", "writing", "draft", "approved"]
 
 WRITING_EVENTS = ("status", "section_start", "delta", "section_end", "report", "proposal", "refined", "done", "error")
@@ -50,7 +52,7 @@ class RuleReport(Camel):
 
 
 class OutlineSection(Camel):
-    omit_when_none = ("covers", "differentiator", "format")
+    omit_when_none = ("covers", "differentiator", "format", "intent")
     drop_always = ("goal", "source_ids")
     heading: str
     level: Literal[2, 3] = 2
@@ -77,6 +79,8 @@ class OutlineSection(Camel):
     differentiator: bool | None = None
     # Dạng trình bày của mục: đoạn văn (mặc định, bỏ trống), bảng, danh sách hoặc các bước.
     format: Literal["doan", "bang", "danh_sach", "cac_buoc"] | None = None
+    # Ý định của riêng mục này; chỉ có khi bài có từ hai ý định.
+    intent: Intent | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -123,6 +127,16 @@ class KeywordSet(Camel):
 
 class OutlineBrief(Camel):
     intent: Intent
+    intents: list[Intent] = []
+    intent_layout: IntentLayout = "blocks"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_intent_when_none_listed(cls, data):
+        """A brief saved before several intents has no list: it is its one intent."""
+        if isinstance(data, dict) and not data.get("intents") and data.get("intent"):
+            return {**data, "intents": [data["intent"]]}
+        return data
     page_type: PageType
     required_ideas: list[RequiredIdea] = []
     paa: list[str] = []
@@ -172,10 +186,20 @@ class FaqItem(Camel):
     answer: str
 
 
+class DraftLink(Camel):
+    """A link picked for the article, kept beside the text: section_index -1 is the intro."""
+
+    section_index: int = Field(ge=-1)
+    anchor: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    kind: Literal["internal", "external"]
+
+
 class DraftDoc(Camel):
     draft: ArticleDraft
     faq: list[FaqItem]
     incomplete: list[int]
+    links: list[DraftLink] = Field(default_factory=list)
 
 
 class Skip(Camel):
@@ -208,12 +232,26 @@ class ArticleCreate(Camel):
     questions: list[str] = Field(default=[], max_length=10)
     group_id: int
     intent: Intent = "commercial"
+    """intents: 1 to 3 search intents, the first is the main one (and becomes `intent`)."""
+    intents: list[Intent] | None = None
+    intent_layout: IntentLayout = "blocks"
     page_type: PageType = "blog"
     notes: str = ""
     """facts: "Thông tin của Hupuna cho bài này", the only source for level-3 facts."""
     facts: str = Field(default="", max_length=2000)
     competitor_run_id: int | None = None
     style: WritingStyle = WritingStyle()
+
+    @model_validator(mode="after")
+    def _intents_are_one_to_three_distinct(self):
+        if self.intents is None:
+            return self
+        if not 1 <= len(self.intents) <= MAX_INTENTS:
+            raise ValueError(f"Chọn từ 1 đến {MAX_INTENTS} ý định tìm kiếm")
+        if len(set(self.intents)) != len(self.intents):
+            raise ValueError("Mỗi ý định tìm kiếm chỉ chọn một lần")
+        self.intent = self.intents[0]
+        return self
 
 
 class ArticleFacts(Camel):
@@ -246,6 +284,8 @@ class ArticleDetail(Camel):
     questions: list[str]
     group_id: int
     intent: Intent
+    intents: list[Intent]
+    intent_layout: IntentLayout
     page_type: PageType
     notes: str
     facts: str = ""

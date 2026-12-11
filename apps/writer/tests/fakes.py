@@ -25,6 +25,7 @@ class FakeBe:
         self.outline_reports, self.article_reports = [], []
         self.outline_calls, self.article_calls = [], []
         self.posts = []
+        self.targets, self.link_calls = [], []
         self.handoffs, self.reports, self.semantics = {}, {}, {}
         self.competitor_calls = []
         self.suggestions = []
@@ -55,6 +56,12 @@ class FakeBe:
         if isinstance(self.posts, Exception):
             raise self.posts
         return self.posts
+
+    def link_targets(self, terms):
+        self.link_calls.append(list(terms))
+        if isinstance(self.targets, Exception):
+            raise self.targets
+        return self.targets
 
     def check_outline(self, body):
         self.outline_calls.append(body)
