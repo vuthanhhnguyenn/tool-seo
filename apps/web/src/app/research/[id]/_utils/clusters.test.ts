@@ -31,6 +31,7 @@ const cluster = (id: number, ownPosition: number | null, head: number): ClusterD
   evidence: [],
   ownPosition,
   flagged: false,
+  target: null,
 });
 
 const detail = (clusters: ClusterDto[], keywords: KeywordDto[]) => ({ clusters, keywords }) as RunDetailDto;

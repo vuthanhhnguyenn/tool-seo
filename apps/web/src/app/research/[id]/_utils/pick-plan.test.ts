@@ -31,6 +31,7 @@ const cluster = (id: number, head: number, intent: Intent | null): ClusterDto =>
   evidence: [],
   ownPosition: null,
   flagged: false,
+  target: null,
 });
 
 const detail = (keywords: KeywordDto[], clusters: ClusterDto[]) => ({ run: { id: 1, groupId: 7 }, keywords, clusters }) as unknown as RunDetailDto;

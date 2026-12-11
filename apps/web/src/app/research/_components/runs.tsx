@@ -1,12 +1,12 @@
 "use client"; // Keyword Explorer hero form, real-data summary KPIs, and filterable run history
 
-import { isWholeCatalog, ProductGroupSchema, RunSchema, RunStartedSchema, type RunStatus } from "@seo/shared";
+import { CreateRunResultSchema, isWholeCatalog, ProductGroupSchema, RunSchema, type CreateRun, type RunStatus } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
-import { Problem } from "../../_components/ui";
+import { button, primary, Problem } from "../../_components/ui";
 import { readCreateRun } from "../_utils/create-run";
 import { BUSY, RUN_STATUS } from "./labels";
 
@@ -37,6 +37,8 @@ export function Runs() {
   const [auto, setAuto] = useState(false);
   const [newProduct, setNewProduct] = useState(false);
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
+  // A finished run with the same seeds and group exists: the user decides, nothing is skipped silently.
+  const [similar, setSimilar] = useState<{ id: number; at: string; body: CreateRun } | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -91,10 +93,20 @@ export function Runs() {
 
     const parsed = readCreateRun({ seeds: combinedSeeds, groupId: currentGroup, auto, newProduct });
     if (!parsed.success) return setState({ error: "Nhập từ 1 đến 5 từ khóa gốc (nhấn Enter hoặc mỗi dòng một từ)" });
+    await submit(parsed.data);
+  }
+
+  async function submit(body: CreateRun) {
     setState({ busy: true });
+    setSimilar(null);
     try {
-      const { runId } = await callBe(RunStartedSchema, "research/runs", jsonBody("POST", parsed.data));
-      router.push(`/research/${runId}`);
+      const result = await callBe(CreateRunResultSchema, "research/runs", jsonBody("POST", body));
+      if ("similarRunId" in result) {
+        setSimilar({ id: result.similarRunId, at: result.similarCreatedAt, body });
+        setState({});
+        return;
+      }
+      router.push(`/research/${result.runId}`);
     } catch (cause) {
       setState({ error: errorMessage(cause) });
     }
@@ -364,6 +376,22 @@ export function Runs() {
             )}
           </div>
 
+          {similar && (
+            <div role="alert" className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+              <p>
+                Đã có lượt nghiên cứu tương tự (chạy ngày {new Date(similar.at).toLocaleDateString("vi-VN")}).
+                Mở lượt cũ hay chạy lại? Chạy lại tốn thêm lượt gọi AI.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={primary} onClick={() => router.push(`/research/${similar.id}`)}>
+                  Mở lượt cũ
+                </button>
+                <button type="button" className={button} onClick={() => submit({ ...similar.body, force: true })}>
+                  Chạy lại
+                </button>
+              </div>
+            </div>
+          )}
           {state.error && <Problem message={state.error} />}
         </form>
 

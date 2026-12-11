@@ -32,6 +32,7 @@ const cluster: ClusterDto = {
   evidence: [],
   ownPosition: 9,
   flagged: false,
+  target: null,
 };
 
 const detail = (keywords: KeywordDto[]): RunDetailDto => ({

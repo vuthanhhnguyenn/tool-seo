@@ -152,13 +152,23 @@ export function RunView({ runId }: { runId: number }) {
     if (!sending && Object.keys(pending).length > 0) setPending({});
   }
   const d = detail.data && withPending(detail.data, pending);
-  if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : (
-    <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-      <div className="skeleton h-4 w-48" />
-      <div className="skeleton h-4 w-72" />
-      <div className="skeleton h-4 w-60" />
-    </div>
-  );
+  if (!d) {
+    // The way back stays in every state, so a failed or slow load never strands the user.
+    return (
+      <section className="card flex flex-col gap-3">
+        <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
+        {detail.error ? (
+          <Problem message={detail.error} retry={detail.reload} />
+        ) : (
+          <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+            <div className="skeleton h-5 w-56" />
+            <div className="skeleton h-4 w-72" />
+            <div className="skeleton h-4 w-60" />
+          </div>
+        )}
+      </section>
+    );
+  }
   const review = d.keywords.filter((k) => effective(k.status) === "review").length;
   const loose = looseWords(d.keywords);
   const first = clusterRows(d)[0];
