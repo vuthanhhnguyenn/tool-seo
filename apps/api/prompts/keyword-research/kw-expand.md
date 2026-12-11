@@ -19,7 +19,7 @@ Phát triển sản phẩm mới: {{san_pham_moi}}
 Lỗi của lần sinh trước, nếu có:
 {{loi}}
 
-Đưa tối đa 20 từ khóa còn thiếu trong danh sách đã tìm được: nhu cầu, cách dùng hoặc quy cách chưa ai nhắc. Ít mà đúng tốt hơn nhiều mà gượng.
+Đưa 20 đến 40 từ khóa còn thiếu trong danh sách đã tìm được: nhu cầu, cách dùng hoặc quy cách chưa ai nhắc. Ít mà đúng tốt hơn nhiều mà gượng.
 
 Luật:
 - Viết như người thật gõ vào ô tìm kiếm: ngắn, chữ thường, tiếng Việt có dấu, 2 đến 8 từ, cùng giọng với các từ đã tìm được.
@@ -27,7 +27,7 @@ Luật:
 - Mỗi từ phải chứa đủ các chữ gọi tên sản phẩm của từ gốc (thứ tự tùy ý, được chen chữ khác). Ví dụ từ gốc "màng pe": "màng co pe giá sỉ" đạt; "băng keo trong", "đóng gói hàng cod" không đạt.
 - Không nhân khuôn: các kiểu "giá …", "nơi mua …", "cách chọn …", "so sánh …", "… cho <món hàng>" mỗi kiểu tối đa 2 từ trong cả danh sách.
 - Không chêm tiếng Anh khi có từ tiếng Việt.
-- Mỗi mục gồm "text" (từ khóa).
+- Trả đúng dạng {"variants":[{"text":"từ khóa 1"},{"text":"từ khóa 2"}]}: khóa ngoài cùng tên "variants", mỗi mục chỉ có "text".
 - Dùng hiểu biết thật về sản phẩm của từ gốc; chỉ đưa quy cách, công dụng mà người mua thật sự hay hỏi, không ghép chữ cho đủ số.
 - Không ghi con số giá, không ghi khuyến mãi, không ghi tên công ty khác.
 - Chỉ dùng địa danh có trong khu vực giao hàng.

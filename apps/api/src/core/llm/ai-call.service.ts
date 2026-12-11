@@ -107,7 +107,7 @@ export class AiCallService {
 
       let problem: string;
       try {
-        const parsed = o.schema.safeParse(JSON.parse(text));
+        const parsed = o.schema.safeParse(JSON.parse(stripFence(text)));
         if (parsed.success) {
           await log(model, text, true, null);
           return parsed.data;
@@ -125,4 +125,10 @@ export class AiCallService {
       `AI trả JSON sai sau ${MAX_PARSE_RETRIES + 1} lần (${o.task})`,
     );
   }
+}
+
+/** Some models wrap the JSON in a ```json fence even when asked not to. */
+export function stripFence(text: string): string {
+  const m = /^\s*```[a-zA-Z]*\s*\n([\s\S]*?)\n?```\s*$/.exec(text);
+  return m ? m[1] : text;
 }
