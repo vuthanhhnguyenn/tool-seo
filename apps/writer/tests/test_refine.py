@@ -68,3 +68,14 @@ def test_edits_apply_in_order_and_later_edits_see_earlier_ones():
     parts, applied = apply_edits(parts, edits)
     assert parts[0].text == "Câu gọn."
     assert len(applied) == 2
+
+
+def test_edit_that_drops_the_last_keyword_is_skipped():
+    from writer.models import ReviewEdit
+    from writer.draft_service import Part
+    parts = [Part(index=0, text="Màng PE quấn pallet giữ hàng. Câu thừa.", complete=True)]
+    cut = ReviewEdit(sectionIndex=0, quote="Màng PE quấn pallet giữ hàng.", replacement="", reason="x", kind="dai_dong")
+    done, applied = apply_edits(parts, [cut], keep=("màng pe quấn pallet",))
+    assert applied == [] and done[0].text.startswith("Màng PE quấn pallet")
+    done, applied = apply_edits(parts, [cut])
+    assert len(applied) == 1

@@ -9,4 +9,5 @@ Mỗi sửa gồm sectionIndex (số trong "[mục N]"; mở bài là -1), quote
 Quy tắc:
 - Không thêm số, thông số, giá, cam kết hay chuyện riêng của Hupuna; không đổi mức chắc chắn ("có thể", "thường" giữ nguyên); giữ chỗ [CẦN BỔ SUNG].
 - Không sửa bảng số liệu, mở bài (trừ khi lặp nguyên câu của mục khác) và câu trả lời 40 đến 60 từ đầu mỗi mục, trừ khi chúng lặp ý.
+- Từ khóa phụ và cụm trong <dan_y> phải còn nguyên văn trong bài: sửa nào làm mất lần cuối một từ như vậy sẽ bị bỏ, nên giữ từ đó trong câu còn lại.
 - Không viết lại vì sở thích văn phong. Tối đa 12 sửa. Bài đã gọn thì trả danh sách rỗng.

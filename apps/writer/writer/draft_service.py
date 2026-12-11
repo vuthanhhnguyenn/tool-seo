@@ -227,7 +227,8 @@ class DraftService:
                 blocks.append(f"[mục {p.index}] {s['heading']} (dự kiến {s['targetWords']} từ, đang {len(p.text.split())} từ)\n{p.text}")
         data = tagged("du_lieu", "\n\n".join(blocks))
         edits = self.llm.json_call("refine", load_prompt("writer", task="refine"), cached, data, ReviewEdits, 2500).edits
-        return apply_edits(parts, edits)
+        keep = tuple(dict.fromkeys(k for s in doc["outline"]["sections"] for k in [*(s.get("secondary") or []), *(s.get("terms") or [])]))
+        return apply_edits(parts, edits, keep)
 
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         parts: dict[int, Part] = {}

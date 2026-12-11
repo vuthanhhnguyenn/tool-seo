@@ -27,7 +27,7 @@ def is_safe(edit: ReviewEdit, article_text: str) -> bool:
     return "[CẦN BỔ SUNG" not in edit.quote or "[CẦN BỔ SUNG" in edit.replacement
 
 
-def apply_edits(parts: list[Part], edits: list[ReviewEdit]) -> tuple[list[Part], list[ReviewEdit]]:
+def apply_edits(parts: list[Part], edits: list[ReviewEdit], keep: tuple[str, ...] = ()) -> tuple[list[Part], list[ReviewEdit]]:
     """Các phần sau khi sửa và danh sách sửa đã áp. Sửa không khớp nguyên văn hoặc không an toàn thì bỏ."""
     texts = {p.index: p.text for p in parts}
     applied: list[ReviewEdit] = []
@@ -39,6 +39,11 @@ def apply_edits(parts: list[Part], edits: list[ReviewEdit]) -> tuple[list[Part],
         if not is_safe(edit, whole):
             continue
         added = f"{edit.quote} {edit.replacement}" if edit.kind == "thieu_y" else edit.replacement
-        texts[edit.section_index] = re.sub(r"\n{3,}", "\n\n", text.replace(edit.quote, added.strip(), 1)).strip()
+        changed = re.sub(r"\n{3,}", "\n\n", text.replace(edit.quote, added.strip(), 1)).strip()
+        # Sửa không được làm mất từ khóa được giao: từ còn trong bài trước sửa thì phải còn sau sửa.
+        after = "\n\n".join({**texts, edit.section_index: changed}.values()).casefold()
+        if any(k.casefold() in whole.casefold() and k.casefold() not in after for k in keep):
+            continue
+        texts[edit.section_index] = changed
         applied.append(edit)
     return [replace(p, text=texts[p.index]) for p in parts], applied
