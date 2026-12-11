@@ -1052,20 +1052,24 @@ function OverviewTab({
               <p className="text-amber-700">{latestRound.error}</p>
             )}
             <div className="mt-1 flex flex-wrap gap-2">
-              {latestRound.calls.map((call) => (
-                <span
-                  key={call.id}
-                  className={`rounded-md border px-2.5 py-1 text-xs ${
-                    call.status === "ok"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-red-200 bg-red-50 text-red-700"
-                  }`}
-                >
-                  {call.provider} (lô {call.batch + 1}):{" "}
-                  {CALL_STATUS_LABELS[call.status]} · {call.validItems} hợp lệ
-                  {call.error ? ` — ${call.error}` : ""}
-                </span>
-              ))}
+              {/* Only the batches that worked; a failed batch is the system's retry noise, not a result. */}
+              {latestRound.calls
+                .filter((call) => call.status === "ok")
+                .map((call) => (
+                  <span
+                    key={call.id}
+                    className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800"
+                  >
+                    {call.provider} (lô {call.batch + 1}):{" "}
+                    {CALL_STATUS_LABELS[call.status]} · {call.validItems} hợp lệ
+                  </span>
+                ))}
+              {latestRound.calls.length > 0 &&
+                !latestRound.calls.some((call) => call.status === "ok") && (
+                  <span className="text-xs text-muted">
+                    Chưa có lô nào chạy được. Thử chạy lại đánh giá.
+                  </span>
+                )}
             </div>
           </div>
         )}

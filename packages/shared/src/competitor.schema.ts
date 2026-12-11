@@ -112,6 +112,11 @@ export const CreateDirectCompetitorRunSchema = z.object({
   mode: z.enum(["keyword", "domain"]),
   /** Optional topic/keyword filter when running in `domain` (free sitemap) mode. */
   filterKeyword: z.string().trim().max(200).optional(),
+  /** Secondary keywords picked together with the focus keyword (keyword mode). */
+  secondaryKeywords: z
+    .array(z.string().trim().min(1).max(200))
+    .max(30)
+    .default([]),
 });
 export type CreateDirectCompetitorRun = z.infer<
   typeof CreateDirectCompetitorRunSchema

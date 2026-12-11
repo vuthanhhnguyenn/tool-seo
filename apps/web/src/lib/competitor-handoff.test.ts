@@ -11,7 +11,7 @@ vi.mock("./use-load", () => ({
   }),
 }));
 
-import { keywordRunId, startFromKeyword } from "./competitor-handoff";
+import { keywordRunId, startFromKeyword, startFromKeywords } from "./competitor-handoff";
 
 const body = (call: unknown[]) => JSON.parse((call[2] as RequestInit).body as string);
 
@@ -52,5 +52,16 @@ describe("startFromKeyword", () => {
     expect(body(callBe.mock.calls[0])).toEqual({ query: "thùng carton", mode: "keyword" });
     expect(callBe.mock.calls[1][1]).toBe("competitors/runs/21/serp");
     expect(body(callBe.mock.calls[1])).toEqual({});
+  });
+});
+
+describe("startFromKeywords", () => {
+  it("creates a keyword run with the secondary words, then fetches its SERP pages", async () => {
+    callBe.mockResolvedValueOnce({ id: 9 }).mockResolvedValueOnce({ jobId: "job-1" });
+
+    await expect(startFromKeywords("hộp xé mở nhanh", ["hộp carton xé mở"])).resolves.toEqual({ runId: 9, jobId: "job-1" });
+    expect(callBe.mock.calls[0][1]).toBe("competitors/runs/direct");
+    expect(body(callBe.mock.calls[0])).toEqual({ query: "hộp xé mở nhanh", mode: "keyword", secondaryKeywords: ["hộp carton xé mở"] });
+    expect(callBe.mock.calls[1][1]).toBe("competitors/runs/9/serp");
   });
 });

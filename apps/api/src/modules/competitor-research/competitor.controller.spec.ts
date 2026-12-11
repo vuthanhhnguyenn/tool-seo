@@ -148,6 +148,41 @@ describe('CompetitorController', () => {
     });
   });
 
+  it('keeps the secondary keywords of a direct keyword run', async () => {
+    const { controller } = setup();
+    const withSecondary = await controller.createDirect(
+      {
+        query: 'hộp xé mở nhanh',
+        mode: 'keyword',
+        secondaryKeywords: ['hộp carton xé mở', 'hộp giấy xé mở'],
+      },
+      'marketing@example.com',
+    );
+    expect(withSecondary.secondaryKeywords).toEqual([
+      'hộp carton xé mở',
+      'hộp giấy xé mở',
+    ]);
+    const repeated = await controller.createDirect(
+      {
+        query: 'hộp xé',
+        mode: 'keyword',
+        secondaryKeywords: ['Hộp xé', 'hộp carton', 'Hop Carton', 'hộp giấy'],
+      },
+      'marketing@example.com',
+    );
+    expect(repeated.secondaryKeywords).toEqual(['hộp carton', 'hộp giấy']);
+    const without = await controller.createDirect(
+      { query: 'màng PE', mode: 'keyword' },
+      'marketing@example.com',
+    );
+    expect(without.secondaryKeywords).toEqual([]);
+    const domain = await controller.createDirect(
+      { query: 'example.com', mode: 'domain', filterKeyword: 'hộp' },
+      'marketing@example.com',
+    );
+    expect(domain.secondaryKeywords).toEqual(['hộp']);
+  });
+
   it('queues domain keyword discovery without selecting a homepage URL', async () => {
     const { controller, queueAdd } = setup();
     const domain = await controller.createDirect(

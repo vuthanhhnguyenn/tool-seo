@@ -43,6 +43,7 @@ import { HandoffClient } from './handoff.client';
 import { SerpDiscoveryService } from './serp-discovery.service';
 import { normalizeUrl } from '../../core/search/url';
 import { normalizeCompetitorDomain } from './domain-keywords.service';
+import { normalizeLsiKey } from './lsi-extractor';
 
 function applyEdit<T>(
   field: Editable<T>,
@@ -133,7 +134,12 @@ export class CompetitorService {
       clusterName,
       intent: null,
       focusKeyword: query,
-      secondaryKeywords: filterKeyword ? [filterKeyword] : [],
+      secondaryKeywords:
+        input.mode === 'keyword'
+          ? uniqueSecondary(input.secondaryKeywords, query)
+          : filterKeyword
+            ? [filterKeyword]
+            : [],
       status: 'awaiting_selection',
       selectedUrls,
       startedBy,
@@ -621,4 +627,15 @@ export class CompetitorService {
     await this.repo.deleteRun(id);
     return { deleted: true, id };
   }
+}
+
+/** Secondary words without the focus word and without repeats (accents and case ignored). */
+function uniqueSecondary(words: string[], focus: string): string[] {
+  const seen = new Set([normalizeLsiKey(focus)]);
+  return words.filter((w) => {
+    const key = normalizeLsiKey(w);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

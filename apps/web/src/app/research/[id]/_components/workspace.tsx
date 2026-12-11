@@ -12,6 +12,7 @@ import { CHIPS, followAi, inView, keyToView, lean, unsure, viewToKey, visible, t
 import { ClusterPanel } from "./cluster-panel";
 import { CompetitorButton } from "./competitor-button";
 import { KeywordPanel } from "./keyword-panel";
+import { PickDialog } from "./pick-dialog";
 import { LocationGather } from "./location-gather";
 import type { Send, SendMany } from "./run-view";
 
@@ -33,14 +34,17 @@ function subGroups(groups: ProductGroupDto[], root: number) {
 type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany; sending: boolean; reload: () => void };
 
 export function Workspace({ detail, groups, view, show, send, sendMany, sending, reload }: Props) {
-  const [picked, setPicked] = useState<number[]>([]);
+  const [pickedRaw, setPicked] = useState<number[]>([]);
   const [chips, setChips] = useState<Chip[]>([]);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort | null>(null);
   const [word, setWord] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [pickMode, setPickMode] = useState<"competitor" | "writing" | null>(null);
   const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=100&offset=0");
 
+  // Ids of words a rerun or merge removed would otherwise stay in the basket, counted but never shown.
+  const picked = pickedRaw.filter((id) => detail.keywords.some((k) => k.id === id));
   const clusters = clusterRows(detail);
   const places = locationRows(detail.keywords);
   // A cluster or place that disappeared (merged, rerun, all words moved) falls back to the full list.
@@ -59,13 +63,12 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   const selectedWord = detail.keywords.find((k) => k.id === word);
   const selectedCluster = detail.clusters.find((c) => c.id === editing);
 
-  const go = (v: View) => {
-    setPicked([]);
-    show(v);
-  };
+  // The basket of picked words survives a change of cluster, place or filter.
+  const go = (v: View) => show(v);
+  const unpick = (ids: number[]) => setPicked((p) => p.filter((id) => !ids.includes(id)));
   const patch = async (body: (id: number) => unknown, ids = chosen.map((k) => k.id)) => {
     await sendMany(ids.map((id) => ({ path: `research/keywords/${id}`, body: body(id) })));
-    setPicked([]);
+    unpick(ids);
   };
   const order = (by: Sort["by"]) => setSort((s) => (s?.by === by ? { by, down: !s.down } : { by, down: by === "volume" }));
   const arrow = (by: Sort["by"]) => (sort?.by === by ? (sort.down ? " ▼" : " ▲") : "");
@@ -192,7 +195,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                     <tr>
                       <th className="check">
                         <label className="check-hit">
-                          <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => setPicked(e.target.checked ? rows.map((k) => k.id) : [])} />
+                          <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => (e.target.checked ? setPicked((p) => [...p, ...rows.map((k) => k.id).filter((id) => !p.includes(id))]) : unpick(rows.map((k) => k.id)))} />
                         </label>
                       </th>
                       <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
@@ -251,13 +254,16 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                 </table>
               </div>
             )}
-            {chosen.length > 0 && (
+            {picked.length > 0 && (
               <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface py-2 text-sm">
-                <span>Đã chọn {chosen.length}</span>
-                <button type="button" className={primary} disabled={sending} onClick={() => patch(() => ({ status: "keep" }))}>
+                <span>
+                  Đã chọn {picked.length}
+                  {chosen.length !== picked.length && ` (${chosen.length} đang hiện)`}
+                </span>
+                <button type="button" className={button} disabled={sending || chosen.length === 0} onClick={() => patch(() => ({ status: "keep" }))}>
                   Giữ
                 </button>
-                <button type="button" className={button} disabled={sending} onClick={() => patch(() => ({ status: "drop" }))}>
+                <button type="button" className={button} disabled={sending || chosen.length === 0} onClick={() => patch(() => ({ status: "drop" }))}>
                   Loại
                 </button>
                 {/* Moves made before the run is done would be overwritten by the real grouping. */}
@@ -272,13 +278,22 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                   </select>
                 )}
                 {detail.run.status === "done" && current && chosen.length === 1 && (
-                  <button type="button" className={button} disabled={sending} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
+                  <button type="button" className={button} disabled={sending} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); unpick([chosen[0].id]); }}>
                     Đặt làm từ chính
                   </button>
                 )}
                 <button type="button" className={button} onClick={() => setPicked([])}>
-                  Bỏ chọn
+                  Bỏ chọn tất cả
                 </button>
+                {/* Moving on needs the finished grouping; words dropped since the pick are filtered out in the dialog. */}
+                <span className="ml-auto flex flex-wrap items-center gap-2">
+                  <button type="button" className={button} disabled={detail.run.status !== "done"} onClick={() => setPickMode("competitor")}>
+                    Nghiên cứu đối thủ
+                  </button>
+                  <button type="button" className={primary} disabled={detail.run.status !== "done"} onClick={() => setPickMode("writing")}>
+                    Viết bài luôn
+                  </button>
+                </span>
               </div>
             )}
           </>
@@ -293,6 +308,21 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
           places={places.places.map((p) => p.name)}
           send={send}
           close={() => setWord(null)}
+        />
+      )}
+      {pickMode && (
+        <PickDialog
+          detail={detail}
+          pickedIds={picked}
+          competitors={competitors.data?.items ?? []}
+          competitorsReady={competitors.data !== null || competitors.error !== null}
+          mode={pickMode}
+          onClose={() => setPickMode(null)}
+          onRemove={(id) => unpick([id])}
+          onDone={() => {
+            setPickMode(null);
+            setPicked([]);
+          }}
         />
       )}
       {selectedCluster && <ClusterPanel key={selectedCluster.id} cluster={selectedCluster} send={send} close={() => setEditing(null)} />}

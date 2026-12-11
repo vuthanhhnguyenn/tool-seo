@@ -10,12 +10,13 @@ import {
   type Intent,
 } from "@seo/shared";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
 import { button, Card, field, Problem, primary } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
+import { parseWritingQuery } from "../../research/[id]/_utils/pick-plan";
 import { StyleFields } from "./style-fields";
 
 const Groups = ProductGroupSchema.array();
@@ -30,12 +31,16 @@ function parseLines(raw: string): string[] {
 export function NewArticle() {
   const groups = useLoad(Groups, "catalog/groups");
   const router = useRouter();
-  const [focusKeyword, setFocusKeyword] = useState("");
-  const [groupId, setGroupId] = useState<number | null>(null);
-  const currentGroup = groupId ?? groups.data?.[0]?.id ?? null;
-  const [intent, setIntent] = useState<Intent>("commercial");
+  // Words picked in keyword research arrive in the URL; a broken URL just leaves the form empty.
+  const params = useSearchParams();
+  const [prefill] = useState(() => parseWritingQuery(new URLSearchParams(params.toString())));
+  const [focusKeyword, setFocusKeyword] = useState(prefill.focus);
+  const [groupId, setGroupId] = useState<number | null>(prefill.groupId);
+  const knownGroup = groupId !== null && (groups.data?.some((g) => g.id === groupId) ?? true);
+  const currentGroup = (knownGroup ? groupId : null) ?? groups.data?.[0]?.id ?? null;
+  const [intent, setIntent] = useState<Intent>(prefill.intent ?? "commercial");
   const [pageType, setPageType] = useState<ArticleCreate["pageType"]>("blog");
-  const [secondaryText, setSecondaryText] = useState("");
+  const [secondaryText, setSecondaryText] = useState(prefill.secondary.join("\n"));
   const [questionsText, setQuestionsText] = useState("");
   const [notes, setNotes] = useState("");
   const [facts, setFacts] = useState("");
@@ -111,6 +116,7 @@ export function NewArticle() {
 
   return (
     <Card title="Tạo bài viết mới">
+      {prefill.focus && <p className="text-sm text-muted">Điền sẵn từ nghiên cứu từ khóa. Kiểm tra lại rồi tạo bài.</p>}
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
         <fieldset className="grid gap-3 md:col-span-2 md:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold">Từ khóa và kiểu bài</legend>

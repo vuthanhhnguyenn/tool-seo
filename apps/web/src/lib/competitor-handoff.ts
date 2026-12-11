@@ -17,6 +17,13 @@ export async function startFromKeyword(text: string) {
   return { runId: run.id, jobId: job.jobId };
 }
 
+/** One article's words: the focus word and the secondary words picked with it. */
+export async function startFromKeywords(focus: string, secondary: string[]) {
+  const run = await callBe(CompetitorRunSchema, "competitors/runs/direct", jsonBody("POST", { query: focus, mode: "keyword", secondaryKeywords: secondary }));
+  const job = await callBe(CreateJobResponseSchema, `competitors/runs/${run.id}/serp`, jsonBody("POST", {}));
+  return { runId: run.id, jobId: job.jobId };
+}
+
 /** Letters without accent, đ as d, lower case and single spaces, for matching a word to a run. */
 const normKey = (text: string) =>
   text
