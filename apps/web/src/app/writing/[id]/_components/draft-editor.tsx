@@ -411,6 +411,11 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     return marks;
   }
 
+  /** Findings that quote this text, minus those the user let pass and the two kinds already drawn as marks. */
+  function findingsFor(text: string): FindingDto[] {
+    return (report?.findings ?? []).filter((f) => f.quote && f.ruleId !== "WR-62" && f.ruleId !== "WR-24" && text.includes(f.quote) && !detail.skips.some((s) => sameSkip(f, s)));
+  }
+
   function fillMissing(index: number, quote: string) {
     const answer = window.prompt(`Điền thông tin còn thiếu: ${quote}`)?.trim();
     if (!answer) return;
@@ -444,6 +449,8 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
         }}
         discard={() => setProposal(null)}
         highlights={drafting ? undefined : highlightsFor(text)}
+        findings={drafting ? undefined : findingsFor(text)}
+        findingActions={actions}
         fill={(quote) => fillMissing(index, quote)}
         drop={stream.busy || fixStream.busy ? undefined : (quote) => runFixStream(`${base}/draft/drop-missing`, { quote }, "drop")}
         extra={
@@ -462,23 +469,20 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     <div className="flex flex-col gap-4">
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className={doc ? button : primary}
-            disabled={stream.busy}
-            onClick={() => (!doc || window.confirm("Viết lại cả bài? Bản hiện tại vẫn còn trong lịch sử.")) && write("draft/generate", {})}
-          >
-            {stream.busy && <span className="spinner" aria-hidden="true" />}
-            {doc ? "Viết lại cả bài" : "Viết bài"}
-          </button>
-          {doc && (
-            <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/review`, {}, "review")}>
-              Rà lại cả bài
+          {!doc && (
+            <button type="button" className={primary} disabled={stream.busy} onClick={() => write("draft/generate", {})}>
+              {stream.busy && <span className="spinner" aria-hidden="true" />}
+              Viết bài
             </button>
           )}
           {doc && (
-            <button type="button" className={button} disabled={fixN === 0 || stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null }, "fix")}>
+            <button type="button" className={fixN > 0 ? primary : button} disabled={fixN === 0 || stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null }, "fix")}>
               AI sửa lỗi chặn ({fixN})
+            </button>
+          )}
+          {doc && (
+            <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/review`, {}, "review")}>
+              Rà lại cả bài
             </button>
           )}
           {doc && (
@@ -486,12 +490,38 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
               Kiểm tra SEO{blockerCount > 0 ? ` (${blockerCount} lỗi chặn)` : ""}
             </button>
           )}
-          {missing > 0 && <span className="text-sm text-muted">còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền</span>}
-          {missing > 0 && (
-            <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop")}>
-              AI bỏ các chỗ thiếu ({missing})
-            </button>
+          {doc && (
+            <details className="menu">
+              <summary className={button}>Thêm ▾</summary>
+              <div>
+                <button
+                  type="button"
+                  disabled={stream.busy}
+                  onClick={(e) => {
+                    e.currentTarget.closest("details")?.removeAttribute("open");
+                    if (window.confirm("Viết lại cả bài? Bản hiện tại vẫn còn trong lịch sử.")) write("draft/generate", {});
+                  }}
+                >
+                  <span className="font-medium">Viết lại cả bài</span>
+                  <span className="text-muted">Bản hiện tại vẫn còn trong lịch sử</span>
+                </button>
+                {missing > 0 && (
+                  <button
+                    type="button"
+                    disabled={stream.busy || fixStream.busy}
+                    onClick={(e) => {
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                      runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop");
+                    }}
+                  >
+                    <span className="font-medium">AI bỏ các chỗ thiếu ({missing})</span>
+                    <span className="text-muted">Viết lại câu để không cần thông tin còn thiếu</span>
+                  </button>
+                )}
+              </div>
+            </details>
           )}
+          {missing > 0 && <span className="text-sm text-muted">còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền</span>}
           {stream.busy && (
             <button type="button" className={button} onClick={stream.abort}>
               Dừng

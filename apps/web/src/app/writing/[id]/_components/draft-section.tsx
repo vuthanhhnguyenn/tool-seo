@@ -1,8 +1,10 @@
 "use client"; // one part of the article: the sapo or a section, editable as soon as it finishes
 
+import type { FindingDto } from "@seo/shared";
 import { useState } from "react";
 import { button, field, primary } from "../../../_components/ui";
 import type { LivePart } from "../_utils/draft-stream";
+import { markSegments, type InlineMark, type MarkKind } from "../_utils/inline-marks";
 import type { FixProposal } from "../_utils/proposals";
 import { DiffView } from "./diff-view";
 import { SelectionMenu, type EditAction, type Preview } from "./selection-menu";
@@ -31,6 +33,9 @@ type Props = {
   accept: () => void;
   discard: () => void;
   highlights?: Highlight[];
+  /** Findings that quote this text: underlined in the text and listed under it with their buttons. */
+  findings?: FindingDto[];
+  findingActions?: (finding: FindingDto) => React.ReactNode;
   /** The user clicked a [CẦN BỔ SUNG] placeholder: ask for the missing fact and replace it. */
   fill?: (quote: string) => void;
   /** Ask the AI to rewrite the sentence without this missing fact. */
@@ -38,6 +43,22 @@ type Props = {
   /** Extra controls under the heading, e.g. sapo ideas. */
   extra?: React.ReactNode;
 };
+
+const MARK_STYLE: Record<MarkKind, string> = {
+  block: "underline decoration-wavy decoration-danger decoration-2 underline-offset-4",
+  advice: "underline decoration-dotted decoration-orange decoration-2 underline-offset-4",
+  spec: "bg-yellow/40",
+  missing: "bg-danger/10",
+};
+
+/** The text with its marked passages, drawn under a see-through textarea so the user edits in place. */
+function MarkedText({ text, marks }: { text: string; marks: InlineMark[] }) {
+  return (
+    <div aria-hidden="true" className={`${field} pointer-events-none absolute inset-0 overflow-hidden border-transparent bg-transparent leading-6 break-words whitespace-pre-wrap text-transparent`}>
+      {markSegments(text, marks).map((s, i) => (s.kind ? <span key={i} className={MARK_STYLE[s.kind]}>{s.text}</span> : s.text))}
+    </div>
+  );
+}
 
 /** The sentences to check, one line each; a missing fact is a button that fills it in. */
 function Marks({ marks, fill, drop }: { marks: Highlight[]; fill: (quote: string) => void; drop?: (quote: string) => void }) {
@@ -76,6 +97,10 @@ export function DraftSection(props: Props) {
   const unfinished = live ? live.state === "incomplete" : incomplete;
   // A selection that was edited away no longer counts.
   const selected = selection && text.includes(selection) ? selection : "";
+  const marks: InlineMark[] = [
+    ...(highlights ?? []).map((h) => ({ quote: h.quote, kind: h.kind })),
+    ...(props.findings ?? []).filter((f) => f.quote).map((f) => ({ quote: f.quote as string, kind: (f.level === "W" ? "advice" : "block") as MarkKind })),
+  ];
 
   return (
     <section className="card flex flex-col gap-3">
@@ -92,14 +117,30 @@ export function DraftSection(props: Props) {
           <span className="progress-busy">▍</span>
         </p>
       ) : (
-        <textarea
-          aria-label={`Nội dung: ${title}`}
-          className={`${field} leading-6 [field-sizing:content]`}
-          rows={Math.max(4, Math.ceil(text.length / 80) + 1)}
-          value={text}
-          onChange={(e) => props.change(e.target.value)}
-          onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
-        />
+        <div className="relative">
+          <MarkedText text={text} marks={marks} />
+          <textarea
+            aria-label={`Nội dung: ${title}`}
+            className={`${field} relative block w-full bg-transparent leading-6 [field-sizing:content]`}
+            rows={Math.max(4, Math.ceil(text.length / 80) + 1)}
+            value={text}
+            onChange={(e) => props.change(e.target.value)}
+            onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
+          />
+        </div>
+      )}
+      {!streaming && props.findings && props.findings.length > 0 && (
+        <ul className="flex flex-col gap-1.5 text-sm">
+          {props.findings.map((f, i) => (
+            <li key={`${f.ruleId}-${i}`} className="flex flex-wrap items-center gap-2 rounded-md border border-line px-2 py-1">
+              <span className={`badge ${f.level === "W" ? "" : "badge-danger"}`}>{f.level === "W" ? "Gợi ý" : "Lỗi chặn"}</span>
+              <span className="min-w-0 flex-1">
+                <span className="text-muted">{f.ruleId}</span> {f.message}
+              </span>
+              {props.findingActions?.(f)}
+            </li>
+          ))}
+        </ul>
       )}
       {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={(quote) => props.fill?.(quote)} drop={props.drop} />}
       {fix && !live && (
