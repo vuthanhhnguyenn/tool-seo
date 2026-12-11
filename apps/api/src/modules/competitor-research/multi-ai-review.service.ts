@@ -327,8 +327,15 @@ export class MultiAiReviewService {
             const ruleCheck = await runRules(
               reviewRules,
               {
+                seedKeyword:
+                  run.researchMode === 'domain'
+                    ? (run.secondaryKeywords[0] ?? '')
+                    : run.focusKeyword,
+                secondaryKeywords:
+                  run.researchMode === 'domain' ? [] : run.secondaryKeywords,
                 candidates: batch.map((c) => ({
                   id: c.id,
+                  keyword: effective(c.keyword),
                   hasMetrics: c.metrics.length > 0,
                   evidenceIds: c.evidence.map((e) => e.id),
                 })),

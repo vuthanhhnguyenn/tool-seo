@@ -7,6 +7,11 @@ import type {
   PageKind,
 } from '@seo/shared';
 import { deaccent } from '../../core/rules/text/deaccent';
+import {
+  detectUnrequestedLocation,
+  VN_LOCATION_COMPACT_SET,
+  VN_LOCATION_SET,
+} from './vn-location';
 
 export type ExtractedCandidate = {
   keyword: string;
@@ -347,51 +352,8 @@ const GENERIC_SINGLE_WORDS = new Set([
   'song',
 ]);
 
-const VN_LOCATION_KEYS = new Set([
-  'ha noi',
-  'ho chi minh',
-  'tp ho chi minh',
-  'tp hcm',
-  'tphcm',
-  'sai gon',
-  'da nang',
-  'can tho',
-  'hai phong',
-  'bien hoa',
-  'binh duong',
-  'dong nai',
-  'binh thanh',
-  'thu duc',
-  'tan binh',
-  'tan phu',
-  'go vap',
-  'phu nhuan',
-  'binh chanh',
-  'long an',
-  'bac ninh',
-  'hung yen',
-  'hai duong',
-  'vinh phuc',
-  'thai nguyen',
-  'quang ninh',
-  'thanh hoa',
-  'nghe an',
-  'hue',
-  'nha trang',
-  'vung tau',
-  'ba ria',
-  'da lat',
-  'lam dong',
-  'phu quoc',
-  'viet nam',
-  'mien bac',
-  'mien nam',
-  'mien trung',
-]);
-
-const VN_LOCATION_COMPACT = new Set(
-  [...VN_LOCATION_KEYS].map((k) => k.replace(/\s+/g, '')),
-);
+const VN_LOCATION_KEYS = VN_LOCATION_SET;
+const VN_LOCATION_COMPACT = VN_LOCATION_COMPACT_SET;
 
 /** Derive compact competitor brand slugs from crawled page domains (excluding generic packaging words & own brand). */
 export function extractDomainBrandSlugs(
@@ -736,6 +698,16 @@ export function extractKeywordCandidates(
       topicTokens.size > 0 &&
       SCRAPED_PAGE_SOURCES.has(ev.source) &&
       !key.split(' ').some((t) => topicTokens.has(t))
+    ) {
+      return;
+    }
+    if (
+      !opts?.skipBrandFilter &&
+      detectUnrequestedLocation(
+        key,
+        input.seedKeyword,
+        input.secondaryKeywords ?? [],
+      ) !== null
     ) {
       return;
     }

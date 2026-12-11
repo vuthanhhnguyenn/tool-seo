@@ -1,11 +1,10 @@
-# Báo cáo triển khai & xử lý lỗi thực tế: Nghiên cứu đối thủ & Kiểm thử Rule (2026-12-09 → 2026-12-10)
+# Báo cáo triển khai & xử lý lỗi thực tế: Nghiên cứu đối thủ & Kiểm thử Rule (2026-12-09 → 2026-12-11)
 
 ## Kết luận
 
-Toàn bộ luồng **Nghiên cứu đối thủ theo Sitemap**, **bộ lọc rác đa lớp cho tiếng Việt**, **tách `Title SEO`/`H1`**, **đồng bộ UI `/research`** và **Trợ lý kiểm thử Rule (`/rules`)** đã hoàn thiện, chạy ổn định trên môi trường local (Web `:3000`, API `:4000`, Writer `:4100`, Redis `:6379`) và vượt qua toàn bộ bộ kiểm thử tự động:
+Toàn bộ luồng **Nghiên cứu đối thủ theo Sitemap**, **bộ lọc rác đa lớp cho tiếng Việt (kèm lọc địa điểm cục bộ & Rule `CO-07`)**, **tách `Title SEO`/`H1`**, **đồng bộ UI `/research`** và **Trợ lý kiểm thử Rule (`/rules`)** đã hoàn thiện, chạy ổn định trên môi trường local (Web `:3000`, API `:4000`, Writer `:4100`, Redis `:6379`) và vượt qua toàn bộ bộ kiểm thử tự động:
 
-- `jest competitor-research`: **19/19 suites, 107/107 tests PASS**.
-- `jest rule-playground`: **PASS** (sandbox không ghi bẩn thống kê).
+- `jest competitor-research rule-registry rule-playground`: **21/21 suites, 120/120 tests PASS**.
 - `pytest` (`apps/writer`): **150/150 tests PASS**.
 - `npm run typecheck` (`@seo/shared`, `@seo/api`, `@seo/web`): **0 lỗi**.
 
@@ -21,6 +20,7 @@ Toàn bộ luồng **Nghiên cứu đối thủ theo Sitemap**, **bộ lọc rá
 | 2026-12-10 | `ddbe083` | Chặn heading popup/form ở crawler, lọc UI boilerplate + chủ đề, tự dọn rác cũ khi trích xuất lại |
 | 2026-12-10 | `7a2bb9c` | Chặn nhầm đồng âm bỏ dấu ở slug sitemap và hậu kiểm tiêu đề tiếng Việt có dấu sau crawl |
 | 2026-12-10 | `10bdfdb` | Loại tuyệt đối sàn TMĐT/điện máy khỏi cây Sitemap và tự bổ sung SERP khi ít đối thủ trực tiếp |
+| 2026-12-11 | *(đợt mới)* | Bổ sung `vn-location.ts` & Rule **`CO-07`** chặn URL/từ khóa/LSI gắn địa điểm cục bộ trừ khi từ khóa gốc yêu cầu |
 
 ## Lỗi phát hiện khi chạy thử thực tế và cách đã sửa
 
@@ -30,6 +30,7 @@ Toàn bộ luồng **Nghiên cứu đối thủ theo Sitemap**, **bộ lọc rá
 | Tìm `hộp giấy đựng đồ ăn` ra 2 bài lệch hoàn toàn trên `ketnoiads.com` (*quần jean với giày thể thao*, *ăn bí đỏ giảm cân*) | URL slug không có dấu tiếng Việt khiến `ket-hop` khớp `hộp`, `giay` (giày) khớp `giấy`, `bi-do` (đỏ) khớp `đồ` và vượt ngưỡng khớp 2 từ rời | Thêm bộ khử cụm đồng âm tiếng Việt trong `sitemap-explorer.service.ts`; bắt buộc khớp danh từ chính đứng đầu + bigram/≥ 60% từ cốt lõi; thêm bước hậu kiểm **nguyên dấu tiếng Việt** sau khi crawl để tự loại trang con lệch chủ đề |
 | Tìm `Túi chống sốc` chỉ ra 2 kết quả và lọt `shopee.vn` (45.000 URL sitemap), `dienmayxanh.com` | Geekflare trả ít URL organic (còn lại là Shopping/redirect); `pickDirectCompetitorDomains` có nhánh fallback về `all` khi `direct.length === 0` | Xóa nhánh fallback về sàn TMĐT/chuỗi bán lẻ lớn trong `sitemap-explorer.service.ts`; tự động gọi thêm 1 truy vấn mở rộng (`"<từ khóa> giá sỉ"`) ở `serp-discovery.service.ts` khi `< 3` đối thủ trực tiếp |
 | Tên công ty đối thủ (`Thành Tâm`, `LefoBox`, `Gumato`, `vietbox.vn`, mục đánh số bài `Top 10 công ty…`) lọt vào từ khóa đề xuất | Trích nguyên heading từ bài roundup và tiêu đề chứa tên thương hiệu | Bổ sung bộ lọc 3 lớp trong `candidate-extractor.ts` (domain slug, pháp nhân, danh sách `competitors` từ `/rules`, CamelCase, bài roundup) và nhắc rõ trong prompt đa AI |
+| Trang spam quận/huyện của `inhoahiep.vn` (*Báo giá in hộp giấy… tại TPHCM*, *Bình Chánh*, *Cần Giờ*, *Nhà Bè*) chiếm suất crawl và lọt vào Từ khóa đề xuất | Nghiên cứu đối thủ chưa có bộ lọc địa điểm và rule chặn tương ứng như bên Nghiên cứu từ khóa | Thêm [vn-location.ts](../../../apps/api/src/modules/competitor-research/vn-location.ts) (63 tỉnh/thành + quận/huyện lớn); bỏ qua doorway URL địa phương ở sitemap, lọc ở `candidate-extractor.ts` + `lsi-extractor.ts`; đăng ký Rule **`CO-07`** (mức `B`) trong `review.rules.ts`, `rule-registry.ts`, `rule-playground.service.ts` và cập nhật prompt AI |
 | Đánh giá đa AI bị lỗi `groq (lô 2): đầu ra không khớp schema` | `maxOutputTokens: 2200` quá chật khi chấm 6 ứng viên kèm lý do tiếng Việt, dễ bị cắt cụt JSON | Nâng lên `3200` token và thêm 1 lượt retry (`temperature: 0.2`) khi gặp `LlmError('SCHEMA' | 'EMPTY')` |
 | `POST /rules/manage/playground/*` báo 404 sau khi code xong | Backend chạy trong terminal bị dừng do lỗi build/chặn antivirus cục bộ nên vẫn phục vụ bản cũ | Xác minh `tsc --noEmit` 0 lỗi, gỡ xung đột antivirus local (`360 Total Security`), khởi động lại đủ 3 service |
 | Lệch cấu hình `AUTH_ENABLED=true` (API) vs `false` (Web) khi chạy local | Sửa `.env` nhưng chưa đồng bộ 2 phía và chưa restart server | Đồng bộ `AUTH_ENABLED=false` cho local không đăng nhập, khởi động lại API/Web/Writer và kiểm tra `GET /api/be/competitors/runs` trả `HTTP 200` |

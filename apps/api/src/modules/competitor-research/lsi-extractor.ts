@@ -1,4 +1,5 @@
 import type { SemanticKeywordCategory, SemanticKeywordItem } from '@seo/shared';
+import { detectUnrequestedLocation } from './vn-location';
 
 export type LsiSourcePage = {
   url: string;
@@ -348,6 +349,7 @@ export function extractLsiFromPages(
             const norms = slice.map((t) => t.norm);
             if (!isValidPhrase(norms, seedNorm, brandKeys)) continue;
             const key = norms.join(' ');
+            if (detectUnrequestedLocation(key, seedKeyword) !== null) continue;
             const display = slice.map((t) => t.raw).join(' ');
 
             let entry = stats.get(key);

@@ -11,6 +11,7 @@ import { normalizeUrl } from '../../core/search/url';
 import { CompetitorRepo } from './competitor.repo';
 import { normalizeCompetitorDomain } from './domain-keywords.service';
 import { isPrivateIp } from './page-fetcher.service';
+import { detectUnrequestedLocation } from './vn-location';
 
 export const DEFAULT_TOP_COMPETITOR_DOMAINS = 5;
 export const MAX_SUBPAGES_PER_DOMAIN = 30;
@@ -520,6 +521,14 @@ export function filterAndScoreSubpages(
     seen.add(normUrl);
 
     const slugText = slugTextOf(entry.url);
+    // Skip local doorway pages (e.g. /in-hop-giay-binh-chanh, /...-can-gio, /...-nha-be)
+    // unless the user's focus keyword itself explicitly targets that location.
+    if (
+      matchTokens.length > 0 &&
+      detectUnrequestedLocation(slugText, focusKeyword) !== null
+    ) {
+      continue;
+    }
     const combinedText = entry.anchorText
       ? `${slugText} ${entry.anchorText}`
       : slugText;

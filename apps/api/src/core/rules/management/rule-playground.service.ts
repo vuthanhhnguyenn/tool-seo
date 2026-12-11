@@ -351,7 +351,15 @@ export class RulePlaygroundService {
       }
       // competitor suite
       const reviewInput = {
-        candidates: [{ id: 1, hasMetrics: false, evidenceIds: ['ev-1'] }],
+        seedKeyword: ctx?.focusKeyword ?? '',
+        candidates: [
+          {
+            id: 1,
+            keyword: sampleText.trim(),
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+        ],
         items: [
           {
             candidateId: 1,
@@ -369,7 +377,7 @@ export class RulePlaygroundService {
         passed: report.passed,
         checkedRuleIds: reviewRules.map((r) => r.id),
         findings: toFindings(report.findings),
-        note: 'Đang chạy bộ rule kiểm soát đánh giá đối thủ (G-01, G-04, G-14).',
+        note: 'Đang chạy bộ rule kiểm soát đánh giá đối thủ (G-01, G-04, G-14, CO-07).',
       };
     }
 
@@ -462,7 +470,15 @@ export class RulePlaygroundService {
         const report = await runRules(
           rules,
           {
-            candidates: [{ id: 1, hasMetrics: false, evidenceIds: ['ev-1'] }],
+            seedKeyword: ctx?.focusKeyword ?? '',
+            candidates: [
+              {
+                id: 1,
+                keyword: sampleText.trim(),
+                hasMetrics: false,
+                evidenceIds: ['ev-1'],
+              },
+            ],
             items: [
               {
                 candidateId: 1,

@@ -51,10 +51,11 @@ Trong quá trình dùng thực tế với các từ khóa ngành bao bì Hupuna 
 ### 2. Lọc rác crawler & từ khóa đề xuất (`page-fetcher.service.ts`, `candidate-extractor.ts`, `candidate.service.ts`)
 
 - **Chặn heading ngoài nội dung chính** (`page-fetcher.service.ts`): loại `<form>`, `<dialog>`, `<nav>`, `<aside>`, `<footer>`, `<header>`, `<script>`, `<style>`, `<noscript>`, `<template>` trước khi tách `H1/H2/H3`; ưu tiên quét trong `<article>`/`<main>`.
-- **Bộ lọc 3 lớp** (`candidate-extractor.ts`):
+- **Bộ lọc 4 lớp** (`candidate-extractor.ts`, `vn-location.ts`, `lsi-extractor.ts`):
   1. `UI_BOILERPLATE_RE`: chặn các heading giao diện web (đăng nhập, khôi phục mật khẩu, giỏ hàng, sản phẩm đã xem, chính sách, bình luận…).
   2. `buildTopicTokens`: yêu cầu `title/H1/H2/H3` crawl từ web đối thủ có liên quan chủ đề từ khóa gốc (có nhóm đồng nghĩa ngành bao bì như `hộp ↔ thùng ↔ carton`, `keo ↔ dính`, `pe ↔ chít`).
   3. `isThirdPartyBrandPhrase`: chặn domain/URL, pháp nhân (`TNHH`, `CTCP`…), danh sách đối thủ cấu hình ở `/rules`, slug thương hiệu trích từ domain đối thủ, tên CamelCase và bài `Top 10 công ty…`.
+  4. `detectUnrequestedLocation` + **Rule `CO-07`** (`vn-location.ts`, `rules/review.rules.ts`, `rule-registry.ts`, `rule-playground.service.ts`): phủ 63 tỉnh/thành và các quận/huyện lớn; bỏ qua URL doorway quận/huyện ở sitemap, chặn từ khóa đề xuất + LSI gắn địa điểm cục bộ (trừ khi từ khóa gốc chủ động yêu cầu địa điểm đó), đồng thời chặn AI duyệt (`fit`) qua rule `CO-07` mức `B` (hiện và kiểm thử được trực tiếp trên `/rules`).
 - **Chống thổi điểm 1 domain & tự dọn rác cũ**: giới hạn điểm lặp URL trong cùng 1 domain ở `rankScore`; `deleteStaleUneditedCandidates` tự xóa ứng viên rác cũ (chưa bị chỉnh tay/nhập tay) khi bấm *Trích xuất lại từ khóa ứng viên*.
 
 ### 3. Trợ lý kiểm thử Rule — Hybrid Playground Chat (`/rules`)
@@ -77,6 +78,6 @@ Trong quá trình dùng thực tế với các từ khóa ngành bao bì Hupuna 
 
 ## Kiểm tra sau khi làm
 
-- `npm test --workspace=@seo/api -- competitor-research`: kiểm thử sitemap, đồng âm tiếng Việt, chặn sàn TMĐT, bổ sung SERP thưa, lọc UI/modal, lọc thương hiệu đối thủ, hậu kiểm tiêu đề có dấu.
+- `npm test --workspace=@seo/api -- competitor-research rule-registry rule-playground`: kiểm thử sitemap, đồng âm tiếng Việt, chặn sàn TMĐT, bổ sung SERP thưa, lọc UI/modal, lọc thương hiệu đối thủ, lọc địa điểm cục bộ & rule `CO-07`, hậu kiểm tiêu đề có dấu và playground sandbox.
 - `npm test --workspace=@seo/api -- rule-playground`: kiểm thử chat sandbox không ghi log và Auto Stress-Test.
 - `npm run typecheck` trên toàn bộ `@seo/shared`, `@seo/api`, `@seo/web`.

@@ -80,6 +80,73 @@ describe('competitor-research rules', () => {
     expect(ids.has('G-14')).toBe(true);
   });
 
+  it('review rule CO-07 blocks approving location-tagged keywords when seed has no location', async () => {
+    const blocked = await runRules(
+      reviewRules,
+      {
+        seedKeyword: 'in hộp giấy cứng cao cấp',
+        candidates: [
+          {
+            id: 21,
+            keyword: 'In bao bì hộp giấy, túi giấy Bình Chánh',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+          {
+            id: 22,
+            keyword: 'Giá in hộp giấy cứng cao cấp',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+        ],
+        items: [
+          {
+            candidateId: 21,
+            verdict: 'fit',
+            reason: 'Khớp sản phẩm hộp giấy trong catalog Hupuna (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+          {
+            candidateId: 22,
+            verdict: 'fit',
+            reason: 'Khớp trực tiếp nhu cầu báo giá hộp giấy (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+        ],
+      },
+      cfg,
+    );
+    expect(blocked.passed).toBe(false);
+    expect(blocked.findings.map((f) => [f.ruleId, f.quote])).toEqual([
+      ['CO-07', '21'],
+    ]);
+
+    const allowedWhenRejected = await runRules(
+      reviewRules,
+      {
+        seedKeyword: 'in hộp giấy cứng cao cấp',
+        candidates: [
+          {
+            id: 21,
+            keyword: 'Báo giá in hộp giấy cứng cao cấp tại TPHCM',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+        ],
+        items: [
+          {
+            candidateId: 21,
+            verdict: 'reject',
+            reason: 'Từ khóa gắn địa điểm cục bộ TPHCM không thuộc từ khóa gốc (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+        ],
+      },
+      cfg,
+    );
+    expect(allowedWhenRejected.passed).toBe(true);
+  });
+
   it('outline rules reuse core writer rules (OL-01/03/04/12/13/15/17/19) + competitor rules (CO-06/OL-02/11)', async () => {
     const res = await runRules(
       referenceOutlineRules,

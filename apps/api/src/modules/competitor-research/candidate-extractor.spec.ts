@@ -180,12 +180,84 @@ describe('candidate-extractor', () => {
     expect(keys.has('bao bi giay nhu phuong')).toBe(false);
     expect(keys.has('hop carton magix')).toBe(false);
 
-    // Valid generic, local, and platform SEO keywords are preserved
-    expect(keys.has('hop carton bien hoa')).toBe(true);
-    expect(keys.has('cong ty san xuat hop carton tai ha noi')).toBe(true);
+    // Unrequested local doorway keywords are excluded when seed has no location
+    expect(keys.has('hop carton bien hoa')).toBe(false);
+    expect(keys.has('cong ty san xuat hop carton tai ha noi')).toBe(false);
+
+    // Valid generic and platform SEO keywords are preserved
     expect(keys.has('xuong in hop carton gia si')).toBe(true);
     expect(keys.has('hop carton dong hang shopee')).toBe(true);
     expect(keys.has('tieu chi chon mua hop carton chat luong')).toBe(true);
+  });
+
+  it('filters Vietnamese province/district location keywords unless explicitly requested in seed (CO-07)', () => {
+    const general = extractKeywordCandidates({
+      seedKeyword: 'in hộp giấy cứng cao cấp',
+      pages: [
+        {
+          id: 30,
+          url: 'https://inhoahiep.vn/in-hop-giay',
+          domain: 'inhoahiep.vn',
+          title: 'Giá in hộp giấy cứng cao cấp',
+          snippet: null,
+          h1: 'Giá in hộp giấy cứng cao cấp',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'commercial',
+          sections: [
+            { tag: 'h2', text: 'Báo giá in hộp giấy cứng cao cấp tại TPHCM' },
+            { tag: 'h2', text: 'In bao bì hộp giấy, túi giấy Bình Chánh' },
+            { tag: 'h2', text: 'In bao bì hộp giấy, túi giấy Cần Giờ' },
+            { tag: 'h2', text: 'In bao bì hộp giấy, túi giấy Nhà Bè' },
+            { tag: 'h2', text: 'In hộp giấy cứng Quận 7' },
+            { tag: 'h2', text: 'Xưởng in hộp giấy cứng cao cấp theo yêu cầu' },
+          ],
+        },
+      ],
+    });
+    const generalKeys = new Set(general.map((c) => c.normalizedKey));
+    expect(generalKeys.has('bao gia in hop giay cung cao cap tai tphcm')).toBe(
+      false,
+    );
+    expect(generalKeys.has('in bao bi hop giay tui giay binh chanh')).toBe(
+      false,
+    );
+    expect(generalKeys.has('in bao bi hop giay tui giay can gio')).toBe(false);
+    expect(generalKeys.has('in bao bi hop giay tui giay nha be')).toBe(false);
+    expect(generalKeys.has('in hop giay cung quan 7')).toBe(false);
+    expect(generalKeys.has('gia in hop giay cung cao cap')).toBe(true);
+    expect(generalKeys.has('xuong in hop giay cung cao cap theo yeu cau')).toBe(
+      true,
+    );
+
+    // When user explicitly targets a location in seed, keep that matching location only
+    const localSeed = extractKeywordCandidates({
+      seedKeyword: 'in hộp giấy tại TPHCM',
+      pages: [
+        {
+          id: 31,
+          url: 'https://inhoahiep.vn/in-hop-giay-tphcm',
+          domain: 'inhoahiep.vn',
+          title: 'Báo giá in hộp giấy tại TPHCM',
+          snippet: null,
+          h1: 'In hộp giấy Hồ Chí Minh giá rẻ',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            { tag: 'h2', text: 'In hộp giấy tại Hà Nội' },
+            { tag: 'h2', text: 'In hộp giấy Bình Chánh' },
+          ],
+        },
+      ],
+    });
+    const localKeys = new Set(localSeed.map((c) => c.normalizedKey));
+    expect(localKeys.has('bao gia in hop giay tai tphcm')).toBe(true);
+    expect(localKeys.has('in hop giay ho chi minh gia re')).toBe(true);
+    expect(localKeys.has('in hop giay tai ha noi')).toBe(false);
+    expect(localKeys.has('in hop giay binh chanh')).toBe(false);
   });
 
   it('filters e-commerce UI chrome and off-topic headings while keeping topical packaging keywords', () => {

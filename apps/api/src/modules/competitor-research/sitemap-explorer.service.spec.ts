@@ -199,4 +199,44 @@ describe('sitemap-explorer.service', () => {
       'https://www.ketnoiads.com/blog/hop-dung-com-giay-kraft-an-toan',
     ]);
   });
+
+  it('skips local district/province doorway URLs in sitemap unless focus keyword asks for that location', () => {
+    const entries = [
+      {
+        url: 'https://inhoahiep.vn/in-bao-bi-hop-giay-tui-giay-binh-chanh',
+        lastmod: null,
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://inhoahiep.vn/in-bao-bi-hop-giay-tui-giay-can-gio',
+        lastmod: null,
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://inhoahiep.vn/in-bao-bi-hop-giay-tui-giay-nha-be',
+        lastmod: null,
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://inhoahiep.vn/bao-gia-in-hop-giay-cung-cao-cap-tai-tphcm',
+        lastmod: null,
+        bucket: 'other' as const,
+      },
+      {
+        url: 'https://inhoahiep.vn/gia-in-hop-giay-cung-cao-cap',
+        lastmod: null,
+        bucket: 'product' as const,
+      },
+    ];
+
+    const general = filterAndScoreSubpages(
+      entries,
+      'inhoahiep.vn',
+      'in hộp giấy cứng cao cấp',
+      'sitemap',
+    );
+    expect(general.map((m) => m.url)).toEqual([
+      'https://inhoahiep.vn/gia-in-hop-giay-cung-cao-cap',
+    ]);
+  });
 });

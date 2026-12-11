@@ -201,6 +201,11 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Từ khóa chính phải xuất hiện tự nhiên trong tiêu đề/H1 và các mục trọng tâm.',
   },
+  'CO-07': {
+    title: 'Không đưa từ khóa gắn địa điểm cục bộ',
+    description:
+      'Chặn từ khóa đề xuất gắn tên tỉnh/thành phố/quận/huyện (TPHCM, Hà Nội, Bình Chánh, Cần Giờ, Nhà Bè, Quận 1–12…) khi từ khóa gốc không yêu cầu địa điểm đó.',
+  },
   // Outline (code)
   'OL-01': {
     title: 'Title 50–60 ký tự, mở đầu bằng từ khóa chính',

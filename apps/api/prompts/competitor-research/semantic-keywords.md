@@ -19,6 +19,7 @@ Quy tắc cho `items`:
   - `"synonym_context"`: từ đồng nghĩa, cách gọi khác, ngữ cảnh mua hàng.
 - `reason`: một câu ngắn nói nên lồng cụm này vào phần nào của bài.
 - KHÔNG đưa tên công ty, thương hiệu hay tên miền (kể cả Hupuna) vào danh sách.
+- KHÔNG đưa tên địa điểm/tỉnh thành/quận huyện (TPHCM, Hà Nội, Bình Chánh, Cần Giờ, Nhà Bè, Quận 1–12…) trừ khi từ khóa gốc có địa điểm đó.
 - KHÔNG bịa giá bán, số liệu phần trăm, chứng nhận hay cam kết bảo hành.
 
 Từ khóa gốc: {{seed}}
