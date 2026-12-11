@@ -8,7 +8,7 @@ export type SeoItem = { id: string; label: string; ok: boolean; detail: string; 
 export type SeoExtra = { terms?: string[][]; longTail?: string[] };
 
 /** Lower case, accents removed, split into words. */
-const tokens = (text: string): string[] =>
+export const tokens = (text: string): string[] =>
   text
     .toLowerCase()
     .normalize("NFD")
@@ -17,7 +17,7 @@ const tokens = (text: string): string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
-function occurrences(text: string[], phrase: string[]): number {
+export function occurrences(text: string[], phrase: string[]): number {
   if (phrase.length === 0) return 0;
   let found = 0;
   for (let i = 0; i + phrase.length <= text.length; i++) if (phrase.every((w, j) => text[i + j] === w)) found++;

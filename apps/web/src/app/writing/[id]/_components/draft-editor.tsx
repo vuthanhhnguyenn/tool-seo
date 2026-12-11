@@ -16,6 +16,7 @@ import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem } from "../../../_components/ui";
 import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "../_utils/draft-stream";
+import { keywordUsage } from "../_utils/keyword-usage";
 import { countByPart } from "../_utils/overview";
 import { seoCheck } from "../_utils/seo-check";
 import { draftStats, writeProgress, type WriteProgress } from "../_utils/steps";
@@ -382,6 +383,9 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
         longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
       })
     : [];
+  const keywords = doc
+    ? keywordUsage(doc, doc.draft.focusKeyword, detail.outline?.outline.sections ?? [], detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword) ?? [])
+    : [];
   const jump = (id: NavId) => {
     setSelected(id);
     document.getElementById(partId(id))?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -659,6 +663,8 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
               skips={detail.skips}
               words={draftStats(doc)?.words ?? 0}
               plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
+              keywords={keywords}
+              jump={jump}
               judge={judge}
               actions={actions}
             />

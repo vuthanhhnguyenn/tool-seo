@@ -2,8 +2,10 @@
 
 import type { FindingDto, RuleReportDto, Skip } from "@seo/shared";
 import { ScoreGauge } from "../../../_components/topic-summary-ui";
+import type { KeywordUsage } from "../_utils/keyword-usage";
 import { onpageScore, overviewMetrics } from "../_utils/overview";
 import type { SeoItem } from "../_utils/seo-check";
+import { KeywordList } from "./keyword-list";
 import { RulePanel } from "./rule-panel";
 import { SeoPanel } from "./seo-panel";
 
@@ -13,11 +15,13 @@ type Props = {
   skips: Skip[];
   words: number;
   plannedWords: number;
+  keywords: KeywordUsage[];
+  jump: (part: number) => void;
   judge: () => Promise<void>;
   actions: (finding: FindingDto) => React.ReactNode;
 };
 
-export function ScorePanel({ items, report, skips, words, plannedWords, judge, actions }: Props) {
+export function ScorePanel({ items, report, skips, words, plannedWords, keywords, jump, judge, actions }: Props) {
   const m = overviewMetrics({ items, report, skips, words, plannedWords });
   const { score, tone } = onpageScore(m.passed, m.total);
   const share = plannedWords ? Math.min(100, Math.round((words / plannedWords) * 100)) : 100;
@@ -51,6 +55,7 @@ export function ScorePanel({ items, report, skips, words, plannedWords, judge, a
           <span className="tabular-nums text-muted">{m.advice}</span>
         </p>
       </section>
+      <KeywordList items={keywords} jump={jump} />
       <SeoPanel items={items} />
       <RulePanel report={report} judge={judge} actions={actions} skips={skips} />
     </aside>
