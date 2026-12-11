@@ -1,6 +1,46 @@
 import { describe, expect, it } from "vitest";
 import { CompanyInfoSchema } from "./catalog.schema";
-import { CreateRunSchema, KeywordEditSchema, KeywordEditsSchema, KeywordSchema } from "./keyword.schema";
+import {
+  ClusterSchema,
+  ClusterTargetSchema,
+  CreateRunSchema,
+  KeywordEditSchema,
+  KeywordEditsSchema,
+  KeywordSchema,
+} from "./keyword.schema";
+
+describe("ClusterTargetSchema", () => {
+  it("parses existing, new, and later targets", () => {
+    expect(ClusterTargetSchema.parse({
+      kind: "existing", url: "https://example.com/page", title: "Bài cũ", reason: "Phù hợp",
+    }).kind).toBe("existing");
+    expect(ClusterTargetSchema.parse({ kind: "new", title: "Bài mới", reason: "Chưa có" }).kind).toBe("new");
+    expect(ClusterTargetSchema.parse({ kind: "later", reason: "Để sau" }).kind).toBe("later");
+  });
+
+  it("requires an existing URL and non-empty reasons", () => {
+    expect(ClusterTargetSchema.safeParse({
+      kind: "existing", title: "Bài cũ", reason: "Phù hợp",
+    }).success).toBe(false);
+    expect(ClusterTargetSchema.safeParse({ kind: "new", title: "Bài mới", reason: "" }).success).toBe(false);
+  });
+});
+
+describe("ClusterSchema target", () => {
+  it("accepts an unmapped null target", () => {
+    expect(ClusterSchema.parse({
+      id: 1,
+      name: { ai: "Cụm", edited: null, editedBy: null, editedAt: null },
+      headKeywordId: { ai: 1, edited: null, editedBy: null, editedAt: null },
+      intent: { ai: "informational", edited: null, editedBy: null, editedAt: null },
+      reason: "Lý do",
+      evidence: [],
+      ownPosition: null,
+      flagged: false,
+      target: null,
+    }).target).toBeNull();
+  });
+});
 
 describe("CreateRunSchema", () => {
   const run = (seeds: string[]) =>
@@ -16,6 +56,11 @@ describe("CreateRunSchema", () => {
       CreateRunSchema.parse({ seeds: ["a"], groupId: 36, ...body });
     expect(parse({}).newProduct).toBe(false);
     expect(parse({ newProduct: true }).newProduct).toBe(true);
+  });
+
+  it("defaults force to false and takes true", () => {
+    expect(CreateRunSchema.parse({ seeds: ["a"], groupId: 36 }).force).toBe(false);
+    expect(CreateRunSchema.parse({ seeds: ["a"], groupId: 36, force: true }).force).toBe(true);
   });
 });
 
@@ -138,5 +183,21 @@ describe("KeywordEditsSchema", () => {
     expect(KeywordEditsSchema.parse({ edits: [{ id: 1, status: "drop" }] }).edits[0].id).toBe(1);
     expect(() => KeywordEditsSchema.parse({ edits: [{ status: "drop" }] })).toThrow();
     expect(() => KeywordEditsSchema.parse({ edits: Array.from({ length: 501 }, (_, i) => ({ id: i })) })).toThrow();
+  });
+});
+
+describe("ClusterSchema legacy rows", () => {
+  it("defaults target to null when the field is missing", () => {
+    const row = {
+      id: 1,
+      name: { ai: "a", edited: null, editedBy: null, editedAt: null },
+      headKeywordId: { ai: 1, edited: null, editedBy: null, editedAt: null },
+      intent: { ai: null, edited: null, editedBy: null, editedAt: null },
+      reason: "r",
+      evidence: [],
+      ownPosition: null,
+      flagged: false,
+    };
+    expect(ClusterSchema.parse(row).target).toBeNull();
   });
 });

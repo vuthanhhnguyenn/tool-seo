@@ -27,8 +27,15 @@ export const CreateRunSchema = z.object({
   groupId: z.number().int(),
   auto: z.boolean().default(false),
   newProduct: z.boolean().default(false),
+  force: z.boolean().default(false),
 });
 export type CreateRun = z.infer<typeof CreateRunSchema>;
+
+export const CreateRunResultSchema = z.union([
+  z.object({ runId: z.number().int() }),
+  z.object({ similarRunId: z.number().int(), similarCreatedAt: z.string() }),
+]);
+export type CreateRunResult = z.infer<typeof CreateRunResultSchema>;
 
 export const DropReasonSchema = z.enum([
   "khac_nganh",
@@ -63,6 +70,25 @@ export const ClusterEditSchema = z.object({
   reset: z.boolean().optional(),
 });
 export type ClusterEdit = z.infer<typeof ClusterEditSchema>;
+
+export const ClusterTargetSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("existing"),
+    url: z.string().url(),
+    title: z.string(),
+    reason: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal("new"),
+    title: z.string().min(1),
+    reason: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal("later"),
+    reason: z.string().min(1),
+  }),
+]);
+export type ClusterTarget = z.infer<typeof ClusterTargetSchema>;
 
 export const RerunSchema = z.object({
   step: z.enum(["filter", "cluster"]),
@@ -128,8 +154,26 @@ export const ClusterSchema = z.object({
   evidence: z.array(z.string()),
   ownPosition: z.number().nullable(),
   flagged: z.boolean(),
+  target: editable(ClusterTargetSchema).nullable().default(null),
 });
 export type ClusterDto = z.infer<typeof ClusterSchema>;
+
+export const MapRequestSchema = z.object({
+  overwriteEdited: z.boolean().default(false),
+});
+export type MapRequest = z.infer<typeof MapRequestSchema>;
+
+export const MapResultSchema = z.object({
+  mapped: z.number(),
+  skippedEdited: z.number(),
+  lostEdits: z.number(),
+});
+export type MapResult = z.infer<typeof MapResultSchema>;
+
+export const PatchClusterTargetSchema = z.object({
+  target: ClusterTargetSchema.nullable(),
+});
+export type PatchClusterTarget = z.infer<typeof PatchClusterTargetSchema>;
 
 export const RunDetailSchema = z.object({
   run: RunSchema,
