@@ -151,7 +151,7 @@
   }
   .table .check {
     width: 1%;
-    padding-right: 0;
+    padding-right: 0.25rem; /* room for the click area of .check-hit */
     cursor: default;
   }
   .chip {

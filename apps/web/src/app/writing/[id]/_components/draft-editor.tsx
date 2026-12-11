@@ -712,7 +712,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                   <textarea
                     rows={3}
                     aria-label={`Trả lời ${i + 1}`}
-                    className={field}
+                    className={`${field} [field-sizing:content]`}
                     value={item.answer}
                     onChange={(e) => faq(doc.faq.map((f, n) => (n === i ? { ...f, answer: e.target.value } : f)))}
                   />
