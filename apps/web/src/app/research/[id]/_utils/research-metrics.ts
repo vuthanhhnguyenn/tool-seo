@@ -167,10 +167,10 @@ export function computeResearchMetrics(
     viabilityScore >= 70 ? "high" : viabilityScore >= 45 ? "moderate" : "low";
   const viabilityLabel =
     viabilityTone === "high"
-      ? "Tiềm năng cao"
+      ? "Điểm cao"
       : viabilityTone === "moderate"
-        ? "Tiềm năng khá"
-        : "Cần rà soát thêm";
+        ? "Điểm trung bình"
+        : "Điểm thấp, cần xem lại";
 
   const checklist: SummaryChecklistItem[] = [
     totalVolume !== null
@@ -184,7 +184,7 @@ export function computeResearchMetrics(
         },
     {
       tone: quickWinsCount > 0 ? "good" : "warn",
-      text: `${quickWinsCount} từ khóa Quick Wins (${longTailCount} từ Long-tail trong phạm vi)`,
+      text: `${quickWinsCount} từ dễ làm trước, ${longTailCount} từ dài trong phạm vi`,
     },
     {
       tone: commercialBuyerPct >= 20 ? "good" : "warn",
@@ -194,7 +194,7 @@ export function computeResearchMetrics(
       tone: reviewCount === 0 && unsureCount === 0 ? "good" : "warn",
       text:
         reviewCount === 0 && unsureCount === 0
-          ? `Bộ từ khóa đã sạch, sẵn sàng chuyển sang Nghiên cứu đối thủ`
+          ? `Đã duyệt hết, có thể chuyển sang nghiên cứu đối thủ`
           : `Còn ${reviewCount} từ cần duyệt · ${unsureCount} từ AI chưa chắc`,
     },
   ];
@@ -203,7 +203,7 @@ export function computeResearchMetrics(
     scopeTitle: activeCluster
       ? effective(activeCluster.name)
       : detail.run.seeds.join(", "),
-    scopeBadge: activeCluster ? "Topic Cluster" : "Toàn lượt nghiên cứu",
+    scopeBadge: activeCluster ? "Cụm đang xem" : "Cả lượt nghiên cứu",
     activeClusterId: activeCluster?.id ?? null,
     totalKeywords,
     keptKeywords,

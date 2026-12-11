@@ -8,6 +8,7 @@ import type { SeoItem } from "../_utils/seo-check";
 import { KeywordList } from "./keyword-list";
 import { RulePanel } from "./rule-panel";
 import { SeoPanel } from "./seo-panel";
+import type { NavId } from "./section-nav";
 
 type Props = {
   items: SeoItem[];
@@ -16,12 +17,13 @@ type Props = {
   words: number;
   plannedWords: number;
   keywords: KeywordUsage[];
-  jump: (part: number) => void;
+  jump: (part: NavId) => void;
+  sections: number;
   judge: () => Promise<void>;
   actions: (finding: FindingDto) => React.ReactNode;
 };
 
-export function ScorePanel({ items, report, skips, words, plannedWords, keywords, jump, judge, actions }: Props) {
+export function ScorePanel({ items, report, skips, words, plannedWords, keywords, jump, sections, judge, actions }: Props) {
   const m = overviewMetrics({ items, report, skips, words, plannedWords });
   const { score, tone } = onpageScore(m.passed, m.total);
   const share = plannedWords ? Math.min(100, Math.round((words / plannedWords) * 100)) : 100;
@@ -56,7 +58,7 @@ export function ScorePanel({ items, report, skips, words, plannedWords, keywords
         </p>
       </section>
       <KeywordList items={keywords} jump={jump} />
-      <SeoPanel items={items} />
+      <SeoPanel items={items} go={jump} sections={sections} />
       <RulePanel report={report} judge={judge} actions={actions} skips={skips} />
     </aside>
   );

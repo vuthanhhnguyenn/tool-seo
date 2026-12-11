@@ -51,10 +51,30 @@ const MARK_STYLE: Record<MarkKind, string> = {
   missing: "bg-danger/10",
 };
 
+/** One box size for the textarea and the marks drawn under it, so the underline never drifts off the words. */
+const TEXT_BOX = "text-base leading-7";
+
+/** A small tag for one finding; the full message and its buttons show on hover or keyboard focus. */
+function FindingTag({ finding, actions }: { finding: FindingDto; actions?: React.ReactNode }) {
+  const blocking = finding.level !== "W";
+  return (
+    <span className="group/tag relative">
+      <button type="button" className={`badge cursor-help ${blocking ? "badge-danger" : ""}`} aria-label={`${finding.ruleId}: ${finding.message}`}>
+        {finding.ruleId}
+      </button>
+      <span role="tooltip" className="absolute top-full left-0 z-30 hidden w-72 max-w-[80vw] flex-col gap-2 rounded-lg border border-line bg-raised p-3 text-sm shadow-md group-focus-within/tag:flex group-hover/tag:flex">
+        <span className="text-xs font-semibold text-muted">{blocking ? "Lỗi chặn" : "Gợi ý"}</span>
+        <span>{finding.message}</span>
+        {actions && <span className="flex flex-wrap gap-2">{actions}</span>}
+      </span>
+    </span>
+  );
+}
+
 /** The text with its marked passages, drawn under a see-through textarea so the user edits in place. */
 function MarkedText({ text, marks }: { text: string; marks: InlineMark[] }) {
   return (
-    <div aria-hidden="true" className={`${field} pointer-events-none absolute inset-0 overflow-hidden border-transparent bg-transparent leading-6 break-words whitespace-pre-wrap text-transparent`}>
+    <div aria-hidden="true" className={`${field} ${TEXT_BOX} pointer-events-none absolute inset-0 overflow-hidden border-transparent bg-transparent break-words whitespace-pre-wrap text-transparent`}>
       {markSegments(text, marks).map((s, i) => (s.kind ? <span key={i} className={MARK_STYLE[s.kind]}>{s.text}</span> : s.text))}
     </div>
   );
@@ -102,17 +122,36 @@ export function DraftSection(props: Props) {
     ...(props.findings ?? []).filter((f) => f.quote).map((f) => ({ quote: f.quote as string, kind: (f.level === "W" ? "advice" : "block") as MarkKind })),
   ];
 
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const level = badge === "H3" ? "h3" : badge === "H2" ? "h2" : null;
+  const Heading = level;
   return (
-    <section className="card flex flex-col gap-3">
-      <header className="flex flex-wrap items-center gap-2">
-        <span className="badge badge-blue">{badge}</span>
-        <h2 className="flex-1 font-semibold">{title}</h2>
-        {streaming && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
-        {unfinished && <span className="badge badge-danger">Chưa xong, hãy viết lại</span>}
-      </header>
+    <section className="group relative flex flex-col gap-2">
+      {Heading ? (
+        <header className="flex flex-wrap items-center gap-2 pr-0">
+          <Heading className={`min-w-0 flex-1 font-semibold break-words ${level === "h2" ? "text-2xl" : "text-xl"}`}>{title}</Heading>
+          {streaming && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
+          {unfinished && <span className="badge badge-danger">Chưa xong, hãy viết lại</span>}
+        </header>
+      ) : (
+        <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+          Mở bài
+          {streaming && <span className="badge badge-orange progress-busy ml-2"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
+          {unfinished && <span className="badge badge-danger ml-2">Chưa xong, hãy viết lại</span>}
+        </p>
+      )}
+      <div className={`absolute right-0 -top-3 z-10 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs shadow-sm transition-opacity pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 ${menu ? "opacity-100" : "opacity-0"}`}>
+        <button type="button" className="link whitespace-nowrap disabled:opacity-50" disabled={busy} onClick={props.rewrite}>
+          Viết lại mục
+        </button>
+        <button type="button" className="link whitespace-nowrap disabled:opacity-50" aria-pressed={menu} disabled={busy && !preview} onClick={() => setMenu((m) => !m)}>
+          Nhờ AI sửa
+        </button>
+        <span className="tabular-nums whitespace-nowrap text-muted">{words} từ</span>
+      </div>
       {props.extra}
       {live?.state === "writing" ? (
-        <p aria-live="polite" className="min-h-12 text-sm leading-6 whitespace-pre-wrap">
+        <p aria-live="polite" className={`min-h-12 whitespace-pre-wrap ${TEXT_BOX}`}>
           {live.text}
           <span className="progress-busy">▍</span>
         </p>
@@ -121,8 +160,8 @@ export function DraftSection(props: Props) {
           <MarkedText text={text} marks={marks} />
           <textarea
             aria-label={`Nội dung: ${title}`}
-            className={`${field} relative block w-full bg-transparent leading-6 [field-sizing:content]`}
-            rows={Math.max(4, Math.ceil(text.length / 80) + 1)}
+            className={`${field} ${TEXT_BOX} relative block w-full border-transparent bg-transparent hover:border-line focus:border-accent [field-sizing:content]`}
+            rows={Math.max(3, Math.ceil(text.length / 90) + 1)}
             value={text}
             onChange={(e) => props.change(e.target.value)}
             onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
@@ -130,21 +169,17 @@ export function DraftSection(props: Props) {
         </div>
       )}
       {!streaming && props.findings && props.findings.length > 0 && (
-        <ul className="flex flex-col gap-1.5 text-sm">
+        <ul className="flex flex-wrap items-center gap-1.5" aria-label="Lỗi và gợi ý của mục này">
           {props.findings.map((f, i) => (
-            <li key={`${f.ruleId}-${i}`} className="flex flex-wrap items-center gap-2 rounded-md border border-line px-2 py-1">
-              <span className={`badge ${f.level === "W" ? "" : "badge-danger"}`}>{f.level === "W" ? "Gợi ý" : "Lỗi chặn"}</span>
-              <span className="min-w-0 flex-1">
-                <span className="text-muted">{f.ruleId}</span> {f.message}
-              </span>
-              {props.findingActions?.(f)}
+            <li key={`${f.ruleId}-${i}`}>
+              <FindingTag finding={f} actions={props.findingActions?.(f)} />
             </li>
           ))}
         </ul>
       )}
       {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={(quote) => props.fill?.(quote)} drop={props.drop} />}
       {fix && !live && (
-        <div className="flex flex-col gap-2 text-sm">
+        <div className="flex flex-col gap-2 rounded-lg bg-raised p-3 text-sm">
           <p className="font-medium">Đề xuất sửa lỗi (chưa lưu)</p>
           <ul className="flex flex-col gap-1 text-muted">
             {fix.findings.map((finding, i) => (
@@ -164,15 +199,6 @@ export function DraftSection(props: Props) {
           </div>
         </div>
       )}
-      <footer className="flex flex-wrap gap-2">
-        <button type="button" className={button} disabled={busy} onClick={props.rewrite}>
-          Viết lại mục này
-        </button>
-        <button type="button" className={button} aria-pressed={menu} disabled={busy && !preview} onClick={() => setMenu((m) => !m)}>
-          Nhờ AI sửa
-        </button>
-        <span className="ml-auto self-center text-xs text-muted">{text.split(/\s+/).filter(Boolean).length} từ</span>
-      </footer>
       {(menu || selected || preview) && !live && (
         <SelectionMenu
           selection={selected}

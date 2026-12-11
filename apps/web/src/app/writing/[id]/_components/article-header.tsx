@@ -8,6 +8,9 @@ import { STATUS_LABEL } from "../../_components/article-list";
 import { openBlocking } from "../_utils/draft-stream";
 import { articleSteps, draftStats, WRITING_STEPS, type Tab, type WriteProgress } from "../_utils/steps";
 
+/** Where the open step puts its buttons (the article tab portals into this element). */
+export const ACTION_SLOT = "article-bar-actions";
+
 type Props = {
   detail: ArticleDetail;
   tab: Tab;
@@ -30,25 +33,27 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
   });
 
   return (
-    <section className="card flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <Link href="/writing" className="link self-start">
-            ← Danh sách bài
-          </Link>
-          <p className="text-base font-semibold break-words">{detail.focusKeyword}</p>
-          <p role="status" className="text-sm text-muted">
+    <section className="card sticky top-0 z-20 flex flex-col gap-3 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
+          <p className="flex min-w-0 items-baseline gap-2">
+            <Link href="/writing" className="link shrink-0">
+              ← Danh sách bài
+            </Link>
+            <span className="truncate text-base font-semibold" title={detail.focusKeyword}>
+              {detail.focusKeyword}
+            </span>
+          </p>
+          <p role="status" className="truncate text-sm text-muted" title={`${STATUS_LABEL[detail.status]}${stats ? ` · ${stats.words} từ · ${stats.sections} mục · ${stats.faq} FAQ` : ""}`}>
             {STATUS_LABEL[detail.status]}
             {stats && ` · ${stats.words.toLocaleString("vi-VN")} từ · ${stats.sections} mục · ${stats.faq} FAQ`}
+            {detail.intents.length > 1 && ` · ${detail.intents.map((i) => INTENT_SHORT[i]).join(" + ")} (${detail.intentLayout === "mixed" ? "trộn đều" : "chia khối"})`}
           </p>
-          {detail.intents.length > 1 && (
-            <p className="text-sm text-muted">
-              Ý định: {detail.intents.map((i) => INTENT_SHORT[i]).join(" + ")} ({detail.intentLayout === "mixed" ? "trộn đều" : "chia khối"})
-            </p>
-          )}
         </div>
+        <div className="ml-auto flex items-center gap-2">
+        <div id={ACTION_SLOT} className="flex items-center gap-2" />
         <details className="menu">
-          <summary className={button}>Thao tác khác ▾</summary>
+          <summary className={`${button} whitespace-nowrap`}><span className="hidden xl:inline">Thao tác </span>khác ▾</summary>
           <div>
             <button
               type="button"
@@ -62,6 +67,7 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
             </button>
           </div>
         </details>
+        </div>
       </div>
       <ol className="steps" aria-label="Các bước viết bài">
         {steps.map((step, i) => (

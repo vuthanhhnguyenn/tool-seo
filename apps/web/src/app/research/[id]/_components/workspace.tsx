@@ -8,11 +8,13 @@ import { button, field, primary, Problem } from "../../../_components/ui";
 import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
 import { locationRows } from "../_utils/locations";
-import { CHIPS, followAi, inView, keyToView, lean, unsure, viewToKey, visible, type Chip, type Sort, type View } from "../_utils/workspace";
+import { CHIPS, chipCounts, followAi, inView, keyToView, lean, tileCounts, unsure, viewToKey, visible, type Chip, type Sort, type View } from "../_utils/workspace";
+import { BulkBar } from "./bulk-bar";
 import { ClusterPanel } from "./cluster-panel";
 import { CompetitorButton } from "./competitor-button";
 import { KeywordPanel } from "./keyword-panel";
 import { PickDialog } from "./pick-dialog";
+import { StatTiles } from "./stat-tiles";
 import { LocationGather } from "./location-gather";
 import type { Send, SendMany } from "./run-view";
 
@@ -56,6 +58,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   // Only rows on screen are changed, so a filter never hides part of a bulk edit.
   const chosen = rows.filter((k) => picked.includes(k.id));
   const count = (v: View) => detail.keywords.filter((k) => inView(k, v)).length;
+  const tabs = chipCounts(visible(detail.keywords, shown, [], search, null));
   const clusterName = (id: number | null) => {
     const row = clusters.find((r) => r.cluster.id === id);
     return row ? row.title : "";
@@ -75,7 +78,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <nav aria-label="Cụm từ khóa" className="card hidden max-h-[75vh] flex-col gap-1 overflow-y-auto lg:sticky lg:top-4 lg:flex">
+      <nav aria-label="Cụm từ khóa" className="card hidden flex-col gap-1 lg:sticky lg:top-4 lg:flex">
         {SIDE.map(([id, label]) => (
           <NavItem key={String(id)} label={label} count={count(id)} active={shown === id} onClick={() => go(id)} />
         ))}
@@ -109,6 +112,8 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
         <NavItem label="Ghi chú" count={detail.run.notes.length} active={shown === "notes"} onClick={() => go("notes")} />
       </nav>
 
+      <div className="flex min-w-0 flex-col gap-3">
+      <StatTiles counts={tileCounts(detail.keywords, clusters.length)} view={shown} firstCluster={clusters[0]?.cluster.id ?? null} show={go} />
       <section className="card flex min-w-0 flex-col gap-3">
         {competitors.error && <Problem message={competitors.error} retry={competitors.reload} />}
         <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={viewKey} onChange={(e) => go(keyToView(e.target.value))}>
@@ -145,6 +150,10 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             others={clusters.filter((r) => r !== current)}
             competitorRun={competitors.data?.items.find((r) => r.clusterId === current.cluster.id)?.id}
             edit={() => setEditing(current.cluster.id)}
+            write={() => {
+              setPicked(current.members.map((k) => k.id));
+              setPickMode("writing");
+            }}
             merge={async (target) => {
               if (!window.confirm(`Gộp cụm này vào "${clusterName(target)}"?`)) return;
               await patch(() => ({ clusterId: target }), current.members.map((k) => k.id));
@@ -178,13 +187,15 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             {typeof shown === "object" && (
               <LocationGather runId={detail.run.id} gathered={places.gathered} busy={BUSY.includes(detail.run.status)} onFinished={reload} />
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              <input type="search" aria-label="Tìm từ khóa" placeholder="Tìm từ khóa" className={`${field} min-w-40 flex-1`} value={search} onChange={(e) => setSearch(e.target.value)} />
-              {CHIPS.map(([id, label, hint]) => (
-                <button key={id} type="button" title={hint} aria-pressed={chips.includes(id)} className={button} onClick={() => setChips((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))}>
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-col gap-2">
+              <input type="search" aria-label="Tìm từ khóa" placeholder="Tìm từ khóa" className={`${field} w-full`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <div className="flex items-center gap-2">
+                {CHIPS.map(([id, label, hint]) => (
+                  <button key={id} type="button" title={hint} aria-pressed={chips.includes(id)} className={`${button} min-w-0 flex-1 truncate px-2`} onClick={() => setChips((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))}>
+                    {label} <span className="tabular-nums text-muted">{tabs[id]}</span>
+                  </button>
+                ))}
+              </div>
             </div>
             {rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">{search || chips.length ? "Không có từ nào khớp bộ lọc." : "Không có từ nào."}</p>
@@ -204,7 +215,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                       <th className="num" aria-sort={sort?.by === "volume" ? (sort.down ? "descending" : "ascending") : "none"}>
                         <button type="button" onClick={() => order("volume")}>Lượt tìm{arrow("volume")}</button>
                       </th>
-                      <th>Ghi chú</th>
+                      <th className="w-32">Ghi chú</th>
                       {shown === "review" && <th>Quyết định</th>}
                     </tr>
                   </thead>
@@ -255,50 +266,30 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
               </div>
             )}
             {picked.length > 0 && (
-              <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface py-2 text-sm">
-                <span>
-                  Đã chọn {picked.length}
-                  {chosen.length !== picked.length && ` (${chosen.length} đang hiện)`}
-                </span>
-                <button type="button" className={button} disabled={sending || chosen.length === 0} onClick={() => patch(() => ({ status: "keep" }))}>
-                  Giữ
-                </button>
-                <button type="button" className={button} disabled={sending || chosen.length === 0} onClick={() => patch(() => ({ status: "drop" }))}>
-                  Loại
-                </button>
-                {/* Moves made before the run is done would be overwritten by the real grouping. */}
-                {detail.run.status === "done" && clusters.length > 0 && (
-                  <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" disabled={sending} onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
-                    <option value="">Chuyển sang cụm…</option>
-                    {clusters.map(({ cluster: c, title }) => (
-                      <option key={c.id} value={c.id}>
-                        {title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {detail.run.status === "done" && current && chosen.length === 1 && (
-                  <button type="button" className={button} disabled={sending} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); unpick([chosen[0].id]); }}>
-                    Đặt làm từ chính
-                  </button>
-                )}
-                <button type="button" className={button} onClick={() => setPicked([])}>
-                  Bỏ chọn tất cả
-                </button>
-                {/* Moving on needs the finished grouping; words dropped since the pick are filtered out in the dialog. */}
-                <span className="ml-auto flex flex-wrap items-center gap-2">
-                  <button type="button" className={button} disabled={detail.run.status !== "done"} onClick={() => setPickMode("competitor")}>
-                    Nghiên cứu đối thủ
-                  </button>
-                  <button type="button" className={primary} disabled={detail.run.status !== "done"} onClick={() => setPickMode("writing")}>
-                    Viết bài luôn
-                  </button>
-                </span>
-              </div>
+              <BulkBar
+                picked={picked.length}
+                chosen={chosen.length}
+                sending={sending}
+                done={detail.run.status === "done"}
+                clusters={clusters.map(({ cluster: c, title }) => ({ id: c.id, title }))}
+                canSetHead={current !== undefined && chosen.length === 1}
+                keep={() => patch(() => ({ status: "keep" }))}
+                drop={() => patch(() => ({ status: "drop" }))}
+                moveTo={(id) => patch(() => ({ clusterId: id }))}
+                setHead={async () => {
+                  if (!current) return;
+                  await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id });
+                  unpick([chosen[0].id]);
+                }}
+                clear={() => setPicked([])}
+                competitor={() => setPickMode("competitor")}
+                write={() => setPickMode("writing")}
+              />
             )}
           </>
         )}
       </section>
+      </div>
       {selectedWord && (
         <KeywordPanel
           key={selectedWord.id}
@@ -333,20 +324,20 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
 function NavItem({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-current={active ? "true" : undefined} onClick={onClick} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${active ? "bg-accent text-on-accent" : "hover:bg-raised"}`}>
-      <span className="min-w-0 flex-1 break-words">{label}</span>
-      <span className={active ? "" : "text-muted"}>{count}</span>
+      <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+      <span className={`tabular-nums ${active ? "" : "text-muted"}`}>{count}</span>
     </button>
   );
 }
 
-type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competitorRun?: number; edit: () => void; merge: (target: number) => void };
+type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competitorRun?: number; edit: () => void; merge: (target: number) => void; write: () => void };
 
-function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProps) {
+function ClusterHead({ row, done, others, competitorRun, edit, merge, write }: HeadProps) {
   const c = row.cluster;
   const kind = effective(c.intent);
   return (
     <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
         <h2 className="text-base font-semibold break-words">{row.title}</h2>
         {row.topic !== row.title && <p className="text-sm text-muted break-words">Chủ đề: {row.topic}</p>}
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -356,23 +347,34 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProp
           {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}
           {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
         </p>
+        {c.reason && <p className="text-sm text-muted break-words">{c.reason}</p>}
       </div>
       {done && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={button} onClick={edit}>
-            Sửa cụm
+        <div className="flex items-center gap-2">
+          <button type="button" className={`${primary} whitespace-nowrap`} onClick={write}>
+            Viết bài cho cụm này
           </button>
-          {others.length > 0 && (
-            <select aria-label="Gộp cụm này vào cụm khác" className={field} value="" onChange={(e) => e.target.value && merge(Number(e.target.value))}>
-              <option value="">Gộp vào…</option>
-              {others.map((r) => (
-                <option key={r.cluster.id} value={r.cluster.id}>
-                  {r.title}
-                </option>
-              ))}
-            </select>
-          )}
-          <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
+          <details className="menu">
+            <summary className={`${button} whitespace-nowrap`}>Thêm</summary>
+            <div>
+              <button type="button" onClick={edit}>
+                Sửa cụm
+              </button>
+              {others.length > 0 && (
+                <select aria-label="Gộp cụm này vào cụm khác" className={`${field} w-full`} value="" onChange={(e) => e.target.value && merge(Number(e.target.value))}>
+                  <option value="">Gộp vào…</option>
+                  {others.map((r) => (
+                    <option key={r.cluster.id} value={r.cluster.id}>
+                      {r.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="px-2.5 py-1">
+                <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
+              </div>
+            </div>
+          </details>
         </div>
       )}
     </header>

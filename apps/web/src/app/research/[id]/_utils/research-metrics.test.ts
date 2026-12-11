@@ -92,7 +92,7 @@ describe("computeResearchMetrics", () => {
 
   it("aggregates full-run volume, intent breakdown, top clusters and viability score", () => {
     const m = computeResearchMetrics(detail, "all");
-    expect(m.scopeBadge).toBe("Toàn lượt nghiên cứu");
+    expect(m.scopeBadge).toBe("Cả lượt nghiên cứu");
     expect(m.totalKeywords).toBe(3);
     expect(m.totalVolume).toBe(7000);
     expect(m.quickWinsCount).toBe(2);
@@ -105,7 +105,7 @@ describe("computeResearchMetrics", () => {
 
   it("scopes metrics dynamically when a specific Topic Cluster is selected", () => {
     const m = computeResearchMetrics(detail, 10);
-    expect(m.scopeBadge).toBe("Topic Cluster");
+    expect(m.scopeBadge).toBe("Cụm đang xem");
     expect(m.scopeTitle).toBe("Màng PE quấn hàng");
     expect(m.totalKeywords).toBe(2);
     expect(m.totalVolume).toBe(6600);

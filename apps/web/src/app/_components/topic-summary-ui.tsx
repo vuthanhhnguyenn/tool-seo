@@ -20,7 +20,7 @@ export const INTENT_SHARE_META: Record<
   { label: string; color: string }
 > = {
   informational: { label: "Info", color: "#5b70f5" },
-  commercial: { label: "Comm", color: "#f59e0b" },
+  commercial: { label: "Thương mại", color: "#f59e0b" },
   transactional: { label: "Trans", color: "#10b981" },
   navigational: { label: "Nav", color: "#8b5cf6" },
 };

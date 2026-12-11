@@ -1,6 +1,6 @@
 import type { KeywordDto } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { followAi, inView, keyToView, lean, looseWords, unsure, viewToKey, visible, type View } from "./workspace";
+import { chipCounts, followAi, inView, keyToView, lean, looseWords, tileCounts, unsure, viewToKey, visible, type View } from "./workspace";
 
 const value = <T,>(ai: T) => ({ ai, edited: null, editedBy: null, editedAt: null });
 const word = (id: number, text: string, extra: Partial<KeywordDto> = {}): KeywordDto => ({
@@ -85,5 +85,10 @@ describe("the AI's lean on words left to the user", () => {
     const none = value<number | null>(null);
     const list = [word(1, "a", { clusterId: none }), word(2, "b"), word(3, "c", { clusterId: none, status: value("drop" as const) }), review(4, { clusterId: none })];
     expect(looseWords(list)).toBe(2);
+  });
+  it('counts the stat tiles and the filter tabs', () => {
+    const rows = [word(1, 'a', { volume: 10 }), word(2, 'b', { volume: 0, source: 'ai' }), word(3, 'c', { status: value('review' as const), doubtful: true }), word(4, 'd', { status: value('drop' as const) })];
+    expect(tileCounts(rows, 2)).toEqual({ all: 3, review: 1, clusters: 2, dropped: 1 });
+    expect(chipCounts(rows)).toEqual({ quiet: 3, unsure: 1, ai: 1 });
   });
 });

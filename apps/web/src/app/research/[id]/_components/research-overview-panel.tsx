@@ -59,7 +59,7 @@ export function ResearchOverviewPanel({
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      {/* LEFT COLUMN (2/3): Topic Cluster Header + 4 KPIs + Top Clusters Bar Chart */}
+      {/* LEFT COLUMN (2/3): cluster header + 4 KPIs + top clusters bar chart */}
       <div className="flex flex-col gap-4 lg:col-span-8">
         <section className="rounded-xl border border-line bg-surface p-5 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -115,7 +115,7 @@ export function ResearchOverviewPanel({
                 {m.totalKeywords} Từ khóa
               </span>
               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-                ⚡ {m.quickWinsCount} Quick Wins
+                ⚡ {m.quickWinsCount} từ dễ làm trước
               </span>
             </div>
           </div>
@@ -138,7 +138,7 @@ export function ResearchOverviewPanel({
 
             <div className="flex flex-col justify-between">
               <span className="text-xs font-medium text-muted">
-                Số cụm (Clusters)
+                Số cụm
               </span>
               <div className="mt-1.5 text-2xl font-bold text-text">
                 {m.clusterCount}
@@ -150,7 +150,7 @@ export function ResearchOverviewPanel({
 
             <div className="flex flex-col justify-between">
               <span className="text-xs font-medium text-muted">
-                Từ khóa Long-tail
+                Từ dài
               </span>
               <div className="mt-1.5 text-2xl font-bold text-text">
                 {m.longTailCount}
@@ -161,7 +161,7 @@ export function ResearchOverviewPanel({
               <span className="mt-1 text-[11px] text-muted">
                 {m.reviewCount > 0
                   ? `${m.reviewCount} từ cần xem`
-                  : "Đã phân loại sạch"}
+                  : "Đã phân loại hết"}
               </span>
             </div>
 
@@ -180,11 +180,10 @@ export function ResearchOverviewPanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-text">
-                  Top cụm từ khóa nổi bật (Topic Clusters)
+                  Các cụm lớn nhất
                 </h3>
                 <p className="text-xs text-muted">
-                  Bấm trực tiếp vào từng cụm để lọc bảng từ khóa và xem điểm
-                  tiềm năng riêng
+                  Bấm một cụm để lọc bảng và xem điểm của cụm đó
                 </p>
               </div>
               <button
@@ -240,7 +239,7 @@ export function ResearchOverviewPanel({
         <div>
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-bold text-text">
-              Điểm tiềm năng cụm
+              Điểm cụm
             </h3>
             <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
               Tổng hợp cụm

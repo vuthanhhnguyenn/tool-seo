@@ -11,7 +11,8 @@ import {
   type IdeaOption,
   type RuleReportDto,
 } from "@seo/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
@@ -23,8 +24,10 @@ import { countByPart } from "../_utils/overview";
 import { seoCheck } from "../_utils/seo-check";
 import { draftStats, writeProgress, type WriteProgress } from "../_utils/steps";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
+import { ACTION_SLOT } from "./article-header";
 import { Counter, LIMITS } from "./counter";
 import { DraftSection, type Highlight } from "./draft-section";
+import { GooglePreview } from "./google-preview";
 import { Ideas } from "./ideas";
 import { LinkPanel } from "./link-panel";
 import { RulePanel } from "./rule-panel";
@@ -479,75 +482,98 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     );
   }
 
+  // The bar above the article owns the buttons; this tab fills it through a portal.
+  const slot = useSyncExternalStore(
+    () => () => {},
+    () => document.getElementById(ACTION_SLOT),
+    () => null,
+  );
+
   const head = (part: Partial<DraftDoc["draft"]>) => doc && change({ ...doc, draft: { ...doc.draft, ...part } });
   const faq = (next: DraftDoc["faq"]) => doc && change({ ...doc, faq: next });
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="card flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {!doc && (
-            <button type="button" className={primary} disabled={stream.busy} onClick={() => write("draft/generate", {})}>
-              {stream.busy && <span className="spinner" aria-hidden="true" />}
-              Viết bài
-            </button>
-          )}
-          {doc && (
-            <button type="button" className={fixN > 0 ? primary : button} disabled={fixN === 0 || stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null }, "fix")}>
-              AI sửa lỗi chặn ({fixN})
-            </button>
-          )}
-          {doc && (
-            <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/review`, {}, "review")}>
-              Rà lại cả bài
-            </button>
-          )}
-          {doc && (
-            <button type="button" className={`${button} xl:hidden`} onClick={() => setChecksOpen(true)}>
-              Kiểm tra SEO{blockerCount > 0 ? ` (${blockerCount} lỗi chặn)` : ""}
-            </button>
-          )}
-          {doc && (
-            <details className="menu">
-              <summary className={button}>Thêm ▾</summary>
-              <div>
-                <button
-                  type="button"
-                  disabled={stream.busy}
-                  onClick={(e) => {
-                    e.currentTarget.closest("details")?.removeAttribute("open");
-                    if (window.confirm("Viết lại cả bài? Bản hiện tại vẫn còn trong lịch sử.")) write("draft/generate", {});
-                  }}
-                >
-                  <span className="font-medium">Viết lại cả bài</span>
-                  <span className="text-muted">Bản hiện tại vẫn còn trong lịch sử</span>
-                </button>
-                {missing > 0 && (
+      {slot &&
+        createPortal(
+          <>
+            {!doc && (
+              <button type="button" className={`${primary} whitespace-nowrap`} disabled={stream.busy} onClick={() => write("draft/generate", {})}>
+                {stream.busy && <span className="spinner" aria-hidden="true" />}
+                Viết bài
+              </button>
+            )}
+            {doc && (
+              <button type="button" className={`${fixN > 0 ? primary : button} whitespace-nowrap`} disabled={fixN === 0 || stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null }, "fix")}>
+                AI sửa lỗi chặn ({fixN})
+              </button>
+            )}
+            {stream.busy && (
+              <button type="button" className={`${button} whitespace-nowrap`} onClick={stream.abort}>
+                Dừng
+              </button>
+            )}
+            {doc && (
+              <details className="menu">
+                <summary className={`${button} whitespace-nowrap`}>Thêm ▾</summary>
+                <div>
                   <button
                     type="button"
                     disabled={stream.busy || fixStream.busy}
                     onClick={(e) => {
                       e.currentTarget.closest("details")?.removeAttribute("open");
-                      runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop");
+                      runFixStream(`${base}/draft/review`, {}, "review");
                     }}
                   >
-                    <span className="font-medium">AI bỏ các chỗ thiếu ({missing})</span>
-                    <span className="text-muted">Viết lại câu để không cần thông tin còn thiếu</span>
+                    <span className="font-medium">Rà lại cả bài</span>
+                    <span className="text-muted">AI đọc cả bài và đề xuất sửa</span>
                   </button>
-                )}
-              </div>
-            </details>
-          )}
-          {missing > 0 && <span className="text-sm text-muted">còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền</span>}
-          {stream.busy && (
-            <button type="button" className={button} onClick={stream.abort}>
-              Dừng
-            </button>
-          )}
-          <span role="status" className="ml-auto text-sm text-muted">
-            {stream.busy ? message : fixStream.busy ? fixMessage : doc ? SAVE_LABEL[autosave.state] : ""}
-          </span>
-        </div>
+                  <button
+                    type="button"
+                    className="xl:hidden"
+                    onClick={(e) => {
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                      setChecksOpen(true);
+                    }}
+                  >
+                    <span className="font-medium">Kiểm tra SEO{blockerCount > 0 ? ` (${blockerCount} lỗi chặn)` : ""}</span>
+                    <span className="text-muted">Điểm, checklist và quy tắc</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={stream.busy}
+                    onClick={(e) => {
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                      if (window.confirm("Viết lại cả bài? Bản hiện tại vẫn còn trong lịch sử.")) write("draft/generate", {});
+                    }}
+                  >
+                    <span className="font-medium">Viết lại cả bài</span>
+                    <span className="text-muted">Bản hiện tại vẫn còn trong lịch sử</span>
+                  </button>
+                  {missing > 0 && (
+                    <button
+                      type="button"
+                      disabled={stream.busy || fixStream.busy}
+                      onClick={(e) => {
+                        e.currentTarget.closest("details")?.removeAttribute("open");
+                        runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop");
+                      }}
+                    >
+                      <span className="font-medium">AI bỏ các chỗ thiếu ({missing})</span>
+                      <span className="text-muted">Viết lại câu để không cần thông tin còn thiếu</span>
+                    </button>
+                  )}
+                </div>
+              </details>
+            )}
+            <span role="status" className="min-w-16 text-right text-sm whitespace-nowrap text-muted">
+              {stream.busy ? message : fixStream.busy ? fixMessage : doc ? SAVE_LABEL[autosave.state] : ""}
+            </span>
+          </>,
+          slot,
+        )}
+      <section className="flex flex-col gap-3 empty:hidden">
+        {missing > 0 && <p className="text-sm text-muted">Còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền.</p>}
         {fixStream.busy && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="badge badge-orange progress-busy">
@@ -579,16 +605,14 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
         {fixError && <Problem message={fixError} />}
       </section>
 
-      <div className={workspace ? "grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_20rem]" : "flex flex-col gap-4"}>
+      <div className={workspace ? "grid items-start gap-4 xl:grid-cols-[12rem_minmax(0,1fr)_20rem]" : "flex flex-col gap-4"}>
         {workspace && <SectionNav items={navItems} selected={selected} select={jump} />}
         <div className="flex min-w-0 flex-col gap-4">
+          <article className="card flex flex-col gap-8 px-5 py-6 md:px-10 md:py-8">
           {doc && !drafting && (
-            <div id={partId("head")} className="flex scroll-mt-4 flex-col gap-4">
-              <section className="card flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
-                  <h2 className="text-sm font-semibold">Thẻ SEO Google (Rank Math)</h2>
-                  <span className="text-xs text-muted">Hiển thị trên kết quả tìm kiếm Google</span>
-                </div>
+            <div id={partId("head")} className="scroll-mt-48">
+              <GooglePreview title={doc.draft.title} meta={doc.draft.meta} slug={doc.draft.slug}>
+              <section className="flex flex-col gap-3">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-semibold">Title SEO</span>
@@ -616,7 +640,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                 </label>
               </section>
 
-              <section className="card flex flex-col gap-2">
+              <section className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2">
@@ -658,23 +682,24 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                   ) : null}
                 </div>
               </section>
+              </GooglePreview>
             </div>
           )}
 
-          <fieldset disabled={stream.busy && !drafting && !proposal} className="flex min-w-0 flex-col gap-4">
-            <div id={partId(INTRO)} className="scroll-mt-4">
+          <fieldset disabled={stream.busy && !drafting && !proposal} className="flex min-w-0 flex-col gap-8">
+            <div id={partId(INTRO)} className="scroll-mt-48">
               {part(INTRO)}
             </div>
             {sections.map((_, i) => (
-              <div key={i} id={partId(i)} className="scroll-mt-4">
+              <div key={i} id={partId(i)} className="scroll-mt-48">
                 {part(i)}
               </div>
             ))}
           </fieldset>
 
           {doc && !drafting && (
-            <section id={partId("faq")} className="card flex scroll-mt-4 flex-col gap-3">
-              <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>
+            <section id={partId("faq")} className="flex scroll-mt-48 flex-col gap-3">
+              <h2 className="text-2xl font-semibold">Câu hỏi thường gặp</h2>
               {doc.faq.map((item, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-2">
                   <input
@@ -701,10 +726,11 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
               </button>
             </section>
           )}
+          </article>
           {doc && !drafting && <LinkPanel base={base} doc={doc} flush={autosave.flush} busy={stream.busy || fixStream.busy} saveLinks={saveLinks} />}
         </div>
         {workspace && doc && (
-          <div className="sticky top-4 hidden max-h-[calc(100vh-2rem)] overflow-y-auto xl:block">
+          <div className="hidden xl:block">
             <ScorePanel
               items={seoItems}
               report={report}
@@ -713,6 +739,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
               plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
               keywords={keywords}
               jump={jump}
+              sections={sections.length}
               judge={judge}
               actions={actions}
             />
@@ -721,7 +748,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
       </div>
       {checksOpen && doc && (
         <SidePanel title="Kiểm tra SEO" close={() => setChecksOpen(false)}>
-          <SeoPanel items={seoItems} />
+          <SeoPanel items={seoItems} go={(t) => { setChecksOpen(false); jump(t); }} sections={sections.length} />
           <RulePanel report={report} judge={judge} actions={actions} skips={detail.skips} />
         </SidePanel>
       )}

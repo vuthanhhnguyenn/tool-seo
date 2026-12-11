@@ -7,7 +7,7 @@ export type Chip = "quiet" | "unsure" | "ai";
 export type Sort = { by: "text" | "volume"; down: boolean };
 
 export const CHIPS: [Chip, string, string][] = [
-  ["quiet", "Lượt 0 / chưa có số", "Từ chưa thấy lượt tìm, vẫn có thể có khách"],
+  ["quiet", "Chưa có số", "Từ chưa thấy lượt tìm, vẫn có thể có khách"],
   ["unsure", "AI chưa chắc", "AI xếp vào cụm nhưng chưa chắc, nên xem lại"],
   ["ai", "Từ AI đề xuất", "Không đến từ gợi ý tìm kiếm"],
 ];
@@ -75,3 +75,15 @@ export function followAi(keywords: KeywordDto[]): { id: number; status: "keep" |
 /** Words still wanted that sit in no cluster and that the user did not take out of one. */
 export const looseWords = (keywords: KeywordDto[]) =>
   keywords.filter((k) => effective(k.status) !== "drop" && k.clusterId.edited === null && k.clusterId.ai === null).length;
+
+/** The numbers on the stat tiles: words still wanted, words to review, clusters, words taken out. */
+export function tileCounts(keywords: KeywordDto[], clusterCount: number) {
+  const count = (view: View) => keywords.filter((k) => inView(k, view)).length;
+  return { all: count("all"), review: count("review"), clusters: clusterCount, dropped: count("drop") };
+}
+
+/** How many of the given rows each filter tab would keep, for the count shown on the tab. */
+export function chipCounts(rows: KeywordDto[]): Record<Chip, number> {
+  const count = (chip: Chip) => rows.filter(matches[chip]).length;
+  return { quiet: count("quiet"), unsure: count("unsure"), ai: count("ai") };
+}

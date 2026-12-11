@@ -235,12 +235,17 @@ export function RunView({ runId }: { runId: number }) {
         </section>
       )}
       {d.keywords.length > 0 && (
-        <ResearchOverviewPanel
-          detail={d}
-          view={shown}
-          onShow={show}
-          onDownloadCsv={() => downloadCsv(d)}
-        />
+        <details className="card">
+          <summary className="cursor-pointer text-sm font-semibold">Tổng quan chi tiết</summary>
+          <div className="mt-3">
+            <ResearchOverviewPanel
+              detail={d}
+              view={shown}
+              onShow={show}
+              onDownloadCsv={() => downloadCsv(d)}
+            />
+          </div>
+        </details>
       )}
       <Workspace detail={d} groups={groups.data ?? []} view={shown} show={show} send={send} sendMany={sendMany} sending={sending} reload={() => setVersion((v) => v + 1)} />
     </>
