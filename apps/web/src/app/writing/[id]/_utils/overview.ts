@@ -32,3 +32,9 @@ export function countByPart(report: RuleReportDto | null, texts: Record<number, 
   }
   return out;
 }
+
+/** The score on the article's gauge: share of onpage checks passed, 0 to 100, and its colour band. */
+export function onpageScore(passed: number, total: number): { score: number; tone: "high" | "moderate" | "low" } {
+  const score = total === 0 ? 0 : Math.round((passed / total) * 100);
+  return { score, tone: score >= 80 ? "high" : score >= 50 ? "moderate" : "low" };
+}

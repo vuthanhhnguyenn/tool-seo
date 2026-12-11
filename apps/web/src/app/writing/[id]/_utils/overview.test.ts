@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countByPart, overviewMetrics } from "./overview";
+import { countByPart, onpageScore, overviewMetrics } from "./overview";
 
 const item = (ok: boolean) => ({ id: "x", label: "x", ok, detail: "" });
 const report = (levels: ("H" | "W")[]) => ({ ruleSetVersion: "v", passed: false, findings: levels.map((level, i) => ({ ruleId: `R${i}`, level, message: "m" })) });
@@ -27,5 +27,14 @@ describe("countByPart", () => {
     const quoted = { ruleId: "R", level: "H" as const, message: "m", quote: "câu lặp" };
     const rep = { ruleSetVersion: "v", passed: false, findings: [quoted, { ...quoted, level: "W" as const }, { ...quoted, quote: "không có ở đâu" }, { ruleId: "R", level: "H" as const, message: "m" }] };
     expect(countByPart(rep, { [-1]: "mở bài", 0: "có câu lặp ở đây" })).toEqual({ 0: { blockers: 1, advice: 1 } });
+  });
+});
+
+describe("onpageScore", () => {
+  it("turns checks passed into a 0-100 score with a colour band", () => {
+    expect(onpageScore(10, 13)).toEqual({ score: 77, tone: "moderate" });
+    expect(onpageScore(13, 13)).toEqual({ score: 100, tone: "high" });
+    expect(onpageScore(5, 13)).toEqual({ score: 38, tone: "low" });
+    expect(onpageScore(0, 0)).toEqual({ score: 0, tone: "low" });
   });
 });

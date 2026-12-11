@@ -7,7 +7,7 @@ type Props = { items: NavItem[]; selected: NavId; select: (id: NavId) => void };
 
 export function SectionNav({ items, selected, select }: Props) {
   return (
-    <nav aria-label="Các phần của bài" className="min-w-0">
+    <nav aria-label="Các phần của bài" className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
       <label className="flex flex-col gap-1 text-sm lg:hidden">
         <span className="font-semibold">Phần đang soạn</span>
         <select className="field" value={String(selected)} onChange={(e) => select(e.target.value === "head" || e.target.value === "faq" ? e.target.value : Number(e.target.value))}>
@@ -19,7 +19,7 @@ export function SectionNav({ items, selected, select }: Props) {
           ))}
         </select>
       </label>
-      <ul className="card sticky top-4 hidden flex-col gap-1 p-2 lg:flex">
+      <ul className="card hidden flex-col gap-1 p-2 lg:flex">
         {items.map((item) => (
           <li key={String(item.id)}>
             <button

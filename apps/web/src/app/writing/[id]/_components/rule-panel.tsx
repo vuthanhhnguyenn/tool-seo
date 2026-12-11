@@ -1,6 +1,6 @@
 "use client"; // what the rules say about the outline or the article, grouped by blocking vs advice
 
-import type { FindingDto, RuleReportDto } from "@seo/shared";
+import type { FindingDto, RuleReportDto, Skip } from "@seo/shared";
 import { useState } from "react";
 import { errorMessage } from "@/lib/be-client";
 import { button, Problem } from "../../../_components/ui";
@@ -16,9 +16,13 @@ type Props = {
   judge: () => Promise<void>;
   /** Buttons for one finding, e.g. "AI sửa" and "Cho qua". */
   actions?: (finding: FindingDto) => React.ReactNode;
+  /** Findings the user let pass: still listed, but not counted as open. */
+  skips?: Skip[];
 };
 
-export function RulePanel({ report, judge, actions }: Props) {
+const passed = (f: FindingDto, skips: Skip[]) => skips.some((s) => s.ruleId === f.ruleId && (s.quote ?? "") === (f.quote ?? ""));
+
+export function RulePanel({ report, judge, actions, skips = [] }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({ block: true, advice: false });
@@ -62,7 +66,8 @@ export function RulePanel({ report, judge, actions }: Props) {
             >
               <summary className="cursor-pointer text-sm">
                 <span className={`badge ${group.badge}`}>
-                  {group.label} ({found.length})
+                  {group.label} ({found.filter((f) => !passed(f, skips)).length})
+                  {found.some((f) => passed(f, skips)) && ` · ${found.filter((f) => passed(f, skips)).length} đã cho qua`}
                 </span>
               </summary>
               <ul className="mt-2 flex flex-col gap-2">

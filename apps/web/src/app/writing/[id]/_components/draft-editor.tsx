@@ -18,7 +18,7 @@ import { button, field, primary, Problem } from "../../../_components/ui";
 import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "../_utils/draft-stream";
 import { countByPart } from "../_utils/overview";
 import { seoCheck } from "../_utils/seo-check";
-import { writeProgress, type WriteProgress } from "../_utils/steps";
+import { draftStats, writeProgress, type WriteProgress } from "../_utils/steps";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { Counter, LIMITS } from "./counter";
 import { DraftSection, type Highlight } from "./draft-section";
@@ -26,6 +26,7 @@ import { Ideas } from "./ideas";
 import { RulePanel } from "./rule-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SectionNav, type NavId, type NavItem } from "./section-nav";
+import { ScorePanel } from "./score-panel";
 import { SeoPanel } from "./seo-panel";
 import { SidePanel } from "../../../research/[id]/_components/side-panel";
 import { SkipActions } from "./skip-actions";
@@ -34,6 +35,10 @@ import { addProposal, dropProposal, type FixProposal, type FixProposals } from "
 type Claims = DraftDoc["draft"]["claims"];
 type Proposal = Preview & { index: number; claims: Claims };
 type Skips = ArticleDetail["skips"];
+
+/** From this width the score column sits beside the article (Tailwind xl). */
+const WIDE = "(min-width: 1280px)";
+const partId = (id: NavId) => `part-${id}`;
 
 const sameSkip = (finding: FindingDto, skip: { ruleId: string; quote: string | null }) => skip.ruleId === finding.ruleId && (skip.quote ?? "") === (finding.quote ?? "");
 const addClaims = (claims: Claims, more: Claims) => [...claims, ...more.filter((m) => !claims.some((c) => c.sentence === m.sentence && c.sourceId === m.sourceId))];
@@ -88,14 +93,15 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
   /** The whole article is being written: the outline gives the sections. */
   const [whole, setWhole] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  /** The block shown on the right once the draft is written: title and meta, the intro, a section or the FAQ. */
+  /** The block last jumped to from the list on the left (the whole article stays on the page). */
   const [selected, setSelected] = useState<NavId>("head");
   const [checksOpen, setChecksOpen] = useState(false);
   // A new request from the step bar opens the panel (state adjusted while rendering, not in an effect).
   const [seenRequest, setSeenRequest] = useState(checksRequest);
   if (checksRequest !== seenRequest) {
     setSeenRequest(checksRequest);
-    setChecksOpen(true);
+    // On wide screens the checks already sit in the right column.
+    if (!window.matchMedia(WIDE).matches) setChecksOpen(true);
   }
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [fixes, setFixes] = useState<FixProposals>({});
@@ -368,8 +374,18 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
   const doneParts = liveParts.filter((p) => p.state !== "writing").length;
   const specQuotes = (report?.findings ?? []).filter((f) => f.ruleId === "WR-62" && f.quote).map((f) => f.quote as string);
 
-  // Once the draft is written the page becomes a workspace: a list on the left, the chosen block on the right.
+  // Once the draft is written the page becomes a workspace: the list, the whole article, the score column.
   const workspace = Boolean(doc) && !drafting;
+  const seoItems = doc
+    ? seoCheck(doc, doc.draft.focusKeyword, {
+        terms: detail.outline?.outline.sections.map((s) => s.terms),
+        longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
+      })
+    : [];
+  const jump = (id: NavId) => {
+    setSelected(id);
+    document.getElementById(partId(id))?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const blockerCount = openBlocking(report, detail.skips).length;
   const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean).length;
   const navItems: NavItem[] = (() => {
@@ -384,7 +400,6 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
       { id: "faq" as const, label: `Câu hỏi thường gặp (${doc.faq.length})`, blockers: 0, advice: 0 },
     ];
   })();
-  const shows = (id: NavId) => !workspace || selected === id;
 
   function highlightsFor(text: string): Highlight[] {
     const marks: Highlight[] = specQuotes.filter((q) => text.includes(q)).map((q) => ({ quote: q, kind: "spec" }));
@@ -463,7 +478,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
             </button>
           )}
           {doc && (
-            <button type="button" className={button} onClick={() => setChecksOpen(true)}>
+            <button type="button" className={`${button} xl:hidden`} onClick={() => setChecksOpen(true)}>
               Kiểm tra SEO{blockerCount > 0 ? ` (${blockerCount} lỗi chặn)` : ""}
             </button>
           )}
@@ -513,11 +528,11 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
         {fixError && <Problem message={fixError} />}
       </section>
 
-      <div className={workspace ? "grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]" : "flex flex-col gap-4"}>
-        {workspace && <SectionNav items={navItems} selected={selected} select={setSelected} />}
+      <div className={workspace ? "grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_20rem]" : "flex flex-col gap-4"}>
+        {workspace && <SectionNav items={navItems} selected={selected} select={jump} />}
         <div className="flex min-w-0 flex-col gap-4">
-          {doc && !drafting && selected === "head" && (
-            <>
+          {doc && !drafting && (
+            <div id={partId("head")} className="flex scroll-mt-4 flex-col gap-4">
               <section className="card flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
                   <h2 className="text-sm font-semibold">Thẻ SEO Google (Rank Math)</h2>
@@ -592,20 +607,22 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                   ) : null}
                 </div>
               </section>
-            </>
+            </div>
           )}
 
           <fieldset disabled={stream.busy && !drafting && !proposal} className="flex min-w-0 flex-col gap-4">
-            <div hidden={!shows(INTRO)}>{part(INTRO)}</div>
+            <div id={partId(INTRO)} className="scroll-mt-4">
+              {part(INTRO)}
+            </div>
             {sections.map((_, i) => (
-              <div key={i} hidden={!shows(i)}>
+              <div key={i} id={partId(i)} className="scroll-mt-4">
                 {part(i)}
               </div>
             ))}
           </fieldset>
 
-          {doc && !drafting && selected === "faq" && (
-            <section className="card flex flex-col gap-3">
+          {doc && !drafting && (
+            <section id={partId("faq")} className="card flex scroll-mt-4 flex-col gap-3">
               <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>
               {doc.faq.map((item, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-2">
@@ -634,17 +651,24 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
             </section>
           )}
         </div>
-
+        {workspace && doc && (
+          <div className="sticky top-4 hidden max-h-[calc(100vh-2rem)] overflow-y-auto xl:block">
+            <ScorePanel
+              items={seoItems}
+              report={report}
+              skips={detail.skips}
+              words={draftStats(doc)?.words ?? 0}
+              plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
+              judge={judge}
+              actions={actions}
+            />
+          </div>
+        )}
       </div>
       {checksOpen && doc && (
         <SidePanel title="Kiểm tra SEO" close={() => setChecksOpen(false)}>
-          <SeoPanel
-            items={seoCheck(doc, doc.draft.focusKeyword, {
-              terms: detail.outline?.outline.sections.map((s) => s.terms),
-              longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
-            })}
-          />
-          <RulePanel report={report} judge={judge} actions={actions} />
+          <SeoPanel items={seoItems} />
+          <RulePanel report={report} judge={judge} actions={actions} skips={detail.skips} />
         </SidePanel>
       )}
     </div>

@@ -64,7 +64,7 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
     item("one-h1", "Chỉ có một H1", effectiveH1 !== "" && !extraH1),
     item("heading-order", "Mục đầu tiên là H2", sections[0]?.level !== 3),
     item("words", "Số từ", all.length > 0, `${all.length} từ`),
-    item("density", "Mật độ từ khóa 0,5–2,5%", between(density, 0.5, 2.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),
+    item("density", "Mật độ từ khóa 0,5–1,5%", between(density, 0.5, 1.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),
     item("terms", "Cụm liên quan", termsOk, `${termsTotal - termsMissing}/${termsTotal}`, termsGroups),
     item("long-tail", "Từ khóa dài đã dùng", unused.length === 0, `${longTail.length - unused.length}/${longTail.length}`, unused.length ? [{ label: "Chưa dùng trong bài", items: unused }] : undefined),
   ];

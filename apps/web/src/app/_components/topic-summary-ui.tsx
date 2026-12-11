@@ -29,9 +29,12 @@ export const INTENT_SHARE_META: Record<
 export function ScoreGauge({
   score,
   tone,
+  label = "Điểm cơ hội",
 }: {
   score: number;
   tone: "high" | "moderate" | "low";
+  /** Read aloud before the score, e.g. "Điểm SEO onpage". */
+  label?: string;
 }) {
   const clamped = Math.max(0, Math.min(100, score));
   const arcLength = Math.PI * 64;
@@ -44,7 +47,7 @@ export function ScoreGauge({
       <svg
         viewBox="0 0 160 95"
         className="h-28 w-44 overflow-visible"
-        aria-label={`Điểm cơ hội ${clamped} trên 100`}
+        aria-label={`${label} ${clamped} trên 100`}
       >
         <path
           d="M 16 80 A 64 64 0 0 1 144 80"

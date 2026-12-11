@@ -16,11 +16,11 @@ export function articleSteps({ tab, hasDraft, outlineApproved, blockers, approve
   }));
 }
 
-/** Words, sections and FAQ items of a draft document, for the status line of the header. */
+/** Words, sections and FAQ items of a draft document, for the status line of the header. Words are counted like the onpage check: table pipes and dashes are not words. */
 export function draftStats(doc: { draft: { intro: string; sections: { text: string }[] }; faq: unknown[] } | null | undefined) {
   if (!doc) return null;
   const { intro, sections } = doc.draft;
-  const words = [intro, ...sections.map((s) => s.text)].reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0);
+  const words = [intro, ...sections.map((s) => s.text)].reduce((n, t) => n + t.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length, 0);
   return { words, sections: sections.length, faq: doc.faq.length };
 }
 

@@ -30,6 +30,9 @@ describe("draftStats", () => {
   it("counts words across the intro and sections, plus sections and FAQ items", () => {
     expect(draftStats({ draft: { intro: "một hai", sections: [{ text: "ba bốn năm" }, { text: "" }] }, faq: [{}, {}] })).toEqual({ words: 5, sections: 2, faq: 2 });
   });
+  it("does not count table pipes and dashes as words", () => {
+    expect(draftStats({ draft: { intro: "| Loại | Lõi |\n|---|---|\n| tay | 52 |", sections: [] }, faq: [] })?.words).toBe(4);
+  });
 
   it("is null without a draft", () => {
     expect(draftStats(null)).toBeNull();
