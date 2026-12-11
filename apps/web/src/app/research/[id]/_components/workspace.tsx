@@ -15,6 +15,8 @@ import { CompetitorButton } from "./competitor-button";
 import { KeywordPanel } from "./keyword-panel";
 import { PickDialog } from "./pick-dialog";
 import { StatTiles } from "./stat-tiles";
+import { TargetCard } from "./target-card";
+import { countUnmapped } from "../_utils/target";
 import { LocationGather } from "./location-gather";
 import type { Send, SendMany } from "./run-view";
 
@@ -65,6 +67,12 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   };
   const selectedWord = detail.keywords.find((k) => k.id === word);
   const selectedCluster = detail.clusters.find((c) => c.id === editing);
+  const mapTargets = () => {
+    const edited = detail.clusters.filter((c) => c.target && isEdited(c.target)).length;
+    const overwrite = edited > 0 && window.confirm("Chạy lại ghép trang sẽ mất " + edited + " chỉnh sửa. Bạn vẫn muốn chạy lại?");
+    if (edited > 0 && !overwrite) return;
+    void send("research/runs/" + detail.run.id + "/map", "POST", { overwriteEdited: overwrite });
+  };
 
   // The basket of picked words survives a change of cluster, place or filter.
   const go = (v: View) => show(v);
@@ -113,7 +121,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
       </nav>
 
       <div className="flex min-w-0 flex-col gap-3">
-      <StatTiles counts={tileCounts(detail.keywords, clusters.length)} view={shown} firstCluster={clusters[0]?.cluster.id ?? null} show={go} />
+      <StatTiles counts={tileCounts(detail.keywords, clusters.length)} unmapped={countUnmapped(detail.clusters)} view={shown} firstCluster={clusters[0]?.cluster.id ?? null} show={go} map={mapTargets} mapBusy={sending} />
       <section className="card flex min-w-0 flex-col gap-3">
         {competitors.error && <Problem message={competitors.error} retry={competitors.reload} />}
         <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={viewKey} onChange={(e) => go(keyToView(e.target.value))}>
@@ -150,6 +158,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             others={clusters.filter((r) => r !== current)}
             competitorRun={competitors.data?.items.find((r) => r.clusterId === current.cluster.id)?.id}
             edit={() => setEditing(current.cluster.id)}
+            send={send}
             write={() => {
               setPicked(current.members.map((k) => k.id));
               setPickMode("writing");
@@ -330,9 +339,9 @@ function NavItem({ label, count, active, onClick }: { label: string; count: numb
   );
 }
 
-type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competitorRun?: number; edit: () => void; merge: (target: number) => void; write: () => void };
+type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competitorRun?: number; edit: () => void; merge: (target: number) => void; write: () => void; send: Send };
 
-function ClusterHead({ row, done, others, competitorRun, edit, merge, write }: HeadProps) {
+function ClusterHead({ row, done, others, competitorRun, edit, merge, write, send }: HeadProps) {
   const c = row.cluster;
   const kind = effective(c.intent);
   return (
@@ -348,6 +357,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge, write }: H
           {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
         </p>
         {c.reason && <p className="text-sm text-muted break-words">{c.reason}</p>}
+        <TargetCard cluster={c} send={send} />
       </div>
       {done && (
         <div className="flex items-center gap-2">
