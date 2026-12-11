@@ -1,6 +1,7 @@
 "use client"; // loads one article and switches between outline, article and export
 
 import { ArticleDetailSchema, type ArticleDetail, type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { Problem } from "../../../_components/ui";
@@ -69,14 +70,20 @@ export function Editor({ articleId }: { articleId: number }) {
   );
 
   if (!detail)
-    return error ? (
-      <Problem message={error} retry={() => setAttempt((a) => a + 1)} />
-    ) : (
-      <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-        <div className="skeleton h-4 w-48" />
-        <div className="skeleton h-4 w-72" />
-        <div className="skeleton h-4 w-60" />
-      </div>
+    // The way back stays while loading or failed, so the user is never stranded.
+    return (
+      <section className="card flex flex-col gap-3">
+        <Link href="/writing" className="link self-start">← Danh sách bài viết</Link>
+        {error ? (
+          <Problem message={error} retry={() => setAttempt((a) => a + 1)} />
+        ) : (
+          <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+            <div className="skeleton h-5 w-56" />
+            <div className="skeleton h-4 w-72" />
+            <div className="skeleton h-4 w-60" />
+          </div>
+        )}
+      </section>
     );
 
   // Step bar: 0 outline, 1 write, 2 check (the checks sit beside the draft), 3 approve and export.
