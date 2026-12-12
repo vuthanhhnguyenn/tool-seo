@@ -366,26 +366,22 @@ export function RulesDashboard() {
   const disabledCount = useMemo(() => rules.filter((r) => !r.enabled).length, [rules]);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">
-            Quản lý Rule hệ thống &amp; Nhật ký Kiểm toán (Audit Log)
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Trích xuất trực tiếp toàn bộ quy tắc kiểm duyệt của Từ khóa, Đối thủ, Dàn ý và Viết bài. Hỗ trợ rà soát định kỳ, bật/tắt, chỉnh mức độ, sửa từ cấm và hoàn tác theo Audit Log.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs font-medium text-slate-500" htmlFor="rule-days">
+    <div className="flex flex-col gap-5">
+      {/* Compact toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e3e7f3] bg-white px-5 py-3.5 shadow-xs">
+        <p className="text-sm text-[#53648c]">
+          Quản lý toàn bộ quy tắc kiểm duyệt, từ điển từ cấm, kiểm thử sandbox và lịch sử hoàn tác (Audit Log).
+        </p>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs font-medium text-[#53648c]">
             Kỳ thống kê:
-          </label>
+          </span>
           <select
             id="rule-days"
+            aria-label="Kỳ thống kê"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800"
+            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800"
           >
             <option value={7}>7 ngày gần nhất</option>
             <option value={30}>30 ngày gần nhất</option>

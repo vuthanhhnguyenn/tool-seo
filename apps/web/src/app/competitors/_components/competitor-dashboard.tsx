@@ -500,119 +500,122 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   );
 
   return (
-    <div className="min-h-screen w-full bg-raised text-text">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6">
-        {/* Header & Search bar */}
-        <header className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-semibold text-text">
-                Nghiên cứu đối thủ &amp; Duyệt từ khóa
-              </h1>
-              <p className="mt-1 text-sm text-muted">
-                Tìm từ khóa đáng viết từ SERP (tự động phân tích tối đa{" "}
-                {MAX_COMPETITOR_URLS_PER_RUN} trang) hoặc domain đối thủ, đánh
-                giá độc lập bởi nhiều AI và duyệt danh sách cho bước lập dàn ý.
-              </p>
-            </div>
-            {runsList.data && runsList.data.items.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-2 text-xs text-muted">
-                  <span>Lượt chạy:</span>
-                  <select
-                    aria-label="Chọn lượt chạy"
-                    className={fieldCls}
-                    value={activeRunId ?? ""}
-                    onChange={(e) => {
-                      const next = Number(e.target.value);
-                      if (next > 0) {
-                        setRunId(next);
-                        setConfirmDeleteRun(false);
-                      }
-                    }}
-                  >
-                    {runsList.data.items.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        #{r.id} · {r.focusKeyword} ({RUN_STATUS_LABELS[r.status]})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                {activeRunId &&
-                  (confirmDeleteRun ? (
-                    <div className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs">
-                      <span className="font-medium text-red-800">
-                        Xóa #{activeRunId}?
-                      </span>
-                      <button
-                        type="button"
-                        disabled={deletingRun}
-                        onClick={() => void deleteActiveRun()}
-                        className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                      >
-                        {deletingRun ? "Đang xóa..." : "Xác nhận"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingRun}
-                        onClick={() => setConfirmDeleteRun(false)}
-                        className="rounded border border-red-200 bg-white px-2 py-0.5 text-red-700 hover:bg-red-100"
-                      >
-                        Hủy
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={deletingRun || backendRunning}
-                      onClick={() => setConfirmDeleteRun(true)}
-                      className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
-                      title="Xóa lượt nghiên cứu đang chọn"
-                    >
-                      Xóa lượt này
-                    </button>
+    <div className="flex flex-col gap-5 text-text">
+      {/* Header & Search bar */}
+      <header className="rounded-2xl border border-[#e3e7f3] bg-white p-5 shadow-xs">
+        <div className="flex flex-col gap-3">
+          {runsList.data && runsList.data.items.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <select
+                  aria-label="Chọn lượt chạy"
+                  className={`${fieldCls} h-9 min-w-[240px] max-w-full py-0 text-sm sm:max-w-[380px]`}
+                  value={activeRunId ?? ""}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    if (next > 0) {
+                      setRunId(next);
+                      setConfirmDeleteRun(false);
+                    }
+                  }}
+                >
+                  {runsList.data.items.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      #{r.id} ·{" "}
+                      {r.researchMode === "domain" && r.secondaryKeywords[0]
+                        ? `${r.secondaryKeywords[0]} (${r.focusKeyword})`
+                        : r.focusKeyword}{" "}
+                      ({RUN_STATUS_LABELS[r.status]})
+                    </option>
                   ))}
+                </select>
 
-                {wsData && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={candItems.length === 0}
-                      onClick={exportCandidatesCsv}
-                      className="rounded-lg border border-line bg-surface px-3 py-2 text-xs font-medium text-text hover:bg-raised disabled:opacity-40"
-                      title="Xuất bảng từ khóa đề xuất sang Excel/CSV"
-                    >
-                      Xuất CSV
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openSendToWritingFromCurrent}
-                      className="rounded-lg bg-[#0f1b3d] px-3 py-2 text-xs font-semibold text-white hover:bg-[#243252]"
-                    >
-                      Viết bài →
-                    </button>
-                  </>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeRunId &&
+                    (confirmDeleteRun ? (
+                      <div className="flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs">
+                        <span className="font-medium text-red-800">
+                          Xóa #{activeRunId}?
+                        </span>
+                        <button
+                          type="button"
+                          disabled={deletingRun}
+                          onClick={() => void deleteActiveRun()}
+                          className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {deletingRun ? "Đang xóa..." : "Xác nhận"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingRun}
+                          onClick={() => setConfirmDeleteRun(false)}
+                          className="rounded border border-red-200 bg-white px-2 py-0.5 text-red-700 hover:bg-red-100"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={deletingRun || backendRunning}
+                        onClick={() => setConfirmDeleteRun(true)}
+                        className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                        title="Xóa lượt nghiên cứu đang chọn"
+                      >
+                        Xóa lượt này
+                      </button>
+                    ))}
+
+                  {wsData && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={candItems.length === 0}
+                        onClick={exportCandidatesCsv}
+                        className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text hover:bg-raised disabled:opacity-40"
+                        title="Xuất bảng từ khóa đề xuất sang Excel/CSV"
+                      >
+                        Xuất CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={openSendToWritingFromCurrent}
+                        className="inline-flex h-9 items-center rounded-lg bg-[#0f1b3d] px-3.5 text-xs font-semibold text-white hover:bg-[#243252]"
+                      >
+                        Viết bài →
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <div className="flex rounded-lg border border-line bg-raised p-1">
+          <div className="mt-4 flex flex-wrap items-center gap-2 lg:flex-nowrap">
+            <div className="flex shrink-0 items-center rounded-lg border border-line bg-raised p-1">
               {(["research", "keyword", "domain"] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={mode === value}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+                  title={
+                    value === "research"
+                      ? "Chọn từ cụm đã tạo ở Nghiên cứu từ khóa"
+                      : value === "keyword"
+                        ? "Tìm theo từ khóa (SERP + Sitemap đối thủ)"
+                        : "Soi trực tiếp sitemap miễn phí của 1 domain đối thủ"
+                  }
+                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium ${
                     mode === value
                       ? "bg-accent text-white"
                       : "text-muted hover:bg-surface"
                   }`}
                   onClick={() => setMode(value)}
                 >
-                  {value === "research" ? "Từ nghiên cứu từ khóa" : value === "keyword" ? "Từ khóa (SERP + Sitemap)" : "Domain (Sitemap miễn phí)"}
+                  {value === "research"
+                    ? "Từ cụm đã NC"
+                    : value === "keyword"
+                      ? "Từ khóa"
+                      : "Domain"}
                 </button>
               ))}
             </div>
@@ -629,10 +632,10 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                 }}
               />
             ) : (
-              <div className="flex min-w-[260px] flex-1 flex-wrap gap-2">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
                 <input
                   aria-label="Từ khóa hoặc domain"
-                  className={`${fieldCls} min-w-[200px] flex-1`}
+                  className={`${fieldCls} h-10 min-w-[180px] flex-1 py-0`}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -641,13 +644,13 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                   placeholder={
                     mode === "keyword"
                       ? "Nhập từ khóa tiếng Việt (ví dụ: hộp carton đóng hàng)..."
-                      : "Nhập domain đối thủ (ví dụ: cartongiare.com)..."
+                      : "Nhập domain đối thủ (vd: cartongiare.com)..."
                   }
                 />
                 {mode === "domain" && (
                   <input
                     aria-label="Từ khóa lọc chủ đề (tùy chọn)"
-                    className={`${fieldCls} w-56`}
+                    className={`${fieldCls} h-10 w-full min-w-[160px] py-0 sm:w-48 xl:w-56`}
                     value={domainFilterKeyword}
                     onChange={(e) => setDomainFilterKeyword(e.target.value)}
                     onKeyDown={(e) => {
@@ -658,7 +661,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                 )}
                 <button
                   type="button"
-                  className={primaryBtn}
+                  className={`${primaryBtn} h-10 shrink-0 whitespace-nowrap`}
                   disabled={isSubmitting || jobState !== null}
                   onClick={() => void startResearch()}
                 >
@@ -966,7 +969,6 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             />
           )}
         </div>
-      </div>
 
       {wsData && (
         <SendToWritingModal
@@ -1029,66 +1031,49 @@ function OverviewTab({
         onSendToWriting={onSendToWriting}
       />
 
-      {/* Latest multi-AI review round summary */}
-      <section className="rounded-xl border border-line bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Đánh giá đa AI gần nhất</h2>
-          <button
-            type="button"
-            className={secondaryBtn}
-            onClick={() => onGoTab("candidates")}
-          >
-            Mở bảng từ khóa đề xuất
-          </button>
-        </div>
-        {!latestRound ? (
-          <p className="mt-3 text-sm text-muted">
-            Chưa chạy đánh giá đa AI cho lượt này. Vào tab “Từ khóa đề xuất” để
-            xem ước tính chi phí và khởi chạy đánh giá độc lập.
-          </p>
-        ) : (
-          <div className="mt-3 flex flex-col gap-2 text-sm">
-            <p>
-              Trạng thái vòng #{latestRound.id}:{" "}
-              <strong>{ROUND_STATUS_LABELS[latestRound.status]}</strong> ·{" "}
-              {latestRound.providers.map((p) => p.name).join(", ")} ·{" "}
-              {latestRound.candidateCount} ứng viên
-            </p>
-            {latestRound.error && (
-              <p className="text-amber-700">{latestRound.error}</p>
-            )}
-            <div className="mt-1 flex flex-wrap gap-2">
-              {/* Only the batches that worked; a failed batch is the system's retry noise, not a result. */}
-              {latestRound.calls
-                .filter((call) => call.status === "ok")
-                .map((call) => (
-                  <span
-                    key={call.id}
-                    className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800"
-                  >
-                    {call.provider} (lô {call.batch + 1}):{" "}
-                    {CALL_STATUS_LABELS[call.status]} · {call.validItems} hợp lệ
-                  </span>
-                ))}
-              {latestRound.calls.length > 0 &&
-                !latestRound.calls.some((call) => call.status === "ok") && (
-                  <span className="text-xs text-muted">
-                    Chưa có lô nào chạy được. Thử chạy lại đánh giá.
-                  </span>
+      {/* Compact status footer: Latest multi-AI review + collapsible system notes */}
+      {(latestRound || run.notes.length > 0) && (
+        <section className="flex flex-col gap-2 rounded-2xl border border-[#dfe8fb] bg-white px-4 py-3 text-xs shadow-xs">
+          {latestRound && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-[#43547d]">
+                <span className="font-semibold text-[#0f1b3d]">
+                  Đánh giá đa AI #{latestRound.id}:
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+                  {ROUND_STATUS_LABELS[latestRound.status]}
+                </span>
+                <span>
+                  {latestRound.candidateCount} ứng viên ·{" "}
+                  {latestRound.calls.filter((c) => c.status === "ok").length}/
+                  {latestRound.calls.length} lô đạt
+                </span>
+                {latestRound.error && (
+                  <span className="text-amber-700">· {latestRound.error}</span>
                 )}
+              </div>
+              <button
+                type="button"
+                className="font-semibold text-[#1f6bff] hover:underline"
+                onClick={() => onGoTab("candidates")}
+              >
+                Mở bảng từ khóa →
+              </button>
             </div>
-          </div>
-        )}
-      </section>
+          )}
 
-      {run.notes.length > 0 && (
-        <section className="rounded-xl border border-line bg-surface p-5">
-          <h2 className="text-base font-semibold">Ghi chú hệ thống</h2>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-text">
-            {run.notes.map((note, idx) => (
-              <li key={idx}>{note}</li>
-            ))}
-          </ul>
+          {run.notes.length > 0 && (
+            <details className="text-muted">
+              <summary className="cursor-pointer font-medium text-[#53648c]">
+                Ghi chú hệ thống ({run.notes.length})
+              </summary>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[#43547d]">
+                {run.notes.map((note, idx) => (
+                  <li key={idx}>{note}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       )}
     </div>
@@ -1275,10 +1260,11 @@ function CompetitorsTab({
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted">
-            <span>Loại trang:</span>
+          <div className="flex items-center gap-1.5 text-xs text-muted">
+            <span className="whitespace-nowrap">Loại trang:</span>
             <select
-              className={fieldCls}
+              aria-label="Lọc loại trang"
+              className={`${fieldCls} h-9 py-0 text-xs`}
               value={filter.kind}
               onChange={(e) =>
                 setFilter((f) => ({
@@ -1294,12 +1280,13 @@ function CompetitorsTab({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <label className="flex items-center gap-2 text-xs text-muted">
-            <span>Ý định:</span>
+          <div className="flex items-center gap-1.5 text-xs text-muted">
+            <span className="whitespace-nowrap">Ý định:</span>
             <select
-              className={fieldCls}
+              aria-label="Lọc ý định"
+              className={`${fieldCls} h-9 py-0 text-xs`}
               value={filter.intent}
               onChange={(e) =>
                 setFilter((f) => ({
@@ -1315,9 +1302,9 @@ function CompetitorsTab({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <label className="flex items-center gap-2 text-xs text-text">
+          <label className="flex items-center gap-2 whitespace-nowrap text-xs text-text">
             <input
               type="checkbox"
               checked={filter.hideIrrelevant}
@@ -1331,7 +1318,7 @@ function CompetitorsTab({
 
         <button
           type="button"
-          className={secondaryBtn}
+          className={`${secondaryBtn} h-9 shrink-0 whitespace-nowrap`}
           disabled={reextracting}
           onClick={() => void reextractCandidates()}
         >
@@ -1353,64 +1340,83 @@ function CompetitorsTab({
             const edited =
               cls !== null && (isEdited(cls.kind) || isEdited(cls.intent));
 
+            const displayUrl = (() => {
+              try {
+                return decodeURI(serp.url);
+              } catch {
+                return serp.url;
+              }
+            })();
+
             return (
               <article
                 key={serp.url}
-                className="rounded-xl border border-line bg-surface p-4 shadow-xs"
+                className="rounded-xl border border-line bg-surface p-3.5 shadow-xs"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-1 gap-3">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-accent">
-                      #{serp.position}
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-semibold text-text">
-                        {page?.title || serp.title || serp.domain}
-                      </h3>
-                      <a
-                        href={serp.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-0.5 block break-all text-xs text-accent hover:underline"
-                      >
-                        {serp.url}
-                      </a>
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded-full bg-raised px-2.5 py-0.5 font-medium text-text">
+                {/* Row 1: Rank badge + Full-width title + 1-line truncated decoded URL */}
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-accent">
+                    #{serp.position}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3
+                      className="truncate text-sm font-semibold text-text"
+                      title={page?.title || serp.title || serp.domain}
+                    >
+                      {page?.title || serp.title || serp.domain}
+                    </h3>
+                    <a
+                      href={serp.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={displayUrl}
+                      className="mt-0.5 block truncate text-xs text-accent hover:underline"
+                    >
+                      {displayUrl}
+                    </a>
+                  </div>
+                </div>
+
+                {/* Row 2: Compact metadata left + h-8 controls right on 1 horizontal row */}
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pl-8">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                    {(!page || !cls) && (
+                      <>
+                        <span className="rounded-full bg-raised px-2 py-0.5 font-medium text-text">
                           {PAGE_KIND_LABELS[kind]}
                         </span>
                         {intent && (
-                          <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-accent">
+                          <span className="rounded-full bg-accent/10 px-2 py-0.5 text-accent">
                             {INTENT_LABELS[intent]}
                           </span>
                         )}
-                        {cls && (
-                          <span className="text-muted">
-                            Độ tin cậy: {Math.round(cls.confidence * 100)}% (
-                            {cls.method === "ai" ? "AI hỗ trợ" : "Theo luật"})
-                          </span>
-                        )}
-                        {edited && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">
-                            Đã sửa
-                          </span>
-                        )}
-                        {page?.wordCount !== null &&
-                          page?.wordCount !== undefined && (
-                            <span className="text-muted">
-                              {page.wordCount.toLocaleString("vi-VN")} từ ·{" "}
-                              {pageHeadings.length} heading
-                            </span>
-                          )}
-                      </div>
-                    </div>
+                      </>
+                    )}
+                    {cls && (
+                      <span>
+                        Độ tin cậy {Math.round(cls.confidence * 100)}% (
+                        {cls.method === "ai" ? "AI" : "Theo luật"})
+                      </span>
+                    )}
+                    {page?.wordCount !== null &&
+                      page?.wordCount !== undefined && (
+                        <span>
+                          · {page.wordCount.toLocaleString("vi-VN")} từ ·{" "}
+                          {pageHeadings.length} heading
+                        </span>
+                      )}
+                    {edited && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">
+                        Đã sửa
+                      </span>
+                    )}
                   </div>
 
                   {page && cls && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       <select
                         aria-label={`Đổi loại trang cho ${serp.domain}`}
-                        className={fieldCls}
+                        className={`${fieldCls} h-8 py-0 text-xs`}
                         disabled={savingId === page.id}
                         value={kind}
                         onChange={(e) =>
@@ -1428,7 +1434,7 @@ function CompetitorsTab({
 
                       <select
                         aria-label={`Đổi ý định cho ${serp.domain}`}
-                        className={fieldCls}
+                        className={`${fieldCls} h-8 py-0 text-xs`}
                         disabled={savingId === page.id}
                         value={intent ?? ""}
                         onChange={(e) =>
@@ -1448,65 +1454,70 @@ function CompetitorsTab({
                       {kind !== "irrelevant" && (
                         <button
                           type="button"
-                          className={secondaryBtn}
+                          className={`${secondaryBtn} inline-flex h-8 items-center whitespace-nowrap py-0 text-xs`}
                           disabled={savingId === page.id}
+                          title="Đánh dấu trang này không liên quan"
                           onClick={() =>
                             void updateClassification(page.id, {
                               kind: "irrelevant",
                             })
                           }
                         >
-                          Đánh dấu không liên quan
+                          Không liên quan
                         </button>
                       )}
 
                       {edited && (
                         <button
                           type="button"
-                          className={secondaryBtn}
+                          className={`${secondaryBtn} inline-flex h-8 items-center whitespace-nowrap py-0 text-xs`}
                           disabled={savingId === page.id}
                           onClick={() =>
                             void updateClassification(page.id, { reset: true })
                           }
                         >
-                          Quay về bản AI
+                          Về bản AI
                         </button>
                       )}
                     </div>
                   )}
                 </div>
 
-                {cls?.kind.aiReason && (
-                  <p className="mt-2.5 text-xs text-text">
-                    <strong>Lý do phân loại:</strong> {cls.kind.aiReason}
-                  </p>
-                )}
+                {/* Row 3: Reason + collapsible headings */}
+                <div className="mt-2 border-t border-line/50 pt-2 pl-8 text-xs">
+                  {cls?.kind.aiReason && (
+                    <p className="text-muted">
+                      <strong className="text-text">Lý do:</strong>{" "}
+                      {cls.kind.aiReason}
+                    </p>
+                  )}
 
-                {page?.crawlError ? (
-                  <p className="mt-2 text-xs text-red-600">
-                    Trạng thái crawl: Lỗi ({page.crawlError})
-                  </p>
-                ) : page?.fetchedAt ? (
-                  <details className="mt-2 text-xs text-muted">
-                    <summary className="cursor-pointer font-medium text-text">
-                      Xem {pageHeadings.length} heading đã trích xuất
-                    </summary>
-                    <ul className="mt-2 space-y-1 pl-4">
-                      {pageHeadings.slice(0, 20).map((h) => (
-                        <li key={h.id}>
-                          <span className="mr-1.5 font-semibold uppercase text-accent">
-                            {h.tag}
-                          </span>
-                          {h.text}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : (
-                  <p className="mt-2 text-xs text-muted">
-                    Chưa crawl nội dung trang này.
-                  </p>
-                )}
+                  {page?.crawlError ? (
+                    <p className="mt-1 text-red-600">
+                      Crawl lỗi: {page.crawlError}
+                    </p>
+                  ) : page?.fetchedAt ? (
+                    <details className="mt-1 text-muted">
+                      <summary className="cursor-pointer font-medium text-text">
+                        Xem {pageHeadings.length} heading đã trích xuất
+                      </summary>
+                      <ul className="mt-1.5 space-y-1 pl-4">
+                        {pageHeadings.slice(0, 20).map((h) => (
+                          <li key={h.id}>
+                            <span className="mr-1.5 font-semibold uppercase text-accent">
+                              {h.tag}
+                            </span>
+                            {h.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : (
+                    <p className="mt-1 text-muted">
+                      Chưa crawl nội dung trang này.
+                    </p>
+                  )}
+                </div>
               </article>
             );
           })}
@@ -1881,8 +1892,8 @@ function CandidatesTab({
         <>
       {/* Multi-AI Review Action Bar & Cost Warning */}
       <section className="rounded-xl border border-line bg-surface p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
+          <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold text-text">
               Đánh giá từ khóa bằng nhiều AI độc lập
             </h2>
@@ -1892,10 +1903,10 @@ function CandidatesTab({
               thuận.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
-              className={secondaryBtn}
+              className={`${secondaryBtn} h-9 whitespace-nowrap`}
               disabled={busy}
               onClick={() => setShowImport((v) => !v)}
             >
@@ -1903,7 +1914,7 @@ function CandidatesTab({
             </button>
             <button
               type="button"
-              className={primaryBtn}
+              className={`${primaryBtn} h-9 whitespace-nowrap`}
               disabled={busy || loadingEstimate || candidates.length === 0}
               onClick={() => void loadEstimate()}
             >
@@ -2013,11 +2024,11 @@ function CandidatesTab({
       </section>
 
       {/* Filters & Bulk Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Lọc trạng thái duyệt"
-            className={fieldCls}
+            className={`${fieldCls} h-9 py-0 text-xs`}
             value={filterDecision}
             onChange={(e) =>
               setFilterDecision(e.target.value as CandidateDecision | "all")
@@ -2031,7 +2042,7 @@ function CandidatesTab({
 
           <select
             aria-label="Lọc nhãn đề xuất"
-            className={fieldCls}
+            className={`${fieldCls} h-9 py-0 text-xs`}
             value={filterLabel}
             onChange={(e) =>
               setFilterLabel(
@@ -2049,7 +2060,7 @@ function CandidatesTab({
           {availableDomains.length > 0 && (
             <select
               aria-label="Lọc theo website đối thủ"
-              className={fieldCls}
+              className={`${fieldCls} h-9 py-0 text-xs`}
               value={domainFilter}
               onChange={(e) => onDomainFilterChange(e.target.value)}
             >
@@ -2064,27 +2075,9 @@ function CandidatesTab({
             </select>
           )}
 
-          <label className="flex items-center gap-2 text-xs text-text">
-            <input
-              type="checkbox"
-              checked={onlyNeedsReview}
-              onChange={(e) => setOnlyNeedsReview(e.target.checked)}
-            />
-            Chỉ hiện “Cần người duyệt”
-          </label>
-
-          <label className="flex items-center gap-2 text-xs text-text">
-            <input
-              type="checkbox"
-              checked={onlyLongTail}
-              onChange={(e) => setOnlyLongTail(e.target.checked)}
-            />
-            Chỉ hiện Long-tail ({longTailCount})
-          </label>
-
           {(gapCounts.hasCoverage || gapCounts.unique > 0) && (
             <select
-              className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text"
+              className={`${fieldCls} h-9 py-0 text-xs`}
               value={gapFilter}
               onChange={(e) =>
                 setGapFilter(
@@ -2127,9 +2120,27 @@ function CandidatesTab({
               )}
             </select>
           )}
+
+          <label className="ml-1 flex items-center gap-1.5 whitespace-nowrap text-xs text-text">
+            <input
+              type="checkbox"
+              checked={onlyNeedsReview}
+              onChange={(e) => setOnlyNeedsReview(e.target.checked)}
+            />
+            Cần duyệt
+          </label>
+
+          <label className="flex items-center gap-1.5 whitespace-nowrap text-xs text-text">
+            <input
+              type="checkbox"
+              checked={onlyLongTail}
+              onChange={(e) => setOnlyLongTail(e.target.checked)}
+            />
+            Long-tail ({longTailCount})
+          </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5">
           {workspace.referenceOutline && (
             <button
               type="button"
@@ -2979,25 +2990,48 @@ function ReferenceOutlineTab({
 
       {/* Block 1: Google SEO Metadata (Rank Math: Title SEO, Slug, Meta Description + SERP Preview) */}
       <section className="rounded-xl border border-[#dfe8fb] bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Top meta & primary outline actions on 1 clean horizontal row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eceef5] pb-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
+            <span className="shrink-0 rounded-full bg-accent/10 px-2.5 py-0.5 font-semibold text-accent">
+              {CONTENT_TYPE_LABELS[activeOption.contentType]}
+            </span>
+            <span className="text-muted">
+              Đối tượng: {activeOption.targetAudience} · Model: {outline.model}
+            </span>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex h-8 items-center rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
+              onClick={() => onSendToWriting(activeOption, activeTitle)}
+            >
+              Chuyển sang Viết bài →
+            </button>
+            <button
+              type="button"
+              className={`${primaryBtn} h-8 py-0 text-xs`}
+              disabled={approving || linkedCandidateIds.length === 0}
+              onClick={() => void approveByOutline()}
+            >
+              {approving
+                ? "Đang duyệt..."
+                : `Chốt & duyệt ${linkedCandidateIds.length} từ khóa`}
+            </button>
+          </div>
+        </div>
+
+        {/* Section 1 heading + edit actions cleanly aligned horizontally */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full bg-accent/10 px-2.5 py-0.5 font-semibold text-accent">
-                {CONTENT_TYPE_LABELS[activeOption.contentType]}
-              </span>
-              <span className="text-muted">
-                Đối tượng: {activeOption.targetAudience} · Model:{" "}
-                {outline.model}
-              </span>
-            </div>
-            <h3 className="mt-2 text-base font-semibold text-[#0f1b3d]">
+            <h3 className="text-base font-semibold text-[#0f1b3d]">
               1. Cấu hình SEO trên Google (Rank Math)
             </h3>
             <p className="mt-0.5 text-xs text-[#5b6c93]">
               Title SEO, Slug và Meta description là phần hiển thị ngoài kết quả tìm kiếm Google (tách biệt với thẻ H1 bên trong bài viết).
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs font-medium text-[#1a2850] hover:bg-[#f1f6ff]"
@@ -3018,23 +3052,6 @@ function ReferenceOutlineTab({
               onClick={() => openAiEdit("seo_meta")}
             >
               AI sửa SEO
-            </button>
-            <button
-              type="button"
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-              onClick={() => onSendToWriting(activeOption, activeTitle)}
-            >
-              Chuyển sang Viết bài →
-            </button>
-            <button
-              type="button"
-              className={primaryBtn}
-              disabled={approving || linkedCandidateIds.length === 0}
-              onClick={() => void approveByOutline()}
-            >
-              {approving
-                ? "Đang duyệt..."
-                : `Chốt & duyệt ${linkedCandidateIds.length} từ khóa theo phương án này`}
             </button>
           </div>
         </div>
@@ -3390,55 +3407,53 @@ function ReferenceOutlineTab({
 
       {/* Block 2: On-page Content Outline (H1 -> H2 -> H3) */}
       <section className="flex flex-col gap-3 rounded-xl border border-[#dfe8fb] bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eceef5] pb-4">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-col gap-2 border-b border-[#eceef5] pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-[#5b6c93]">
               2. Dàn ý nội dung trên trang (On-page: H1 → H2 → H3)
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="rounded bg-[#0f1b3d] px-2 py-0.5 font-mono text-xs font-bold text-white">
-                H1
-              </span>
-              <h3 className="text-base font-bold text-[#0f1b3d]">
-                {activeOption.suggestedH1}
-              </h3>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1 text-xs font-medium text-[#1a2850] hover:bg-[#f1f6ff]"
+                onClick={() => {
+                  setAiEditTarget(null);
+                  setAiPreview(null);
+                  setDraftH1(activeOption.suggestedH1);
+                  setDraftSummary(activeOption.summary);
+                  setEditingH1((v) => !v);
+                }}
+              >
+                {editingH1 ? "Đóng" : "Sửa H1"}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-[#b9d0ff] bg-[#eaf1ff] px-2.5 py-1 text-xs font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
+                onClick={() => openAiEdit("h1")}
+              >
+                AI sửa H1
+              </button>
+              <button
+                type="button"
+                className="text-xs font-medium text-[#3b8cff] hover:underline"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(activeOption.suggestedH1);
+                  onNotice(`Đã sao chép H1: "${activeOption.suggestedH1}"`);
+                }}
+              >
+                Sao chép H1
+              </button>
             </div>
-            <p className="mt-1.5 text-sm text-[#43547d]">
-              {activeOption.summary}
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1 text-xs font-medium text-[#1a2850] hover:bg-[#f1f6ff]"
-              onClick={() => {
-                setAiEditTarget(null);
-                setAiPreview(null);
-                setDraftH1(activeOption.suggestedH1);
-                setDraftSummary(activeOption.summary);
-                setEditingH1((v) => !v);
-              }}
-            >
-              {editingH1 ? "Đóng" : "Sửa H1"}
-            </button>
-            <button
-              type="button"
-              className="rounded-lg border border-[#b9d0ff] bg-[#eaf1ff] px-2.5 py-1 text-xs font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
-              onClick={() => openAiEdit("h1")}
-            >
-              AI sửa H1
-            </button>
-            <button
-              type="button"
-              className="text-xs font-medium text-[#3b8cff] hover:underline"
-              onClick={() => {
-                void navigator.clipboard?.writeText(activeOption.suggestedH1);
-                onNotice(`Đã sao chép H1: "${activeOption.suggestedH1}"`);
-              }}
-            >
-              Sao chép H1
-            </button>
+            <span className="rounded bg-[#0f1b3d] px-2 py-0.5 font-mono text-xs font-bold text-white">
+              H1
+            </span>
+            <h3 className="text-base font-bold text-[#0f1b3d]">
+              {activeOption.suggestedH1}
+            </h3>
           </div>
+          <p className="text-sm text-[#43547d]">{activeOption.summary}</p>
         </div>
 
         {/* Manual edit H1 */}

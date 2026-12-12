@@ -190,8 +190,8 @@ export function CompetitorDomainsTree({
   return (
     <div className="flex flex-col gap-4">
       {/* Top summary & Add Domain bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-xs">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-xs lg:flex-nowrap">
+        <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-text">
             Cây website đối thủ &amp; trang con từ Sitemap
           </h2>
@@ -203,7 +203,7 @@ export function CompetitorDomainsTree({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
             <input
               type="text"
@@ -214,13 +214,13 @@ export function CompetitorDomainsTree({
                 if (e.key === "Enter") void submitAddDomain();
               }}
               placeholder="+ Thêm domain (vd: cartongiare.com)"
-              className="w-56 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-text focus:border-accent"
+              className="h-9 w-52 rounded-md border border-line bg-surface px-2.5 text-xs text-text focus:border-accent"
             />
             <button
               type="button"
               disabled={addingDomain || busy || !newDomain.trim()}
               onClick={() => void submitAddDomain()}
-              className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+              className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-accent px-3 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
             >
               {addingDomain ? "Đang gửi..." : "Quét sitemap"}
             </button>
@@ -229,7 +229,7 @@ export function CompetitorDomainsTree({
             type="button"
             disabled={reextracting || busy}
             onClick={onReextract}
-            className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-text hover:border-accent hover:text-accent disabled:opacity-50"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-line bg-surface px-3 text-xs font-medium text-text hover:border-accent hover:text-accent disabled:opacity-50"
           >
             {reextracting ? "Đang trích xuất..." : "Trích xuất lại từ khóa"}
           </button>
