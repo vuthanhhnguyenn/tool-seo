@@ -5,7 +5,10 @@ import { CORE, type SerpCacheDoc, type SettingDoc } from '../db/collections';
 import { MONGO } from '../db/mongo.module';
 import type { VolumeStore } from './volume';
 import { SuggestClient, type SuggestStore } from './suggest.client';
+import { BrightDataClient } from './brightdata.client';
 import { GeekflareClient } from './geekflare.client';
+import { SerpChainClient } from './serp-chain.client';
+import { SerperClient } from './serper.client';
 import { KeywordToolClient } from './keywordtool.client';
 import { SearchController } from './search.controller';
 import { type SerpStore, SerpService } from './serp.service';
@@ -83,15 +86,25 @@ export function mongoSuggestStore(db: Db): SuggestStore {
     },
     {
       provide: SuggestClient,
-      inject: [MONGO],
-      useFactory: (db: Db) => new SuggestClient(mongoSuggestStore(db)),
+      inject: [ENV, MONGO],
+      useFactory: (env: Env, db: Db) =>
+        new SuggestClient(
+          mongoSuggestStore(db),
+          fetch,
+          Date.now,
+          env.SERPER_API_KEY,
+        ),
     },
     {
       provide: SerpService,
       inject: [ENV, MONGO],
       useFactory: (env: Env, db: Db) =>
         new SerpService(
-          new GeekflareClient(env.GEEKFLARE_API_KEY),
+          new SerpChainClient([
+            new SerperClient(env.SERPER_API_KEY),
+            new BrightDataClient(env.BRIGHTDATA_API_KEY, env.BRIGHTDATA_ZONE),
+            new GeekflareClient(env.GEEKFLARE_API_KEY),
+          ]),
           mongoSerpStore(db),
         ),
     },

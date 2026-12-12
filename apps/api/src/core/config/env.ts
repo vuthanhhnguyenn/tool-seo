@@ -27,6 +27,10 @@ const envSchema = z
     // Python service for stage C (outline and article writing).
     WRITER_URL: z.string().default('http://127.0.0.1:4100'),
     GEEKFLARE_API_KEY: z.string().default(''),
+    // Other SERP providers, tried before Geekflare. Empty key = skipped.
+    SERPER_API_KEY: z.string().default(''),
+    BRIGHTDATA_API_KEY: z.string().default(''),
+    BRIGHTDATA_ZONE: z.string().default(''),
     DATAFORSEO_LOGIN: z.string().default(''),
     DATAFORSEO_PASSWORD: z.string().default(''),
     // Free keyword ideas over MCP. Empty = not used.

@@ -16,6 +16,10 @@ const URLS: Record<SuggestSource, string> = {
     'https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&gl=VN&ie=utf-8&oe=utf-8&q=',
   ddg: 'https://duckduckgo.com/ac/?type=list&kl=vn-vi&q=',
 };
+const SERPER_AUTOCOMPLETE = 'https://google.serper.dev/autocomplete';
+const serperSuggestions = z.object({
+  suggestions: z.array(z.object({ value: z.string() })).default([]),
+});
 const FRESH_MS = 7 * 86_400_000;
 const TIMEOUT_MS = 5000;
 const ATTEMPTS = 2;
@@ -38,6 +42,7 @@ export class SuggestClient {
     private readonly store: SuggestStore | null = null,
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly now: () => number = Date.now,
+    private readonly serperKey = '',
   ) {}
 
   async query(q: string): Promise<SuggestAnswer> {
@@ -45,7 +50,37 @@ export class SuggestClient {
       this.one('google', tidy(q)),
       this.one('ddg', tidy(q)),
     ]);
-    return { google, ddg };
+    // Serper autocomplete costs a credit, so it only stands in when Google itself did not answer.
+    return { google: google ?? (await this.viaSerper(tidy(q))), ddg };
+  }
+
+  private async viaSerper(query: string): Promise<string[] | null> {
+    if (!this.serperKey.trim()) return null;
+    const key = `suggest:serper:${query}`;
+    const hit = await this.store?.read(key);
+    if (hit && this.now() - Date.parse(hit.fetchedAt) < FRESH_MS)
+      return hit.items;
+    try {
+      const res = await this.fetchImpl(SERPER_AUTOCOMPLETE, {
+        method: 'POST',
+        headers: {
+          'X-API-KEY': this.serperKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi' }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) return null;
+      const body = serperSuggestions.parse(await res.json());
+      const items = body.suggestions.map((x) => tidy(x.value)).filter(Boolean);
+      await this.store?.write(key, {
+        items,
+        fetchedAt: new Date(this.now()).toISOString(),
+      });
+      return items;
+    } catch {
+      return null;
+    }
   }
 
   private async one(
