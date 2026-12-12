@@ -489,6 +489,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   }
 
   const wsData = activeRunId ? workspace.data : null;
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const candItems = useMemo(
     () => (activeRunId && candidates.data ? candidates.data.items : []),
     [activeRunId, candidates.data],
@@ -587,7 +588,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                     <button
                       type="button"
                       onClick={openSendToWritingFromCurrent}
-                      className="rounded-lg bg-[#182238] px-3 py-2 text-xs font-semibold text-white hover:bg-[#243252]"
+                      className="rounded-lg bg-[#0f1b3d] px-3 py-2 text-xs font-semibold text-white hover:bg-[#243252]"
                     >
                       Viết bài →
                     </button>
@@ -699,7 +700,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                     }}
                     className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                       isActive
-                        ? "bg-[#182238] text-white"
+                        ? "bg-[#0f1b3d] text-white"
                         : "border border-line bg-raised text-text hover:border-accent"
                     }`}
                   >
@@ -723,7 +724,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         )}
 
         {!jobState && backendRunning && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6dcff] bg-[#f6f8ff] px-4 py-3 text-sm text-[#383b4a]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6dcff] bg-[#f6f8ff] px-4 py-3 text-sm text-[#243459]">
             <span>
               Hệ thống vẫn đang xử lý ngầm (
               <strong>
@@ -737,7 +738,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             <button
               type="button"
               onClick={refresh}
-              className="text-xs font-medium text-[#5264ed] hover:underline"
+              className="text-xs font-medium text-[#3b8cff] hover:underline"
             >
               Làm mới ngay
             </button>
@@ -2246,7 +2247,7 @@ function CandidatesTab({
                               {kw}
                             </span>
                             {isLongTailKeyword(kw) && (
-                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-700">
                                 Long-tail
                               </span>
                             )}
@@ -2262,7 +2263,7 @@ function CandidatesTab({
                               if (uniqueDoms === 0) return null;
                               return (
                                 <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
                                     uniqueDoms >= 2
                                       ? "bg-sky-50 text-sky-800"
                                       : "bg-raised text-muted"
@@ -2286,22 +2287,22 @@ function CandidatesTab({
                                       c.hupunaCoverage.matchedTitle ??
                                       "Hupuna đã có bài liên quan"
                                     }
-                                    className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 hover:underline"
+                                    className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800 hover:underline"
                                   >
                                     Hupuna đã có ↗
                                   </a>
                                 ) : (
-                                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
                                     Hupuna đã có
                                   </span>
                                 )
                               ) : (
-                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">
                                   Cơ hội mới
                                 </span>
                               ))}
                             {edited && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
                                 đã sửa
                               </span>
                             )}
@@ -2448,7 +2449,7 @@ function CandidatesTab({
                               (src) => (
                                 <span
                                   key={src}
-                                  className="rounded bg-accent/10 px-1.5 py-0.5 text-[11px] text-accent"
+                                  className="rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent"
                                 >
                                   {SOURCE_LABELS[src]}
                                 </span>
@@ -2483,7 +2484,7 @@ function CandidatesTab({
                         </div>
                       )}
 
-                      <div className="mt-1.5 text-[11px] text-muted">
+                      <div className="mt-1.5 text-xs text-muted">
                         {vol || rank ? (
                           <span>
                             {vol
@@ -2847,10 +2848,10 @@ function ReferenceOutlineTab({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                  <span className="rounded-full bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">
                     {CONTENT_TYPE_LABELS[opt.contentType]}
                   </span>
-                  <span className="text-[11px] text-muted">
+                  <span className="text-xs text-muted">
                     {opt.sections.length} mục
                   </span>
                 </div>
@@ -2867,7 +2868,7 @@ function ReferenceOutlineTab({
       </section>
 
       {/* Block 1: Google SEO Metadata (Rank Math: Title SEO, Slug, Meta Description + SERP Preview) */}
-      <section className="rounded-xl border border-[#e1e4ed] bg-white p-5">
+      <section className="rounded-xl border border-[#dfe8fb] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -2879,17 +2880,17 @@ function ReferenceOutlineTab({
                 {outline.model}
               </span>
             </div>
-            <h3 className="mt-2 text-base font-semibold text-[#1f2230]">
+            <h3 className="mt-2 text-base font-semibold text-[#0f1b3d]">
               1. Cấu hình SEO trên Google (Rank Math)
             </h3>
-            <p className="mt-0.5 text-xs text-[#737687]">
+            <p className="mt-0.5 text-xs text-[#5b6c93]">
               Title SEO, Slug và Meta description là phần hiển thị ngoài kết quả tìm kiếm Google (tách biệt với thẻ H1 bên trong bài viết).
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs font-medium text-[#292c3c] hover:bg-[#f4f6fb]"
+              className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs font-medium text-[#1a2850] hover:bg-[#f1f6ff]"
               onClick={() => {
                 setAiEditTarget(null);
                 setAiPreview(null);
@@ -2903,7 +2904,7 @@ function ReferenceOutlineTab({
             </button>
             <button
               type="button"
-              className="rounded-lg border border-[#cfd5fb] bg-[#eef1ff] px-3 py-1.5 text-xs font-medium text-[#4556d6] hover:bg-[#e3e8ff]"
+              className="rounded-lg border border-[#b9d0ff] bg-[#eaf1ff] px-3 py-1.5 text-xs font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
               onClick={() => openAiEdit("seo_meta")}
             >
               AI sửa SEO
@@ -2930,14 +2931,14 @@ function ReferenceOutlineTab({
 
         {/* Inline manual edit for Google SEO (Title / Slug / Meta) */}
         {editingSeoMeta && (
-          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-4">
-            <p className="text-xs font-semibold text-[#292c3c]">
+          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-4">
+            <p className="text-xs font-semibold text-[#1a2850]">
               Chỉnh sửa trực tiếp Title SEO, Slug &amp; Meta description
             </p>
             <div className="flex flex-col gap-2">
               {draftTitles.map((t, idx) => (
                 <div key={idx} className="flex items-center gap-2">
-                  <span className="w-14 shrink-0 text-xs text-[#737687]">
+                  <span className="w-14 shrink-0 text-xs text-[#5b6c93]">
                     Title {idx + 1}
                   </span>
                   <input
@@ -2948,9 +2949,9 @@ function ReferenceOutlineTab({
                         prev.map((x, i) => (i === idx ? e.target.value : x)),
                       )
                     }
-                    className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                    className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
                   />
-                  <span className="w-16 shrink-0 text-right text-[11px] text-[#737687]">
+                  <span className="w-16 shrink-0 text-right text-xs text-[#5b6c93]">
                     {t.length} ký tự
                   </span>
                 </div>
@@ -2958,32 +2959,32 @@ function ReferenceOutlineTab({
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#55596a]">
+                <label className="mb-1 block text-xs font-medium text-[#43547d]">
                   Slug (≤ 60 ký tự · {draftSlug.length} ký tự)
                 </label>
                 <input
                   type="text"
                   value={draftSlug}
                   onChange={(e) => setDraftSlug(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#55596a]">
+                <label className="mb-1 block text-xs font-medium text-[#43547d]">
                   Meta description (120–160 ký tự · {draftMeta.length} ký tự)
                 </label>
                 <textarea
                   rows={2}
                   value={draftMeta}
                   onChange={(e) => setDraftMeta(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
                 onClick={() => setEditingSeoMeta(false)}
               >
                 Hủy
@@ -3013,8 +3014,8 @@ function ReferenceOutlineTab({
 
         {/* AI edit panel for Google SEO */}
         {aiEditTarget?.target === "seo_meta" && (
-          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-4">
-            <p className="text-xs font-semibold text-[#4556d6]">
+          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-4">
+            <p className="text-xs font-semibold text-[#1f6bff]">
               Nhờ AI viết lại Title SEO, Slug &amp; Meta description theo ý bạn
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -3023,7 +3024,7 @@ function ReferenceOutlineTab({
                 value={aiInstruction}
                 onChange={(e) => setAiInstruction(e.target.value)}
                 placeholder="VD: Nhấn mạnh giao nhanh tại Hà Nội, viết tự nhiên hơn..."
-                className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
               />
               <button
                 type="button"
@@ -3036,7 +3037,7 @@ function ReferenceOutlineTab({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
                 onClick={() => {
                   setAiEditTarget(null);
                   setAiPreview(null);
@@ -3048,11 +3049,11 @@ function ReferenceOutlineTab({
             {aiPreview?.target === "seo_meta" && (
               <div className="rounded-lg border border-[#dbe0f5] bg-white p-3.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#1f2230]">
+                  <span className="font-semibold text-[#0f1b3d]">
                     Đề xuất mới từ AI: {aiPreview.note}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       aiPreview.ruleReport.passed
                         ? "bg-emerald-100 text-emerald-800"
                         : "bg-amber-100 text-amber-800"
@@ -3063,20 +3064,20 @@ function ReferenceOutlineTab({
                       : `${aiPreview.ruleReport.findings.length} lưu ý rule`}
                   </span>
                 </div>
-                <ul className="mt-2 list-disc space-y-1 pl-4 text-[#292c3c]">
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-[#1a2850]">
                   {aiPreview.proposedOption.titleOptions.map((t, i) => (
                     <li key={i}>
-                      {t} <span className="text-[#737687]">({t.length} ký tự)</span>
+                      {t} <span className="text-[#5b6c93]">({t.length} ký tự)</span>
                     </li>
                   ))}
                 </ul>
                 {aiPreview.proposedOption.slug && (
-                  <p className="mt-2 font-mono text-[#383b4a]">
+                  <p className="mt-2 font-mono text-[#243459]">
                     Slug: /{aiPreview.proposedOption.slug}
                   </p>
                 )}
                 {aiPreview.proposedOption.metaDescription && (
-                  <p className="mt-1 text-[#383b4a]">
+                  <p className="mt-1 text-[#243459]">
                     Meta: {aiPreview.proposedOption.metaDescription} (
                     {aiPreview.proposedOption.metaDescription.length} ký tự)
                   </p>
@@ -3084,7 +3085,7 @@ function ReferenceOutlineTab({
                 <div className="mt-3 flex justify-end gap-2">
                   <button
                     type="button"
-                    className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                    className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
                     onClick={() => setAiPreview(null)}
                   >
                     Bỏ qua
@@ -3115,7 +3116,7 @@ function ReferenceOutlineTab({
 
         {/* Google SERP Preview */}
         <div className="mt-4 rounded-lg border border-[#dfe3ee] bg-white p-4 shadow-xs">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-[#737687]">
+          <p className="text-xs font-medium uppercase tracking-wide text-[#5b6c93]">
             Xem trước hiển thị trên Google
           </p>
           <p className="mt-1.5 truncate text-xs text-[#202124]">
@@ -3184,7 +3185,7 @@ function ReferenceOutlineTab({
                     <span className="text-text">{title}</span>
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                       ideal
                         ? "bg-emerald-100 text-emerald-800"
                         : "bg-amber-100 text-amber-800"
@@ -3202,14 +3203,14 @@ function ReferenceOutlineTab({
         {(activeOption.slug || activeOption.metaDescription) && (
           <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
             {activeOption.slug && (
-              <div className="rounded-lg border border-[#e8eaf0] bg-[#fafbfe] p-3">
+              <div className="rounded-lg border border-[#e8eaf0] bg-[#f7faff] p-3">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#292c3c]">
+                  <span className="font-semibold text-[#1a2850]">
                     Slug đề xuất (≤ 60 ký tự)
                   </span>
                   <div className="flex items-center gap-2">
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                         activeOption.slug.length <= 60
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-amber-100 text-amber-800"
@@ -3219,7 +3220,7 @@ function ReferenceOutlineTab({
                     </span>
                     <button
                       type="button"
-                      className="font-medium text-[#5264ed] hover:underline"
+                      className="font-medium text-[#3b8cff] hover:underline"
                       onClick={() => {
                         void navigator.clipboard?.writeText(
                           activeOption.slug ?? "",
@@ -3231,21 +3232,21 @@ function ReferenceOutlineTab({
                     </button>
                   </div>
                 </div>
-                <p className="mt-1.5 break-all font-mono text-xs text-[#383b4a]">
+                <p className="mt-1.5 break-all font-mono text-xs text-[#243459]">
                   /{activeOption.slug}
                 </p>
               </div>
             )}
 
             {activeOption.metaDescription && (
-              <div className="rounded-lg border border-[#e8eaf0] bg-[#fafbfe] p-3">
+              <div className="rounded-lg border border-[#e8eaf0] bg-[#f7faff] p-3">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#292c3c]">
+                  <span className="font-semibold text-[#1a2850]">
                     Meta description (120–160 ký tự)
                   </span>
                   <div className="flex items-center gap-2">
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                         activeOption.metaDescription.length >= 120 &&
                         activeOption.metaDescription.length <= 160
                           ? "bg-emerald-100 text-emerald-800"
@@ -3256,7 +3257,7 @@ function ReferenceOutlineTab({
                     </span>
                     <button
                       type="button"
-                      className="font-medium text-[#5264ed] hover:underline"
+                      className="font-medium text-[#3b8cff] hover:underline"
                       onClick={() => {
                         void navigator.clipboard?.writeText(
                           activeOption.metaDescription ?? "",
@@ -3268,7 +3269,7 @@ function ReferenceOutlineTab({
                     </button>
                   </div>
                 </div>
-                <p className="mt-1.5 text-xs leading-5 text-[#383b4a]">
+                <p className="mt-1.5 text-xs leading-5 text-[#243459]">
                   {activeOption.metaDescription}
                 </p>
               </div>
@@ -3278,28 +3279,28 @@ function ReferenceOutlineTab({
       </section>
 
       {/* Block 2: On-page Content Outline (H1 -> H2 -> H3) */}
-      <section className="flex flex-col gap-3 rounded-xl border border-[#e1e4ed] bg-white p-5">
+      <section className="flex flex-col gap-3 rounded-xl border border-[#dfe8fb] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eceef5] pb-4">
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#737687]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#5b6c93]">
               2. Dàn ý nội dung trên trang (On-page: H1 → H2 → H3)
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="rounded bg-[#1f2230] px-2 py-0.5 font-mono text-xs font-bold text-white">
+              <span className="rounded bg-[#0f1b3d] px-2 py-0.5 font-mono text-xs font-bold text-white">
                 H1
               </span>
-              <h3 className="text-base font-bold text-[#1f2230]">
+              <h3 className="text-base font-bold text-[#0f1b3d]">
                 {activeOption.suggestedH1}
               </h3>
             </div>
-            <p className="mt-1.5 text-sm text-[#55596a]">
+            <p className="mt-1.5 text-sm text-[#43547d]">
               {activeOption.summary}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1 text-xs font-medium text-[#292c3c] hover:bg-[#f4f6fb]"
+              className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1 text-xs font-medium text-[#1a2850] hover:bg-[#f1f6ff]"
               onClick={() => {
                 setAiEditTarget(null);
                 setAiPreview(null);
@@ -3312,14 +3313,14 @@ function ReferenceOutlineTab({
             </button>
             <button
               type="button"
-              className="rounded-lg border border-[#cfd5fb] bg-[#eef1ff] px-2.5 py-1 text-xs font-medium text-[#4556d6] hover:bg-[#e3e8ff]"
+              className="rounded-lg border border-[#b9d0ff] bg-[#eaf1ff] px-2.5 py-1 text-xs font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
               onClick={() => openAiEdit("h1")}
             >
               AI sửa H1
             </button>
             <button
               type="button"
-              className="text-xs font-medium text-[#5264ed] hover:underline"
+              className="text-xs font-medium text-[#3b8cff] hover:underline"
               onClick={() => {
                 void navigator.clipboard?.writeText(activeOption.suggestedH1);
                 onNotice(`Đã sao chép H1: "${activeOption.suggestedH1}"`);
@@ -3332,33 +3333,33 @@ function ReferenceOutlineTab({
 
         {/* Manual edit H1 */}
         {editingH1 && (
-          <div className="flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3.5">
+          <div className="flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3.5">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#55596a]">
+              <label className="mb-1 block text-xs font-medium text-[#43547d]">
                 Tiêu đề H1
               </label>
               <input
                 type="text"
                 value={draftH1}
                 onChange={(e) => setDraftH1(e.target.value)}
-                className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#55596a]">
+              <label className="mb-1 block text-xs font-medium text-[#43547d]">
                 Định hướng / Tóm tắt bài viết
               </label>
               <textarea
                 rows={2}
                 value={draftSummary}
                 onChange={(e) => setDraftSummary(e.target.value)}
-                className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+                className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
                 onClick={() => setEditingH1(false)}
               >
                 Hủy
@@ -3385,8 +3386,8 @@ function ReferenceOutlineTab({
 
         {/* AI edit H1 */}
         {aiEditTarget?.target === "h1" && (
-          <div className="flex flex-col gap-3 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3.5">
-            <p className="text-xs font-semibold text-[#4556d6]">
+          <div className="flex flex-col gap-3 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3.5">
+            <p className="text-xs font-semibold text-[#1f6bff]">
               Nhờ AI viết lại H1 &amp; tóm tắt bài theo ý bạn
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -3395,7 +3396,7 @@ function ReferenceOutlineTab({
                 value={aiInstruction}
                 onChange={(e) => setAiInstruction(e.target.value)}
                 placeholder="VD: Viết H1 ngắn gọn, tự nhiên hơn cho khách hàng B2B..."
-                className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
               />
               <button
                 type="button"
@@ -3408,7 +3409,7 @@ function ReferenceOutlineTab({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs text-[#55596a]"
+                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
                 onClick={() => {
                   setAiEditTarget(null);
                   setAiPreview(null);
@@ -3419,19 +3420,19 @@ function ReferenceOutlineTab({
             </div>
             {aiPreview?.target === "h1" && (
               <div className="rounded-lg border border-[#dbe0f5] bg-white p-3 text-xs">
-                <p className="font-semibold text-[#1f2230]">
+                <p className="font-semibold text-[#0f1b3d]">
                   Đề xuất H1 mới: {aiPreview.proposedOption.suggestedH1}
                 </p>
-                <p className="mt-1 text-[#55596a]">
+                <p className="mt-1 text-[#43547d]">
                   {aiPreview.proposedOption.summary}
                 </p>
-                <p className="mt-1 text-[11px] text-[#737687]">
+                <p className="mt-1 text-xs text-[#5b6c93]">
                   Ghi chú AI: {aiPreview.note}
                 </p>
                 <div className="mt-2.5 flex justify-end gap-2">
                   <button
                     type="button"
-                    className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                    className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
                     onClick={() => setAiPreview(null)}
                   >
                     Bỏ qua
@@ -3495,14 +3496,14 @@ function ReferenceOutlineTab({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-[#eef1ff] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#4556d6]">
+                      <span className="rounded bg-[#eaf1ff] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#1f6bff]">
                         {sec.tag}
                       </span>
-                      <h3 className="text-sm font-semibold text-[#1f2230]">
+                      <h3 className="text-sm font-semibold text-[#0f1b3d]">
                         {sec.heading}
                       </h3>
                       <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${groupBadge}`}
+                        className={`rounded-full border px-2 py-0.5 text-xs font-medium ${groupBadge}`}
                       >
                         {OUTLINE_GROUP_LABELS[sec.group]}
                       </span>
@@ -3510,7 +3511,7 @@ function ReferenceOutlineTab({
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       <button
                         type="button"
-                        className="rounded border border-[#d6dae6] bg-white px-2 py-0.5 text-[#383b4a] hover:bg-[#f4f6fb]"
+                        className="rounded border border-[#d3def7] bg-white px-2 py-0.5 text-[#243459] hover:bg-[#f1f6ff]"
                         onClick={() => {
                           setAiEditTarget(null);
                           setAiPreview(null);
@@ -3527,7 +3528,7 @@ function ReferenceOutlineTab({
                       </button>
                       <button
                         type="button"
-                        className="rounded border border-[#cfd5fb] bg-[#eef1ff] px-2 py-0.5 font-medium text-[#4556d6] hover:bg-[#e3e8ff]"
+                        className="rounded border border-[#b9d0ff] bg-[#eaf1ff] px-2 py-0.5 font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
                         onClick={() => openAiEdit("section", sec.id)}
                       >
                         AI sửa mục này
@@ -3536,7 +3537,7 @@ function ReferenceOutlineTab({
                         type="button"
                         title="Đưa lên"
                         disabled={savingEdit || secIdx === 0}
-                        className="rounded border border-[#e1e4ed] px-1.5 py-0.5 text-[#55596a] hover:bg-[#f4f6fb] disabled:opacity-40"
+                        className="rounded border border-[#dfe8fb] px-1.5 py-0.5 text-[#43547d] hover:bg-[#f1f6ff] disabled:opacity-40"
                         onClick={() => void moveSection(secIdx, -1)}
                       >
                         ↑
@@ -3548,7 +3549,7 @@ function ReferenceOutlineTab({
                           savingEdit ||
                           secIdx === activeOption.sections.length - 1
                         }
-                        className="rounded border border-[#e1e4ed] px-1.5 py-0.5 text-[#55596a] hover:bg-[#f4f6fb] disabled:opacity-40"
+                        className="rounded border border-[#dfe8fb] px-1.5 py-0.5 text-[#43547d] hover:bg-[#f1f6ff] disabled:opacity-40"
                         onClick={() => void moveSection(secIdx, 1)}
                       >
                         ↓
@@ -3568,14 +3569,14 @@ function ReferenceOutlineTab({
 
                   {/* Manual inline edit for this section */}
                   {editingSectionId === sec.id && (
-                    <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3">
+                    <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3">
                       <div className="flex flex-wrap gap-2">
                         <select
                           value={draftSecTag}
                           onChange={(e) =>
                             setDraftSecTag(e.target.value as "h2" | "h3")
                           }
-                          className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
+                          className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
                         >
                           <option value="h2">H2</option>
                           <option value="h3">H3</option>
@@ -3587,7 +3588,7 @@ function ReferenceOutlineTab({
                               e.target.value as ReferenceOutlineGroup,
                             )
                           }
-                          className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1.5 text-xs"
+                          className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs"
                         >
                           <option value="mandatory">Mục bắt buộc</option>
                           <option value="opportunity">Điểm khác biệt</option>
@@ -3598,7 +3599,7 @@ function ReferenceOutlineTab({
                           value={draftSecHeading}
                           onChange={(e) => setDraftSecHeading(e.target.value)}
                           placeholder="Tiêu đề mục..."
-                          className="min-w-[220px] flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                          className="min-w-[220px] flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
                         />
                       </div>
                       <input
@@ -3606,12 +3607,12 @@ function ReferenceOutlineTab({
                         value={draftSecReason}
                         onChange={(e) => setDraftSecReason(e.target.value)}
                         placeholder="Ý triển khai / lý do..."
-                        className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+                        className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
                       />
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                          className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
                           onClick={() => setEditingSectionId(null)}
                         >
                           Hủy
@@ -3649,8 +3650,8 @@ function ReferenceOutlineTab({
                   {/* Localized AI edit for this section */}
                   {aiEditTarget?.target === "section" &&
                     aiEditTarget.sectionId === sec.id && (
-                      <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3">
-                        <p className="text-xs font-semibold text-[#4556d6]">
+                      <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3">
+                        <p className="text-xs font-semibold text-[#1f6bff]">
                           Nhờ AI chỉnh sửa riêng mục này
                         </p>
                         <div className="flex flex-col gap-2 sm:flex-row">
@@ -3659,7 +3660,7 @@ function ReferenceOutlineTab({
                             value={aiInstruction}
                             onChange={(e) => setAiInstruction(e.target.value)}
                             placeholder="VD: Viết cụ thể hơn hoặc tách thành 1 H2 và 2 H3 về độ dày & khổ cuộn..."
-                            className="flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+                            className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
                           />
                           <button
                             type="button"
@@ -3672,7 +3673,7 @@ function ReferenceOutlineTab({
                           </button>
                           <button
                             type="button"
-                            className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                            className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
                             onClick={() => {
                               setAiEditTarget(null);
                               setAiPreview(null);
@@ -3686,11 +3687,11 @@ function ReferenceOutlineTab({
                           aiPreview.sectionId === sec.id && (
                             <div className="rounded-lg border border-[#dbe0f5] bg-white p-3 text-xs">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-semibold text-[#1f2230]">
+                                <span className="font-semibold text-[#0f1b3d]">
                                   Đề xuất mới từ AI: {aiPreview.note}
                                 </span>
                                 <span
-                                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                                     aiPreview.ruleReport.passed
                                       ? "bg-emerald-100 text-emerald-800"
                                       : "bg-amber-100 text-amber-800"
@@ -3711,17 +3712,17 @@ function ReferenceOutlineTab({
                                   .map((ps) => (
                                     <div
                                       key={ps.id}
-                                      className={`rounded border border-[#e8eaf0] bg-[#fafbfe] p-2 ${
+                                      className={`rounded border border-[#e8eaf0] bg-[#f7faff] p-2 ${
                                         ps.tag === "h3" ? "ml-4" : ""
                                       }`}
                                     >
-                                      <span className="mr-1.5 rounded bg-[#eef1ff] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#4556d6]">
+                                      <span className="mr-1.5 rounded bg-[#eaf1ff] px-1.5 py-0.5 font-mono text-xs font-semibold uppercase text-[#1f6bff]">
                                         {ps.tag}
                                       </span>
-                                      <span className="font-semibold text-[#1f2230]">
+                                      <span className="font-semibold text-[#0f1b3d]">
                                         {ps.heading}
                                       </span>
-                                      <p className="mt-0.5 text-[#55596a]">
+                                      <p className="mt-0.5 text-[#43547d]">
                                         {ps.reason}
                                       </p>
                                     </div>
@@ -3730,7 +3731,7 @@ function ReferenceOutlineTab({
                               <div className="mt-3 flex justify-end gap-2">
                                 <button
                                   type="button"
-                                  className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                                  className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
                                   onClick={() => setAiPreview(null)}
                                 >
                                   Bỏ qua
@@ -3782,7 +3783,7 @@ function ReferenceOutlineTab({
                   )}
 
                   {sec.evidenceUrls.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                       <span>Nguồn đối thủ:</span>
                       {sec.evidenceUrls.map((url) => (
                         <a
@@ -3806,15 +3807,15 @@ function ReferenceOutlineTab({
 
         {/* Add new H2/H3 section */}
         {addingSection ? (
-          <div className="mt-2 flex flex-col gap-2.5 rounded-lg border border-[#c9d1fb] bg-[#f8f9ff] p-3.5">
-            <p className="text-xs font-semibold text-[#292c3c]">
+          <div className="mt-2 flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3.5">
+            <p className="text-xs font-semibold text-[#1a2850]">
               Thêm mục H2 / H3 mới vào dàn ý
             </p>
             <div className="flex flex-wrap gap-2">
               <select
                 value={newSecTag}
                 onChange={(e) => setNewSecTag(e.target.value as "h2" | "h3")}
-                className="rounded-lg border border-[#d6dae6] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
+                className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
               >
                 <option value="h2">H2</option>
                 <option value="h3">H3</option>
@@ -3824,7 +3825,7 @@ function ReferenceOutlineTab({
                 value={newSecHeading}
                 onChange={(e) => setNewSecHeading(e.target.value)}
                 placeholder="Nhập tiêu đề mục mới..."
-                className="min-w-[220px] flex-1 rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-sm"
+                className="min-w-[220px] flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
               />
             </div>
             <input
@@ -3832,12 +3833,12 @@ function ReferenceOutlineTab({
               value={newSecReason}
               onChange={(e) => setNewSecReason(e.target.value)}
               placeholder="Ghi chú ý triển khai (VD: Hướng dẫn cách chọn độ dày phù hợp)..."
-              className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs"
+              className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1 text-xs text-[#55596a]"
+                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
                 onClick={() => setAddingSection(false)}
               >
                 Hủy
@@ -3874,7 +3875,7 @@ function ReferenceOutlineTab({
           <div className="pt-1">
             <button
               type="button"
-              className="rounded-lg border border-dashed border-[#c5cbe0] bg-[#fafbfe] px-3.5 py-2 text-xs font-medium text-[#4556d6] hover:bg-[#eef1ff]"
+              className="rounded-lg border border-dashed border-[#c5cbe0] bg-[#f7faff] px-3.5 py-2 text-xs font-medium text-[#1f6bff] hover:bg-[#eaf1ff]"
               onClick={() => setAddingSection(true)}
             >
               + Thêm mục H2 / H3 mới

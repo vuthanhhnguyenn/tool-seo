@@ -52,10 +52,10 @@ export function AiOverviewPanel({
       {/* LEFT COLUMN (2/3): Topic Header + 4 KPIs + Landscape Chart */}
       <div className="flex flex-col gap-4 lg:col-span-8">
         {/* Executive Topic Card */}
-        <section className="rounded-xl border border-[#e1e4ed] bg-white p-5 shadow-xs">
+        <section className="rounded-xl border border-[#dfe8fb] bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#182238] text-white">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0f1b3d] text-white">
                 <svg
                   viewBox="0 0 24 24"
                   width="20"
@@ -74,14 +74,14 @@ export function AiOverviewPanel({
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-bold text-[#1f2230]">
+                  <h2 className="text-xl font-bold text-[#0f1b3d]">
                     {workspace.run.focusKeyword}
                   </h2>
-                  <span className="rounded-full bg-[#182238] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  <span className="rounded-full bg-[#0f1b3d] px-2.5 py-0.5 text-xs font-semibold text-white">
                     Chủ đề đối thủ
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-[#686b7a]">
+                <p className="mt-0.5 text-xs text-[#53648c]">
                   {(workspace.domains?.length ?? 0) > 0
                     ? `Tổng hợp từ ${workspace.domains?.length ?? 0} website đối thủ · ${workspace.pages.length} trang & trang con từ Sitemap (${workspace.pages.filter((p) => p.fetchedAt && !p.crawlError).length} trang đã crawl sâu)`
                     : `Bức tranh nhu cầu tìm kiếm & độ cạnh tranh tổng hợp từ Top ${workspace.pages.length} trang đối thủ Google Việt Nam`}
@@ -93,7 +93,7 @@ export function AiOverviewPanel({
               <button
                 type="button"
                 onClick={() => onGoTab("candidates")}
-                className="rounded-full border border-[#d5dcff] bg-[#eef1ff] px-3 py-1 text-xs font-semibold text-[#4556d6] hover:bg-[#e2e7ff]"
+                className="rounded-full border border-[#bcd3ff] bg-[#eaf1ff] px-3 py-1 text-xs font-semibold text-[#1f6bff] hover:bg-[#d6e3ff]"
               >
                 {m.totalKeywords} Từ khóa
               </button>
@@ -108,31 +108,31 @@ export function AiOverviewPanel({
           </div>
 
           {/* 4 KPI Strip (AIKTP style) */}
-          <div className="mt-5 grid grid-cols-2 gap-4 border-t border-[#eef0f6] pt-4 sm:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-4 border-t border-[#e9f0ff] pt-4 sm:grid-cols-4">
             {/* KPI 1: Real Volume (Free KeywordTool / Keyword Planner / DataForSEO) */}
             <div className="flex flex-col justify-between">
-              <span className="text-xs font-medium text-[#737687]">
+              <span className="text-xs font-medium text-[#5b6c93]">
                 Tổng Volume (miễn phí)
               </span>
               {m.totalVolume !== null ? (
                 <>
-                  <div className="mt-1.5 text-2xl font-bold text-[#1f2230]">
+                  <div className="mt-1.5 text-2xl font-bold text-[#0f1b3d]">
                     {m.totalVolume.toLocaleString("vi-VN")}
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-emerald-700">
+                  <div className="mt-1 flex items-center gap-1.5 text-xs text-emerald-700">
                     <span>{m.volumeKnownCount} từ có dữ liệu</span>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="mt-1.5 text-lg font-bold text-[#737687]">
+                  <div className="mt-1.5 text-lg font-bold text-[#5b6c93]">
                     Chưa có
                   </div>
                   <button
                     type="button"
                     disabled={enrichingVolume || m.totalKeywords === 0}
                     onClick={onEnrichVolume}
-                    className="mt-1 w-fit text-left text-[11px] font-semibold text-[#5264ed] hover:underline disabled:opacity-50"
+                    className="mt-1 w-fit text-left text-xs font-semibold text-[#3b8cff] hover:underline disabled:opacity-50"
                   >
                     {enrichingVolume
                       ? "Đang lấy Volume..."
@@ -144,15 +144,15 @@ export function AiOverviewPanel({
 
             {/* KPI 2: SERP Difficulty */}
             <div className="flex flex-col justify-between">
-              <span className="text-xs font-medium text-[#737687]">
+              <span className="text-xs font-medium text-[#5b6c93]">
                 Độ khó SERP
               </span>
-              <div className="mt-1.5 text-2xl font-bold text-[#1f2230]">
+              <div className="mt-1.5 text-2xl font-bold text-[#0f1b3d]">
                 {m.serpDifficulty}
-                <span className="text-sm font-normal text-[#737687]">/100</span>
+                <span className="text-sm font-normal text-[#5b6c93]">/100</span>
               </div>
               <span
-                className={`mt-1 w-fit rounded-full px-2 py-0.5 text-[11px] font-semibold ${diffBadge}`}
+                className={`mt-1 w-fit rounded-full px-2 py-0.5 text-xs font-semibold ${diffBadge}`}
               >
                 {m.serpDifficultyLabel}
               </span>
@@ -160,23 +160,23 @@ export function AiOverviewPanel({
 
             {/* KPI 3: Recommended / Long-tail */}
             <div className="flex flex-col justify-between">
-              <span className="text-xs font-medium text-[#737687]">
+              <span className="text-xs font-medium text-[#5b6c93]">
                 Từ khóa Nên viết
               </span>
-              <div className="mt-1.5 text-2xl font-bold text-[#1f2230]">
+              <div className="mt-1.5 text-2xl font-bold text-[#0f1b3d]">
                 {m.recommendedCount}
-                <span className="text-sm font-normal text-[#737687]">
+                <span className="text-sm font-normal text-[#5b6c93]">
                   /{m.totalKeywords}
                 </span>
               </div>
-              <span className="mt-1 text-[11px] text-[#686b7a]">
+              <span className="mt-1 text-xs text-[#53648c]">
                 {m.longTailCount} từ Long-tail
               </span>
             </div>
 
             {/* KPI 4: Intent Breakdown Multi-color Bar */}
             <div className="flex flex-col justify-between">
-              <span className="text-xs font-medium text-[#737687]">
+              <span className="text-xs font-medium text-[#5b6c93]">
                 Phân bổ Intent
               </span>
               <IntentBreakdownBar items={m.intentBreakdown} />
@@ -185,13 +185,13 @@ export function AiOverviewPanel({
         </section>
 
         {/* Competitor Landscape & Content Benchmark Card */}
-        <section className="rounded-xl border border-[#e1e4ed] bg-white p-5 shadow-xs">
+        <section className="rounded-xl border border-[#dfe8fb] bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-[#1f2230]">
+              <h3 className="text-sm font-bold text-[#0f1b3d]">
                 Cấu trúc đối thủ Top SERP &amp; Mục tiêu nội dung
               </h3>
-              <p className="text-xs text-[#737687]">
+              <p className="text-xs text-[#5b6c93]">
                 Phân tích loại trang đang chiếm top và độ dài bài viết thực tế từ{" "}
                 {workspace.pages.length} trang đối thủ
               </p>
@@ -199,7 +199,7 @@ export function AiOverviewPanel({
             <button
               type="button"
               onClick={() => onGoTab("competitors")}
-              className="rounded-lg border border-[#d6dae6] bg-white px-3 py-1.5 text-xs font-medium text-[#383b4a] hover:bg-[#f4f6fb]"
+              className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs font-medium text-[#243459] hover:bg-[#f1f6ff]"
             >
               Xem &amp; lọc trang đối thủ
             </button>
@@ -209,23 +209,23 @@ export function AiOverviewPanel({
             {/* Horizontal bar chart of competitor page kinds */}
             <div className="flex flex-col gap-2.5 md:col-span-7">
               {m.pageDistribution.length === 0 ? (
-                <p className="py-6 text-center text-xs text-[#737687]">
+                <p className="py-6 text-center text-xs text-[#5b6c93]">
                   Chưa có dữ liệu phân loại trang đối thủ.
                 </p>
               ) : (
                 m.pageDistribution.slice(0, 5).map((item) => (
                   <div key={item.kind} className="flex flex-col gap-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#292c3c]">
+                      <span className="font-medium text-[#1a2850]">
                         {item.label}
                       </span>
-                      <span className="text-[#686b7a]">
+                      <span className="text-[#53648c]">
                         {item.count} trang ({item.pct}%)
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#eef0f6]">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#e9f0ff]">
                       <div
-                        className="h-full rounded-full bg-[#5b70f5]"
+                        className="h-full rounded-full bg-[#4a8dff]"
                         style={{ width: `${Math.max(item.pct, 4)}%` }}
                       />
                     </div>
@@ -237,7 +237,7 @@ export function AiOverviewPanel({
             {/* 2 Insight stat tiles (mirroring AIKTP right-side trend cards) */}
             <div className="flex flex-col gap-2.5 md:col-span-5">
               <div className="rounded-xl border border-[#e8ebf3] bg-[#f8f9fc] p-3.5">
-                <div className="text-xs font-medium text-[#686b7a]">
+                <div className="text-xs font-medium text-[#53648c]">
                   Độ dài bài viết khuyến nghị
                 </div>
                 {m.wordCountStats ? (
@@ -245,7 +245,7 @@ export function AiOverviewPanel({
                     <div className="mt-1 text-lg font-bold text-emerald-700">
                       ~{m.wordCountStats.recommended.toLocaleString("vi-VN")} từ
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[#737687]">
+                    <div className="mt-0.5 text-xs text-[#5b6c93]">
                       Trung vị đối thủ:{" "}
                       {m.wordCountStats.median.toLocaleString("vi-VN")} từ (
                       {m.wordCountStats.min.toLocaleString("vi-VN")}–
@@ -253,7 +253,7 @@ export function AiOverviewPanel({
                     </div>
                   </>
                 ) : (
-                  <div className="mt-1 text-sm font-semibold text-[#737687]">
+                  <div className="mt-1 text-sm font-semibold text-[#5b6c93]">
                     Chưa đủ dữ liệu crawl
                   </div>
                 )}
@@ -263,11 +263,11 @@ export function AiOverviewPanel({
                 <div className="text-xs font-medium text-[#3b4ca8]">
                   Sẵn sàng cho bước Viết bài
                 </div>
-                <div className="mt-1 text-sm font-bold text-[#1f2230]">
+                <div className="mt-1 text-sm font-bold text-[#0f1b3d]">
                   {workspace.candidateStats.approved} từ khóa đã duyệt ·{" "}
                   {semanticSelectedCount} LSI/Semantic
                 </div>
-                <div className="mt-0.5 text-[11px] text-[#55596a]">
+                <div className="mt-0.5 text-xs text-[#43547d]">
                   {workspace.referenceOutline
                     ? "Đã có dàn ý tham khảo sẵn sàng chuyển sang Viết bài"
                     : "Chạy Đánh giá đa AI để tự tổng hợp 3 phương án dàn ý"}
@@ -279,13 +279,13 @@ export function AiOverviewPanel({
       </div>
 
       {/* RIGHT COLUMN (1/3): Cluster Viability Score Gauge + Checklist + CTAs */}
-      <aside className="flex flex-col justify-between rounded-xl border border-[#e1e4ed] bg-white p-5 shadow-xs lg:col-span-4">
+      <aside className="flex flex-col justify-between rounded-xl border border-[#dfe8fb] bg-white p-5 shadow-xs lg:col-span-4">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-[#1f2230]">
+            <h3 className="text-base font-bold text-[#0f1b3d]">
               Điểm cơ hội chủ đề
             </h3>
-            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
               Tổng hợp SERP
             </span>
           </div>
@@ -308,7 +308,7 @@ export function AiOverviewPanel({
           <button
             type="button"
             onClick={() => onGoTab("outline")}
-            className="w-full rounded-xl border border-[#cfd5fb] bg-[#f4f6ff] px-4 py-2.5 text-xs font-semibold text-[#3f50c8] hover:bg-[#e8ecff]"
+            className="w-full rounded-xl border border-[#b9d0ff] bg-[#f4f6ff] px-4 py-2.5 text-xs font-semibold text-[#3f50c8] hover:bg-[#e8ecff]"
           >
             {workspace.referenceOutline
               ? "Xem & chỉnh Dàn ý tham khảo"
@@ -317,7 +317,7 @@ export function AiOverviewPanel({
           <button
             type="button"
             onClick={onSendToWriting}
-            className="w-full rounded-xl bg-[#182238] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#243252]"
+            className="w-full rounded-xl bg-[#0f1b3d] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#243252]"
           >
             Chuyển sang Viết bài ngay →
           </button>

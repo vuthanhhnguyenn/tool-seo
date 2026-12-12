@@ -218,7 +218,7 @@ export function Runs() {
                 {seedList.map((seed, idx) => (
                   <span
                     key={`${seed}-${idx}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#182238] px-2.5 py-1 text-xs font-medium text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f1b3d] px-2.5 py-1 text-xs font-medium text-white"
                   >
                     <span>{seed}</span>
                     <button
@@ -419,7 +419,7 @@ export function Runs() {
                   href={`/research/${r.id}`}
                   className={`rounded-full px-3 py-1 font-medium transition ${
                     idx === 0
-                      ? "bg-[#182238] text-white hover:opacity-90"
+                      ? "bg-[#0f1b3d] text-white hover:opacity-90"
                       : "border border-line bg-raised text-text hover:border-accent"
                   }`}
                 >

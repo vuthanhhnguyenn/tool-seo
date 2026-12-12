@@ -303,7 +303,7 @@ export function CompetitorDomainsTree({
                         {dom.domain}
                       </span>
                       <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusMeta.cls}`}
+                        className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusMeta.cls}`}
                       >
                         {statusMeta.label}
                       </span>
@@ -313,7 +313,7 @@ export function CompetitorDomainsTree({
                           target="_blank"
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="text-[11px] text-accent hover:underline"
+                          className="text-xs text-accent hover:underline"
                         >
                           sitemap.xml ↗
                         </a>
@@ -329,29 +329,29 @@ export function CompetitorDomainsTree({
                           : ""}
                       </span>
                       {blogCount > 0 && (
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-700">
+                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700">
                           {blogCount} Blog
                         </span>
                       )}
                       {categoryCount > 0 && (
-                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700">
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs text-sky-700">
                           {categoryCount} Danh mục
                         </span>
                       )}
                       {productCount > 0 && (
-                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-700">
                           {productCount} Sản phẩm
                         </span>
                       )}
-                      <span className="rounded bg-raised px-1.5 py-0.5 text-[11px] text-text">
+                      <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-text">
                         {crawledCount} đã crawl sâu
                       </span>
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
                         {kwCount} từ khóa đề xuất
                       </span>
                     </div>
                     {dom.note && (
-                      <p className="mt-1 text-[11px] text-muted">{dom.note}</p>
+                      <p className="mt-1 text-xs text-muted">{dom.note}</p>
                     )}
                   </div>
                 </button>
@@ -401,7 +401,7 @@ export function CompetitorDomainsTree({
                         }
                         className={`rounded-md px-2.5 py-1 font-medium transition ${
                           activeFilter === key
-                            ? "bg-[#182238] text-white"
+                            ? "bg-[#0f1b3d] text-white"
                             : "border border-line bg-surface text-muted hover:text-text"
                         }`}
                       >
@@ -417,7 +417,7 @@ export function CompetitorDomainsTree({
                   ) : (
                     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
                       <table className="w-full min-w-[700px] border-collapse text-left text-xs">
-                        <thead className="bg-raised text-[11px] text-muted">
+                        <thead className="bg-raised text-xs text-muted">
                           <tr>
                             <th className="px-3 py-2 font-medium">
                               Trang con (Tiêu đề / Slug)
@@ -455,16 +455,16 @@ export function CompetitorDomainsTree({
                                     href={p.url}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="mt-0.5 block max-w-md truncate text-[11px] text-accent hover:underline"
+                                    className="mt-0.5 block max-w-md truncate text-xs text-accent hover:underline"
                                   >
                                     {p.url}
                                   </a>
                                   {headings.length > 0 && (
                                     <details className="mt-1">
-                                      <summary className="cursor-pointer text-[11px] text-muted hover:text-accent">
+                                      <summary className="cursor-pointer text-xs text-muted hover:text-accent">
                                         Xem {headings.length} heading (H1–H3)
                                       </summary>
-                                      <ul className="mt-1 space-y-0.5 pl-3 text-[11px] text-muted">
+                                      <ul className="mt-1 space-y-0.5 pl-3 text-xs text-muted">
                                         {headings.slice(0, 12).map((h) => (
                                           <li key={h.id}>
                                             <span className="font-semibold uppercase text-text">
@@ -480,11 +480,11 @@ export function CompetitorDomainsTree({
                                 <td className="px-3 py-2.5">
                                   <div className="flex flex-wrap gap-1">
                                     <span
-                                      className={`rounded border px-1.5 py-0.5 text-[11px] ${BUCKET_TONE[bkt]}`}
+                                      className={`rounded border px-1.5 py-0.5 text-xs ${BUCKET_TONE[bkt]}`}
                                     >
                                       {BUCKET_LABELS[bkt]}
                                     </span>
-                                    <span className="rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted">
+                                    <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-muted">
                                       {srcLabel}
                                     </span>
                                   </div>

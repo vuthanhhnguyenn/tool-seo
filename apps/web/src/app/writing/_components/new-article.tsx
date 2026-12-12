@@ -185,7 +185,9 @@ export function NewArticle() {
             <select value={pageType} onChange={(e) => setPageType(e.target.value as ArticleCreate["pageType"])} className={field}>
               <option value="blog">Bài blog</option>
               <option value="product">Trang sản phẩm</option>
+              <option value="research">Sản phẩm chưa có dữ liệu (AI tự tìm tài liệu)</option>
             </select>
+            {pageType === "research" && <span className="text-xs text-muted">AI sẽ tìm tài liệu trên web rồi viết. Bài không dùng dữ liệu công ty.</span>}
           </label>
         </fieldset>
 

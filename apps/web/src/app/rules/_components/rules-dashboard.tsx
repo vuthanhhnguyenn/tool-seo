@@ -526,7 +526,7 @@ export function RulesDashboard() {
                           {MODULE_LABELS[r.module]} · {r.step}
                         </div>
                         {r.hasOverride && (
-                          <span className="mt-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                          <span className="mt-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-700">
                             Đã tùy chỉnh
                           </span>
                         )}
@@ -547,7 +547,7 @@ export function RulesDashboard() {
                           {LEVEL_META[r.level].label}
                         </span>
                         {r.level !== r.defaultLevel && (
-                          <div className="mt-1 text-[11px] text-slate-400">
+                          <div className="mt-1 text-xs text-slate-400">
                             Mặc định: {r.defaultLevel}
                           </div>
                         )}

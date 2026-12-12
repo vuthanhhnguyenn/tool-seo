@@ -4,7 +4,7 @@ import { ArticleDetailSchema, type ArticleDetail, type OutlineDoc } from "@seo/s
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { button, field, Problem } from "../../../_components/ui";
+import { button, field, Problem, Spinner } from "../../../_components/ui";
 
 type Props = {
   detail: ArticleDetail;
@@ -21,6 +21,12 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
   const brief = doc?.brief ?? null;
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [researching, setResearching] = useState(false);
+  async function research() {
+    setResearching(true); setError(null);
+    try { const next = await callBe(ArticleDetailSchema, `writing/articles/${detail.id}/research`, { method: "POST" }); patch({ research: next.research }); }
+    catch (cause) { setError(errorMessage(cause)); } finally { setResearching(false); }
+  }
   const [showAllRequired, setShowAllRequired] = useState(false);
   const [showAllChances, setShowAllChances] = useState(false);
   const required = brief?.requiredIdeas.filter((i) => i.id.startsWith("Y")) ?? [];
@@ -70,6 +76,7 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
               )}
             </span>
           )}
+          {detail.pageType === "research" && <div className="flex flex-col gap-2 text-sm"><div className="flex items-center gap-2"><span className="font-medium">Nguồn web</span><button type="button" className={button} disabled={researching} onClick={() => void research()}>{researching && <Spinner />}Tìm lại tài liệu</button></div>{detail.research?.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="text-accent underline">{source.title}</a>)}</div>}
           <span className="ml-auto text-xs font-normal text-muted group-open:hidden">Bấm để mở rộng</span>
           <span className="ml-auto hidden text-xs font-normal text-muted group-open:inline">Bấm để thu gọn</span>
         </summary>

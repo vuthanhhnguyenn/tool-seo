@@ -86,7 +86,7 @@ export function ArticleList() {
           value={status}
           onChange={(e) => setStatus(e.target.value)}
           aria-label="Lọc theo trạng thái"
-          className={field}
+          className={`${field} field-auto`}
         >
           <option value="">Tất cả trạng thái</option>
           {(Object.keys(STATUS_LABEL) as ArticleStatus[]).map((key) => (

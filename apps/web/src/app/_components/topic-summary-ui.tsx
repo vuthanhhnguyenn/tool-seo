@@ -19,7 +19,7 @@ export const INTENT_SHARE_META: Record<
   Intent,
   { label: string; color: string }
 > = {
-  informational: { label: "Info", color: "#5b70f5" },
+  informational: { label: "Info", color: "#4a8dff" },
   commercial: { label: "Thương mại", color: "#f59e0b" },
   transactional: { label: "Trans", color: "#10b981" },
   navigational: { label: "Nav", color: "#8b5cf6" },
@@ -67,10 +67,10 @@ export function ScoreGauge({
         />
       </svg>
       <div className="-mt-11 text-center">
-        <div className="text-3xl font-bold leading-none text-[#1f2230]">
+        <div className="text-3xl font-bold leading-none text-[#0f1b3d]">
           {clamped}
         </div>
-        <div className="mt-1 text-xs font-medium text-[#737687]">/ 100</div>
+        <div className="mt-1 text-xs font-medium text-[#5b6c93]">/ 100</div>
       </div>
     </div>
   );
@@ -87,7 +87,7 @@ export function IntentBreakdownBar({
   const nonZero = items.filter((s) => s.pct > 0);
   return (
     <div>
-      <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#eef0f6]">
+      <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#e9f0ff]">
         {nonZero.map((seg) => (
           <div
             key={seg.intent}
@@ -96,7 +96,7 @@ export function IntentBreakdownBar({
           />
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-[#55596a]">
+      <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[#43547d]">
         {nonZero.length > 0 ? (
           nonZero.slice(0, 3).map((s) => (
             <span key={s.intent} className="inline-flex items-center gap-1">
@@ -122,11 +122,11 @@ export function SummaryChecklist({
   items: SummaryChecklistItem[];
 }) {
   return (
-    <ul className="mt-5 space-y-2.5 text-xs text-[#383b4a]">
+    <ul className="mt-5 space-y-2.5 text-xs text-[#243459]">
       {items.map((item, idx) => (
         <li key={idx} className="flex items-start gap-2">
           <span
-            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
               item.tone === "good"
                 ? "bg-emerald-100 text-emerald-700"
                 : "bg-amber-100 text-amber-700"

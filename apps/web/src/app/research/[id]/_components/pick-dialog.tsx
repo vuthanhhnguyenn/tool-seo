@@ -36,7 +36,7 @@ export function PickDialog({ detail, pickedIds, competitors, competitorsReady, m
     if (!focus) return;
     const secondary = plan.secondary.map((k) => k.text);
     if (mode === "writing") {
-      router.push(`/writing${writingQuery({ focus: focus.text, secondary, groupId: detail.run.groupId, intents: pickedIntents(detail, [focus.id, ...plan.secondary.map((k) => k.id)]) })}`);
+      router.push(`/writing/new${writingQuery({ focus: focus.text, secondary, groupId: detail.run.groupId, intents: pickedIntents(detail, [focus.id, ...plan.secondary.map((k) => k.id)]) })}`);
       onDone();
       return;
     }

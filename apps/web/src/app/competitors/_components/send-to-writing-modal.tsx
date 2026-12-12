@@ -245,10 +245,10 @@ export function SendToWritingModal({
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold text-[#1f2230]">
+            <h3 className="text-lg font-bold text-[#0f1b3d]">
               Chuyển sang Viết bài
             </h3>
-            <p className="mt-0.5 text-xs text-[#686b7a]">
+            <p className="mt-0.5 text-xs text-[#53648c]">
               Tự động đổ từ khóa đã duyệt và khung dàn ý tham khảo vào Brief của
               module Viết bài.
             </p>
@@ -256,7 +256,7 @@ export function SendToWritingModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-sm text-[#737687] hover:text-[#1f2230]"
+            className="text-sm text-[#5b6c93] hover:text-[#0f1b3d]"
           >
             ✕
           </button>
@@ -286,7 +286,7 @@ export function SendToWritingModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-[#d6dae6] bg-white px-4 py-2 text-xs font-medium text-[#383b4a]"
+                className="rounded-lg border border-[#d3def7] bg-white px-4 py-2 text-xs font-medium text-[#243459]"
               >
                 Đóng
               </button>
@@ -296,7 +296,7 @@ export function SendToWritingModal({
                   onClose();
                   router.push(`/writing/${created.id}`);
                 }}
-                className="rounded-lg bg-[#5264ed] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4153db]"
+                className="rounded-lg bg-[#3b8cff] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4153db]"
               >
                 Vẫn mở bài #{created.id} để viết
               </button>
@@ -315,7 +315,7 @@ export function SendToWritingModal({
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+                <label className="mb-1 block text-xs font-semibold text-[#243459]">
                   Từ khóa chính *
                 </label>
                 <input
@@ -323,18 +323,18 @@ export function SendToWritingModal({
                   required
                   value={kw}
                   onChange={(e) => setKw(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6dae6] px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+                <label className="mb-1 block text-xs font-semibold text-[#243459]">
                   Nhóm sản phẩm Hupuna *
                 </label>
                 <select
                   value={groupId}
                   onChange={(e) => setGroupId(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 text-sm"
                 >
                   {(groups.data ?? []).map((g) => (
                     <option key={g.id} value={g.id}>
@@ -347,7 +347,7 @@ export function SendToWritingModal({
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+                <label className="mb-1 block text-xs font-semibold text-[#243459]">
                   Loại bài
                 </label>
                 <select
@@ -355,7 +355,7 @@ export function SendToWritingModal({
                   onChange={(e) =>
                     setPageType(e.target.value as ArticleCreate["pageType"])
                   }
-                  className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 text-sm"
                 >
                   <option value="blog">Bài blog / hướng dẫn</option>
                   <option value="product">Trang sản phẩm / danh mục</option>
@@ -363,13 +363,13 @@ export function SendToWritingModal({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+                <label className="mb-1 block text-xs font-semibold text-[#243459]">
                   Ý định tìm kiếm (Intent)
                 </label>
                 <select
                   value={intent}
                   onChange={(e) => setIntent(e.target.value as Intent)}
-                  className="w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 text-sm"
                 >
                   <option value="informational">Thông tin (Informational)</option>
                   <option value="commercial">Thương mại (Commercial)</option>
@@ -380,7 +380,7 @@ export function SendToWritingModal({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+              <label className="mb-1 block text-xs font-semibold text-[#243459]">
                 Từ khóa phụ đã duyệt (mỗi dòng 1 từ, tối đa 30)
               </label>
               <textarea
@@ -388,26 +388,26 @@ export function SendToWritingModal({
                 value={secondaryText}
                 onChange={(e) => setSecondaryText(e.target.value)}
                 placeholder="Chưa có từ khóa phụ đã duyệt — bạn vẫn có thể nhập thêm tại đây..."
-                className="w-full rounded-lg border border-[#d6dae6] px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-xs"
               />
             </div>
 
             {questionsText && (
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+                <label className="mb-1 block text-xs font-semibold text-[#243459]">
                   Câu hỏi FAQ trích từ dàn ý (mỗi dòng 1 câu)
                 </label>
                 <textarea
                   rows={2}
                   value={questionsText}
                   onChange={(e) => setQuestionsText(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6dae6] px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-xs"
                 />
               </div>
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#383b4a]">
+              <label className="mb-1 block text-xs font-semibold text-[#243459]">
                 Thông tin của Hupuna cho bài này
               </label>
               <textarea
@@ -415,15 +415,15 @@ export function SendToWritingModal({
                 value={facts}
                 onChange={(e) => setFacts(e.target.value)}
                 placeholder="Giá, chính sách, ưu điểm riêng mà bài được nói. Bỏ trống thì AI ghi [CẦN BỔ SUNG: …]."
-                className="w-full rounded-lg border border-[#d6dae6] px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-xs"
               />
-              <p className="mt-1 text-[11px] text-[#686b7a]">
+              <p className="mt-1 text-xs text-[#53648c]">
                 Tối đa 2.000 ký tự. Sửa lại được ở tab Dàn ý.
               </p>
             </div>
 
-            <div className="rounded-lg border border-[#e5e8f2] bg-[#fafbfe] p-3">
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#292c3c]">
+            <div className="rounded-lg border border-[#e5e8f2] bg-[#f7faff] p-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#1a2850]">
                 <input
                   type="checkbox"
                   checked={includeOutlineNotes}
@@ -437,13 +437,13 @@ export function SendToWritingModal({
                   rows={5}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="mt-2 w-full rounded-lg border border-[#d6dae6] bg-white px-3 py-2 font-mono text-[11px] leading-5"
+                  className="mt-2 w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 font-mono text-xs leading-5"
                 />
               )}
             </div>
 
             {(selectedLsi.length > 0 || selectedSem.length > 0) && (
-              <p className="rounded-lg bg-[#f4f6fb] px-3 py-2 text-[11px] leading-5 text-[#55596a]">
+              <p className="rounded-lg bg-[#f1f6ff] px-3 py-2 text-xs leading-5 text-[#43547d]">
                 Đã tick {selectedLsi.length} cụm LSI và {selectedSem.length} cụm
                 ngữ nghĩa. Tool tự đọc các cụm này khi lập dàn ý nên không chép
                 vào ghi chú.
@@ -454,14 +454,14 @@ export function SendToWritingModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-[#d6dae6] bg-white px-4 py-2 text-sm text-[#55596a] hover:bg-[#f4f6fb]"
+                className="rounded-lg border border-[#d3def7] bg-white px-4 py-2 text-sm text-[#43547d] hover:bg-[#f1f6ff]"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={busy || !kw.trim()}
-                className="rounded-lg bg-[#5264ed] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4153db] disabled:opacity-50"
+                className="rounded-lg bg-[#3b8cff] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4153db] disabled:opacity-50"
               >
                 {busy && <span className="spinner" aria-hidden="true" />}
                 {busy ? "Đang tạo bài..." : "Tạo bài viết & Mở trang Viết bài"}
