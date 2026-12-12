@@ -99,7 +99,7 @@ export function Editor({ articleId }: { articleId: number }) {
 
   return (
     <>
-      <ArticleHeader detail={detail} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => setHistory(true)} />
+      <ArticleHeader detail={detail} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => setHistory(true)} patch={patch} />
       {tab === "export" && <WritingOverview detail={detail} openChecks={() => openStep(2)} />}
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"}>

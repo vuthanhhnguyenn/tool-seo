@@ -19,6 +19,7 @@ import { jsonBody, useLoad } from "@/lib/use-load";
 import { StatusBadge } from "../../_components/status";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
 import { statusInfo } from "../../_utils/status.util";
+import { CatalogSummarySchema, catalogContentTotal } from "../_utils/catalog-summary";
 
 const Groups = ProductGroupSchema.array();
 // The catalog endpoint includes syncedAt; the shared product DTO currently strips it.
@@ -49,8 +50,8 @@ function CatalogState<T>({ load, children }: { load: ReturnType<typeof useLoad<T
 export function DataPanels() {
   const groups = useLoad(Groups, "catalog/groups");
   const products = useLoad(Products, "catalog/products");
+  const summary = useLoad(CatalogSummarySchema, "catalog/summary");
   const [groupId, setGroupId] = useState<number | null>(null);
-  const [postCount, setPostCount] = useState<number | null>(null);
   const [postVersion, setPostVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -58,10 +59,7 @@ export function DataPanels() {
     return () => clearInterval(timer);
   }, []);
 
-  const lastSync = products.data?.reduce((latest, product) => {
-    const stamp = Date.parse(product.syncedAt ?? "");
-    return Number.isFinite(stamp) ? Math.max(latest, stamp) : latest;
-  }, 0);
+  const lastSync = summary.data?.syncedAt ? Date.parse(summary.data.syncedAt) : 0;
   const minutes = lastSync ? Math.floor(Math.max(0, now - lastSync) / 60_000) : null;
 
   return (
@@ -70,14 +68,15 @@ export function DataPanels() {
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Metric label="Nhóm sản phẩm" value={groups.data?.length} loading={!groups.data && !groups.error} />
           <Metric label="Sản phẩm" value={products.data?.length} loading={!products.data && !products.error} />
-          <Metric label="Bài và trang" value={postCount ?? "Cần đồng bộ"} />
-          <Metric label="Đồng bộ gần nhất" value={minutes === null ? undefined : minutes === 0 ? "Vừa xong" : relativeTime.format(-minutes, "minute")} loading={!products.data && !products.error} />
+          <Metric label="Bài và trang" value={summary.data ? catalogContentTotal(summary.data) : undefined} loading={!summary.data && !summary.error} detail={summary.data ? `${summary.data.posts.toLocaleString("vi-VN")} bài · ${summary.data.pages.toLocaleString("vi-VN")} trang` : undefined} />
+          <Metric label="Đồng bộ gần nhất" value={minutes === null ? undefined : minutes === 0 ? "Vừa xong" : relativeTime.format(-minutes, "minute")} loading={!summary.data && !summary.error} />
         </dl>
-        <SyncPanel done={(count) => {
-          setPostCount(count);
+        {summary.error && <Problem message={summary.error} retry={summary.reload} />}
+        <SyncPanel done={() => {
           setNow(Date.now());
           groups.reload();
           products.reload();
+          summary.reload();
           setPostVersion((current) => current + 1);
         }} />
       </Card>
@@ -95,19 +94,20 @@ export function DataPanels() {
         </Card>
       </div>
 
-      <PostsPanel postCount={postCount} version={postVersion} />
+      <PostsPanel version={postVersion} empty={summary.data ? catalogContentTotal(summary.data) === 0 : false} />
       <CompanyForm />
     </>
   );
 }
 
-function Metric({ label, value, loading }: { label: string; value?: number | string; loading?: boolean }) {
+function Metric({ label, value, loading, detail }: { label: string; value?: number | string; loading?: boolean; detail?: string }) {
   return (
     <div className="rounded-lg border bg-raised p-3">
       <dt className="text-xs text-muted">{label}</dt>
       <dd className="font-semibold text-navy">
         {loading ? <Spinner label="Đang tải" /> : typeof value === "number" ? value.toLocaleString("vi-VN") : value ?? "Chưa có dữ liệu"}
       </dd>
+      {detail && <dd className="text-xs font-normal text-muted">{detail}</dd>}
     </div>
   );
 }
@@ -281,7 +281,7 @@ function ProductDrawer({ product, close }: { product: ProductDto; close: () => v
   );
 }
 
-function PostsPanel({ postCount, version }: { postCount: number | null; version: number }) {
+function PostsPanel({ version, empty }: { version: number; empty: boolean }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   return (
@@ -294,7 +294,7 @@ function PostsPanel({ postCount, version }: { postCount: number | null; version:
         <button type="submit" className={button}>Tìm</button>
       </form>
       {query ? <PostResults key={`${query}:${version}`} query={query} /> : (
-        <p className="text-muted">{postCount === 0 ? EMPTY : "Nhập từ trong tiêu đề để tìm bài và trang."}</p>
+        <p className="text-muted">{empty ? EMPTY : "Nhập từ trong tiêu đề để tìm bài và trang."}</p>
       )}
     </Card>
   );

@@ -21,6 +21,11 @@ export class CatalogController {
     return { jobId };
   }
 
+  @Get('catalog/summary')
+  summary() {
+    return this.catalog.summary();
+  }
+
   @Get('catalog/groups')
   groups() {
     return this.catalog.groups();

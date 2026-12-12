@@ -77,3 +77,23 @@ def test_duplicate_keeps_the_intents_and_layout(client):
     made = _create(client, intents=["commercial", "transactional"], intentLayout="mixed").json()
     copy = client.post(f"/writing/articles/{made['id']}/duplicate", headers=HEADERS).json()
     assert (copy["intents"], copy["intentLayout"]) == (["commercial", "transactional"], "mixed")
+
+
+def test_type_and_research_flag_can_change_after_creation(client):
+    made = _create(client).json()
+    changed = client.put(
+        f"/writing/articles/{made['id']}/type",
+        json={"pageType": "product", "researchMode": True},
+        headers=HEADERS,
+    ).json()
+    assert (changed["pageType"], changed["researchMode"]) == ("product", True)
+    again = client.get(f"/writing/articles/{made['id']}", headers=HEADERS).json()
+    assert (again["pageType"], again["researchMode"]) == ("product", True)
+
+
+def test_type_change_refuses_unknown_types_and_missing_articles(client):
+    made = _create(client).json()
+    bad = client.put(f"/writing/articles/{made['id']}/type", json={"pageType": "research", "researchMode": False}, headers=HEADERS)
+    assert bad.status_code == 422
+    missing = client.put("/writing/articles/9999/type", json={"pageType": "blog", "researchMode": False}, headers=HEADERS)
+    assert missing.status_code == 404

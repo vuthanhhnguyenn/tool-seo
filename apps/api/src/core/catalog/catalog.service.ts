@@ -26,6 +26,14 @@ import {
 const COMPANY_KEY = 'company';
 
 export type SyncResult = { products: number; groups: number; posts: number };
+export type CatalogSummary = {
+  groups: number;
+  products: number;
+  posts: number;
+  pages: number;
+  /** Latest product sync time, null when the catalog was never synced. */
+  syncedAt: string | null;
+};
 
 /** Everything the synchronous readers need, loaded once at startup and after every sync. */
 type Snapshot = {
@@ -168,6 +176,22 @@ export class CatalogService implements OnModuleInit {
 
   groups(): ProductGroup[] {
     return this.snapshot.groups;
+  }
+
+  /** Totals for the Website screen: no search needed, and zeros before the first sync. */
+  summary(): CatalogSummary {
+    const { groups, products, posts } = this.snapshot;
+    const syncedAt = products.reduce<string | null>(
+      (latest, p) => (latest === null || p.syncedAt > latest ? p.syncedAt : latest),
+      null,
+    );
+    return {
+      groups: groups.length,
+      products: products.length,
+      posts: posts.filter((p) => p.type === 'post').length,
+      pages: posts.filter((p) => p.type === 'page').length,
+      syncedAt,
+    };
   }
 
   /** Products of a group and its sub-groups; all products without a group id. */

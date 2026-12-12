@@ -1,8 +1,12 @@
 "use client"; // header card: back link, status line, step bar and the "more actions" menu
 
-import type { ArticleDetail } from "@seo/shared";
+import { useState } from "react";
 import Link from "next/link";
-import { button } from "../../../_components/ui";
+import { button, Problem, Spinner } from "../../../_components/ui";
+import { callBe, errorMessage } from "@/lib/be-client";
+import { jsonBody } from "@/lib/use-load";
+import { ARTICLE_TYPES, ArticleDetailSchema, type ArticleDetail, type PageType } from "../../_utils/article-contract";
+import { ResearchModeField } from "../../_components/research-mode-field";
 import { INTENT_SHORT } from "../../../research/_components/labels";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
@@ -20,9 +24,10 @@ type Props = {
   progress: WriteProgress | null;
   openStep: (index: number) => void;
   openHistory: () => void;
+  patch: (part: Partial<ArticleDetail>) => void;
 };
 
-export function ArticleHeader({ detail, tab, notice, progress, openStep, openHistory }: Props) {
+export function ArticleHeader({ detail, tab, notice, progress, openStep, openHistory, patch }: Props) {
   const blockers = openBlocking(detail.draftReport, detail.skips).length;
   const stats = draftStats(detail.draft);
   const steps = articleSteps({
@@ -70,6 +75,7 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
         </details>
         </div>
       </div>
+      <ArticleTypeControls detail={detail} patch={patch} />
       <ol className="steps" aria-label="Các bước viết bài">
         {steps.map((step, i) => (
           <li key={WRITING_STEPS[i]} data-state={step.state} aria-current={step.state === "active" ? "step" : undefined}>
@@ -106,6 +112,45 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
         </p>
       )}
     </section>
+  );
+}
+
+function ArticleTypeControls({ detail, patch }: { detail: ArticleDetail; patch: (part: Partial<ArticleDetail>) => void }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ pageType: PageType; researchMode: boolean } | null>(null);
+
+  async function save(next: { pageType: PageType; researchMode: boolean }) {
+    setSaving(true); setError(null); setPending(next);
+    try {
+      const updated = await callBe(ArticleDetailSchema, `writing/articles/${detail.id}/type`, jsonBody("PUT", next));
+      patch(updated);
+      setPending(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally { setSaving(false); }
+  }
+
+  const pageType = pending?.pageType ?? detail.pageType as PageType;
+  const researchMode = pending?.researchMode ?? Boolean(detail.researchMode);
+  return (
+    <div className="grid gap-2 border-t border-line pt-3">
+      <fieldset disabled={saving}>
+        <legend className="mb-2 text-sm font-medium">Kiểu bài</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {ARTICLE_TYPES.map(({ value, label }) => (
+            <label key={value} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border p-3 has-checked:border-accent has-checked:bg-raised">
+              <input type="radio" name="article-page-type" value={value} checked={pageType === value} onChange={() => void save({ pageType: value, researchMode })} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <ResearchModeField checked={researchMode} onChange={(checked) => void save({ pageType, researchMode: checked })} />
+      {saving && <span className="text-xs text-muted"><Spinner /> Đang lưu…</span>}
+      {detail.outline && <p className="hint">Tạo lại dàn ý để áp dụng</p>}
+      {error && <Problem message={error} retry={() => pending && void save(pending)} />}
+    </div>
   );
 }
 

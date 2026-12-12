@@ -261,6 +261,12 @@ class ArticleFacts(Camel):
     competitor_run_id: int | None = None
 
 
+class ArticleTypeBody(Camel):
+    """The body of PUT /writing/articles/{id}/type: the kind of article and the research flag, changeable after creation."""
+    page_type: PageType
+    research_mode: bool
+
+
 class ArticleSummary(Camel):
     id: int
     focus_keyword: str

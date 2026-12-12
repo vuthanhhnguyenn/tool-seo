@@ -17,6 +17,7 @@ from writer.models import (
     OutlineAiEdit,
     OutlineDoc,
     WritingStyle,
+    ArticleTypeBody,
 )
 from writer.outline_service import OutlineService, dump
 from writer.sse import acquire, locked_sse
@@ -93,6 +94,16 @@ def save_style(request: Request, article_id: int, body: WritingStyle, user: str 
     """Used by the next outline or section; what is already written stays."""
     store = request.app.state.store
     _held(request, article_id, lambda: store.update_article(article_id, style=dump(body)))
+    return views.detail(store, article_id)
+
+
+@router.put("/{article_id}/type")
+def save_type(request: Request, article_id: int, body: ArticleTypeBody, user: str = User) -> ArticleDetail:
+    """Used by the next outline and draft; what is already written stays until it is regenerated."""
+    store = request.app.state.store
+    _held(request, article_id, lambda: store.update_article(
+        article_id, page_type=body.page_type, research_mode=1 if body.research_mode else 0,
+    ))
     return views.detail(store, article_id)
 
 
