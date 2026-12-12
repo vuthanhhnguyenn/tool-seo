@@ -2007,7 +2007,7 @@ function CandidatesTab({
       </section>
 
       {/* Filters & Bulk Actions */}
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+      <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Lọc trạng thái duyệt"
@@ -2124,65 +2124,82 @@ function CandidatesTab({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5">
-          {workspace.referenceOutline && (
+          <div className="flex flex-wrap items-center gap-2">
+            {workspace.referenceOutline && (
+              <button
+                type="button"
+                className={`${secondaryBtn} h-8 px-3 py-0 text-xs`}
+                onClick={onOpenOutline}
+              >
+                Xem dàn ý tham khảo (
+                {workspace.referenceOutline.outline.sections.length} mục)
+              </button>
+            )}
+            {recommendedIds.length > 0 && (
+              <button
+                type="button"
+                className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  try {
+                    await callBe(
+                      anything,
+                      `competitors/runs/${workspace.run.id}/candidates/bulk-decision`,
+                      jsonBody("POST", {
+                        ids: recommendedIds,
+                        decision: "approved",
+                      }),
+                    );
+                    onNotice(
+                      `Đã duyệt nhanh ${recommendedIds.length} từ khóa được AI đánh giá "Nên viết".`,
+                    );
+                    onUpdated();
+                  } catch (cause) {
+                    onError(errorMessage(cause));
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              >
+                Duyệt nhanh “Nên viết” ({recommendedIds.length})
+              </button>
+            )}
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">
+              Đã chọn:{" "}
+              <strong className="font-semibold text-text">
+                {selectedIds.length}
+              </strong>
+            </span>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                className="text-xs font-medium text-muted hover:text-text hover:underline"
+                onClick={() => setSelectedIds([])}
+              >
+                Bỏ chọn
+              </button>
+            )}
             <button
               type="button"
-              className={secondaryBtn}
-              onClick={onOpenOutline}
+              className={`${primaryBtn} h-8 px-3 py-0 text-xs`}
+              disabled={saving || selectedIds.length === 0}
+              onClick={() => void applyBulk("approved")}
             >
-              Xem dàn ý tham khảo (
-              {workspace.referenceOutline.outline.sections.length} mục)
+              Duyệt đã chọn
             </button>
-          )}
-          {recommendedIds.length > 0 && (
             <button
               type="button"
-              className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                try {
-                  await callBe(
-                    anything,
-                    `competitors/runs/${workspace.run.id}/candidates/bulk-decision`,
-                    jsonBody("POST", {
-                      ids: recommendedIds,
-                      decision: "approved",
-                    }),
-                  );
-                  onNotice(
-                    `Đã duyệt nhanh ${recommendedIds.length} từ khóa được AI đánh giá "Nên viết".`,
-                  );
-                  onUpdated();
-                } catch (cause) {
-                  onError(errorMessage(cause));
-                } finally {
-                  setSaving(false);
-                }
-              }}
+              className="inline-flex h-8 items-center rounded-lg border border-rose-200 bg-surface px-3 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-line disabled:text-muted disabled:opacity-50"
+              disabled={saving || selectedIds.length === 0}
+              onClick={() => void applyBulk("rejected")}
             >
-              Duyệt nhanh từ “Nên viết” ({recommendedIds.length})
+              Loại đã chọn
             </button>
-          )}
-          <span className="text-xs text-muted">
-            Đã chọn: {selectedIds.length}
-          </span>
-          <button
-            type="button"
-            className={primaryBtn}
-            disabled={saving || selectedIds.length === 0}
-            onClick={() => void applyBulk("approved")}
-          >
-            Duyệt đã chọn
-          </button>
-          <button
-            type="button"
-            className={secondaryBtn}
-            disabled={saving || selectedIds.length === 0}
-            onClick={() => void applyBulk("rejected")}
-          >
-            Loại đã chọn
-          </button>
+          </div>
         </div>
       </div>
 
