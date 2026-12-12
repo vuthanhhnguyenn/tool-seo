@@ -44,6 +44,7 @@ import { SerpDiscoveryService } from './serp-discovery.service';
 import { normalizeUrl } from '../../core/search/url';
 import { normalizeCompetitorDomain } from './domain-keywords.service';
 import { normalizeLsiKey } from './lsi-extractor';
+import { resolveRunTopicKeyword } from './run-topic';
 
 function applyEdit<T>(
   field: Editable<T>,
@@ -590,7 +591,11 @@ export class CompetitorService {
 
     return ApprovedKeywordHandoffSchema.parse({
       runId: run.id,
-      seedKeyword: run.focusKeyword,
+      seedKeyword:
+        resolveRunTopicKeyword(
+          run,
+          approved.map((c) => effective(c.keyword)),
+        ) || run.focusKeyword,
       researchMode: run.researchMode,
       generatedAt: new Date().toISOString(),
       keywords: approved.map((c) => ({

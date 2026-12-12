@@ -24,6 +24,7 @@ import {
   normalizeCandidateKey,
 } from './candidate-extractor';
 import { CompetitorRepo } from './competitor.repo';
+import { resolveRunTopicKeyword } from './run-topic';
 
 function aiField<T>(ai: T, aiReason?: string): Editable<T> {
   return {
@@ -138,7 +139,7 @@ export class CandidateService {
     if (list.length === 0) return { runId, enriched: 0 };
 
     const freeVols = await this.fetchFreeVolumesMap(
-      run.focusKeyword,
+      resolveRunTopicKeyword(run) || run.focusKeyword,
       list.map((c) => effective(c.keyword)),
     );
     let enriched = 0;

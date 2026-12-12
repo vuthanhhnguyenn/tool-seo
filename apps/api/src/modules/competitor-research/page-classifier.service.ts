@@ -124,7 +124,10 @@ export class PageClassifierService {
           tier: 'lite',
           promptFile: PROMPT_FILE,
           vars: {
-            seed: run.focusKeyword,
+            seed:
+              run.researchMode === 'domain'
+                ? (run.secondaryKeywords[0] ?? '')
+                : run.focusKeyword,
             pages: JSON.stringify(ambiguousPages),
           },
           schema: AiClassifySchema,

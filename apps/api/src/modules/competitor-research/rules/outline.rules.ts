@@ -7,12 +7,14 @@ import type { Finding, Level, Rule } from '../../../core/rules/engine/types';
 import { outlineRules as coreOutlineRules } from '../../../core/rules/outline/outline.rules';
 import type { Outline } from '../../../core/rules/outline/outline.type';
 import { deaccent } from '../../../core/rules/text/deaccent';
+import { extractDomainBrandSlugs } from '../candidate-extractor';
 
 export type ReferenceOutlineRuleInput = {
   seedKeyword: string;
   crawledPageCount: number;
   allowedCandidateIds: Set<number>;
   allowedUrls: Set<string>;
+  competitorDomains?: string[];
   options: ReferenceOutlineOption[];
 };
 
@@ -192,6 +194,48 @@ const competitorSpecificRules: Rule<ReferenceOutlineRuleInput>[] = [
             quote: title,
             message: `[${opt.angle}] Title chứa từ tuyệt đối/giật tít ("${hit}")`,
           });
+        }
+      }
+
+      // Block competitor domain or competitor brand names in Title, Meta, Slug, H1, and H2/H3
+      const domains = (i.competitorDomains ?? []).filter(Boolean);
+      if (domains.length > 0) {
+        const seedNorm = deaccent(i.seedKeyword)
+          .replace(/[^a-z0-9]+/g, ' ')
+          .trim();
+        const brandSlugs = extractDomainBrandSlugs(domains, seedNorm);
+        const cleanDomains = domains
+          .map((d) => d.toLowerCase().replace(/^www\./, '').trim())
+          .filter((d) => d.length >= 4 && !d.includes('hupuna'));
+        const textsToScan = [
+          ...opt.titleOptions,
+          opt.metaDescription ?? '',
+          opt.slug ?? '',
+          opt.suggestedH1 ?? '',
+          ...opt.sections.map((s) => s.heading),
+        ].filter(Boolean);
+        for (const text of textsToScan) {
+          const lower = text.toLowerCase();
+          const domainHit = cleanDomains.find((d) => lower.includes(d));
+          if (domainHit) {
+            out.push({
+              quote: text.slice(0, 80),
+              message: `[${opt.angle}] Không được gắn tên miền đối thủ ("${domainHit}") vào dàn ý của Hupuna`,
+            });
+            continue;
+          }
+          const tokens = deaccent(text)
+            .replace(/[^a-z0-9]+/g, ' ')
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean);
+          const slugHit = tokens.find((t) => brandSlugs.has(t));
+          if (slugHit) {
+            out.push({
+              quote: text.slice(0, 80),
+              message: `[${opt.angle}] Không được gắn tên thương hiệu đối thủ ("${slugHit}") vào dàn ý của Hupuna`,
+            });
+          }
         }
       }
     }

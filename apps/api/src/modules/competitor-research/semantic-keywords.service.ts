@@ -11,6 +11,7 @@ import { CatalogService } from '../../core/catalog/catalog.service';
 import { AiCallService } from '../../core/llm/ai-call.service';
 import { CompetitorRepo } from './competitor.repo';
 import { extractLsiFromPages, normalizeLsiKey } from './lsi-extractor';
+import { resolveRunTopicKeyword } from './run-topic';
 
 const PROMPT_FILE = 'competitor-research/semantic-keywords.md';
 
@@ -74,8 +75,9 @@ export class SemanticKeywordsService {
       headingsByPage.set(s.pageId, list);
     }
 
+    const topicSeed = resolveRunTopicKeyword(run);
     const lsiItems = extractLsiFromPages(
-      run.focusKeyword,
+      topicSeed,
       pages
         .filter((p) => !p.crawlError)
         .map((p) => ({
@@ -148,12 +150,13 @@ export class SemanticKeywordsService {
         .map((p) => p.name),
     });
 
+    const topicSeed = resolveRunTopicKeyword(run);
     const aiOut = await this.ai.call({
       task: 'competitor_semantic_keywords',
       tier: 'plan',
       promptFile: PROMPT_FILE,
       vars: {
-        seed: run.focusKeyword,
+        seed: topicSeed || run.focusKeyword,
         catalog: catalogContext,
         lsiTerms: JSON.stringify(lsiItems.map((i) => i.term)),
         topics: JSON.stringify(topics),
@@ -171,7 +174,7 @@ export class SemanticKeywordsService {
     const keptLsi = lsiItems.filter((i) => !dropped.has(i.normalizedKey));
     const totalPages = lsiItems[0]?.totalPages ?? 0;
     const seen = new Set<string>([
-      normalizeLsiKey(run.focusKeyword),
+      normalizeLsiKey(topicSeed || run.focusKeyword),
       ...lsiItems.map((i) => i.normalizedKey),
       ...manualItems.map((i) => i.normalizedKey),
     ]);

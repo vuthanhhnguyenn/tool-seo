@@ -34,6 +34,7 @@ import {
   type ReferenceOutlineRuleInput,
 } from './rules/outline.rules';
 import { competitorPreflightRules } from './rules/preflight.rules';
+import { resolveRunTopicKeyword } from './run-topic';
 
 const PROMPT_FILE = 'competitor-research/reference-outline.md';
 const EDIT_PROMPT_FILE = 'competitor-research/edit-outline-item.md';
@@ -200,6 +201,15 @@ export class ReferenceOutlineService {
       .slice(0, 20)
       .map((i) => ({ term: i.term, kind: i.kind, category: i.category }));
 
+    const seedKeyword = resolveRunTopicKeyword(
+      run,
+      candidatePayload.map((c) => c.keyword),
+    );
+    const competitorDomains = [
+      ...(run.researchMode === 'domain' ? [run.focusKeyword] : []),
+      ...pages.map((p) => p.domain),
+    ];
+
     const askOutline = async (
       errors: string,
     ): Promise<ReferenceOutlineRuleInput> => {
@@ -208,7 +218,7 @@ export class ReferenceOutlineService {
         tier: 'lite',
         promptFile: PROMPT_FILE,
         vars: {
-          seed: run.focusKeyword,
+          seed: seedKeyword,
           catalog: catalogContext,
           candidates: JSON.stringify(candidatePayload),
           competitorTopics: JSON.stringify({
@@ -219,7 +229,7 @@ export class ReferenceOutlineService {
         },
         schema: LlmOutlineSchema,
         temperature: 0.25,
-        maxOutputTokens: 3500,
+        maxOutputTokens: 4500,
       });
 
       const options = raw.options.map((opt, optIdx) => ({
@@ -245,10 +255,11 @@ export class ReferenceOutlineService {
       }));
 
       return {
-        seedKeyword: run.focusKeyword,
+        seedKeyword,
         crawledPageCount,
         allowedCandidateIds,
         allowedUrls,
+        competitorDomains,
         options,
       };
     };
@@ -326,7 +337,8 @@ export class ReferenceOutlineService {
     seedKeyword: string,
     options: ReferenceOutlineOption[],
   ) {
-    const [pages, allCandidates, domainKeywords] = await Promise.all([
+    const [run, pages, allCandidates, domainKeywords] = await Promise.all([
+      this.repo.run(runId),
       this.repo.pages(runId),
       this.repo.candidates(runId),
       this.repo.domainKeywords(runId),
@@ -342,6 +354,10 @@ export class ReferenceOutlineService {
         c.evidence.map((e) => e.url).filter((u): u is string => Boolean(u)),
       ),
     ]);
+    const competitorDomains = [
+      ...(run?.researchMode === 'domain' ? [run.focusKeyword] : []),
+      ...pages.map((p) => p.domain),
+    ];
 
     return {
       allowedCandidateIds,
@@ -353,6 +369,7 @@ export class ReferenceOutlineService {
           crawledPageCount,
           allowedCandidateIds,
           allowedUrls,
+          competitorDomains,
           options,
         },
         loadRuleConfig(),
@@ -392,9 +409,13 @@ export class ReferenceOutlineService {
       i === idx ? updatedOption : o,
     );
 
+    const seedKeyword = resolveRunTopicKeyword(
+      run,
+      (await this.repo.candidates(runId)).map((c) => effective(c.keyword)),
+    );
     const { report } = await this.evaluateOptions(
       runId,
-      run.focusKeyword,
+      seedKeyword,
       nextOptions,
     );
     const primary = nextOptions[0];
@@ -490,12 +511,17 @@ export class ReferenceOutlineService {
       })),
     };
 
+    const seedKeyword = resolveRunTopicKeyword(
+      run,
+      (await this.repo.candidates(runId)).map((c) => effective(c.keyword)),
+    );
+
     const aiOut = await this.ai.call({
       task: 'competitor_reference_outline_edit',
       tier: 'lite',
       promptFile: EDIT_PROMPT_FILE,
       vars: {
-        seed: run.focusKeyword,
+        seed: seedKeyword,
         contentType: option.contentType,
         target: input.target,
         catalog: catalogContext,
@@ -509,7 +535,7 @@ export class ReferenceOutlineService {
 
     const { allowedCandidateIds, allowedUrls } = await this.evaluateOptions(
       runId,
-      run.focusKeyword,
+      seedKeyword,
       currentOptions,
     );
 
@@ -552,7 +578,7 @@ export class ReferenceOutlineService {
       proposedOption = { ...option, sections: nextSections };
     }
 
-    const { report } = await this.evaluateOptions(runId, run.focusKeyword, [
+    const { report } = await this.evaluateOptions(runId, seedKeyword, [
       proposedOption,
     ]);
 

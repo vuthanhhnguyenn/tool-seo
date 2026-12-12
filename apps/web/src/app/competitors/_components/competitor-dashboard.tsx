@@ -971,7 +971,12 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         <SendToWritingModal
           open={sendWritingCtx !== null}
           onClose={() => setSendWritingCtx(null)}
-          focusKeyword={wsData.run.focusKeyword}
+          focusKeyword={
+            wsData.run.researchMode === "domain"
+              ? wsData.run.secondaryKeywords[0] ||
+                (approvedItems[0] ? effective(approvedItems[0].keyword) : "")
+              : wsData.run.focusKeyword
+          }
           approvedKeywords={approvedItems}
           activeOption={sendWritingCtx?.option ?? null}
           selectedTitle={sendWritingCtx?.title ?? null}

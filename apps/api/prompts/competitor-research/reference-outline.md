@@ -29,6 +29,41 @@ Yêu cầu bắt buộc cho mỗi phương án trong `options` (2 đến 3 phư�
   - `candidateIds`: chỉ dùng `candidateId` có trong danh sách đầu vào. KHÔNG bịa ID.
   - `evidenceUrls`: chỉ dùng URL có trong dữ liệu đối thủ. KHÔNG bịa URL.
 - KHÔNG bịa giá, thông số sản phẩm, cam kết giao hàng, bảo hành, chứng nhận, search volume, traffic hay thứ hạng.
+- TUYỆT ĐỐI KHÔNG gắn tên miền hay tên thương hiệu đối thủ (ví dụ `dizota.vn`, `vietbox.vn`, `cartongiare.com`…) vào Title SEO, Slug, Meta description, H1 hay bất kỳ mục H2/H3 nào — bài viết là cho website của Hupuna.
+
+Định dạng JSON đầu ra BẮT BUỘC (dùng ĐÚNG tên từng khóa; trong `sections` dùng `"tag": "h2" | "h3"`, KHÔNG dùng `"level"`, và BẮT BUỘC có đủ `"id"`, `"tag"`, `"heading"`, `"group"`, `"reason"`, `"candidateIds"`, `"evidenceUrls"`):
+```json
+{
+  "options": [
+    {
+      "id": "opt-1",
+      "contentType": "category_page",
+      "angle": "Trang danh mục bán hàng",
+      "targetAudience": "Chủ shop và doanh nghiệp B2B",
+      "summary": "1-2 câu mô tả mục tiêu trang",
+      "titleOptions": [
+        "Title phương án 1 dài 50-60 ký tự mở đầu từ khóa gốc",
+        "Title phương án 2 dài 50-60 ký tự mở đầu từ khóa gốc",
+        "Title phương án 3 dài 50-60 ký tự mở đầu từ khóa gốc"
+      ],
+      "metaDescription": "Mô tả 120-160 ký tự chứa từ khóa gốc",
+      "slug": "tu-khoa-goc-khong-dau",
+      "suggestedH1": "Tiêu đề H1 hiển thị trên trang",
+      "sections": [
+        {
+          "id": "s1",
+          "tag": "h2",
+          "heading": "Tiêu đề mục H2 viết hoa kiểu câu",
+          "group": "mandatory",
+          "reason": "1 câu ngắn giải thích mục tiêu mục này",
+          "candidateIds": [1],
+          "evidenceUrls": ["https://..."]
+        }
+      ]
+    }
+  ]
+}
+```
 
 Từ khóa gốc:
 {{seed}}
