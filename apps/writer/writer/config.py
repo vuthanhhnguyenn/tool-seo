@@ -38,3 +38,5 @@ class Settings(BaseSettings):
     database_path: str = "./data/writer.db"
     # Cleaned product documents, one markdown file each (see writer/knowledge.py).
     knowledge_dir: str = "./data/knowledge"
+    research_max_tokens: int = 16000
+    research_timeout: float = 200

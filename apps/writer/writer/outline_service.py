@@ -14,6 +14,7 @@ from writer.models import Outline, OutlineDoc, OutlineSection
 from writer.prompts import load_prompt
 from writer.sse import event
 from writer.store import Store
+from writer.research_service import ResearchError, ResearchService
 from writer.style import shape_findings, style_of
 
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
@@ -73,9 +74,10 @@ def fill_semantic(brief: dict, answer: Outline) -> None:
 
 
 class OutlineService:
-    def __init__(self, store: Store, be: BeClient, llm: Llm, knowledge_dir: str = "./data/knowledge"):
+    def __init__(self, store: Store, be: BeClient, llm: Llm, knowledge_dir: str = "./data/knowledge", settings=None):
         self.store, self.be, self.llm = store, be, llm
         self.knowledge_dir = knowledge_dir
+        self._settings = settings
 
     def _locked(self, article: dict) -> list[str]:
         version = views.version_of(self.store, article["outline_version_id"])
@@ -89,7 +91,7 @@ class OutlineService:
         brief, catalog, catalog_text = build_brief(self.store, self.be, article, locked, self.knowledge_dir)
         if keywords is not None:
             brief["keywordSet"] = keywords
-        facts = render_facts(article, self.be.company())
+        facts = "" if article.get("page_type") == "research" else render_facts(article, self.be.company())
         # render_reference đã tự khử thẻ trong dữ liệu; bọc bằng tagged() sẽ làm hỏng thẻ <san_pham>.
         cached = [f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>", tagged("thong_tin_hupuna", facts)]
         return brief, facts, catalog_text, cached
@@ -130,8 +132,9 @@ class OutlineService:
         return "\n".join(lines)
 
     def _check(self, article: dict, doc: dict, facts: str, catalog_text: str, judge: bool = False) -> dict:
+        brief_for_api = doc["brief"] | ({"pageType": "blog"} if article.get("page_type") == "research" else {})
         report = self.be.check_outline({
-            "outline": doc["outline"], "brief": doc["brief"], "facts": facts,
+            "outline": doc["outline"], "brief": brief_for_api, "facts": facts,
             "catalogText": catalog_text, "useJudge": judge,
         })
         # The shape the user chose is checked here: the core rules know nothing about it.
@@ -153,6 +156,11 @@ class OutlineService:
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         try:
             article = views.require_article(self.store, article_id)
+            if article.get("page_type") == "research" and not article.get("research"):
+                yield event("status", {"message": "Đang tìm tài liệu trên web…"})
+                data = ResearchService(self.store, self._settings).run(article)
+                self.store.update_article(article_id, research=data)
+                article = views.require_article(self.store, article_id)
             yield event("status", {"message": "Đang dựng brief"})
             previous = views.version_of(self.store, article["outline_version_id"])
             # Người đã lưu dàn ý thì bộ từ khóa trên thẻ là của họ; bản AI chưa ai đụng thì dựng lại.
@@ -181,7 +189,7 @@ class OutlineService:
             self._save(article, doc, report, "ai", "AI lập dàn ý", user)
             self.store.update_article(article_id, status="outline_review")
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
-        except (LlmError, BeError, ApiError) as error:
+        except (LlmError, BeError, ApiError, ResearchError) as error:
             yield event("error", {"message": str(error)})
 
     def fix(self, article_id: int, user: str) -> Iterator[str]:

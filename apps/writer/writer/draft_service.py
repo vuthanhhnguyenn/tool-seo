@@ -161,6 +161,7 @@ class DraftService:
             "longTail": [k["keyword"] for k in keywords.get("longTail", [])],
             "links": draft_doc.get("links", []),
             "useJudge": judge, "forceJudge": judge,
+            "pageType": "blog" if article.get("page_type") == "research" else article.get("page_type"),
         })
 
     def _request(self, doc: dict, index: int) -> tuple[str, int]:

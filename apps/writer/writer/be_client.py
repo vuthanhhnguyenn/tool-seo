@@ -41,6 +41,8 @@ class BeClient:
         self.headers = {"x-api-key": api_key}
         self.auth_secret = auth_secret
         self.http = http or httpx.Client(timeout=TIMEOUT)
+        self._products_cache: list[dict] | None = None
+        self._products_cached_at = 0.0
 
     def _call(self, method: str, path: str, **kwargs):
         try:
@@ -60,6 +62,18 @@ class BeClient:
 
     def site_posts(self, q: str) -> list[dict]:
         return self._call("GET", "/catalog/posts", params={"q": q})
+
+    def products(self) -> list[dict]:
+        """Return the catalog products, cached briefly to avoid a request per article."""
+        now = time.monotonic()
+        if self._products_cache is not None and now - self._products_cached_at < 600:
+            return self._products_cache
+        products = self._call("GET", "/catalog/products")
+        if not isinstance(products, list):
+            raise BeError("Dữ liệu sản phẩm không hợp lệ")
+        self._products_cache = products
+        self._products_cached_at = now
+        return products
 
     def link_targets(self, terms: list[str]) -> list[dict]:
         return self._call("GET", "/catalog/link-targets", params=[("q", t) for t in terms if t.strip()])

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS articles (
   page_type TEXT NOT NULL DEFAULT 'blog',
   notes TEXT NOT NULL DEFAULT '',
   facts TEXT NOT NULL DEFAULT '',
+  research_json TEXT,
   competitor_run_id INTEGER,
   status TEXT NOT NULL DEFAULT 'new',
   outline_version_id INTEGER,
@@ -58,7 +59,7 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 """
 
 # Python name -> column name for the JSON columns.
-JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json", "intents": "intents_json"}
+JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json", "intents": "intents_json", "research": "research_json"}
 PLAIN_COLUMNS = {
     "focus_keyword", "group_id", "intent", "intent_layout", "page_type", "notes", "status",
     "outline_version_id", "draft_version_id", "approved_version_id",
@@ -85,7 +86,8 @@ def _columns(fields: dict) -> dict:
 def _article(row: sqlite3.Row) -> dict:
     data = dict(row)
     for name, column in JSON_COLUMNS.items():
-        data[name] = json.loads(data.pop(column))
+        raw = data.pop(column)
+        data[name] = json.loads(raw) if raw is not None else None
     # An article made before several intents existed has an empty list: its one intent.
     if not data["intents"]:
         data["intents"] = [data["intent"]]
@@ -109,6 +111,8 @@ class Store:
             # Databases made before the writing architecture v2 columns existed.
             if "facts" not in articles:
                 db.execute("ALTER TABLE articles ADD COLUMN facts TEXT NOT NULL DEFAULT ''")
+            if "research_json" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN research_json TEXT")
             if "competitor_run_id" not in articles:
                 db.execute("ALTER TABLE articles ADD COLUMN competitor_run_id INTEGER")
             # Databases made before an article could have several intents.

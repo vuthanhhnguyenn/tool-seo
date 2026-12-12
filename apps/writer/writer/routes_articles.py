@@ -35,7 +35,7 @@ def _lines(values: list[str]) -> list[str]:
 
 def _outlines(request: Request) -> OutlineService:
     s = request.app.state
-    return OutlineService(s.store, s.be, s.llm, s.settings.knowledge_dir)
+    return OutlineService(s.store, s.be, s.llm, s.settings.knowledge_dir, s.settings)
 
 
 def _held(request: Request, article_id: int, job):
@@ -125,6 +125,19 @@ def generate_outline(request: Request, article_id: int, user: str = User):
     store = request.app.state.store
     views.require_article(store, article_id)
     return locked_sse(store, article_id, lambda: _outlines(request).generate(article_id, user))
+
+@router.post("/{article_id}/research")
+def research(request: Request, article_id: int, user: str = User):
+    def job():
+        article = views.require_article(request.app.state.store, article_id)
+        from writer.research_service import ResearchService
+        try:
+            data = ResearchService(request.app.state.store, request.app.state.settings).run(article)
+        except Exception as error:
+            raise ApiError(502, "RESEARCH_ERROR", str(error)) from None
+        request.app.state.store.update_article(article_id, research=data)
+        return views.detail(request.app.state.store, article_id)
+    return _held(request, article_id, job)
 
 
 @router.put("/{article_id}/outline")

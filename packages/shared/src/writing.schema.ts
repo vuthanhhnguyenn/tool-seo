@@ -11,7 +11,7 @@ import {
   RuleReportSchema,
 } from "./rules.schema";
 
-export const PageTypeSchema = z.enum(["blog", "product"]);
+export const PageTypeSchema = z.enum(["blog", "product", "research"]);
 export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "draft", "approved"]);
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 
@@ -119,6 +119,12 @@ const ArticleDetailObject = z.object({
   intents: IntentListSchema.optional(),
   intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema,
+  research: z.object({
+    summary: z.string(),
+    facts: z.array(z.object({ text: z.string(), sourceUrl: z.string().url() })),
+    sources: z.array(z.object({ title: z.string(), url: z.string().url() })),
+    searchedAt: z.string(),
+  }).nullable().optional(),
   notes: z.string(),
   facts: z.string().max(2000),
   competitorRunId: z.number().int().nullable(),

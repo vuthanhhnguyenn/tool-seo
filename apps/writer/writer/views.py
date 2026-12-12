@@ -29,6 +29,7 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
         "intents": a["intents"],
         "intentLayout": a["intent_layout"],
         "pageType": a["page_type"],
+        "research": a.get("research"),
         "notes": a["notes"],
         "facts": a["facts"],
         "competitorRunId": a["competitor_run_id"],

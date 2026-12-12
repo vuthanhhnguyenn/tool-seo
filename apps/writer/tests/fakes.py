@@ -30,6 +30,8 @@ class FakeBe:
         self.competitor_calls = []
         self.suggestions = []
         self.suggest_calls = []
+        self.products_data = []
+        self.products_error = None
 
     def company(self):
         return {"brand": "Hupuna", "contact": ""}
@@ -56,6 +58,11 @@ class FakeBe:
         if isinstance(self.posts, Exception):
             raise self.posts
         return self.posts
+
+    def products(self):
+        if self.products_error:
+            raise self.products_error
+        return self.products_data
 
     def link_targets(self, terms):
         self.link_calls.append(list(terms))

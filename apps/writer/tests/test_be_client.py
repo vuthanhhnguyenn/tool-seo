@@ -124,3 +124,13 @@ def test_link_targets_sends_one_q_per_term_and_skips_blank_ones():
 
     got = client(handler).link_targets(["hộp carton", " ", "băng keo"])
     assert seen["q"] == ["hộp carton", "băng keo"] and got[0]["id"] == "post:0"
+
+
+def test_products_are_fetched_and_cached():
+    calls = []
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json=[{"name": "Khay xốp"}])
+    be = client(handler)
+    assert be.products() == be.products()
+    assert calls == ["/catalog/products"]
