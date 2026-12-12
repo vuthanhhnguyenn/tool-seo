@@ -1,29 +1,17 @@
 "use client";
 
-import { ArticleDetailSchema, ArticleSummarySchema, type ArticleStatus } from "@seo/shared";
+import { ArticleStatusSchema } from "@seo/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, useLoad } from "@/lib/use-load";
 import { button, Card, field, Problem } from "../../_components/ui";
 
-const ArticleListSchema = ArticleSummarySchema.array();
+import { StatusBadge } from "../../_components/status";
+import { statusInfo } from "../../_utils/status.util";
+import { ArticleDetailSchema, WritingSummarySchema } from "../_utils/article-contract";
 
-export const STATUS_LABEL: Record<ArticleStatus, string> = {
-  new: "Mới tạo",
-  outline_review: "Duyệt dàn ý",
-  writing: "Đang viết",
-  draft: "Bản nháp",
-  approved: "Đã duyệt",
-};
-
-export const STATUS_TONE: Record<ArticleStatus, string> = {
-  new: "",
-  outline_review: "badge-blue",
-  writing: "badge-orange",
-  draft: "badge-blue",
-  approved: "badge-accent",
-};
+const ArticleListSchema = WritingSummarySchema.array();
 
 export function ArticleList() {
   const [query, setQuery] = useState("");
@@ -89,9 +77,9 @@ export function ArticleList() {
           className={`${field} field-auto`}
         >
           <option value="">Tất cả trạng thái</option>
-          {(Object.keys(STATUS_LABEL) as ArticleStatus[]).map((key) => (
+          {ArticleStatusSchema.options.map((key) => (
             <option key={key} value={key}>
-              {STATUS_LABEL[key]}
+              {statusInfo("article", key).label}
             </option>
           ))}
         </select>
@@ -126,7 +114,7 @@ export function ArticleList() {
                   <td className="font-medium">{item.focusKeyword}</td>
                   <td>{item.title ?? <span className="text-muted">Chưa có tiêu đề</span>}</td>
                   <td>
-                    <span className={`badge ${STATUS_TONE[item.status]}`}>{STATUS_LABEL[item.status]}</span>
+                    <StatusBadge {...statusInfo("article", item.status)} />
                   </td>
                   <td className="whitespace-nowrap text-xs text-muted">
                     {new Date(item.updatedAt).toLocaleString("vi-VN")}

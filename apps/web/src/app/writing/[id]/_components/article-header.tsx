@@ -4,7 +4,8 @@ import type { ArticleDetail } from "@seo/shared";
 import Link from "next/link";
 import { button } from "../../../_components/ui";
 import { INTENT_SHORT } from "../../../research/_components/labels";
-import { STATUS_LABEL } from "../../_components/article-list";
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
 import { openBlocking } from "../_utils/draft-stream";
 import { articleSteps, draftStats, WRITING_STEPS, type Tab, type WriteProgress } from "../_utils/steps";
 
@@ -44,8 +45,8 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
               {detail.focusKeyword}
             </span>
           </p>
-          <p role="status" className="truncate text-sm text-muted" title={`${STATUS_LABEL[detail.status]}${stats ? ` · ${stats.words} từ · ${stats.sections} mục · ${stats.faq} FAQ` : ""}`}>
-            {STATUS_LABEL[detail.status]}
+          <p role="status" className="truncate text-sm text-muted" title={stats ? `${stats.words} từ · ${stats.sections} mục · ${stats.faq} FAQ` : undefined}>
+            <StatusBadge {...statusInfo("article", detail.status)} />
             {stats && ` · ${stats.words.toLocaleString("vi-VN")} từ · ${stats.sections} mục · ${stats.faq} FAQ`}
             {detail.intents.length > 1 && ` · ${detail.intents.map((i) => INTENT_SHORT[i]).join(" + ")} (${detail.intentLayout === "mixed" ? "trộn đều" : "chia khối"})`}
           </p>
@@ -90,7 +91,7 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
           <p className="flex justify-between gap-3 text-sm">
             <span>
               <span className="spinner" aria-hidden="true" />
-              {progress.label}
+              <StatusBadge tone="wait" running label={progress.label} />
             </span>
             <span className="font-semibold tabular-nums">{progress.percent}%</span>
           </p>
@@ -113,7 +114,7 @@ function draftNeedsAttention(detail: ArticleDetail, blockers: number, openStep: 
   if (!detail.draft || detail.approvedVersionId !== null || blockers === 0) return null;
   return (
     <p className="flex flex-wrap items-center gap-3 text-sm">
-      <span className="badge badge-danger">{blockers} lỗi chặn cần xử lý</span>
+      <StatusBadge tone="error" label={`${blockers} lỗi chặn cần xử lý`} />
       <button type="button" className="link" onClick={() => openStep(2)}>
         Xem ngay
       </button>

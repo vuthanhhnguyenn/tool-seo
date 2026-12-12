@@ -1,21 +1,13 @@
+import { statusInfo } from "../../_utils/status.util";
 import type { DropReason, Intent, KeywordSource, KeywordStatus, RunStatus } from "@seo/shared";
 
-export const RUN_STATUS: Record<RunStatus, string> = {
-  collecting: "Đang thu thập",
-  filtering: "Đang lọc",
-  awaiting_budget: "Chờ gom cụm",
-  searching: "Đang tra",
-  clustering: "Đang phân cụm",
-  done: "Xong",
-  failed: "Lỗi",
-};
 export const BUSY: RunStatus[] = ["collecting", "filtering", "searching", "clustering"];
 
 export const KEYWORD_STATUS: Record<KeywordStatus, string> = {
-  new: "Mới",
-  keep: "Giữ",
-  drop: "Loại",
-  review: "Cần xem",
+  new: statusInfo("keyword", "new").label,
+  keep: statusInfo("keyword", "keep").label,
+  drop: statusInfo("keyword", "drop").label,
+  review: statusInfo("keyword", "review").label,
 };
 export const SOURCE: Record<KeywordSource, string> = {
   seed: "Từ gốc",

@@ -1,4 +1,4 @@
-"use client"; // sync button, company form and product list
+"use client";
 
 import {
   CompanyInfoSchema,
@@ -6,100 +6,311 @@ import {
   JobStatusSchema,
   ProductGroupSchema,
   ProductSchema,
+  SimilarTitleSchema,
   SyncResultSchema,
   type CompanyInfo,
+  type JobStatus,
+  type ProductDto,
+  type ProductGroupDto,
 } from "@seo/shared";
 import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
-import { Card, field, Problem, primary } from "../../_components/ui";
+import { StatusBadge } from "../../_components/status";
+import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
+import { statusInfo } from "../../_utils/status.util";
 
 const Groups = ProductGroupSchema.array();
-const Products = ProductSchema.array();
+// The catalog endpoint includes syncedAt; the shared product DTO currently strips it.
+const Products = ProductSchema.extend({ syncedAt: ProductSchema.shape.url.optional() }).array();
+const Posts = SimilarTitleSchema.array();
 const WAIT_MS = 2000;
+const EMPTY = "Chưa có dữ liệu. Bấm Đồng bộ website.";
+const relativeTime = new Intl.RelativeTimeFormat("vi", { numeric: "auto" });
+
+function Loading() {
+  return (
+    <div role="status" aria-label="Đang tải" className="grid gap-2">
+      <Spinner label="Đang tải" />
+      <div className="skeleton h-4 w-2/3" />
+      <div className="skeleton h-4 w-3/4" />
+      <div className="skeleton h-4 w-1/2" />
+    </div>
+  );
+}
+
+function CatalogState<T>({ load, children }: { load: ReturnType<typeof useLoad<T[]>>; children: (data: T[]) => React.ReactNode }) {
+  if (load.error) return <Problem message={load.error} retry={load.reload} />;
+  if (!load.data) return <Loading />;
+  if (!load.data.length) return <p className="text-muted">{EMPTY}</p>;
+  return children(load.data);
+}
 
 export function DataPanels() {
   const groups = useLoad(Groups, "catalog/groups");
+  const products = useLoad(Products, "catalog/products");
   const [groupId, setGroupId] = useState<number | null>(null);
+  const [postCount, setPostCount] = useState<number | null>(null);
+  const [postVersion, setPostVersion] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const lastSync = products.data?.reduce((latest, product) => {
+    const stamp = Date.parse(product.syncedAt ?? "");
+    return Number.isFinite(stamp) ? Math.max(latest, stamp) : latest;
+  }, 0);
+  const minutes = lastSync ? Math.floor(Math.max(0, now - lastSync) / 60_000) : null;
+
   return (
     <>
-      <SyncPanel done={groups.reload} />
-      <CompanyForm />
-      <Card title="Sản phẩm">
-        {groups.error && <Problem message={groups.error} retry={groups.reload} />}
-        {!groups.data && !groups.error && (
-          <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-            <div className="skeleton h-4 w-48" />
-            <div className="skeleton h-4 w-72" />
-            <div className="skeleton h-4 w-60" />
-          </div>
-        )}
-        {groups.data?.length === 0 && <p>Chưa có dữ liệu. Bấm Đồng bộ website.</p>}
-        {groups.data && groups.data.length > 0 && (
-          <select
-            aria-label="Nhóm sản phẩm"
-            className={field}
-            value={groupId ?? ""}
-            onChange={(e) => setGroupId(e.target.value ? Number(e.target.value) : null)}
-          >
-            <option value="">Chọn nhóm sản phẩm</option>
-            {groups.data.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name} ({g.count})
-              </option>
-            ))}
-          </select>
-        )}
-        {groupId !== null && <ProductList groupId={groupId} />}
+      <Card title="Website công ty">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Metric label="Nhóm sản phẩm" value={groups.data?.length} loading={!groups.data && !groups.error} />
+          <Metric label="Sản phẩm" value={products.data?.length} loading={!products.data && !products.error} />
+          <Metric label="Bài và trang" value={postCount ?? "Cần đồng bộ"} />
+          <Metric label="Đồng bộ gần nhất" value={minutes === null ? undefined : minutes === 0 ? "Vừa xong" : relativeTime.format(-minutes, "minute")} loading={!products.data && !products.error} />
+        </dl>
+        <SyncPanel done={(count) => {
+          setPostCount(count);
+          setNow(Date.now());
+          groups.reload();
+          products.reload();
+          setPostVersion((current) => current + 1);
+        }} />
       </Card>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Card title="Nhóm sản phẩm">
+          <CatalogState load={groups}>
+            {(list) => <GroupTree groups={list} selected={groupId} select={setGroupId} />}
+          </CatalogState>
+        </Card>
+        <Card title="Sản phẩm">
+          <CatalogState load={products}>
+            {(list) => <ProductTable products={list} groups={groups.data ?? []} groupId={groupId} />}
+          </CatalogState>
+        </Card>
+      </div>
+
+      <PostsPanel postCount={postCount} version={postVersion} />
+      <CompanyForm />
     </>
   );
 }
 
-function SyncPanel({ done }: { done: () => void }) {
-  const [state, setState] = useState<{ busy?: boolean; message?: string; error?: string }>({});
+function Metric({ label, value, loading }: { label: string; value?: number | string; loading?: boolean }) {
+  return (
+    <div className="rounded-lg border bg-raised p-3">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="font-semibold text-navy">
+        {loading ? <Spinner label="Đang tải" /> : typeof value === "number" ? value.toLocaleString("vi-VN") : value ?? "Chưa có dữ liệu"}
+      </dd>
+    </div>
+  );
+}
+
+function SyncPanel({ done }: { done: (posts: number) => void }) {
+  const [state, setState] = useState<JobStatus["state"] | "idle">("idle");
+  const [progress, setProgress] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   useEffect(() => {
-    alive.current = true; // StrictMode mounts twice; the cleanup below must not stick
-    return () => {
-      alive.current = false;
-    };
+    alive.current = true;
+    return () => { alive.current = false; };
   }, []);
 
   async function sync() {
-    setState({ busy: true, message: "Đang đồng bộ..." });
+    setBusy(true);
+    setError(null);
+    setProgress(0);
+    setState("waiting");
     try {
       const { jobId } = await callBe(CreateJobResponseSchema, "catalog/sync", { method: "POST" });
       for (let i = 0; i < 150; i++) {
-        await new Promise((r) => setTimeout(r, WAIT_MS));
+        await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
         if (!alive.current) return;
         const job = await callBe(JobStatusSchema, `jobs/${jobId}`);
         if (!alive.current) return;
         if (job.state === "failed") throw new Error(job.error ?? "Đồng bộ lỗi");
+        setState(job.state);
+        setProgress(job.progress);
         if (job.state === "completed") {
-          const r = SyncResultSchema.parse(job.result);
-          setState({ message: `Xong: ${r.products} sản phẩm, ${r.groups} nhóm, ${r.posts} bài và trang` });
-          done();
+          setProgress(100);
+          done(SyncResultSchema.parse(job.result).posts);
           return;
         }
-        setState({ busy: true, message: `Đang đồng bộ ${job.progress}%` });
       }
-      throw new Error("Đồng bộ chạy quá 5 phút, hãy kiểm tra lại job ở backend rồi thử lại.");
+      throw new Error("Đồng bộ chạy quá 5 phút. Hãy thử lại.");
     } catch (cause) {
-      setState({ error: errorMessage(cause) });
+      if (alive.current) {
+        setState("failed");
+        setError(errorMessage(cause));
+      }
+    } finally {
+      if (alive.current) setBusy(false);
     }
   }
 
   return (
-    <Card title="Website công ty">
-      <p className="text-sm">Đồng bộ lại khi website đổi. Không tốn điểm.</p>
-      <button type="button" className={`${primary} self-start`} onClick={sync} disabled={state.busy}>
-        {state.busy && <span className="spinner" aria-hidden="true" />}
-        {state.busy ? "Đang đồng bộ..." : "Đồng bộ website"}
-      </button>
-      {state.message && <p className="text-sm">{state.message}</p>}
-      {state.error && <Problem message={state.error} />}
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={primary} onClick={sync} disabled={busy}>
+          {busy && <Spinner />}
+          Đồng bộ website
+        </button>
+        <StatusBadge {...statusInfo("sync", state)} />
+      </div>
+      {(busy || state === "completed") && (
+        <div className="flex items-center gap-2">
+          <progress className="w-full" aria-label="Tiến độ đồng bộ" value={progress} max={100} />
+          <span className="text-xs tabular-nums">{progress}%</span>
+        </div>
+      )}
+      {error && <Problem message={error} retry={sync} />}
+    </div>
+  );
+}
+
+function GroupTree({ groups, selected, select }: { groups: ProductGroupDto[]; selected: number | null; select: (id: number | null) => void }) {
+  const ids = new Set(groups.map((group) => group.id));
+  function branch(items: ProductGroupDto[]): React.ReactNode {
+    return (
+      <ul className="grid gap-1 pl-2">
+        {items.map((group) => {
+          const children = groups.filter((item) => item.parentId === group.id && item.id !== group.id);
+          return (
+            <li key={group.id}>
+              <button type="button" aria-pressed={selected === group.id} className="w-full rounded-lg p-2 text-left hover:bg-raised aria-pressed:bg-blue-100" onClick={() => select(group.id)}>
+                {group.name} <span className="text-xs text-muted">({group.count})</span>
+              </button>
+              {children.length > 0 && branch(children)}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="max-h-96 overflow-auto">
+      <button type="button" aria-pressed={selected === null} className="w-full rounded-lg p-2 text-left font-semibold hover:bg-raised aria-pressed:bg-blue-100" onClick={() => select(null)}>Tất cả nhóm</button>
+      {branch(groups.filter((group) => !group.parentId || group.parentId === group.id || !ids.has(group.parentId)))}
+    </div>
+  );
+}
+
+function ProductTable({ products, groups, groupId }: { products: ProductDto[]; groups: ProductGroupDto[]; groupId: number | null }) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<ProductDto | null>(null);
+  const names = new Map(groups.map((group) => [group.id, group.name]));
+  const selectedGroups = new Set<number>();
+  const pending = groupId === null ? [] : [groupId];
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (selectedGroups.has(id)) continue;
+    selectedGroups.add(id);
+    pending.push(...groups.filter((group) => group.parentId === id).map((group) => group.id));
+  }
+  const term = query.trim().toLocaleLowerCase("vi");
+  const matches = products.filter((product) =>
+    (groupId === null || product.groupIds.some((id) => selectedGroups.has(id))) &&
+    product.name.toLocaleLowerCase("vi").includes(term),
+  );
+
+  return (
+    <>
+      <input type="search" aria-label="Tìm sản phẩm" placeholder="Tìm sản phẩm" className={field} value={query} onChange={(event) => setQuery(event.target.value)} />
+      {matches.length === 0 ? <p className="text-muted">{term ? "Không tìm thấy sản phẩm phù hợp." : "Nhóm này chưa có sản phẩm. Bấm Đồng bộ website để cập nhật."}</p> : (
+        <div className="max-h-96 overflow-auto">
+          <table className="table">
+            <thead><tr><th>Sản phẩm</th><th>Nhóm</th><th>Thuộc tính</th></tr></thead>
+            <tbody>
+              {matches.map((product) => (
+                <tr key={product.id} className="cursor-pointer hover:bg-raised" onClick={() => setSelected(product)}>
+                  <td>
+                    <a href={product.url} target="_blank" rel="noreferrer" className="link" onClick={(event) => event.stopPropagation()}>{product.name}</a>
+                    <button type="button" className="link block text-xs" aria-label={`Xem chi tiết ${product.name}`} onClick={(event) => { event.stopPropagation(); setSelected(product); }}>Xem chi tiết</button>
+                  </td>
+                  <td>{product.groupIds.map((id) => names.get(id)).filter(Boolean).join(", ") || "—"}</td>
+                  <td>{product.attributes.length}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {selected && <ProductDrawer product={selected} close={() => setSelected(null)} />}
+    </>
+  );
+}
+
+function ProductDrawer({ product, close }: { product: ProductDto; close: () => void }) {
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => { drawer.current?.showModal(); }, []);
+  return (
+    <dialog ref={drawer} aria-labelledby="product-name" className="catalog-drawer" onClose={close}>
+      <div className="grid gap-4 p-5">
+        <header className="flex items-start justify-between gap-3">
+          <h2 id="product-name">{product.name}</h2>
+          <button type="button" className={button} onClick={() => drawer.current?.close()}>Đóng</button>
+        </header>
+        <a href={product.url} target="_blank" rel="noreferrer" className="link">Mở trên website</a>
+        <section className="grid gap-1">
+          <h3>Mô tả</h3>
+          <p className="whitespace-pre-wrap">{product.description || "Chưa có mô tả."}</p>
+        </section>
+        <section className="grid gap-1">
+          <h3>Thuộc tính</h3>
+          {product.attributes.length ? (
+            <dl className="grid gap-2">
+              {product.attributes.map((attribute, index) => (
+                <div key={index} className="rounded-lg border p-2">
+                  <dt className="font-semibold">{attribute.name}</dt>
+                  <dd>{attribute.values.join(", ")}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <p>Chưa có thuộc tính.</p>}
+        </section>
+      </div>
+    </dialog>
+  );
+}
+
+function PostsPanel({ postCount, version }: { postCount: number | null; version: number }) {
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  return (
+    <Card title="Bài và trang trên website">
+      <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(input.trim()); }}>
+        <input type="search" aria-label="Tìm bài và trang" placeholder="Nhập từ trong tiêu đề" className={`${field} min-w-0 flex-1`} value={input} onChange={(event) => {
+          setInput(event.target.value);
+          if (!event.target.value.trim()) setQuery("");
+        }} />
+        <button type="submit" className={button}>Tìm</button>
+      </form>
+      {query ? <PostResults key={`${query}:${version}`} query={query} /> : (
+        <p className="text-muted">{postCount === 0 ? EMPTY : "Nhập từ trong tiêu đề để tìm bài và trang."}</p>
+      )}
     </Card>
+  );
+}
+
+function PostResults({ query }: { query: string }) {
+  const posts = useLoad(Posts, `catalog/posts?q=${encodeURIComponent(query)}`);
+  if (posts.error) return <Problem message={posts.error} retry={posts.reload} />;
+  if (!posts.data) return <Loading />;
+  if (!posts.data.length) return <p className="text-muted">Không tìm thấy bài hoặc trang. Bấm Đồng bộ website để cập nhật.</p>;
+  return (
+    <ul className="max-h-96 space-y-2 overflow-auto">
+      {posts.data.map((post, index) => (
+        <li key={index}><a href={post.url} target="_blank" rel="noreferrer" className="link">{post.title}</a></li>
+      ))}
+    </ul>
   );
 }
 
@@ -108,12 +319,9 @@ function CompanyForm() {
   return (
     <Card title="Thông tin công ty">
       {error && <Problem message={error} retry={reload} />}
-      {!data && !error && (
-        <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-          <div className="skeleton h-4 w-48" />
-          <div className="skeleton h-4 w-72" />
-          <div className="skeleton h-4 w-60" />
-        </div>
+      {!data && !error && <Loading />}
+      {data && data.brand === "Hupuna" && !data.contact && !data.deliveryAreas.length && !data.competitors.length && (
+        <p className="text-muted">Chưa có thông tin bổ sung. Đồng bộ website để tải dữ liệu và điền thông tin công ty ở dưới.</p>
       )}
       {data && <CompanyFields initial={data} />}
     </Card>
@@ -158,65 +366,21 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
       </label>
       <label className={label}>
         Khu vực giao hàng (mỗi dòng một nơi)
-        <textarea className={field} rows={4} value={areas} onChange={(e) => setAreas(e.target.value)} />
+        <textarea className={field} rows={3} value={areas} onChange={(e) => setAreas(e.target.value)} />
       </label>
       <label className={label}>
         Đối thủ cần loại (tùy chọn)
-        <textarea className={field} rows={4} value={rivals} onChange={(e) => setRivals(e.target.value)} />
+        <textarea className={field} rows={3} value={rivals} onChange={(e) => setRivals(e.target.value)} />
       </label>
       <button type="submit" className={`${primary} justify-self-start`} disabled={busy}>
-        {busy && <span className="spinner" aria-hidden="true" />}
+        {busy && <Spinner />}
         {busy ? "Đang lưu..." : "Lưu"}
       </button>
       {message && (
         <p role={message.ok ? "status" : "alert"} className={`text-sm ${message.ok ? "" : "text-danger"}`}>
-          {message.text}
+          {message.ok ? <StatusBadge tone="done" label={message.text} /> : message.text}
         </p>
       )}
     </form>
-  );
-}
-
-function ProductList({ groupId }: { groupId: number }) {
-  const { data, error, reload } = useLoad(Products, `catalog/products?groupId=${groupId}`);
-  if (error) return <Problem message={error} retry={reload} />;
-  if (!data)
-    return (
-      <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-        <div className="skeleton h-4 w-48" />
-        <div className="skeleton h-4 w-72" />
-        <div className="skeleton h-4 w-60" />
-      </div>
-    );
-  if (data.length === 0) return <p>Nhóm này chưa có sản phẩm.</p>;
-  return (
-    <div className="overflow-x-auto">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Sản phẩm</th>
-            <th>Thuộc tính</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((p) => (
-            <tr key={p.id}>
-              <td>
-                <a href={p.url} target="_blank" rel="noreferrer" className="underline">
-                  {p.name}
-                </a>
-              </td>
-              <td>
-                {p.attributes.length === 0 ? (
-                  <span className="badge badge-orange">Thiếu thuộc tính</span>
-                ) : (
-                  <span className="text-muted">{p.attributes.map((a) => `${a.name}: ${a.values.join(", ")}`).join(" · ")}</span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }

@@ -1,10 +1,11 @@
 "use client"; // the brief of one article: what the outline must plan around
 
-import { ArticleDetailSchema, type ArticleDetail, type OutlineDoc } from "@seo/shared";
+import type { OutlineDoc } from "@seo/shared";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { button, field, Problem, Spinner } from "../../../_components/ui";
+import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
 
 type Props = {
   detail: ArticleDetail;
@@ -76,12 +77,24 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
               )}
             </span>
           )}
-          {detail.pageType === "research" && <div className="flex flex-col gap-2 text-sm"><div className="flex items-center gap-2"><span className="font-medium">Nguồn web</span><button type="button" className={button} disabled={researching} onClick={() => void research()}>{researching && <Spinner />}Tìm lại tài liệu</button></div>{detail.research?.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="text-accent underline">{source.title}</a>)}</div>}
           <span className="ml-auto text-xs font-normal text-muted group-open:hidden">Bấm để mở rộng</span>
           <span className="ml-auto hidden text-xs font-normal text-muted group-open:inline">Bấm để thu gọn</span>
         </summary>
 
         <div className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
+          {detail.researchMode && (
+            <div className="grid gap-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">Nguồn web</span>
+                <button type="button" className={button} disabled={researching} onClick={() => void research()}>
+                  {researching && <Spinner />}Tìm lại tài liệu
+                </button>
+              </div>
+              {detail.research?.sources.length ? detail.research.sources.map((source) => (
+                <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="link">{source.title}</a>
+              )) : <p className="text-muted">Chưa có nguồn web.</p>}
+            </div>
+          )}
           {!brief && <p className="text-sm text-muted">Dàn ý đầu tiên sẽ dựng brief từ các thông tin dưới đây.</p>}
 
           {required.length > 0 && (
@@ -162,7 +175,7 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
             </div>
           )}
 
-          <label className="flex flex-col gap-1 text-sm">
+          {!detail.researchMode && <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Thông tin của Hupuna cho bài này</span>
             <textarea
               rows={2}
@@ -183,7 +196,7 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
                 {state === "saved" ? "Đã lưu" : "Chỉ dùng cho bài này, tối đa 2.000 ký tự."}
               </span>
             </span>
-          </label>
+          </label>}
 
           {error && <Problem message={error} />}
         </div>

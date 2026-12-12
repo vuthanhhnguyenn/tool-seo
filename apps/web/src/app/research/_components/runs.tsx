@@ -1,6 +1,6 @@
 "use client"; // Keyword Explorer hero form, real-data summary KPIs, and filterable run history
 
-import { CreateRunResultSchema, isWholeCatalog, ProductGroupSchema, RunSchema, type CreateRun, type RunStatus } from "@seo/shared";
+import { CreateRunResultSchema, isWholeCatalog, ProductGroupSchema, RunSchema, type CreateRun } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -8,16 +8,13 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
 import { button, primary, Problem } from "../../_components/ui";
 import { readCreateRun } from "../_utils/create-run";
-import { BUSY, RUN_STATUS } from "./labels";
+import { StatusBadge } from "../../_components/status";
+import { statusInfo } from "../../_utils/status.util";
+import { BUSY } from "./labels";
 
 const Groups = ProductGroupSchema.array();
 const groupLabel = (name?: string) => (name && isWholeCatalog(name) ? "Toàn bộ catalog" : name ?? "—");
 const RunList = RunSchema.array();
-const TONE: Partial<Record<RunStatus, string>> = {
-  done: "badge-accent",
-  failed: "badge-danger",
-  awaiting_budget: "badge-orange",
-};
 const MAX_SEEDS = 5;
 const QUICK_SAMPLES = ["hộp carton", "màng pe quấn hàng", "băng dính đóng hàng"];
 
@@ -547,10 +544,8 @@ export function Runs() {
                           </td>
                           <td>
                             <div className="flex flex-col gap-1">
-                              <span className={`badge w-fit ${TONE[r.status] ?? "badge-blue"}`}>
-                                {RUN_STATUS[r.status]}
-                                {isBusy && r.progress > 0 ? ` (${r.progress}%)` : ""}
-                              </span>
+                              <StatusBadge {...statusInfo("run", r.status)} />
+                              {isBusy && r.progress > 0 && <span className="text-xs text-muted">{r.progress}%</span>}
                               {isBusy && (
                                 <div className="h-1.5 w-24 overflow-hidden rounded-full bg-raised">
                                   <div

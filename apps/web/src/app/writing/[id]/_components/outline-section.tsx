@@ -1,5 +1,8 @@
 "use client"; // one H2 or H3 of the outline, with its own scope and controls
 
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
+
 import type { FindingDto, OutlineDoc } from "@seo/shared";
 import { useState } from "react";
 import { button, field } from "../../../_components/ui";
@@ -127,7 +130,7 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
         <ul className="flex flex-col gap-1 text-sm">
           {findings.map((f, i) => (
             <li key={`${f.ruleId}-${i}`}>
-              <span className={`badge ${f.level === "H" ? "badge-danger" : ""}`}>{f.level === "H" ? "Chặn" : "Nên xem"}</span>{" "}
+              <StatusBadge {...statusInfo("rule", f.level)} />{" "}
               <span className="text-muted">{f.ruleId}</span> {f.message}
             </li>
           ))}

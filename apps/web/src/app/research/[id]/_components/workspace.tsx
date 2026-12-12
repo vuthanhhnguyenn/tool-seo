@@ -5,7 +5,9 @@ import { useState } from "react";
 import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
 import { button, field, primary, Problem } from "../../../_components/ui";
-import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
+import { BUSY, INTENT, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
 import { locationRows } from "../_utils/locations";
 import { CHIPS, chipCounts, followAi, inView, keyToView, lean, tileCounts, unsure, viewToKey, visible, type Chip, type Sort, type View } from "../_utils/workspace";
@@ -248,13 +250,14 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                               <span className={`badge ml-2 ${lean(k) === "keep" ? "badge-accent" : "badge-danger"}`}>AI: nên {lean(k) === "keep" ? "giữ" : "loại"}</span>
                             )}
                             {(isEdited(k.status) || isEdited(k.clusterId)) && <span className="badge ml-2">Đã sửa</span>}
-                            <div className="text-xs text-muted">
-                              {[SOURCE[k.source], status === "keep" ? "" : KEYWORD_STATUS[status], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}
+                            <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
+                              <StatusBadge {...statusInfo("keyword", status)} />
+                              {[SOURCE[k.source], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}
                               {status === "review" && k.reason ? ` · ${k.reason}` : ""}
                             </div>
                           </td>
                           <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
-                          <td>{unsure(k) && <span className="badge badge-orange">AI chưa chắc</span>}</td>
+                          <td>{unsure(k) && <StatusBadge tone="wait" label="AI chưa chắc" />}</td>
                           {shown === "review" && (
                             <td onClick={(e) => e.stopPropagation()}>
                               <span className="flex gap-1.5">
@@ -353,7 +356,7 @@ function ClusterHead({ row, done, others, competitorRun, edit, merge, write, sen
           {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
           <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
           {!done && <span className="badge">Cụm dự kiến</span>}
-          {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}
+          {c.flagged && !isEdited(c.name) && <StatusBadge tone="wait" label="Cần đặt tên" />}
           {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
         </p>
         {c.reason && <p className="text-sm text-muted break-words">{c.reason}</p>}

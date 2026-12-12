@@ -36,3 +36,24 @@ export function parseSse(buffer: string): { events: SseEvent[]; rest: string } {
 
   return { events, rest };
 }
+
+export async function readSse(body: ReadableStream<Uint8Array>, onEvent: (event: SseEvent) => void) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parsed = parseSse(buffer);
+      buffer = parsed.rest;
+      parsed.events.forEach(onEvent);
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) parseSse(buffer + "\n\n").events.forEach(onEvent);
+  } finally {
+    reader.releaseLock();
+  }
+}

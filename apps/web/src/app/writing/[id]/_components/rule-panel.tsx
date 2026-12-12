@@ -3,12 +3,14 @@
 import type { FindingDto, RuleReportDto, Skip } from "@seo/shared";
 import { useState } from "react";
 import { errorMessage } from "@/lib/be-client";
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
 import { button, Problem } from "../../../_components/ui";
 
 /** H (and legacy B) block approval; W is advice only (spec §7). */
 const GROUPS = [
-  { id: "block", label: "Phải sửa trước khi duyệt", levels: ["H", "B"], badge: "badge-danger", open: true },
-  { id: "advice", label: "Gợi ý", levels: ["W"], badge: "", open: false },
+  { id: "block", levels: ["H", "B"] },
+  { id: "advice", levels: ["W"] },
 ] as const;
 
 type Props = {
@@ -49,12 +51,14 @@ export function RulePanel({ report, judge, actions, skips = [] }: Props) {
         </button>
       </header>
       {error && <Problem message={error} />}
-      {!report && <p className="text-sm text-muted">Chưa chấm.</p>}
-      {report && report.findings.length === 0 && <p className="text-sm text-muted">Không có lỗi nào.</p>}
+      {!report && <StatusBadge tone="idle" label="Chưa chấm" />}
+      {report && report.findings.length === 0 && <StatusBadge {...statusInfo("rule", "pass")} />}
       {report &&
         GROUPS.map((group) => {
           const found = report.findings.filter((f) => (group.levels as readonly string[]).includes(f.level));
           if (found.length === 0) return null;
+          const status = statusInfo("rule", group.levels[0]);
+          const skipped = found.filter((finding) => passed(finding, skips)).length;
           return (
             <details
               key={group.id}
@@ -65,10 +69,7 @@ export function RulePanel({ report, judge, actions, skips = [] }: Props) {
               }}
             >
               <summary className="cursor-pointer text-sm">
-                <span className={`badge ${group.badge}`}>
-                  {group.label} ({found.filter((f) => !passed(f, skips)).length})
-                  {found.some((f) => passed(f, skips)) && ` · ${found.filter((f) => passed(f, skips)).length} đã cho qua`}
-                </span>
+                <StatusBadge tone={status.tone} label={`${status.label} (${found.length - skipped})${skipped ? ` · ${skipped} đã cho qua` : ""}`} />
               </summary>
               <ul className="mt-2 flex flex-col gap-2">
                 {found.map((f, i) => (

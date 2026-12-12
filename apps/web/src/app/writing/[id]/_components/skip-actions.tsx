@@ -1,6 +1,7 @@
 "use client"; // "Cho qua" on a rule finding of the outline or the article: any level, with a reason
 
-import { ArticleDetailSchema, type ArticleDetail, type FindingDto } from "@seo/shared";
+import { type ArticleDetail, type FindingDto } from "@seo/shared";
+import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody } from "@/lib/use-load";
 import { button } from "../../../_components/ui";

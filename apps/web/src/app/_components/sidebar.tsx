@@ -35,17 +35,17 @@ export function Sidebar() {
       <p className="mb-1 hidden px-2 text-xl font-semibold italic text-white md:block">
         Hupuna <span className="font-normal not-italic text-sky-300">SEO</span>
       </p>
-      <div ref={box} className="relative flex flex-col gap-4">
+      <div ref={box} className="relative flex flex-wrap gap-2 md:flex-col md:gap-4">
         {pill && (
           <span
             aria-hidden="true"
-            className="nav-pill"
+            className="nav-pill hidden md:block"
             data-ready={ready}
             style={{ transform: `translateY(${pill.y}px)`, height: pill.h }}
           />
         )}
         {GROUPS.map((group, gi) => (
-          <div key={group.label} className="nav-group flex flex-col gap-1" style={{ animationDelay: `${gi * 60}ms` }}>
+          <div key={group.label} className="nav-group flex gap-1 md:flex-col" style={{ animationDelay: `${gi * 60}ms` }}>
             <p className="hidden px-2 text-xs font-semibold tracking-[0.14em] text-white/50 md:block">{group.label}</p>
             {group.items.map((item) => {
               const active = isActive(item.href, path);
@@ -57,7 +57,7 @@ export function Sidebar() {
                   aria-label={item.label}
                   title={item.label}
                   className={`nav-link relative z-10 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
-                    active ? "font-semibold text-white" : "text-white/75 hover:bg-white/10 hover:text-white"
+                    active ? "bg-white/15 font-semibold text-white md:bg-transparent" : "text-white/75 hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">

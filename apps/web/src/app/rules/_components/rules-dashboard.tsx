@@ -17,6 +17,8 @@ import {
   type RuleModule,
 } from "@seo/shared";
 import { callBe, errorMessage } from "@/lib/be-client";
+import { StatusBadge } from "../../_components/status";
+import { statusInfo } from "../../_utils/status.util";
 import { RulePlaygroundChat } from "./rule-playground-chat";
 
 type TabKey = "rules" | "phrases" | "health" | "audit" | "playground";
@@ -30,11 +32,6 @@ const MODULE_LABELS: Record<RuleModule, string> = {
   judge: "AI Judge",
 };
 
-const LEVEL_META: Record<ManagedRuleLevel, { label: string; cls: string }> = {
-  H: { label: "H · Chặn cứng", cls: "bg-red-100 text-red-800 border-red-200" },
-  B: { label: "B · Bắt buộc sửa", cls: "bg-amber-100 text-amber-800 border-amber-200" },
-  W: { label: "W · Cảnh báo", cls: "bg-sky-100 text-sky-800 border-sky-200" },
-};
 
 const ACTION_META: Record<RuleAuditLog["action"], { label: string; cls: string }> = {
   update: { label: "Cập nhật", cls: "bg-indigo-100 text-indigo-800" },
@@ -541,11 +538,7 @@ export function RulesDashboard() {
                         )}
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <span
-                          className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium ${LEVEL_META[r.level].cls}`}
-                        >
-                          {LEVEL_META[r.level].label}
-                        </span>
+                        <StatusBadge {...statusInfo("rule", r.level)} />
                         {r.level !== r.defaultLevel && (
                           <div className="mt-1 text-xs text-slate-400">
                             Mặc định: {r.defaultLevel}

@@ -3,6 +3,8 @@
 import type { FindingDto } from "@seo/shared";
 import { useState } from "react";
 import { button, field, primary } from "../../../_components/ui";
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
 import type { LivePart } from "../_utils/draft-stream";
 import { markSegments, type InlineMark, type MarkKind } from "../_utils/inline-marks";
 import type { FixProposal } from "../_utils/proposals";
@@ -59,8 +61,8 @@ function FindingTag({ finding, actions }: { finding: FindingDto; actions?: React
   const blocking = finding.level !== "W";
   return (
     <span className="group/tag relative">
-      <button type="button" className={`badge cursor-help ${blocking ? "badge-danger" : ""}`} aria-label={`${finding.ruleId}: ${finding.message}`}>
-        {finding.ruleId}
+      <button type="button" className="cursor-help" aria-label={`${finding.ruleId}: ${finding.message}`}>
+        <StatusBadge {...statusInfo("rule", finding.level)} label={finding.ruleId} />
       </button>
       <span role="tooltip" className="absolute top-full left-0 z-30 hidden w-72 max-w-[80vw] flex-col gap-2 rounded-lg border border-line bg-raised p-3 text-sm shadow-md group-focus-within/tag:flex group-hover/tag:flex">
         <span className="text-xs font-semibold text-muted">{blocking ? "Lỗi chặn" : "Gợi ý"}</span>

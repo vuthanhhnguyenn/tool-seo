@@ -1,10 +1,11 @@
 "use client"; // loads one article and switches between outline, article and export
 
-import { ArticleDetailSchema, type ArticleDetail, type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { Problem } from "../../../_components/ui";
+import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
 import type { Tab, WriteProgress } from "../_utils/steps";
 import { ArticleHeader } from "./article-header";
 import { DraftEditor } from "./draft-editor";
@@ -44,7 +45,7 @@ export function Editor({ articleId }: { articleId: number }) {
 
   // The article changed as a whole: the editors start again from it.
   const replace = useCallback((next: ArticleDetail, message = "") => {
-    setDetail(next);
+    setDetail((current) => ({ ...next, researchMode: next.researchMode ?? current?.researchMode }));
     setAutoStart(false);
     setNotice(message);
     setGeneration((g) => g + 1);

@@ -7,7 +7,6 @@ import {
   RulePlaygroundChatResponseSchema,
   RuleStressTestResponseSchema,
   type ManagedRule,
-  type ManagedRuleLevel,
   type PhraseGroupDto,
   type RuleModule,
   type RulePlaygroundActionProposal,
@@ -17,6 +16,8 @@ import {
   type RuleStressTestResponse,
 } from "@seo/shared";
 import { callBe, errorMessage } from "@/lib/be-client";
+import { StatusBadge } from "../../_components/status";
+import { statusInfo } from "../../_utils/status.util";
 
 const MODULE_LABELS: Record<RuleModule, string> = {
   keyword_research: "Nghiên cứu từ khóa",
@@ -27,11 +28,6 @@ const MODULE_LABELS: Record<RuleModule, string> = {
   judge: "AI Judge",
 };
 
-const LEVEL_META: Record<ManagedRuleLevel, { label: string; cls: string }> = {
-  H: { label: "H · Chặn cứng", cls: "bg-red-100 text-red-800 border-red-200" },
-  B: { label: "B · Bắt buộc sửa", cls: "bg-amber-100 text-amber-800 border-amber-200" },
-  W: { label: "W · Cảnh báo", cls: "bg-sky-100 text-sky-800 border-sky-200" },
-};
 
 type ChatItem = {
   id: string;
@@ -102,9 +98,7 @@ export function RulePlaygroundChat({
     if (initialRuleKey && rules.some((r) => r.key === initialRuleKey)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setMode("single");
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedRuleKey(initialRuleKey);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setMessages([]);
     }
   }, [initialRuleKey, rules]);
@@ -428,11 +422,7 @@ export function RulePlaygroundChat({
                       >
                         {activeRule.enabled ? "Đang bật" : "Đã tắt"}
                       </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-xs font-medium ${LEVEL_META[activeRule.level].cls}`}
-                      >
-                        {LEVEL_META[activeRule.level].label}
-                      </span>
+                      <StatusBadge {...statusInfo("rule", activeRule.level)} />
                     </div>
                   </div>
                   <div className="font-semibold text-slate-900">
@@ -709,7 +699,7 @@ export function RulePlaygroundChat({
                               className="rounded bg-white px-2 py-1 text-xs text-slate-800"
                             >
                               <span className="font-mono font-bold text-red-700">
-                                [{f.ruleId} · {f.level}]
+                                [{f.ruleId}] <StatusBadge {...statusInfo("rule", f.level)} />
                               </span>{" "}
                               {f.message}
                               {f.quote && (

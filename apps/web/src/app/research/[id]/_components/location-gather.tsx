@@ -1,5 +1,7 @@
 "use client"; // starts the AI location step for a run and follows its job
 
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
 import { JobStatusSchema, RunStartedSchema } from "@seo/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
@@ -82,7 +84,8 @@ function JobProgress({ jobId, onFinished }: { jobId: string; onFinished: () => v
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="shrink-0 font-medium">{job.data.state !== "completed" && job.data.state !== "failed" && <span className="spinner" aria-hidden="true" />}{job.data.state === "completed" ? "Đã gom xong" : job.data.state === "failed" ? "Gom lỗi" : "Đang gom địa điểm"}</span>
+      {RUNNING(job.data) && <span className="spinner" aria-hidden="true" />}
+      <StatusBadge {...statusInfo("job", job.data.state === "unknown" ? "active" : job.data.state)} />
       <progress className="h-2 min-w-24 flex-1" value={job.data.progress} max={100} aria-label="Tiến độ gom địa điểm" />
       <span className="shrink-0 tabular-nums">{job.data.progress}%</span>
       {job.data.error && <span className="w-full text-danger">{job.data.error}</span>}

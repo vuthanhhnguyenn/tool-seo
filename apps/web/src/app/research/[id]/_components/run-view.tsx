@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
-import { button, Problem } from "../../../_components/ui";
-import { BUSY, RUN_STATUS } from "../../_components/labels";
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
+import { button, Problem, Spinner } from "../../../_components/ui";
+import { BUSY } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
@@ -46,6 +48,7 @@ function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
   return (
     <>
       <label className={`${button} focus-within:outline-2`} title="File CSV xuất từ Google Keyword Planner, dưới 2 MB">
+        {busy && <Spinner />}
         {busy ? "Đang nhập..." : "Nhập file"}
         <input type="file" accept=".csv" className="sr-only" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>
@@ -183,7 +186,7 @@ export function RunView({ runId }: { runId: number }) {
             <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
             <p className="text-base font-semibold break-words">{d.run.seeds.join(", ")}</p>
             <p role="status" className="text-sm text-muted">
-              {RUN_STATUS[d.run.status]} · {d.keywords.length} từ · {d.clusters.length} cụm
+              <StatusBadge {...statusInfo("run", d.run.status)} /> · {d.keywords.length} từ · {d.clusters.length} cụm
             </p>
             {d.run.newProduct && <span className="badge badge-blue self-start">Phát triển sản phẩm mới</span>}
           </div>
@@ -213,11 +216,11 @@ export function RunView({ runId }: { runId: number }) {
             Đang gửi yêu cầu…
           </p>
         )}
-        {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? RUN_STATUS[d.run.status]} />}
+        {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? statusInfo("run", d.run.status).label} />}
         {nextStep(d) && <p className="hint">{nextStep(d)}</p>}
         {review > 0 && !isBusy(d) && shown !== "review" && (
           <p className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="badge badge-orange">{review} từ cần bạn xem</span>
+            <StatusBadge tone="wait" label={`${review} từ cần bạn xem`} />
             <button type="button" className="link" onClick={() => show("review")}>
               Xem ngay
             </button>
@@ -225,7 +228,7 @@ export function RunView({ runId }: { runId: number }) {
         )}
         {loose > 0 && d.run.status === "done" && (
           <p className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="badge badge-orange">{loose} từ chưa có cụm</span>
+            <StatusBadge tone="wait" label={`${loose} từ chưa có cụm`} />
             <button type="button" className={button} disabled={sending} onClick={() => send(`research/runs/${runId}/assign`, "POST")}>
               Xếp {loose} từ chưa có cụm
             </button>
@@ -268,7 +271,7 @@ function Progress({ percent, label }: { percent: number; label: string }) {
       <p className="flex justify-between gap-3 text-sm">
         <span>
           <span className="spinner" aria-hidden="true" />
-          {label}
+          <StatusBadge tone="wait" running label={label} />
         </span>
         <span className="font-semibold tabular-nums">{percent}%</span>
       </p>

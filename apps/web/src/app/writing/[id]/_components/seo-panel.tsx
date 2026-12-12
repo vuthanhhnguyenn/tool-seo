@@ -1,3 +1,5 @@
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
 import type { SeoItem } from "../_utils/seo-check";
 import { seoItemTarget } from "../_utils/seo-target";
 import type { NavId } from "./section-nav";
@@ -8,9 +10,7 @@ function Row({ i, go, sections }: { i: SeoItem } & Go) {
   const target = go ? seoItemTarget(i.id, sections) : null;
   return (
     <li className="flex items-start gap-2">
-      <span aria-label={i.ok ? "Đạt" : "Chưa đạt"} className={i.ok ? "text-accent" : "text-danger"}>
-        {i.ok ? "✓" : "✗"}
-      </span>
+      <StatusBadge {...statusInfo("rule", i.ok ? "pass" : "H")} />
       {i.missing?.length ? (
         <details className="flex-1">
           <summary className="cursor-pointer">
@@ -58,7 +58,7 @@ export function SeoPanel({ items, go, sections = 0 }: { items: SeoItem[] } & Par
       )}
       {passed.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted">Đã đạt ({passed.length})</summary>
+          <summary className="cursor-pointer text-muted"><StatusBadge tone="done" label={`Đã đạt (${passed.length})`} /></summary>
           <ul className="mt-1 flex flex-col gap-1">
             {passed.map((i) => (
               <Row key={i.id} i={i} go={go} sections={sections} />

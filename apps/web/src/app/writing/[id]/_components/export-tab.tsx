@@ -1,6 +1,7 @@
 "use client"; // a person approves one version, then copies it into WordPress and Rank Math
 
-import { ArticleDetailSchema, ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
+import { ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
+import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";

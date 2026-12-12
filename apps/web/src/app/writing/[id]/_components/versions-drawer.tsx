@@ -1,6 +1,7 @@
 "use client"; // earlier versions of the outline and the article, with restore
 
-import { ArticleDetailSchema, VersionContentSchema, VersionSummarySchema, type ArticleDetail } from "@seo/shared";
+import { VersionContentSchema, VersionSummarySchema, type ArticleDetail } from "@seo/shared";
+import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { useLoad } from "@/lib/use-load";

@@ -1,16 +1,15 @@
 "use client"; // the article tab: watch all parts being written in parallel, edit finished ones, ask the AI, fix rule findings
 
 import {
-  ArticleDetailSchema,
   OutlineSavedSchema,
   RuleReportSchema,
-  type ArticleDetail,
   type DraftDoc,
   type DraftLink,
   type FindingDto,
   type IdeaOption,
   type RuleReportDto,
 } from "@seo/shared";
+import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";

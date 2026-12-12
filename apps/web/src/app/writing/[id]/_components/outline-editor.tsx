@@ -1,6 +1,7 @@
 "use client"; // the outline tab: brief, keyword set, generate, edit, ask the AI, check, approve
 
-import { ArticleDetailSchema, OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
