@@ -16,6 +16,7 @@ from writer.sse import event
 from writer.store import Store
 from writer.research_service import ResearchError, ResearchService
 from writer.style import shape_findings, style_of
+from writer.source_reader import SourceReader, SourceReadError
 
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
 MAX_TOKENS = 2500
@@ -156,6 +157,22 @@ class OutlineService:
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         try:
             article = views.require_article(self.store, article_id)
+            if article.get("page_type") == "rewrite" and (not article.get("source") or article.get("source_url") != article.get("source", {}).get("url")):
+                yield event("status", {"message": "Đang đọc bài cũ…"})
+                try:
+                    source = SourceReader(self._settings).read(article.get("source_url") or "")
+                    snapshot = source["snapshot"] | {"url": article.get("source_url")}
+                    self.store.update_article(article_id, source_json=__import__("json").dumps(snapshot, ensure_ascii=False))
+                    article = views.require_article(self.store, article_id)
+                except SourceReadError as error:
+                    raise ApiError(422, "SOURCE_ERROR", str(error)) from None
+                article["source"] = snapshot
+            if article.get("page_type") == "rewrite":
+                yield event("status", {"message": "Đang tra cứu thông tin mới…"})
+                if not article.get("research"):
+                    data = ResearchService(self.store, self._settings).run(article)
+                    self.store.update_article(article_id, research=data)
+                    article = views.require_article(self.store, article_id)
             if article.get("research_mode") and not article.get("research"):
                 yield event("status", {"message": "Đang tìm tài liệu trên web…"})
                 data = ResearchService(self.store, self._settings).run(article)

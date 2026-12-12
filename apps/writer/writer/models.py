@@ -3,10 +3,11 @@
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
+from urllib.parse import urlparse
 from pydantic.alias_generators import to_camel
 
 Intent = Literal["informational", "commercial", "transactional", "navigational"]
-PageType = Literal["blog", "product"]
+PageType = Literal["blog", "product", "rewrite"]
 IntentLayout = Literal["blocks", "mixed"]
 MAX_INTENTS = 3
 ArticleStatus = Literal["new", "outline_review", "writing", "draft", "approved"]
@@ -236,6 +237,7 @@ class ArticleCreate(Camel):
     intents: list[Intent] | None = None
     intent_layout: IntentLayout = "blocks"
     page_type: PageType = "blog"
+    source_url: str | None = None
     research_mode: bool = False
     notes: str = ""
     """facts: "Thông tin của Hupuna cho bài này", the only source for level-3 facts."""
@@ -254,6 +256,14 @@ class ArticleCreate(Camel):
         self.intent = self.intents[0]
         return self
 
+    @model_validator(mode="after")
+    def _rewrite_source_required(self):
+        if self.page_type == "rewrite":
+            parsed = urlparse(self.source_url or "")
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError("Bài viết lại cần link http/https hợp lệ")
+        return self
+
 
 class ArticleFacts(Camel):
     """The body of PUT /writing/articles/{id}/facts."""
@@ -265,6 +275,15 @@ class ArticleTypeBody(Camel):
     """The body of PUT /writing/articles/{id}/type: the kind of article and the research flag, changeable after creation."""
     page_type: PageType
     research_mode: bool
+    source_url: str | None = None
+
+    @model_validator(mode="after")
+    def _rewrite_source_required(self):
+        if self.page_type == "rewrite":
+            parsed = urlparse(self.source_url or "")
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError("Bài viết lại cần link http/https hợp lệ")
+        return self
 
 
 class ArticleSummary(Camel):
@@ -295,6 +314,8 @@ class ArticleDetail(Camel):
     intents: list[Intent]
     intent_layout: IntentLayout
     page_type: PageType
+    source_url: str | None = None
+    source: dict | None = None
     research_mode: bool = False
     research: dict | None = None
     notes: str

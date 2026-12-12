@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS articles (
   intents_json TEXT NOT NULL DEFAULT '[]',
   intent_layout TEXT NOT NULL DEFAULT 'blocks',
   page_type TEXT NOT NULL DEFAULT 'blog',
+  source_url TEXT,
+  source_json TEXT,
   research_mode INTEGER NOT NULL DEFAULT 0,
   notes TEXT NOT NULL DEFAULT '',
   facts TEXT NOT NULL DEFAULT '',
@@ -64,7 +66,7 @@ JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "s
 PLAIN_COLUMNS = {
     "focus_keyword", "group_id", "intent", "intent_layout", "page_type", "research_mode", "notes", "status",
     "outline_version_id", "draft_version_id", "approved_version_id",
-    "facts", "competitor_run_id",
+    "facts", "competitor_run_id", "source_url", "source_json",
 }
 
 
@@ -90,6 +92,8 @@ def _article(row: sqlite3.Row) -> dict:
         raw = data.pop(column)
         data[name] = json.loads(raw) if raw is not None else None
     data["research_mode"] = bool(data["research_mode"])
+    raw_source = data.get("source_json")
+    data["source"] = json.loads(raw_source) if raw_source else None
     # An article made before several intents existed has an empty list: its one intent.
     if not data["intents"]:
         data["intents"] = [data["intent"]]
@@ -124,6 +128,10 @@ class Store:
                 db.execute("ALTER TABLE articles ADD COLUMN intent_layout TEXT NOT NULL DEFAULT 'blocks'")
             if "research_mode" not in articles:
                 db.execute("ALTER TABLE articles ADD COLUMN research_mode INTEGER NOT NULL DEFAULT 0")
+            if "source_url" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN source_url TEXT")
+            if "source_json" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN source_json TEXT")
             db.execute("UPDATE articles SET page_type = 'blog', research_mode = 1 WHERE page_type = 'research'")
             if "duration_ms" not in {r["name"] for r in db.execute("PRAGMA table_info(ai_calls)")}:
                 db.execute("ALTER TABLE ai_calls ADD COLUMN duration_ms INTEGER")

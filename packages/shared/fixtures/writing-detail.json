@@ -8,6 +8,8 @@
   "intents": ["commercial"],
   "intentLayout": "blocks",
   "pageType": "blog",
+  "sourceUrl": null,
+  "source": null,
   "researchMode": false,
   "notes": "",
   "facts": "",

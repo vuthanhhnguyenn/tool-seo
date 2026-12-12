@@ -11,7 +11,14 @@ import {
   RuleReportSchema,
 } from "./rules.schema";
 
-export const PageTypeSchema = z.enum(["blog", "product"]);
+export const PageTypeSchema = z.enum(["blog", "product", "rewrite"]);
+export const SourceSnapshotSchema = z.object({
+  title: z.string(), metaDescription: z.string(), slug: z.string(), wordCount: z.number().int().nonnegative(),
+  headings: z.array(z.object({ level: z.union([z.literal(2), z.literal(3)]), text: z.string() })), fetchedAt: z.string(),
+});
+export type SourceSnapshot = z.infer<typeof SourceSnapshotSchema>;
+export const RewritePreviewSchema = SourceSnapshotSchema.extend({ suggestedKeyword: z.string() });
+export type RewritePreview = z.infer<typeof RewritePreviewSchema>;
 export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "draft", "approved"]);
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 
@@ -36,6 +43,7 @@ export const ArticleCreateSchema = z.object({
   /** Ignored when there is a single intent. */
   intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema.default("blog"),
+  sourceUrl: z.string().nullable().optional(),
   researchMode: z.boolean().default(false),
   notes: z.string().default(""),
   /** "Thông tin của Hupuna cho bài này": the only source for level-3 facts. */
@@ -43,8 +51,16 @@ export const ArticleCreateSchema = z.object({
   /** The competitor analysis run this article is based on. */
   competitorRunId: z.number().int().nullable().default(null),
   style: WritingStyleSchema.prefault({}),
+}).superRefine((value, ctx) => {
+  if (value.pageType === "rewrite") {
+    if (!value.sourceUrl) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Bài viết lại cần link bài cũ" });
+    else if (!/^https?:\/\//i.test(value.sourceUrl)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Link phải bắt đầu bằng http:// hoặc https://" });
+  }
 });
 export type ArticleCreate = z.infer<typeof ArticleCreateSchema>;
+export const ArticleTypeBodySchema = z.object({ pageType: PageTypeSchema, researchMode: z.boolean(), sourceUrl: z.string().nullable().optional() }).superRefine((v, ctx) => {
+  if (v.pageType === "rewrite" && (!v.sourceUrl || !/^https?:\/\//i.test(v.sourceUrl))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Bài viết lại cần link hợp lệ" });
+});
 
 /** The body of PUT /writing/articles/{id}/facts. */
 export const ArticleFactsSchema = z.object({
@@ -120,6 +136,8 @@ const ArticleDetailObject = z.object({
   intents: IntentListSchema.optional(),
   intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema,
+  sourceUrl: z.string().nullable(),
+  source: SourceSnapshotSchema.nullable(),
   researchMode: z.boolean(),
   research: z.object({
     summary: z.string(),

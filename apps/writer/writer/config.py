@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     writer_port: int = 4100
     api_key: str = Field(min_length=32)
     be_url: str = "http://127.0.0.1:4000"
+    site_url: str = "https://hupuna.com"
+    rewrite_allowed_hosts: str = ""
     # Same value as the API's AUTH_SECRET; set it when the API has login on.
     auth_secret: str = ""
     # OpenCode Go, read through its Anthropic-style endpoint (<base>/v1/messages).
@@ -38,7 +40,7 @@ class Settings(BaseSettings):
     database_path: str = "./data/writer.db"
     # Cleaned product documents, one markdown file each (see writer/knowledge.py).
     knowledge_dir: str = "./data/knowledge"
-    research_max_tokens: int = 16000
+    research_max_tokens: int = 6000
     research_timeout: float = 200
     assistant_max_tokens: int = 1500
     assistant_timeout: float = 40

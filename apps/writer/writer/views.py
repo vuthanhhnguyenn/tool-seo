@@ -29,6 +29,8 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
         "intents": a["intents"],
         "intentLayout": a["intent_layout"],
         "pageType": a["page_type"],
+        "sourceUrl": a.get("source_url"),
+        "source": a.get("source"),
         "researchMode": a["research_mode"],
         "research": a.get("research"),
         "notes": a["notes"],

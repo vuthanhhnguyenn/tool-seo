@@ -97,3 +97,47 @@ def test_type_change_refuses_unknown_types_and_missing_articles(client):
     assert bad.status_code == 422
     missing = client.put("/writing/articles/9999/type", json={"pageType": "blog", "researchMode": False}, headers=HEADERS)
     assert missing.status_code == 404
+
+
+def _fake_read(monkeypatch, result=None, error=None):
+    from writer import routes_articles
+    from writer.source_reader import SourceReadError
+
+    class Fake:
+        def __init__(self, settings): pass
+        def _check(self, url):
+            if error:
+                raise SourceReadError(error)
+        def read(self, url):
+            if error:
+                raise SourceReadError(error)
+            return result or {"snapshot": {"title": "Hộp carton", "metaDescription": "", "slug": "hop-carton", "wordCount": 120, "headings": [], "fetchedAt": "2026-12-12T00:00:00+00:00"}, "text": "nội dung", "suggestedKeyword": "hộp carton"}
+
+    monkeypatch.setattr(routes_articles, "SourceReader", Fake)
+
+
+def test_rewrite_preview_returns_the_snapshot_without_the_full_text(client, monkeypatch):
+    _fake_read(monkeypatch)
+    out = client.post("/writing/articles/rewrite/preview", json={"url": "https://hupuna.com/hop-carton/"}, headers=HEADERS)
+    assert out.status_code == 200
+    body = out.json()
+    assert body["suggestedKeyword"] == "hộp carton" and "text" not in body
+
+
+def test_rewrite_preview_explains_why_a_link_is_refused(client, monkeypatch):
+    _fake_read(monkeypatch, error="Link không hợp lệ hoặc máy chủ không được phép")
+    out = client.post("/writing/articles/rewrite/preview", json={"url": "https://example.com/x"}, headers=HEADERS)
+    assert out.status_code == 422
+    assert "không được phép" in out.text
+
+
+def test_a_rewrite_article_needs_a_link_and_keeps_it(client, monkeypatch):
+    _fake_read(monkeypatch)
+    missing = _create(client, pageType="rewrite")
+    assert missing.status_code == 422
+    made = _create(client, pageType="rewrite", sourceUrl="https://hupuna.com/hop-carton/")
+    assert made.status_code == 200
+    body = made.json()
+    assert (body["pageType"], body["sourceUrl"]) == ("rewrite", "https://hupuna.com/hop-carton/")
+    other = _create(client, pageType="blog", sourceUrl="https://hupuna.com/x/").json()
+    assert other["sourceUrl"] is None
