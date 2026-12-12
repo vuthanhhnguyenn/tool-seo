@@ -4,7 +4,7 @@ import type { OutlineDoc } from "@seo/shared";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { button, field, Problem, Spinner } from "../../../_components/ui";
+import { button, field, Problem, Spinner, TaskLoading } from "../../../_components/ui";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
 
 type Props = {
@@ -87,9 +87,10 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">Nguồn web</span>
                 <button type="button" className={button} disabled={researching} onClick={() => void research()}>
-                  {researching && <Spinner />}Tìm lại tài liệu
+                  {researching && <Spinner />}{researching ? "Đang tìm tài liệu…" : "Tìm lại tài liệu"}
                 </button>
               </div>
+              {researching && <TaskLoading label="Đang tìm và đọc nguồn web…" detail="Nguồn mới sẽ xuất hiện ở đây khi hoàn tất." />}
               {detail.research?.sources.length ? detail.research.sources.map((source) => (
                 <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="link">{source.title}</a>
               )) : <p className="text-muted">Chưa có nguồn web.</p>}

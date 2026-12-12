@@ -40,6 +40,8 @@ export class AiCallService {
   ) {}
 
   async call<T>(o: AiCallOptions<T>): Promise<T> {
+    const deadlineAt =
+      o.timeoutMs === undefined ? undefined : Date.now() + o.timeoutMs;
     const file = readFileSync(resolve(PROMPTS_DIR, o.promptFile), 'utf8');
     const promptVersion = createHash('sha256')
       .update(file)
@@ -55,12 +57,18 @@ export class AiCallService {
 
     let hint = '';
     for (let attempt = 0; attempt <= MAX_PARSE_RETRIES; attempt++) {
+      const callStartedAt = Date.now();
+      const timeoutMs =
+        deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+      if (timeoutMs !== undefined && timeoutMs <= 0)
+        throw new LlmError('HTTP', 'AI: hết thời gian xử lý');
       const prompt = body.trim() + hint;
       const log = async (
         model: string,
         output: string | null,
         ok: boolean,
         error: string | null,
+        usage?: { inputTokens?: number; outputTokens?: number },
       ): Promise<void> => {
         await this.db.collection<AiCallDoc>(CORE.aiCalls).insertOne({
           _id: await nextId(this.db, CORE.aiCalls),
@@ -72,12 +80,16 @@ export class AiCallService {
           output,
           ok,
           error,
+          durationMs: Date.now() - callStartedAt,
+          inputTokens: usage?.inputTokens ?? null,
+          outputTokens: usage?.outputTokens ?? null,
           createdAt: new Date().toISOString(),
         });
       };
 
       let text: string;
       let model = 'unknown';
+      let usage: { inputTokens?: number; outputTokens?: number } | undefined;
       try {
         const r = await this.provider.generate({
           tier: o.tier,
@@ -87,10 +99,14 @@ export class AiCallService {
           jsonSchema,
           temperature: o.temperature,
           maxOutputTokens: o.maxOutputTokens ?? DEFAULT_MAX_OUTPUT,
-          timeoutMs: o.timeoutMs,
+          timeoutMs,
         });
         text = r.text;
         model = r.model;
+        usage = {
+          inputTokens: r.inputTokens,
+          outputTokens: r.outputTokens,
+        };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         await log(model, null, false, message);
@@ -109,7 +125,7 @@ export class AiCallService {
       try {
         const parsed = o.schema.safeParse(JSON.parse(stripFence(text)));
         if (parsed.success) {
-          await log(model, text, true, null);
+          await log(model, text, true, null, usage);
           return parsed.data;
         }
         problem = parsed.error.issues
@@ -118,7 +134,7 @@ export class AiCallService {
       } catch {
         problem = 'không phải JSON';
       }
-      await log(model, text, false, problem);
+      await log(model, text, false, problem, usage);
       hint = `\n\nLần trước sai: ${problem}. Chỉ trả JSON đúng schema.`;
     }
     throw new Error(

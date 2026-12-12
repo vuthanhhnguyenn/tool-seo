@@ -187,7 +187,7 @@ export function NewArticle() {
             <strong>{sourcePreview.title}</strong><span>{sourcePreview.wordCount.toLocaleString("vi-VN")} từ · Đọc ngày {new Date(sourcePreview.fetchedAt).toLocaleDateString("vi-VN")}</span>
             <details><summary className="cursor-pointer text-accent">Xem heading ({sourcePreview.headings.length})</summary><ul className="list-disc pl-5">{sourcePreview.headings.map((heading, i) => <li key={`${heading.text}-${i}`} className={heading.level === 3 ? "ml-4" : undefined}>{heading.text}</li>)}</ul></details>
           </div>}
-          {!sourcePreview && <p className="text-xs text-muted">Nên đọc link trước để kiểm tra.</p>}
+          {!sourcePreview && <p className="text-xs text-muted">Xem trước nội dung để quyết định có dùng làm nguồn hay không.</p>}
         </section>
       )}
 

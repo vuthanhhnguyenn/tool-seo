@@ -138,7 +138,7 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
     return out;
   }),
   rule('WR-09', 'W', (_i, _c, text) => {
-    const m = /[—–]|(?<=\p{L}) - (?=\p{L})/u.exec(text);
+    const m = /—|(?<!\d\s?)–|–(?!\s?\d)|(?<=\p{L}) - (?=\p{L})/u.exec(text);
     return m
       ? [
           {
@@ -193,7 +193,9 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
   }),
   rule('WR-23', 'W', (i) => {
     const out: { quote?: string; message: string }[] = [];
-    for (const p of paragraphs(i.draft)) {
+    for (const block of paragraphs(i.draft)) {
+      // A table row is not a sentence.
+      const p = block.replace(/^\s*\|.*$/gm, '').trim();
       const ss = sentences(p);
       const lines = p.split(/\r?\n/).filter((l) => l.trim());
       const list =
@@ -255,24 +257,6 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
     'Né "là/có" bằng cụm dài',
   ),
   phraseRule('WR-38', 'W', () => ['từ a đến z'], 'Khoảng giả'),
-  rule('WR-39', 'W', (_i, _c, text) => {
-    const firsts = sentences(text).map((s) => words(s)[0]?.toLowerCase() ?? '');
-    for (let idx = 2; idx < firsts.length; idx++) {
-      if (
-        firsts[idx] &&
-        firsts[idx] === firsts[idx - 1] &&
-        firsts[idx] === firsts[idx - 2]
-      ) {
-        return [
-          {
-            quote: short(sentences(text)[idx]),
-            message: `3 câu liền nhau cùng mở bằng "${firsts[idx]}"`,
-          },
-        ];
-      }
-    }
-    return [];
-  }),
   phraseRule('WR-41', 'W', (c) => c.chatbot, 'Dư âm chatbot'),
   phraseRule('WR-45', 'W', (c) => c.philosophy, 'Câu triết lý giả'),
   phraseRule('WR-48', 'W', (c) => c.inflation, 'Phóng đại ý nghĩa'),

@@ -134,8 +134,6 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
   ['WR-35', 'Màng PE là lớp bảo vệ.', false],
   ['WR-38', 'Hướng dẫn từ A đến Z về màng PE.', true],
   ['WR-38', 'Khổ màng từ 30 đến 50 cm.', false],
-  ['WR-39', 'Màng dai. Màng trong. Màng rẻ.', true],
-  ['WR-39', 'Màng dai. Màng trong. Cuộn dài.', false],
   ['WR-41', 'Chắc chắn rồi! Màng PE dày 17 µm.', true],
   ['WR-41', filler, false],
   ['WR-45', 'Suy cho cùng, đóng gói là chuyện chi phí.', true],
@@ -237,6 +235,25 @@ describe('surface rules', () => {
     const r = await runRules(
       onlyRule('WR-23'),
       inputFrom(list),
+      cfgWithCompetitor,
+    );
+    expect(r.findings).toHaveLength(0);
+  });
+
+  it('WR-23 does not read a table as one long sentence', async () => {
+    const row = `| ${'ô '.repeat(20)}| ${'ô '.repeat(20)}|`;
+    const r = await runRules(
+      onlyRule('WR-23'),
+      inputFrom(`${row}\n${row}`),
+      cfgWithCompetitor,
+    );
+    expect(r.findings).toHaveLength(0);
+  });
+
+  it('WR-09 allows a number range', async () => {
+    const r = await runRules(
+      onlyRule('WR-09'),
+      inputFrom('Cộng thêm 5–10mm mỗi chiều.'),
       cfgWithCompetitor,
     );
     expect(r.findings).toHaveLength(0);

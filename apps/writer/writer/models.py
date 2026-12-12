@@ -288,6 +288,7 @@ class ArticleTypeBody(Camel):
 
 class ArticleSummary(Camel):
     id: int
+    page_type: PageType
     focus_keyword: str
     status: ArticleStatus
     title: str | None

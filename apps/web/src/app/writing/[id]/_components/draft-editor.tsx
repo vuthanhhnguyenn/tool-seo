@@ -15,7 +15,7 @@ import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
-import { button, field, primary, Problem } from "../../../_components/ui";
+import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "../_utils/draft-stream";
 import { keywordUsage } from "../_utils/keyword-usage";
 import { isStale, textsOf } from "../_utils/links";
@@ -567,6 +567,9 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
             )}
             <span role="status" className="min-w-16 text-right text-sm whitespace-nowrap text-muted">
               {stream.busy ? message : fixStream.busy ? fixMessage : doc ? SAVE_LABEL[autosave.state] : ""}
+              {autosave.state === "failed" && (
+                <button type="button" className="btn" onClick={() => void autosave.flush()}>Thử lưu lại</button>
+              )}
             </span>
           </>,
           slot,
@@ -574,11 +577,13 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
       <section className="flex flex-col gap-3 empty:hidden">
         {missing > 0 && <p className="text-sm text-muted">Còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền.</p>}
         {fixStream.busy && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="badge badge-orange progress-busy">
-              <span className="spinner" aria-hidden="true" />
-              {reviewing ? "AI đang rà cả bài…" : "AI đang nghĩ đề xuất sửa…"}
-            </span>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <TaskLoading
+                label={fixMessage || (reviewing ? "AI đang rà cả bài…" : "AI đang chuẩn bị đề xuất sửa…")}
+                detail={reviewing ? "Đề xuất sẽ hiện ở từng mục để bạn xem và chọn." : "Bản hiện tại được giữ nguyên cho đến khi bạn nhận đề xuất."}
+              />
+            </div>
             <button type="button" className={button} onClick={fixStream.abort}>
               Dừng
             </button>
@@ -590,24 +595,21 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
           </button>
         )}
         {!fixStream.busy && manual > 0 && <p className="text-sm text-muted">{manual} lỗi cần sửa tay, xem bảng quy tắc.</p>}
-        {drafting && liveParts.length > 0 && (
-          <div className="flex items-center gap-2">
-            <div className="progress flex-1">
-              <div className="progress-fill progress-busy" style={{ width: `${(doneParts / liveParts.length) * 100}%` }} />
-            </div>
-            <span className="text-sm text-muted">
-              {doneParts}/{liveParts.length} phần xong
-            </span>
-          </div>
+        {drafting && (
+          <TaskLoading
+            label={message || "AI đang viết bài…"}
+            detail={liveParts.length > 0 ? `${doneParts}/${liveParts.length} phần đã hoàn tất.` : "Nội dung sẽ hiện trong từng mục khi AI bắt đầu viết."}
+            progress={liveParts.length > 0 && doneParts > 0 ? (doneParts / liveParts.length) * 100 : undefined}
+          />
         )}
         {error && <Problem message={error} />}
         {fixError && <Problem message={fixError} />}
       </section>
 
-      <div className={workspace ? "grid items-start gap-4 xl:grid-cols-[12rem_minmax(0,1fr)_20rem]" : "flex flex-col gap-4"}>
+      <div className={workspace ? "draft-workspace items-start gap-4" : "flex flex-col gap-4"}>
         {workspace && <SectionNav items={navItems} selected={selected} select={jump} />}
         <div className="flex min-w-0 flex-col gap-4">
-          <article className="card flex flex-col gap-8 px-5 py-6 md:px-10 md:py-8">
+          <article className="draft-article card mx-auto flex w-full max-w-[84ch] flex-col gap-8 px-4 py-5 sm:px-6 md:py-8">
           {doc && !drafting && (
             <div id={partId("head")} className="scroll-mt-48">
               <GooglePreview title={doc.draft.title} meta={doc.draft.meta} slug={doc.draft.slug}>
@@ -729,7 +731,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
           {doc && !drafting && <LinkPanel base={base} doc={doc} flush={autosave.flush} busy={stream.busy || fixStream.busy} saveLinks={saveLinks} />}
         </div>
         {workspace && doc && (
-          <div className="hidden xl:block">
+          <div className="draft-score-panel">
             <ScorePanel
               items={seoItems}
               report={report}

@@ -29,6 +29,9 @@ export type AiCallDoc = {
   output: string | null;
   ok: boolean;
   error: string | null;
+  durationMs?: number;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
   createdAt: string;
 };
 

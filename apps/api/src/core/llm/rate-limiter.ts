@@ -27,10 +27,12 @@ export class RateLimiter {
       new Promise((r) => setTimeout(r, ms)),
   ) {}
 
-  async acquire(tokens: number): Promise<void> {
+  async acquire(tokens: number, deadlineAt?: number): Promise<void> {
     const { rpm, tpm, rpd } = this.opts;
     for (;;) {
       const t = this.now();
+      if (deadlineAt !== undefined && t >= deadlineAt)
+        throw new LlmError('HTTP', 'AI: hết thời gian chờ hạn mức');
       this.events = this.events.filter((e) => t - e.at < WINDOW_MS);
       this.day = this.day.filter((at) => t - at < DAY_MS);
       if (rpd !== undefined && this.day.length >= rpd)
@@ -41,20 +43,28 @@ export class RateLimiter {
         t < this.override.until &&
         tokens > this.override.remaining
       ) {
-        await this.sleep(this.override.until - t);
+        const wait = this.override.until - t;
+        await this.sleep(
+          deadlineAt === undefined ? wait : Math.min(wait, deadlineAt - t),
+        );
         continue;
       }
       const used = this.events.reduce((s, e) => s + e.tokens, 0);
       const fitsTokens =
         tpm === undefined || used + tokens <= tpm || this.events.length === 0;
       if (this.events.length < rpm && fitsTokens) {
+        if (deadlineAt !== undefined && this.now() >= deadlineAt)
+          throw new LlmError('HTTP', 'AI: hết thời gian chờ hạn mức');
         this.events.push({ at: t, tokens });
         this.day.push(t);
         if (this.override && t < this.override.until)
           this.override.remaining -= tokens;
         return;
       }
-      await this.sleep(Math.max(1, WINDOW_MS - (t - this.events[0].at)));
+      const wait = Math.max(1, WINDOW_MS - (t - this.events[0].at));
+      await this.sleep(
+        deadlineAt === undefined ? wait : Math.min(wait, deadlineAt - t),
+      );
     }
   }
 

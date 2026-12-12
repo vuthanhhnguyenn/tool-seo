@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
-import { button, field, primary, Problem } from "../../../_components/ui";
+import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { StyleFields } from "../../_components/style-fields";
 import { openBlocking } from "../_utils/draft-stream";
 import { addFaq, addSection, removeFaq, updateFaq } from "../_utils/outline-ops";
@@ -144,7 +144,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={doc ? button : primary} disabled={stream.busy} onClick={generate}>
             {stream.busy && <span className="spinner" aria-hidden="true" />}
-            {doc ? "Tạo lại dàn ý" : "Tạo dàn ý"}
+            {stream.busy ? message || "AI đang xử lý…" : doc ? "Tạo lại dàn ý" : "Tạo dàn ý"}
           </button>
           {doc && (
             <button type="button" className={primary} disabled={stream.busy || approving || blocked} onClick={approve}>
@@ -161,14 +161,15 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
               Dừng
             </button>
           )}
-          <span role="status" className="ml-auto text-sm text-muted">
-            {stream.busy ? message : doc ? SAVE_LABEL[autosave.state] : ""}
-          </span>
+          {!stream.busy && <span role="status" className="ml-auto text-sm text-muted">
+            {doc ? SAVE_LABEL[autosave.state] : ""}
+              {autosave.state === "failed" && (
+                <button type="button" className="btn" onClick={() => void autosave.flush()}>Thử lưu lại</button>
+              )}
+          </span>}
         </div>
         {stream.busy && (
-          <div className="progress">
-            <div className="progress-fill progress-busy" style={{ width: "100%" }} />
-          </div>
+          <TaskLoading label={message || "Đang tạo dàn ý…"} />
         )}
         {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa hoặc cho qua các lỗi đó rồi mới duyệt được.</p>}
         {error && <Problem message={error} />}

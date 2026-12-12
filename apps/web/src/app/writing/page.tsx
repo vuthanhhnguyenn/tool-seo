@@ -4,7 +4,7 @@ import Link from "next/link";
 
 export default function WritingPage() {
   return (
-    <Shell title="Bài viết" description="Quản lý các bài viết đang tạo và đã hoàn thành." actions={<Link href="/writing/new" className={button}>+ Viết bài mới</Link>}>
+    <Shell title="Bài viết" description="Xem các bài viết theo trạng thái và mở bài để tiếp tục chỉnh sửa." actions={<Link href="/writing/new" className={button}>+ Viết bài mới</Link>}>
       <ArticleList />
     </Shell>
   );

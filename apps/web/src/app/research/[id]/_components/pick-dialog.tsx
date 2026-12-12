@@ -54,7 +54,11 @@ export function PickDialog({ detail, pickedIds, competitors, competitorsReady, m
 
   return (
     <SidePanel title={mode === "writing" ? "Viết bài với các từ đã chọn" : "Nghiên cứu đối thủ với các từ đã chọn"} close={onClose}>
-      <p className="text-muted">Chọn từ chính của bài. Các từ còn lại là từ phụ; bỏ từ nào không muốn dùng.</p>
+      <p className="text-muted">
+        {mode === "writing"
+          ? "Chọn từ khóa chính cho bài viết. Các từ còn lại sẽ làm từ khóa phụ; bỏ chọn từ bạn không muốn dùng."
+          : "Chọn từ khóa chính cho lượt nghiên cứu. Các từ còn lại sẽ làm từ khóa phụ; bỏ chọn từ bạn không muốn dùng."}
+      </p>
       {plan.dropped.length > 0 && (
         <p role="status" className="text-orange">
           Đã bỏ {plan.dropped.length} từ bị loại khỏi lựa chọn.

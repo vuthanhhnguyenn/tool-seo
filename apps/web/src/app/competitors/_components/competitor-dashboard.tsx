@@ -43,6 +43,7 @@ import { CompetitorDomainsTree } from "./competitor-domains-tree";
 import { buildCandidatesCsv } from "./overview-metrics";
 import { SemanticKeywordsPanel } from "./semantic-keywords-panel";
 import { SendToWritingModal } from "./send-to-writing-modal";
+import { TaskLoading } from "../../_components/ui";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
   CALL_STATUS_LABELS,
@@ -117,39 +118,23 @@ function JobProgressBar({
   if (job.error) {
     if (retries < 4) {
       return (
-        <p className="text-sm text-muted">
-          <span className="spinner" aria-hidden="true" /> Đang kết nối lại
-          backend để tiếp tục theo dõi {label}... ({retries + 1}/4)
-        </p>
+        <TaskLoading
+          label={`Đang kết nối lại để theo dõi ${label}…`}
+          detail={`Tự thử kết nối lại (${retries + 1}/4).`}
+        />
       );
     }
     return <ErrorBanner message={job.error} retry={job.reload} />;
   }
   if (!job.data)
-    return (
-      <p className="text-sm text-muted">Đang tải tiến trình {label}...</p>
-    );
+    return <TaskLoading label={`Đang tải tiến trình ${label}…`} />;
 
   const finished = job.data.state === "completed";
   const failed = job.data.state === "failed";
+  if (finished) return <p role="status" className="text-sm text-muted">{label}: Hoàn tất.</p>;
+  if (failed) return null;
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm text-text">
-      <span className="shrink-0 font-medium">
-        {!finished && !failed && <span className="spinner" aria-hidden="true" />}
-        {label}: {finished ? "Hoàn tất" : failed ? "Thất bại" : "Đang xử lý"}
-      </span>
-      <progress
-        className="h-2 min-w-24 flex-1 accent-accent"
-        value={job.data.progress}
-        max={100}
-      />
-      <span className="shrink-0 text-xs text-muted">
-        {job.data.progress}%
-      </span>
-      {job.data.error && (
-        <span className="w-full text-xs text-red-600">{job.data.error}</span>
-      )}
-    </div>
+    <TaskLoading label={label} progress={job.data.progress} />
   );
 }
 
@@ -347,6 +332,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   );
 
   async function startResearch() {
+    if (isSubmitting || jobState) return;
     if (!query.trim()) {
       setProblem(
         mode === "keyword"
@@ -590,7 +576,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             )}
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 lg:flex-nowrap">
+          <div className="mt-4 flex min-w-0 flex-col items-start gap-3">
             <div className="flex shrink-0 items-center rounded-lg border border-line bg-raised p-1">
               {(["research", "keyword", "domain"] as const).map((value) => (
                 <button
@@ -632,14 +618,14 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                 }}
               />
             ) : (
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
                 <input
                   aria-label="Từ khóa hoặc domain"
-                  className={`${fieldCls} h-10 min-w-[180px] flex-1 py-0`}
+                  className={`${fieldCls} h-10 w-full min-w-0 flex-[1_1_14rem] py-0`}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") void startResearch();
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) void startResearch();
                   }}
                   placeholder={
                     mode === "keyword"
@@ -650,11 +636,11 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                 {mode === "domain" && (
                   <input
                     aria-label="Từ khóa lọc chủ đề (tùy chọn)"
-                    className={`${fieldCls} h-10 w-full min-w-[160px] py-0 sm:w-48 xl:w-56`}
+                    className={`${fieldCls} h-10 w-full min-w-0 flex-[1_1_10rem] py-0`}
                     value={domainFilterKeyword}
                     onChange={(e) => setDomainFilterKeyword(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") void startResearch();
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) void startResearch();
                     }}
                     placeholder="Lọc chủ đề (vd: hộp carton)..."
                   />
@@ -716,14 +702,12 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         </header>
 
         {jobState && (
-          <div className="rounded-xl border border-accent/30 bg-surface px-4 py-3 shadow-xs">
-            <JobProgressBar
-              key={jobState.id}
-              jobId={jobState.id}
-              label={jobState.label}
-              onFinished={handleJobFinished}
-            />
-          </div>
+          <JobProgressBar
+            key={jobState.id}
+            jobId={jobState.id}
+            label={jobState.label}
+            onFinished={handleJobFinished}
+          />
         )}
 
         {!jobState && backendRunning && (
@@ -847,9 +831,8 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                 Nhập một từ khóa tiếng Việt hoặc domain đối thủ để bắt đầu
               </p>
               <p className="mt-2 text-sm text-muted">
-                Hệ thống sẽ tự động lấy SERP, phân loại từng trang đối thủ, trích
-                xuất từ khóa ứng viên có nguồn và cho phép đánh giá bằng nhiều AI
-                độc lập.
+                Nhập từ khóa để xem trang đối thủ trên Google, hoặc nhập domain
+                để phân tích sitemap và nội dung website đó.
               </p>
             </div>
           ) : workspace.error ? (

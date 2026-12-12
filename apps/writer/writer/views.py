@@ -61,5 +61,6 @@ def summary(store: Store, article: dict) -> ArticleSummary:
         title = outline["content"]["outline"]["titles"][outline["content"]["chosenTitle"]]
     return ArticleSummary(
         id=article["id"], focus_keyword=article["focus_keyword"], status=article["status"],
+        page_type=article["page_type"],
         title=title, updated_at=article["updated_at"],
     )

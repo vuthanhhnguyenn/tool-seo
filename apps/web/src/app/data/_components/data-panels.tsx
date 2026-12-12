@@ -304,7 +304,7 @@ function PostResults({ query }: { query: string }) {
   const posts = useLoad(Posts, `catalog/posts?q=${encodeURIComponent(query)}`);
   if (posts.error) return <Problem message={posts.error} retry={posts.reload} />;
   if (!posts.data) return <Loading />;
-  if (!posts.data.length) return <p className="text-muted">Không tìm thấy bài hoặc trang. Bấm Đồng bộ website để cập nhật.</p>;
+  if (!posts.data.length) return <p className="text-muted">Chưa tìm thấy bài hoặc trang. Đồng bộ website để cập nhật dữ liệu.</p>;
   return (
     <ul className="max-h-96 space-y-2 overflow-auto">
       {posts.data.map((post, index) => (
@@ -321,7 +321,7 @@ function CompanyForm() {
       {error && <Problem message={error} retry={reload} />}
       {!data && !error && <Loading />}
       {data && data.brand === "Hupuna" && !data.contact && !data.deliveryAreas.length && !data.competitors.length && (
-        <p className="text-muted">Chưa có thông tin bổ sung. Đồng bộ website để tải dữ liệu và điền thông tin công ty ở dưới.</p>
+        <p className="text-muted">Đồng bộ website để tải dữ liệu, rồi điền thông tin công ty bên dưới.</p>
       )}
       {data && <CompanyFields initial={data} />}
     </Card>

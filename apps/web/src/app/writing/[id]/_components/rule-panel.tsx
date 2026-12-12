@@ -5,7 +5,7 @@ import { useState } from "react";
 import { errorMessage } from "@/lib/be-client";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
-import { button, Problem } from "../../../_components/ui";
+import { button, Problem, TaskLoading } from "../../../_components/ui";
 
 /** H (and legacy B) block approval; W is advice only (spec §7). */
 const GROUPS = [
@@ -50,6 +50,7 @@ export function RulePanel({ report, judge, actions, skips = [] }: Props) {
           {busy ? "AI đang chấm…" : "Chấm kỹ (AI)"}
         </button>
       </header>
+      {busy && <TaskLoading label="AI đang chấm bài…" />}
       {error && <Problem message={error} />}
       {!report && <StatusBadge tone="idle" label="Chưa chấm" />}
       {report && report.findings.length === 0 && <StatusBadge {...statusInfo("rule", "pass")} />}

@@ -5,7 +5,7 @@ import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { button, field, primary, Problem } from "../../../_components/ui";
+import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
 
 type Props = {
@@ -119,6 +119,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
             {busy === "images" ? "AI đang gợi ý…" : detail.images.length ? "Gợi ý lại" : "Gợi ý ảnh cần chụp"}
           </button>
         </div>
+        {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
         <ul className="flex flex-col gap-2 text-sm">
           {detail.images.map((image, i) => (
             <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">

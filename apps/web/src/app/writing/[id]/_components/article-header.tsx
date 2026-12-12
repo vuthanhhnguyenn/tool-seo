@@ -54,25 +54,25 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
   }, []);
 
   return (
-    <section ref={box} className="card sticky top-0 z-20 flex flex-col gap-3 shadow-sm">
+    <section ref={box} className="article-header card flex flex-col gap-3 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
-          <p className="flex min-w-0 items-baseline gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
             <Link href="/writing" className="link shrink-0">
               ← Danh sách bài
             </Link>
-            <span className="truncate text-base font-semibold" title={detail.focusKeyword}>
+            <h1 className="truncate text-base font-semibold" title={detail.focusKeyword}>
               {detail.focusKeyword}
-            </span>
-          </p>
+            </h1>
+          </div>
           <p role="status" className="truncate text-sm text-muted" title={stats ? `${stats.words} từ · ${stats.sections} mục · ${stats.faq} FAQ` : undefined}>
             <StatusBadge {...statusInfo("article", detail.status)} />
             {stats && ` · ${stats.words.toLocaleString("vi-VN")} từ · ${stats.sections} mục · ${stats.faq} FAQ`}
             {detail.intents.length > 1 && ` · ${detail.intents.map((i) => INTENT_SHORT[i]).join(" + ")} (${detail.intentLayout === "mixed" ? "trộn đều" : "chia khối"})`}
           </p>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-        <div id={ACTION_SLOT} className="flex items-center gap-2" />
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+        <div id={ACTION_SLOT} className="flex min-w-0 max-w-full flex-wrap items-center gap-2" />
         <details className="menu">
           <summary className={`${button} whitespace-nowrap`}><span className="hidden xl:inline">Thao tác </span>khác ▾</summary>
           <div>

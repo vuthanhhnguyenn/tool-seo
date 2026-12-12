@@ -76,10 +76,13 @@ export function Editor({ articleId }: { articleId: number }) {
       <section className="card flex flex-col gap-3">
         <Link href="/writing" className="link self-start">← Danh sách bài viết</Link>
         {error ? (
-          <Problem message={error} retry={() => setAttempt((a) => a + 1)} />
+          <>
+            <h1 className="text-lg font-semibold">Không tải được bài viết #{articleId}</h1>
+            <Problem message={error} retry={() => setAttempt((a) => a + 1)} />
+          </>
         ) : (
-          <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-            <div className="skeleton h-5 w-56" />
+          <div role="status" aria-label="Đang tải bài viết" className="flex flex-col gap-2">
+            <h1 className="text-lg font-semibold">Đang tải bài viết #{articleId}</h1>
             <div className="skeleton h-4 w-72" />
             <div className="skeleton h-4 w-60" />
           </div>

@@ -1,12 +1,10 @@
 "use client"; // starts the AI location step for a run and follows its job
 
-import { StatusBadge } from "../../../_components/status";
-import { statusInfo } from "../../../_utils/status.util";
 import { JobStatusSchema, RunStartedSchema } from "@seo/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
-import { button, primary } from "../../../_components/ui";
+import { button, primary, TaskLoading } from "../../../_components/ui";
 
 type Props = { runId: number; gathered: boolean; busy: boolean; onFinished: () => void };
 
@@ -35,7 +33,7 @@ export function LocationGather({ runId, gathered, busy, onFinished }: Props) {
 
   return (
     <div className="flex flex-col gap-2 rounded-md bg-surface p-3">
-      {!gathered && <p className="text-sm text-muted">AI sẽ đọc từng từ khóa và gom các địa điểm được nhắc tới. Chạy lại không ghi đè địa điểm bạn đã sửa.</p>}
+      {!gathered && <p className="text-sm text-muted">AI tìm các địa điểm có trong danh sách từ khóa. Khi chạy lại, những địa điểm bạn đã sửa vẫn được giữ nguyên.</p>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={gathered ? button : primary} disabled={busy || running} onClick={start}>
           {running && <span className="spinner" aria-hidden="true" />}
@@ -80,15 +78,9 @@ function JobProgress({ jobId, onFinished }: { jobId: string; onFinished: () => v
         {job.error}
       </span>
     );
-  if (!job.data) return <p className="text-sm text-muted"><span className="spinner" aria-hidden="true" />Đang gom địa điểm...</p>;
+  if (!job.data) return <TaskLoading label="AI đang gom địa điểm…" />;
 
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      {RUNNING(job.data) && <span className="spinner" aria-hidden="true" />}
-      <StatusBadge {...statusInfo("job", job.data.state === "unknown" ? "active" : job.data.state)} />
-      <progress className="h-2 min-w-24 flex-1" value={job.data.progress} max={100} aria-label="Tiến độ gom địa điểm" />
-      <span className="shrink-0 tabular-nums">{job.data.progress}%</span>
-      {job.data.error && <span className="w-full text-danger">{job.data.error}</span>}
-    </div>
-  );
+  if (job.data.state === "failed") return <span role="alert" className="text-sm text-danger">{job.data.error ?? "Không gom được địa điểm."}</span>;
+  if (job.data.state === "completed") return <p role="status" className="text-sm text-muted">Đã gom xong địa điểm.</p>;
+  return <TaskLoading label="AI đang gom địa điểm…" progress={job.data.progress} detail={job.data.error ?? undefined} />;
 }

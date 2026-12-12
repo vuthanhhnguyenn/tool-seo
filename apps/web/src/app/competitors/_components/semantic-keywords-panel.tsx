@@ -9,6 +9,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
+import { TaskLoading } from "../../_components/ui";
 
 const CATEGORY_META: Record<
   SemanticKeywordCategory,
@@ -199,10 +200,9 @@ export function SemanticKeywordsPanel({
             đã chọn)
           </h3>
           <p className="mt-0.5 text-xs text-[#53648c]">
-            LSI rút tự động từ nội dung 20 trang đối thủ (không tốn AI); Semantic
-            mở rộng ngữ cảnh &amp; thực thể chuyên sâu. Các cụm bạn tick chọn sẽ
-            tự động đi theo sang <strong>Dàn ý tham khảo</strong> và{" "}
-            <strong>Viết bài</strong>.
+            LSI được rút từ nội dung 20 trang đối thủ mà không cần gọi AI.
+            Semantic mở rộng các chủ đề và thực thể liên quan. Từ khóa đã chọn
+            sẽ được đưa sang <strong>Dàn ý tham khảo</strong> và <strong>Viết bài</strong>.
           </p>
         </div>
         <button
@@ -219,10 +219,18 @@ export function SemanticKeywordsPanel({
         </button>
       </div>
 
+      {generating && (
+        <TaskLoading
+          label="AI đang tạo từ khóa ngữ nghĩa…"
+          detail="Đang phân tích nội dung các trang đối thủ đã đọc."
+        />
+      )}
+
       {loading ? (
-        <div className="rounded-xl border border-[#dfe8fb] bg-white p-8 text-center text-sm text-[#53648c]">
-          Đang trích xuất cụm từ LSI từ các trang đối thủ...
-        </div>
+        <TaskLoading
+          label="Đang trích xuất từ khóa LSI…"
+          detail="Đang đọc lại nội dung các trang đối thủ đã crawl."
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Block 1: LSI from competitors */}

@@ -183,8 +183,8 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
   ),
   // Warns only: the length the user chose for the article wins over competitors (writer spec §12).
   rule('OL-16', 'W', ({ outline, brief }) => {
-    if (brief.competitorWordCounts.length === 0)
-      return [{ message: 'Chưa có độ dài bài đối thủ' }];
+    // Missing competitor data is not a fault of the outline.
+    if (brief.competitorWordCounts.length === 0) return [];
     const target = median(brief.competitorWordCounts);
     const total = outline.sections.reduce((n, s) => n + s.targetWords, 0);
     return total < target * 0.8 || total > target * 1.2

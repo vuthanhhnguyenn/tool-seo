@@ -4,7 +4,7 @@ import { IdeasSchema, type IdeaField, type IdeaOption } from "@seo/shared";
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { button, Problem } from "../../../_components/ui";
+import { button, Problem, TaskLoading } from "../../../_components/ui";
 import { Counter, LIMITS } from "./counter";
 
 const LABEL: Record<IdeaField, string> = { title: "AI đổi tiêu đề", meta: "AI đổi meta", sapo: "AI đổi sapo" };
@@ -43,6 +43,7 @@ export function Ideas({ articleId, field, use, before }: Props) {
           </button>
         )}
       </div>
+      {busy && <TaskLoading label="AI đang tạo phương án…" detail="Chọn một phương án để thay vào nội dung." />}
       {error && <Problem message={error} />}
       {options.length > 0 && (
         <ul className="flex flex-col gap-2">

@@ -211,70 +211,73 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             {rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">{search || chips.length ? "Không có từ nào khớp bộ lọc." : "Không có từ nào."}</p>
             ) : (
-              <div className="table-scroll">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th className="check">
-                        <label className="check-hit">
-                          <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => (e.target.checked ? setPicked((p) => [...p, ...rows.map((k) => k.id).filter((id) => !p.includes(id))]) : unpick(rows.map((k) => k.id)))} />
-                        </label>
-                      </th>
-                      <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
-                        <button type="button" onClick={() => order("text")}>Từ khóa{arrow("text")}</button>
-                      </th>
-                      <th className="num" aria-sort={sort?.by === "volume" ? (sort.down ? "descending" : "ascending") : "none"}>
-                        <button type="button" onClick={() => order("volume")}>Lượt tìm{arrow("volume")}</button>
-                      </th>
-                      <th className="w-32">Ghi chú</th>
-                      {shown === "review" && <th>Quyết định</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((k) => {
-                      const status = effective(k.status);
-                      const head = current && effective(current.cluster.headKeywordId) === k.id;
-                      return (
-                        <tr key={k.id} className={`row-link ${picked.includes(k.id) ? "bg-accent/10" : ""}`} onClick={() => setWord(k.id)}>
-                          <td className="check" onClick={(e) => e.stopPropagation()}>
-                            <label className="check-hit">
-                              <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
-                            </label>
-                          </td>
-                          <td>
-                            <button type="button" className="text-left font-medium" onClick={() => setWord(k.id)}>
-                              {k.text}
-                            </button>
-                            {head && <span className="badge badge-blue ml-2">Từ chính</span>}
-                            {status === "review" && lean(k) && (
-                              <span className={`badge ml-2 ${lean(k) === "keep" ? "badge-accent" : "badge-danger"}`}>AI: nên {lean(k) === "keep" ? "giữ" : "loại"}</span>
-                            )}
-                            {(isEdited(k.status) || isEdited(k.clusterId)) && <span className="badge ml-2">Đã sửa</span>}
-                            <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
-                              <StatusBadge {...statusInfo("keyword", status)} />
-                              {[SOURCE[k.source], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}
-                              {status === "review" && k.reason ? ` · ${k.reason}` : ""}
-                            </div>
-                          </td>
-                          <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
-                          <td>{unsure(k) && <StatusBadge tone="wait" label="AI chưa chắc" />}</td>
-                          {shown === "review" && (
-                            <td onClick={(e) => e.stopPropagation()}>
-                              <span className="flex gap-1.5">
-                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
-                                  Giữ
-                                </button>
-                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
-                                  Loại
-                                </button>
-                              </span>
+              <div className="table-region" role="region" aria-label="Bảng từ khóa">
+                <p className="table-scroll-hint">Vuốt ngang để xem đầy đủ các cột.</p>
+                <div className="table-scroll" tabIndex={0}>
+                  <table className="table min-w-[40rem]">
+                    <thead>
+                      <tr>
+                        <th className="check">
+                          <label className="check-hit">
+                            <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => (e.target.checked ? setPicked((p) => [...p, ...rows.map((k) => k.id).filter((id) => !p.includes(id))]) : unpick(rows.map((k) => k.id)))} />
+                          </label>
+                        </th>
+                        <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
+                          <button type="button" onClick={() => order("text")}>Từ khóa{arrow("text")}</button>
+                        </th>
+                        <th className="num" aria-sort={sort?.by === "volume" ? (sort.down ? "descending" : "ascending") : "none"}>
+                          <button type="button" onClick={() => order("volume")}>Lượt tìm{arrow("volume")}</button>
+                        </th>
+                        <th className="w-32">Ghi chú</th>
+                        {shown === "review" && <th>Quyết định</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((k) => {
+                        const status = effective(k.status);
+                        const head = current && effective(current.cluster.headKeywordId) === k.id;
+                        return (
+                          <tr key={k.id} className={`row-link ${picked.includes(k.id) ? "bg-accent/10" : ""}`} onClick={() => setWord(k.id)}>
+                            <td className="check" onClick={(e) => e.stopPropagation()}>
+                              <label className="check-hit">
+                                <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
+                              </label>
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            <td>
+                              <button type="button" className="text-left font-medium" onClick={() => setWord(k.id)}>
+                                {k.text}
+                              </button>
+                              {head && <span className="badge badge-blue ml-2">Từ chính</span>}
+                              {status === "review" && lean(k) && (
+                                <span className={`badge ml-2 ${lean(k) === "keep" ? "badge-accent" : "badge-danger"}`}>AI: nên {lean(k) === "keep" ? "giữ" : "loại"}</span>
+                              )}
+                              {(isEdited(k.status) || isEdited(k.clusterId)) && <span className="badge ml-2">Đã sửa</span>}
+                              <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
+                                <StatusBadge {...statusInfo("keyword", status)} />
+                                {[SOURCE[k.source], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}
+                                {status === "review" && k.reason ? ` · ${k.reason}` : ""}
+                              </div>
+                            </td>
+                            <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
+                            <td>{unsure(k) && <StatusBadge tone="wait" label="AI chưa chắc" />}</td>
+                            {shown === "review" && (
+                              <td onClick={(e) => e.stopPropagation()}>
+                                <span className="flex gap-1.5">
+                                  <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
+                                    Giữ
+                                  </button>
+                                  <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
+                                    Loại
+                                  </button>
+                                </span>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
             {picked.length > 0 && (

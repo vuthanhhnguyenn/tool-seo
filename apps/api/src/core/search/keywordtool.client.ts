@@ -1,6 +1,7 @@
 // Google autocomplete ideas from keywordtool.io through its MCP server (guest
 // access: 60 calls an hour, 120 a day, volume on the first 5 words only).
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+const MAX_DEADLINE_REQUEST_MS = 5000;
 
 export type KeywordIdea = { text: string; volume: number | null };
 export type KeywordToolStore = {
@@ -25,19 +26,23 @@ export class KeywordToolClient {
     private readonly fetcher: typeof fetch = fetch,
   ) {}
 
-  async suggestions(seed: string): Promise<KeywordIdea[]> {
+  async suggestions(seed: string, deadlineAt?: number): Promise<KeywordIdea[]> {
     const key = `kwtool:${seed.toLowerCase()}`;
     const held = await this.store.read(key);
     if (held && Date.now() - Date.parse(held.fetchedAt) < WEEK)
       return held.ideas;
-    const ideas = await this.ask(seed);
+    const ideas = await this.ask(seed, deadlineAt);
     await this.store.write(key, { ideas, fetchedAt: new Date().toISOString() });
     return ideas;
   }
 
-  private async ask(seed: string): Promise<KeywordIdea[]> {
+  private async ask(seed: string, deadlineAt?: number): Promise<KeywordIdea[]> {
     let session: string | null = null;
     const send = async (body: object): Promise<string> => {
+      const remaining =
+        deadlineAt === undefined ? 20_000 : deadlineAt - Date.now();
+      if (remaining <= 0)
+        throw new Error('Keyword Tool hết thời gian thu thập');
       const response = await this.fetcher(this.url, {
         method: 'POST',
         headers: {
@@ -46,7 +51,11 @@ export class KeywordToolClient {
           ...(session ? { 'mcp-session-id': session } : {}),
         },
         body: JSON.stringify({ jsonrpc: '2.0', ...body }),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(
+          deadlineAt === undefined
+            ? 20_000
+            : Math.min(MAX_DEADLINE_REQUEST_MS, remaining),
+        ),
       });
       if (!response.ok) throw new Error(`Keyword Tool trả ${response.status}`);
       session = response.headers.get('mcp-session-id') ?? session;
@@ -72,7 +81,7 @@ export class KeywordToolClient {
           platform: 'google',
           country: 'Vietnam',
           language: 'Vietnamese',
-          limit: 300,
+          limit: 100,
         },
       },
     });

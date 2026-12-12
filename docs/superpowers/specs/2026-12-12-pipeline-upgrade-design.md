@@ -1,6 +1,8 @@
 # Kế hoạch nâng cấp pipeline SEO Hupuna
 
-Ngày 12/12/2026. Đã chọn hướng C. Bản thiết kế chờ duyệt. Các ngưỡng dưới đây là đề xuất để đo.
+Ngày 12/12/2026. Người dùng đã chọn hướng C và yêu cầu bắt đầu triển khai. Các ngưỡng dưới đây vẫn là đề xuất cần đo.
+
+**Tiến độ:** Bước 0 (baseline) chưa hoàn tất: chưa có bộ 20 đề, 6 bộ từ khóa và điểm chấm ẩn của Marketing. Đã tạo mẫu điền tại `docs/superpowers/plans/2026-12-12-pipeline-baseline-template.md`; log AI mới ghi thêm thời lượng và token đầu vào/đầu ra. Code bước 4 đã được cập nhật: autocomplete tối đa 15 giây, toàn bộ nguồn bổ sung tối đa 25 giây, 10 lượt fallback Serper mỗi lần nghiên cứu, tối đa 4 request đồng thời và hạ còn 1 khi gặp HTTP 429. Keyword Tool giới hạn 5 seed và lưu kết quả theo từng seed; AI dùng thời gian còn lại. Từ AI không xác minh kịp được giữ ở trạng thái cần xem xét. Typecheck và build BE qua. Chưa gọi API thật nên chưa đo độ trễ hoặc tỷ lệ giữ từ hữu ích. Thao tác cache và provider tùy biến không hỗ trợ hủy vẫn có thể tiếp tục nền sau deadline, nhưng không giữ lượt collect chờ. Bước 1–3 và 5–6 chưa triển khai. Chưa kết luận chất lượng cải thiện trước khi có baseline.
 
 Marketing cần bài viết tiếng Việt đúng thông tin, ít phải sửa và có thể duyệt trong 5–10 phút. Khi thu thập từ khóa, ưu tiên trả kết quả sớm. Giữ bước người duyệt xuất HTML và WordPress chỉ đọc.
 

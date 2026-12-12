@@ -30,26 +30,55 @@ const answer = z.object({
 });
 const cfg = loadRuleConfig();
 const MAX_SUGGESTIONS = 200;
-const MAX_ADDITIONS = 25;
+const MAX_ADDITIONS = 10;
+const MAX_SERPER_FALLBACK_CALLS = 10;
+const MAX_TOOL_SEEDS = 5;
 /** Keyword Tool returns hundreds per seed; each kept word is judged by the AI. */
 const MAX_TOOL_IDEAS = 100;
 // Buying words and the question forms people type; Google fills in the rest.
-const SUFFIXES = [
-  '',
-  ' giá',
-  ' mua',
-  ' loại',
-  ' là gì',
-  ' loại nào',
-  ' có tốt không',
-  ' nên chọn',
-  ' làm sao',
-];
+const SUFFIXES = ['', ' giá', ' mua', ' loại', ' là gì', ' loại nào'];
+const AUTOCOMPLETE_DEADLINE_MS = 15_000;
+const COLLECTION_DEADLINE_MS = 25_000;
 const SOURCES = [
   ['google', 'Google'],
   ['ddg', 'DuckDuckGo'],
 ] as const;
 export const NOT_SEEN = 'AI đề xuất, chưa thấy ai gõ';
+
+function uniqueAutocompleteQueries(queries: string[]): string[] {
+  const seen = new Set<string>();
+  return queries.filter((query) => {
+    const key = normKey(query);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function resolveByDeadline<T>(
+  promise: Promise<T>,
+  deadlineAt: number,
+  fallback: T,
+): Promise<T> {
+  const remaining = deadlineAt - Date.now();
+  if (remaining <= 0) {
+    void promise.catch(() => undefined);
+    return Promise.resolve(fallback);
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), remaining);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
 
 export type CatalogReaderPort = Pick<
   CatalogService,
@@ -81,29 +110,61 @@ export class CollectService {
   private async fromTool(
     runId: number,
     seeds: string[],
+    deadlineAt: number,
+    onIdeas?: (ideas: KeywordIdea[]) => Promise<void>,
   ): Promise<KeywordIdea[]> {
     if (!this.tool) return [];
     const found = new Map<string, KeywordIdea>();
     let total = 0;
-    // One seed at a time: the free access is counted per call.
-    for (const seed of seeds) {
+    // At most one lookup per supported seed; stop before starting work past the deadline.
+    const activeSeeds = uniqueAutocompleteQueries(seeds).slice(
+      0,
+      MAX_TOOL_SEEDS,
+    );
+    if (activeSeeds.length === 0) return [];
+    const perSeedLimit = Math.ceil(MAX_TOOL_IDEAS / activeSeeds.length);
+    for (const seed of activeSeeds) {
+      if (Date.now() >= deadlineAt) break;
+      let ideas: KeywordIdea[];
       try {
-        const ideas = await this.tool.suggestions(seed);
+        ideas = await this.tool.suggestions(seed, deadlineAt);
+        if (Date.now() >= deadlineAt) break;
         total += ideas.length;
-        for (const idea of ideas) {
-          const key = normKey(idea.text);
-          const held = found.get(key);
-          if (
-            held
-              ? addsMarks(idea.text, held.text)
-              : onTopic(idea.text, seeds.join(','))
-          )
-            found.set(key, idea);
-        }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         await this.repo.note(runId, `Không lấy được Keyword Tool: ${reason}`);
+        if (Date.now() >= deadlineAt) break;
+        continue;
       }
+
+      const changed = new Map<string, KeywordIdea>();
+      let acceptedForSeed = 0;
+      for (const idea of ideas) {
+        const key = normKey(idea.text);
+        const held = found.get(key);
+        if (held) {
+          const updated = {
+            ...held,
+            text: addsMarks(idea.text, held.text) ? idea.text : held.text,
+            volume: held.volume ?? idea.volume,
+          };
+          if (updated.text !== held.text || updated.volume !== held.volume) {
+            found.set(key, updated);
+            changed.set(key, updated);
+          }
+          continue;
+        }
+        if (
+          acceptedForSeed >= perSeedLimit ||
+          found.size >= MAX_TOOL_IDEAS ||
+          !onTopic(idea.text, seeds.join(','))
+        )
+          continue;
+        found.set(key, idea);
+        changed.set(key, idea);
+        acceptedForSeed += 1;
+      }
+      if (changed.size > 0) await onIdeas?.([...changed.values()]);
     }
     // Words with a volume first, then in the order they came.
     const kept = [...found.values()]
@@ -115,26 +176,42 @@ export class CollectService {
         `Keyword Tool gợi ý ${total} từ, giữ ${kept.length} từ đúng chủ đề`,
       );
     const fetchedAt = new Date().toISOString();
-    for (const i of kept)
+    for (const i of kept) {
+      if (Date.now() >= deadlineAt) break;
       if (i.volume !== null)
         await this.volumeStore?.write(i.text.toLowerCase(), {
           volume: i.volume,
           fetchedAt,
         });
+    }
     return kept;
   }
 
-  /** What Google and DuckDuckGo suggest around each seed, taking turns between queries. */
-  private async fromSuggestions(runId: number, seeds: string[]) {
+  /** What autocomplete sources suggest around each seed, taking turns between queries. */
+  private async fromSuggestions(
+    runId: number,
+    seeds: string[],
+    deadlineAt: number,
+    serperBudget: { remaining: number },
+  ) {
     const client = this.suggest;
-    if (!client) return [];
-    const queries = seeds.flatMap((s) => SUFFIXES.map((x) => s + x));
+    if (!client || Date.now() >= deadlineAt) return [];
+    // Cycle through suffixes first so every seed gets its core variants before
+    // any seed receives the next expansion.
+    const queries = uniqueAutocompleteQueries(
+      SUFFIXES.flatMap((suffix) => seeds.map((seed) => `${seed}${suffix}`)),
+    );
     // Two queries at a time, each asking both sources: four requests in flight.
-    const answers = await mapLimit(queries, 2, (q) => client.query(q));
+    const answers = await mapLimit(queries, 2, (q) =>
+      client.query(q, { deadlineAt, serperBudget, separateSerper: true }),
+    );
     for (const [source, name] of SOURCES)
       if (answers.some((a) => a[source] === null))
         await this.repo.note(runId, `Gợi ý ${name} có lượt không trả lời`);
-    const found = new Map<string, { text: string; seen: Set<SuggestSource> }>();
+    const found = new Map<
+      string,
+      { text: string; seen: Set<SuggestSource>; serperSeen: boolean }
+    >();
     for (let row = 0; row < 10; row++)
       for (const answer of answers)
         for (const [source] of SOURCES) {
@@ -146,23 +223,53 @@ export class CollectService {
             held.seen.add(source);
             if (addsMarks(text, held.text)) held.text = text;
           } else if (found.size < MAX_SUGGESTIONS)
-            found.set(key, { text, seen: new Set([source]) });
+            found.set(key, {
+              text,
+              seen: new Set([source]),
+              serperSeen: false,
+            });
         }
+    for (let row = 0; row < 10; row++)
+      for (const answer of answers) {
+        const text = answer.serper?.[row];
+        if (!text) continue;
+        const key = normKey(text);
+        const held = found.get(key);
+        if (held) {
+          held.serperSeen = true;
+          if (addsMarks(text, held.text)) held.text = text;
+        } else if (found.size < MAX_SUGGESTIONS)
+          found.set(key, { text, seen: new Set(), serperSeen: true });
+      }
     return [...found.values()].map((f) => ({
       text: f.text,
       source: 'suggest' as const,
       seenIn: [...f.seen],
+      serperSeen: f.serperSeen,
     }));
   }
 
   /** Sources whose suggestions contain this keyword or a longer form of it. */
-  private async seenIn(text: string): Promise<SuggestSource[]> {
-    if (!this.suggest) return [];
-    const answer = await this.suggest.query(text);
+  private async seenIn(
+    text: string,
+    deadlineAt: number,
+    serperBudget: { remaining: number },
+  ): Promise<{ seenIn: SuggestSource[]; serperSeen: boolean }> {
+    if (!this.suggest) return { seenIn: [], serperSeen: false };
+    const answer = await this.suggest.query(text, {
+      deadlineAt,
+      serperBudget,
+      separateSerper: true,
+    });
     const key = `${normKey(text)} `;
-    return SOURCES.map(([source]) => source).filter((source) =>
-      answer[source]?.some((s) => `${normKey(s)} `.startsWith(key)),
-    );
+    return {
+      seenIn: SOURCES.map(([source]) => source).filter((source) =>
+        answer[source]?.some((s) => `${normKey(s)} `.startsWith(key)),
+      ),
+      serperSeen: Boolean(
+        answer.serper?.some((s) => `${normKey(s)} `.startsWith(key)),
+      ),
+    };
   }
 
   /** One AI call for the whole run, asked only for what the real searches miss. */
@@ -172,6 +279,7 @@ export class CollectService {
     known: string[],
     products: ReturnType<CatalogReaderPort['products']>,
     newProduct: boolean,
+    deadlineAt: number,
   ): Promise<string[]> {
     const company = this.catalog.company();
     const base: ExpandInput = {
@@ -183,6 +291,9 @@ export class CollectService {
     };
     try {
       const ask = async (errors: string) => {
+        const remaining = deadlineAt - Date.now();
+        if (remaining <= 0)
+          throw new Error('Hết thời gian thu thập trước khi gọi AI');
         const out = await this.ai.call({
           task: 'kw-expand',
           tier: 'cluster',
@@ -197,7 +308,7 @@ export class CollectService {
           },
           schema: answer,
           temperature: 0.7,
-          timeoutMs: 60_000,
+          timeoutMs: Math.min(60_000, remaining),
         });
         return {
           ...base,
@@ -211,8 +322,10 @@ export class CollectService {
         cfg,
         textOf: () => '',
         judgeFn: () => Promise.resolve([]),
-        fix: (_i, findings) =>
-          ask(findings.map((f) => `${f.quote}: ${f.message}`).join('\n')),
+        fix: (input, findings) =>
+          Date.now() >= deadlineAt
+            ? Promise.resolve(input)
+            : ask(findings.map((f) => `${f.quote}: ${f.message}`).join('\n')),
       });
       const bad = new Set(report.findings.map((f) => f.quote));
       await this.repo.note(
@@ -222,11 +335,12 @@ export class CollectService {
         ),
       );
       const have = new Set(known.map(normKey));
-      return output.variants
-        .filter((v) => !bad.has(v.text))
-        .map((v) => v.text.trim())
-        .filter((t) => !have.has(normKey(t)))
-        .slice(0, MAX_ADDITIONS);
+      return uniqueAutocompleteQueries(
+        output.variants
+          .filter((v) => !bad.has(v.text))
+          .map((v) => v.text.trim())
+          .filter((t) => !have.has(normKey(t))),
+      ).slice(0, MAX_ADDITIONS);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       await this.repo.note(runId, `AI không đề xuất thêm được từ: ${reason}`);
@@ -239,6 +353,7 @@ export class CollectService {
     onKeywordsSaved?: () => Promise<void>,
   ): Promise<void> {
     const startedAt = Date.now();
+    const collectionDeadlineAt = startedAt + COLLECTION_DEADLINE_MS;
     const run = await this.repo.run(runId);
     if (!run) throw new Error(`Không có lượt chạy ${runId}`);
     const { products, whole } = runScope(this.catalog, run.groupId);
@@ -286,35 +401,63 @@ export class CollectService {
       return saving;
     };
     await save(run.seeds.map((text) => ({ text, source: 'seed' as const })));
-    const suggestedPromise = this.fromSuggestions(runId, run.seeds).then(
-      async (items) => {
-        await save(items);
-        await onKeywordsSaved?.();
-        return items;
-      },
+    const autocompleteDeadlineAt = Math.min(
+      Date.now() + AUTOCOMPLETE_DEADLINE_MS,
+      collectionDeadlineAt,
     );
-    const toolPromise = this.fromTool(runId, run.seeds).then(async (items) => {
+    const serperBudget = { remaining: MAX_SERPER_FALLBACK_CALLS };
+    const suggestedPromise = resolveByDeadline(
+      this.fromSuggestions(
+        runId,
+        run.seeds,
+        autocompleteDeadlineAt,
+        serperBudget,
+      ),
+      autocompleteDeadlineAt,
+      [],
+    ).then(async (items) => {
+      // Serper is kept distinct in memory; the persisted seenIn contract only
+      // represents Google and DuckDuckGo today.
       await save(
-        items.map((i) => ({
+        items.map((item) => ({
+          text: item.text,
+          source: item.source,
+          seenIn: item.seenIn,
+        })),
+      );
+      await onKeywordsSaved?.();
+      return items;
+    });
+    const saveToolIdeas = async (ideas: KeywordIdea[]) => {
+      await save(
+        ideas.map((i) => ({
           text: i.text,
           source: 'suggest' as const,
           seenIn: ['google' as const],
         })),
       );
       await onKeywordsSaved?.();
-      return items;
-    });
-    const aiPromise = this.fromAi(
-      runId,
-      run.seeds,
-      run.seeds,
-      products,
-      run.newProduct,
+    };
+    const toolPromise = resolveByDeadline(
+      this.fromTool(runId, run.seeds, collectionDeadlineAt, saveToolIdeas),
+      collectionDeadlineAt,
+      [],
     );
-    const [suggested, additions, fromTool] = await Promise.all([
+    const aiPromise = resolveByDeadline(
+      this.fromAi(
+        runId,
+        run.seeds,
+        run.seeds,
+        products,
+        run.newProduct,
+        collectionDeadlineAt,
+      ),
+      collectionDeadlineAt,
+      [],
+    );
+    const [suggested, additions] = await Promise.all([
       suggestedPromise,
       aiPromise,
-      toolPromise,
     ]);
     const seenByKey = new Map(
       suggested.map((s) => [normKey(s.text), s.seenIn]),
@@ -332,24 +475,50 @@ export class CollectService {
     );
     await save(found.filter((k) => !have.has(normKey(k.text))));
     await this.repo.progress(runId, 35, 'Đang kiểm tra từ AI đề xuất');
-    const checked = await mapLimit(additions, 2, async (text) => ({
-      text,
-      source: 'ai' as const,
-      seenIn: await this.seenIn(text),
-    }));
+    const checked = await resolveByDeadline(
+      mapLimit(
+        uniqueAutocompleteQueries(additions).slice(0, MAX_ADDITIONS),
+        2,
+        async (text) => ({
+          text,
+          source: 'ai' as const,
+          ...(await this.seenIn(text, autocompleteDeadlineAt, serperBudget)),
+        }),
+      ),
+      collectionDeadlineAt,
+      [],
+    );
     const known = new Set(
       (await this.repo.keywords(runId)).map((k) => normKey(k.text)),
     );
     const fresh = dedupe(checked).filter((k) => !known.has(normKey(k.text)));
     await this.repo.addKeywords(
       runId,
-      fresh.filter((k) => k.seenIn.length > 0),
+      fresh
+        .filter((k) => k.seenIn.length > 0)
+        .map((item) => ({
+          text: item.text,
+          source: item.source,
+          seenIn: item.seenIn,
+        })),
     );
     // Nobody was seen typing these, so only the user may keep them.
+    // Serper-only verification remains reviewable because the current schema
+    // cannot persist Serper in seenIn without widening its provider enum.
     const unseen = fresh.filter((k) => k.seenIn.length === 0);
-    await this.repo.addKeywords(runId, unseen, 'review');
+    await this.repo.addKeywords(
+      runId,
+      unseen.map((item) => ({
+        text: item.text,
+        source: item.source,
+        seenIn: item.seenIn,
+      })),
+      'review',
+    );
     await onKeywordsSaved?.();
 
+    // Keyword Tool persists each seed as it arrives and must not delay AI verification.
+    const fromTool = await toolPromise;
     const unseenKeys = new Set(unseen.map((k) => normKey(k.text)));
     const volumeOf = new Map(
       fromTool.map((i) => [normKey(i.text), i.volume] as const),

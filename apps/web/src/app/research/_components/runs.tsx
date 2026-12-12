@@ -188,11 +188,11 @@ export function Runs() {
         {groups.error && <Problem message={groups.error} retry={groups.reload} />}
         {groups.data?.length === 0 && (
           <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Chưa có sản phẩm trong catalog. Hãy{" "}
+            Chưa có nhóm sản phẩm để nghiên cứu. Vào trang{" "}
             <Link href="/data" className="font-medium underline">
-              đồng bộ website
+              Website
             </Link>{" "}
-            trước khi chạy nghiên cứu.
+            để đồng bộ dữ liệu rồi thử lại.
           </p>
         )}
 
@@ -271,7 +271,7 @@ export function Runs() {
                 value={currentGroup ?? ""}
                 onChange={(e) => setGroupId(Number(e.target.value))}
               >
-                {!groups.data && <option value="">Đang tải nhóm…</option>}
+                {!groups.data && <option value="">{groups.error ? "Không tải được nhóm" : "Đang tải nhóm…"}</option>}
                 {groups.data?.map((g) => (
                   <option key={g.id} value={g.id}>
                     {isWholeCatalog(g.name) ? `Toàn bộ catalog (${g.count})` : `${g.name} (${g.count})`}
@@ -319,7 +319,7 @@ export function Runs() {
                   value={currentGroup ?? ""}
                   onChange={(e) => setGroupId(Number(e.target.value))}
                 >
-                  {!groups.data && <option value="">Đang tải nhóm…</option>}
+                  {!groups.data && <option value="">{groups.error ? "Không tải được nhóm" : "Đang tải nhóm…"}</option>}
                   {groups.data?.map((g) => (
                     <option key={g.id} value={g.id}>
                       {isWholeCatalog(g.name) ? `Toàn bộ catalog (${g.count})` : `${g.name} (${g.count})`}

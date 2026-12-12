@@ -480,10 +480,6 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       '"Từ A đến Z" chỉ khi hai đầu thật sự nằm trên một thang (cỡ, khổ, độ dài).',
   },
-  'WR-39': {
-    title: 'Không 3 câu liền cùng một từ mở',
-    description: 'Ba câu liên tiếp không được mở đầu bằng cùng một từ.',
-  },
   'WR-40': {
     title: 'Một thứ gọi bằng một tên',
     description:

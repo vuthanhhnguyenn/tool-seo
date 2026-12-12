@@ -41,6 +41,14 @@ def _create(client, **extra):
     return client.post("/writing/articles", json={"focusKeyword": "thùng carton", "groupId": 36, **extra}, headers=HEADERS)
 
 
+def test_list_returns_the_stored_article_type(client):
+    made = _create(client, pageType="product")
+    assert made.status_code < 300
+    listed = client.get("/writing/articles", headers=HEADERS)
+    assert listed.status_code == 200
+    assert next(row for row in listed.json() if row["id"] == made.json()["id"])["pageType"] == "product"
+
+
 def test_several_intents_are_saved_in_order(client):
     made = _create(client, intents=["commercial", "transactional"], intentLayout="mixed").json()
     assert made["intents"] == ["commercial", "transactional"]

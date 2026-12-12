@@ -108,6 +108,7 @@ export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() 
 
 export const ArticleSummarySchema = z.object({
   id: z.number(),
+  pageType: PageTypeSchema.nullish(),
   focusKeyword: z.string(),
   status: ArticleStatusSchema,
   title: z.string().nullable(),

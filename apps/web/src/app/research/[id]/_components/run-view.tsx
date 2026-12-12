@@ -7,7 +7,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
-import { button, Problem, Spinner } from "../../../_components/ui";
+import { button, Problem, Spinner, TaskLoading } from "../../../_components/ui";
 import { BUSY } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
@@ -184,7 +184,7 @@ export function RunView({ runId }: { runId: number }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
             <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
-            <p className="text-base font-semibold break-words">{d.run.seeds.join(", ")}</p>
+            <h1 className="text-xl font-semibold break-words">{d.run.seeds.join(", ")}</h1>
             <p role="status" className="text-sm text-muted">
               <StatusBadge {...statusInfo("run", d.run.status)} /> · {d.keywords.length} từ · {d.clusters.length} cụm
             </p>
@@ -266,20 +266,7 @@ export function RunView({ runId }: { runId: number }) {
 }
 
 function Progress({ percent, label }: { percent: number; label: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="flex justify-between gap-3 text-sm">
-        <span>
-          <span className="spinner" aria-hidden="true" />
-          <StatusBadge tone="wait" running label={label} />
-        </span>
-        <span className="font-semibold tabular-nums">{percent}%</span>
-      </p>
-      <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-        <div className="progress-fill progress-busy" style={{ width: `${percent}%` }} />
-      </div>
-    </div>
-  );
+  return <TaskLoading label={label} progress={percent} />;
 }
 
 /** Only says the clusters shown are provisional while a re-check runs. */

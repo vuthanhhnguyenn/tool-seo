@@ -4,7 +4,7 @@ import { LinkSuggestionsSchema, type DraftDoc, type DraftLink, type LinkSuggesti
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { button, primary, Problem } from "../../../_components/ui";
+import { button, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { acceptSuggestion, isStale, removeLink, textsOf } from "../_utils/links";
 
 type Props = {
@@ -63,6 +63,7 @@ export function LinkPanel({ base, doc, flush, busy, saveLinks }: Props) {
       </div>
       {error && <Problem message={error} />}
       {note && <p className="text-sm text-muted">{note}</p>}
+      {loading && <TaskLoading label="Đang tìm gợi ý liên kết…" detail="Bạn có thể xem từng gợi ý rồi chọn nhận hoặc bỏ." />}
       {suggestions.length > 0 && (
         <ul className="flex flex-col gap-2">
           {suggestions.map((s) => (

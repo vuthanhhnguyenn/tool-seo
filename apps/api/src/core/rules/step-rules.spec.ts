@@ -136,7 +136,6 @@ describe('the v2 rule tiers (spec §7)', () => {
     ['WR-34', 'W'],
     ['WR-35', 'W'],
     ['WR-38', 'W'],
-    ['WR-39', 'W'],
     ['WR-41', 'W'],
     ['WR-44', 'W'],
     ['WR-45', 'W'],
@@ -442,7 +441,7 @@ describe('step rules', () => {
     const input = brief({ requiredIdeas: [], competitorWordCounts: [] });
     const r = await runRules(briefRules, input, cfg);
     expect(r.passed).toBe(true);
-    expect(r.findings.map((f) => f.ruleId)).toEqual(['OL-16']);
+    expect(r.findings).toEqual([]);
   });
   it('runs the title rules inside the outline step', async () => {
     const r = await runRules(outlineStepRules, brief(), cfg);
