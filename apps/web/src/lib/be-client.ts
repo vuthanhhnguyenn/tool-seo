@@ -32,10 +32,17 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
           typeof data.message === "string"
             ? data.message
             : null;
+        const detailErrorMessage =
+          typeof data === "object" &&
+          data !== null &&
+          "detail" in data &&
+          typeof data.detail === "string"
+            ? data.detail
+            : null;
         throw new Error(
           error.success
             ? error.data.message
-            : nestErrorMessage ?? `BE trả về lỗi ${response.status}`,
+            : nestErrorMessage ?? detailErrorMessage ?? `BE trả về lỗi ${response.status}`,
         );
       }
       return schema.parse(data);

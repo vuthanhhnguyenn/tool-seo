@@ -97,6 +97,17 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
           )}
           {!brief && <p className="text-sm text-muted">Dàn ý đầu tiên sẽ dựng brief từ các thông tin dưới đây.</p>}
 
+          {detail.pageType === "rewrite" && detail.source && (
+            <div className="grid gap-2 rounded-lg border border-line bg-raised/50 p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">Bài cũ</span>
+                <a href={detail.sourceUrl ?? undefined} target="_blank" rel="noreferrer" className="link truncate">{detail.source.title}</a>
+              </div>
+              <span className="text-muted">{detail.source.wordCount.toLocaleString("vi-VN")} từ · Đọc ngày {new Date(detail.source.fetchedAt).toLocaleDateString("vi-VN")}</span>
+              <details><summary className="cursor-pointer text-accent">Heading cũ ({detail.source.headings.length})</summary><ul className="list-disc pl-5">{detail.source.headings.map((heading, i) => <li key={`${heading.text}-${i}`} className={heading.level === 3 ? "ml-4" : undefined}>{heading.text}</li>)}</ul></details>
+            </div>
+          )}
+
           {required.length > 0 && (
             <div className="flex flex-col gap-1.5 text-sm">
               <div className="flex items-center justify-between gap-2">

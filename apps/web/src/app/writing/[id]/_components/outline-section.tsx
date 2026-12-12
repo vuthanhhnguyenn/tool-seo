@@ -7,6 +7,7 @@ import type { FindingDto, OutlineDoc } from "@seo/shared";
 import { useState } from "react";
 import { button, field } from "../../../_components/ui";
 import { deaccent } from "../_utils/keyword-set";
+import { splitAngleLabel } from "../../_utils/article-contract";
 import {
   addMustCover,
   addNeedsData,
@@ -42,6 +43,7 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
     const value = text.trim();
     if (value && !section.secondary.includes(value)) patch({ secondary: [...section.secondary, value] });
   }
+  const angle = splitAngleLabel(section.angle ?? section.goal);
 
   return (
     <section
@@ -76,8 +78,8 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
       </header>
 
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Mục này nói gì</span>
-        <textarea rows={2} className={field} value={section.angle ?? section.goal ?? ""} onChange={(e) => patch({ angle: e.target.value })} />
+        <span className="flex items-center gap-2 font-medium">Mục này nói gì {angle.label && <span className={`badge ${angle.label === "Giữ" ? "bg-emerald-100 text-emerald-700" : angle.label === "Sửa" ? "bg-amber-100 text-amber-800" : "badge-blue"}`}>{angle.label}</span>}</span>
+        <textarea rows={2} className={field} value={angle.text} onChange={(e) => patch({ angle: angle.label ? `${angle.label}: ${e.target.value}` : e.target.value })} />
       </label>
 
       <ChipRow

@@ -11,7 +11,13 @@ import { StatusBadge } from "../../_components/status";
 import { statusInfo } from "../../_utils/status.util";
 import { ArticleDetailSchema, WritingSummarySchema } from "../_utils/article-contract";
 
-const ArticleListSchema = WritingSummarySchema.array();
+const ArticleListSchema = { parse(raw: unknown) {
+  if (!Array.isArray(raw)) throw new Error("Danh sách bài không hợp lệ");
+  return raw.map((item) => {
+    if (item && typeof item === "object" && (item as { pageType?: unknown }).pageType === "rewrite") return { ...WritingSummarySchema.parse({ ...item, pageType: "blog" }), pageType: "rewrite" };
+    return WritingSummarySchema.parse(item);
+  });
+} };
 
 export function ArticleList() {
   const [query, setQuery] = useState("");
@@ -103,6 +109,7 @@ export function ArticleList() {
               <tr>
                 <th>Từ khóa chính</th>
                 <th>Tiêu đề</th>
+                <th>Kiểu bài</th>
                 <th>Trạng thái</th>
                 <th>Cập nhật</th>
                 <th>Thao tác</th>
@@ -113,6 +120,7 @@ export function ArticleList() {
                 <tr key={item.id}>
                   <td className="font-medium">{item.focusKeyword}</td>
                   <td>{item.title ?? <span className="text-muted">Chưa có tiêu đề</span>}</td>
+                  <td>{(item as typeof item & { pageType?: string }).pageType === "rewrite" ? "Viết lại bài cũ" : (item as typeof item & { pageType?: string }).pageType === "product" ? "Trang sản phẩm" : "Bài blog"}</td>
                   <td>
                     <StatusBadge {...statusInfo("article", item.status)} />
                   </td>

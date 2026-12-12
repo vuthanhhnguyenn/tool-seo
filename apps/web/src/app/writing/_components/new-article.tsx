@@ -16,7 +16,7 @@ import { button, Card, field, Problem, primary, Spinner } from "../../_component
 import { INTENT, INTENT_SHORT } from "../../research/_components/labels";
 import { parseWritingQuery } from "../../research/[id]/_utils/pick-plan";
 import { toggleIntent } from "../_utils/intent-pick";
-import { ARTICLE_TYPES, ArticleDetailSchema, parseArticleCreate, type ArticleDetail, type PageType } from "../_utils/article-contract";
+import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, parseArticleCreate, type ArticleDetail, type PageType, type SourceSnapshot } from "../_utils/article-contract";
 import { ResearchModeField } from "./research-mode-field";
 import { StyleFields, TONES } from "./style-fields";
 
@@ -42,6 +42,10 @@ export function NewArticle() {
   const [intents, setIntents] = useState<Intent[]>(prefill.intents.length > 0 ? prefill.intents : ["commercial"]);
   const [intentLayout, setIntentLayout] = useState<IntentLayout>("blocks");
   const [pageType, setPageType] = useState<PageType>("blog");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [sourcePreview, setSourcePreview] = useState<(SourceSnapshot & { suggestedKeyword: string }) | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [researchMode, setResearchMode] = useState(false);
   const [secondaryText, setSecondaryText] = useState(prefill.secondary.join("\n"));
   const [questionsText, setQuestionsText] = useState("");
@@ -54,7 +58,11 @@ export function NewArticle() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!researchMode && currentGroup === null) {
+    if (pageType === "rewrite" && !isHttpUrl(sourceUrl)) {
+      setSourceError("Hãy nhập một link http:// hoặc https:// hợp lệ.");
+      return;
+    }
+    if (!researchMode && pageType !== "rewrite" && currentGroup === null) {
       setError("Chưa có nhóm sản phẩm. Hãy đồng bộ website ở trang Website trước.");
       return;
     }
@@ -62,11 +70,12 @@ export function NewArticle() {
       focusKeyword,
       secondaryKeywords: parseLines(secondaryText),
       questions: parseLines(questionsText),
-      groupId: researchMode ? 0 : currentGroup,
+      groupId: researchMode || pageType === "rewrite" ? 0 : currentGroup,
       intent: intents[0],
       intents,
       intentLayout,
       pageType,
+      sourceUrl: pageType === "rewrite" ? sourceUrl.trim() : null,
       notes,
       facts: researchMode ? "" : facts,
       style,
@@ -90,6 +99,18 @@ export function NewArticle() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function previewSource() {
+    const url = sourceUrl.trim();
+    if (!isHttpUrl(url)) { setSourceError("Hãy nhập một link http:// hoặc https:// hợp lệ."); return; }
+    setPreviewBusy(true); setSourceError(null);
+    try {
+      const preview = await callBe({ parse: (value: unknown) => value as SourceSnapshot & { suggestedKeyword: string } }, "writing/articles/rewrite/preview", jsonBody("POST", { url }));
+      setSourcePreview(preview);
+      if (!focusKeyword.trim()) setFocusKeyword(preview.suggestedKeyword);
+    } catch (cause) { setSourcePreview(null); setSourceError(`${errorMessage(cause)} Thử lại.`); }
+    finally { setPreviewBusy(false); }
   }
 
   if (created) {
@@ -144,15 +165,31 @@ export function NewArticle() {
 
       <fieldset>
         <legend className="mb-2 font-medium">Kiểu bài</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {ARTICLE_TYPES.map(({ value, label }) => (
-            <label key={value} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border p-3 has-checked:border-accent has-checked:bg-raised">
-              <input type="radio" name="page-type" value={value} checked={pageType === value} onChange={() => setPageType(value)} />
-              {label}
+        <div className="grid gap-2 sm:grid-cols-3">
+          {ARTICLE_TYPES.map((type) => (
+            <label key={type.value} className="flex min-h-10 cursor-pointer items-start gap-3 rounded-lg border p-3 has-checked:border-accent has-checked:bg-raised">
+              <input type="radio" name="page-type" value={type.value} checked={pageType === type.value} onChange={() => setPageType(type.value)} />
+              <span><span className="font-medium">{type.label}</span>{"description" in type && <span className="mt-0.5 block text-xs font-normal text-muted">{type.description}</span>}</span>
             </label>
           ))}
         </div>
       </fieldset>
+
+      {pageType === "rewrite" && (
+        <section className="grid gap-2 rounded-lg border border-line p-3">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Link bài cần viết lại</span>
+            <input type="url" value={sourceUrl} onChange={(e) => { setSourceUrl(e.target.value); setSourceError(null); }} placeholder="https://hupuna.com/..." className={field} required />
+            {sourceError && <span className="text-danger">{sourceError}</span>}
+          </label>
+          <button type="button" className={`${button} justify-self-start`} disabled={previewBusy} onClick={() => void previewSource()}>{previewBusy && <Spinner />}Đọc link</button>
+          {sourcePreview && <div className="grid gap-1 rounded-md bg-raised p-2 text-sm">
+            <strong>{sourcePreview.title}</strong><span>{sourcePreview.wordCount.toLocaleString("vi-VN")} từ · Đọc ngày {new Date(sourcePreview.fetchedAt).toLocaleDateString("vi-VN")}</span>
+            <details><summary className="cursor-pointer text-accent">Xem heading ({sourcePreview.headings.length})</summary><ul className="list-disc pl-5">{sourcePreview.headings.map((heading, i) => <li key={`${heading.text}-${i}`} className={heading.level === 3 ? "ml-4" : undefined}>{heading.text}</li>)}</ul></details>
+          </div>}
+          {!sourcePreview && <p className="text-xs text-muted">Nên đọc link trước để kiểm tra.</p>}
+        </section>
+      )}
 
       <ResearchModeField checked={researchMode} onChange={setResearchMode} />
 
@@ -243,7 +280,7 @@ export function NewArticle() {
           <Option title="Độ dài và phong cách" summary={`${style.targetWords} từ · ${TONES[style.tone]}`}>
             <StyleFields value={style} onChange={setStyle} />
           </Option>
-          {!researchMode && (
+          {!researchMode && pageType !== "rewrite" && (
             <Option title="Nhóm sản phẩm" summary={groupName ?? "Chưa chọn nhóm"}>
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">Nhóm sản phẩm</span>
@@ -261,12 +298,12 @@ export function NewArticle() {
         </div>
       </details>
 
-      {!researchMode && groups.error && <Problem message={groups.error} retry={groups.reload} />}
-      {!researchMode && groups.data?.length === 0 && <p className="text-muted">Chưa có nhóm sản phẩm. Hãy đồng bộ trên trang <Link href="/data" className="link">Website</Link>.</p>}
+      {!researchMode && pageType !== "rewrite" && groups.error && <Problem message={groups.error} retry={groups.reload} />}
+      {!researchMode && pageType !== "rewrite" && groups.data?.length === 0 && <p className="text-muted">Chưa có nhóm sản phẩm. Hãy đồng bộ trên trang <Link href="/data" className="link">Website</Link>.</p>}
       {error && <Problem message={error} />}
 
-      <button type="submit" disabled={busy || (!researchMode && !groups.data?.length)} className={`${primary} justify-self-start`}>
-        {(busy || (!researchMode && !groups.data && !groups.error)) && <Spinner />}
+      <button type="submit" disabled={busy || (!researchMode && pageType !== "rewrite" && !groups.data?.length)} className={`${primary} justify-self-start`}>
+        {(busy || (!researchMode && pageType !== "rewrite" && !groups.data && !groups.error)) && <Spinner />}
         {busy ? "Đang tạo…" : "Tạo bài"}
       </button>
     </form>
