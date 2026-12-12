@@ -75,10 +75,15 @@ export function AiOverviewPanel({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-xl font-bold text-[#0f1b3d]">
-                    {workspace.run.focusKeyword}
+                    {workspace.run.researchMode === "domain" &&
+                    workspace.run.secondaryKeywords[0]
+                      ? workspace.run.secondaryKeywords[0]
+                      : workspace.run.focusKeyword}
                   </h2>
                   <span className="rounded-full bg-[#0f1b3d] px-2.5 py-0.5 text-xs font-semibold text-white">
-                    Chủ đề đối thủ
+                    {workspace.run.researchMode === "domain"
+                      ? `Soi domain: ${workspace.run.focusKeyword}`
+                      : "Chủ đề đối thủ"}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-[#53648c]">
@@ -182,6 +187,128 @@ export function AiOverviewPanel({
               <IntentBreakdownBar items={m.intentBreakdown} />
             </div>
           </div>
+
+          {/* Free Domain Content Overview (100% real data from sitemap + crawled pages + Hupuna catalog) */}
+          {workspace.pages.length > 0 && (
+            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#eef0f6] pt-4 sm:grid-cols-4">
+              <div className="rounded-lg border border-[#edf0f7] bg-[#fafbfe] p-3">
+                <div className="text-[11px] font-medium text-[#737687]">
+                  Cơ cấu trang đối thủ
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#1f2230]">
+                  {m.domainContentOverview.buckets.blog > 0 && (
+                    <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-700">
+                      Blog {m.domainContentOverview.buckets.blog}
+                    </span>
+                  )}
+                  {m.domainContentOverview.buckets.product > 0 && (
+                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                      SP {m.domainContentOverview.buckets.product}
+                    </span>
+                  )}
+                  {m.domainContentOverview.buckets.category > 0 && (
+                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
+                      DM {m.domainContentOverview.buckets.category}
+                    </span>
+                  )}
+                  {m.domainContentOverview.buckets.other > 0 && (
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
+                      Khác {m.domainContentOverview.buckets.other}
+                    </span>
+                  )}
+                </div>
+                {m.domainContentOverview.totalSitemapUrls > 0 && (
+                  <div className="mt-1 text-[10px] text-[#737687]">
+                    Đã quét{" "}
+                    {m.domainContentOverview.totalSitemapUrls.toLocaleString(
+                      "vi-VN",
+                    )}{" "}
+                    URL sitemap
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-[#edf0f7] bg-[#fafbfe] p-3">
+                <div className="text-[11px] font-medium text-[#737687]">
+                  Độ mới nội dung (90 ngày)
+                </div>
+                <div className="mt-1 text-base font-bold text-[#1f2230]">
+                  {m.domainContentOverview.lastmodKnownCount > 0 ? (
+                    <>
+                      {m.domainContentOverview.recent90DaysCount}
+                      <span className="text-xs font-normal text-[#737687]">
+                        /{m.domainContentOverview.lastmodKnownCount} trang
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-medium text-[#737687]">
+                      Chưa có lastmod
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-[10px] text-[#737687]">
+                  Đọc từ thẻ lastmod sitemap
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[#edf0f7] bg-[#fafbfe] p-3">
+                <div className="text-[11px] font-medium text-[#737687]">
+                  Độ sâu H2/H3 trung bình
+                </div>
+                <div className="mt-1 text-base font-bold text-[#1f2230]">
+                  {m.domainContentOverview.avgHeadingsPerPage !== null ? (
+                    <>
+                      {m.domainContentOverview.avgHeadingsPerPage}{" "}
+                      <span className="text-xs font-normal text-[#737687]">
+                        mục/trang
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-medium text-[#737687]">
+                      Chưa crawl
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-[10px] text-[#737687]">
+                  Trên {m.domainContentOverview.crawledPages} trang đã crawl sâu
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[#edf0f7] bg-[#fafbfe] p-3">
+                <div className="text-[11px] font-medium text-[#737687]">
+                  Content Gap vs Hupuna
+                </div>
+                {m.domainContentOverview.coverage.total > 0 ? (
+                  <>
+                    <div className="mt-1 flex flex-wrap gap-1 text-[11px] font-semibold">
+                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                        Thiếu {m.domainContentOverview.coverage.missing}
+                      </span>
+                      {m.domainContentOverview.coverage.partial > 0 && (
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">
+                          1 phần {m.domainContentOverview.coverage.partial}
+                        </span>
+                      )}
+                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
+                        Đã có {m.domainContentOverview.coverage.covered}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onGoTab("candidates")}
+                      className="mt-1 text-[10px] font-semibold text-[#5264ed] hover:underline"
+                    >
+                      Lọc chi tiết ở Từ khóa →
+                    </button>
+                  </>
+                ) : (
+                  <div className="mt-1 text-xs font-medium text-[#737687]">
+                    Chưa có dữ liệu đối chiếu
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Competitor Landscape & Content Benchmark Card */}

@@ -1550,7 +1550,9 @@ function CandidatesTab({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [subView, setSubView] = useState<"targets" | "semantic">("targets");
   const [onlyLongTail, setOnlyLongTail] = useState(false);
-  const [onlyContentGap, setOnlyContentGap] = useState(false);
+  const [gapFilter, setGapFilter] = useState<
+    "all" | "missing_multi" | "missing" | "partial" | "covered" | "unique"
+  >("all");
   const [filterDecision, setFilterDecision] = useState<
     CandidateDecision | "all"
   >("all");
@@ -1583,15 +1585,40 @@ function CandidatesTab({
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [candidates]);
 
-  const contentGapCount = useMemo(
-    () =>
-      candidates.filter((c) => c.hupunaCoverage && !c.hupunaCoverage.covered)
-        .length,
-    [candidates],
-  );
+  const gapCounts = useMemo(() => {
+    const out = {
+      missingMulti: 0,
+      missing: 0,
+      partial: 0,
+      covered: 0,
+      unique: 0,
+      hasCoverage: false,
+    };
+    for (const c of candidates) {
+      const domCount = new Set(
+        c.evidence
+          .map((e) => e.domain?.toLowerCase().replace(/^www\./, ""))
+          .filter(Boolean),
+      ).size;
+      if (domCount === 1) out.unique += 1;
+      if (c.hupunaCoverage) {
+        out.hasCoverage = true;
+        const st =
+          c.hupunaCoverage.status ??
+          (c.hupunaCoverage.covered ? "covered" : "missing");
+        if (st === "covered") out.covered += 1;
+        else if (st === "partial") out.partial += 1;
+        else {
+          out.missing += 1;
+          if (domCount >= 2) out.missingMulti += 1;
+        }
+      }
+    }
+    return out;
+  }, [candidates]);
 
   // Xóa chọn khi đổi bộ lọc để thao tác hàng loạt chỉ tác động tập đang hiện.
-  const selectionFilterKey = `${filterDecision}|${filterLabel}|${onlyNeedsReview}|${onlyLongTail}|${onlyContentGap}|${domainFilter}|${showAll}`;
+  const selectionFilterKey = `${filterDecision}|${filterLabel}|${onlyNeedsReview}|${onlyLongTail}|${gapFilter}|${domainFilter}|${showAll}`;
   const [lastSelectionFilterKey, setLastSelectionFilterKey] =
     useState(selectionFilterKey);
   if (lastSelectionFilterKey !== selectionFilterKey) {
@@ -1645,7 +1672,28 @@ function CandidatesTab({
       candidates.filter((c) => {
         if (onlyLongTail && !isLongTailKeyword(effective(c.keyword)))
           return false;
-        if (onlyContentGap && c.hupunaCoverage?.covered !== false) return false;
+        if (gapFilter !== "all") {
+          const domCount = new Set(
+            c.evidence
+              .map((e) => e.domain?.toLowerCase().replace(/^www\./, ""))
+              .filter(Boolean),
+          ).size;
+          const covStatus = c.hupunaCoverage
+            ? (c.hupunaCoverage.status ??
+              (c.hupunaCoverage.covered ? "covered" : "missing"))
+            : null;
+          if (gapFilter === "missing_multi") {
+            if (covStatus !== "missing" || domCount < 2) return false;
+          } else if (gapFilter === "missing") {
+            if (covStatus !== "missing") return false;
+          } else if (gapFilter === "partial") {
+            if (covStatus !== "partial") return false;
+          } else if (gapFilter === "covered") {
+            if (covStatus !== "covered") return false;
+          } else if (gapFilter === "unique") {
+            if (domCount !== 1) return false;
+          }
+        }
         if (domainFilter !== "all") {
           const target = domainFilter.toLowerCase().replace(/^www\./, "");
           const hasDom = c.evidence.some(
@@ -1667,7 +1715,7 @@ function CandidatesTab({
         if (
           !showAll &&
           domainFilter === "all" &&
-          !onlyContentGap &&
+          gapFilter === "all" &&
           filterLabel === "all" &&
           filterDecision === "all" &&
           !onlyNeedsReview &&
@@ -1682,7 +1730,7 @@ function CandidatesTab({
       filterLabel,
       onlyNeedsReview,
       onlyLongTail,
-      onlyContentGap,
+      gapFilter,
       domainFilter,
       showAll,
     ],
@@ -2034,15 +2082,50 @@ function CandidatesTab({
             Chỉ hiện Long-tail ({longTailCount})
           </label>
 
-          {contentGapCount > 0 && (
-            <label className="flex items-center gap-2 text-xs text-emerald-800">
-              <input
-                type="checkbox"
-                checked={onlyContentGap}
-                onChange={(e) => setOnlyContentGap(e.target.checked)}
-              />
-              Hupuna chưa có ({contentGapCount})
-            </label>
+          {(gapCounts.hasCoverage || gapCounts.unique > 0) && (
+            <select
+              className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text"
+              value={gapFilter}
+              onChange={(e) =>
+                setGapFilter(
+                  e.target.value as
+                    | "all"
+                    | "missing_multi"
+                    | "missing"
+                    | "partial"
+                    | "covered"
+                    | "unique",
+                )
+              }
+              aria-label="Lọc theo mức độ phủ Content Gap"
+            >
+              <option value="all">Mọi nhóm Gap</option>
+              {gapCounts.missingMulti > 0 && (
+                <option value="missing_multi">
+                  Thiếu – ưu tiên (≥2 ĐT) ({gapCounts.missingMulti})
+                </option>
+              )}
+              {gapCounts.missing > 0 && (
+                <option value="missing">
+                  Hupuna chưa có ({gapCounts.missing})
+                </option>
+              )}
+              {gapCounts.partial > 0 && (
+                <option value="partial">
+                  Cập nhật bài cũ ({gapCounts.partial})
+                </option>
+              )}
+              {gapCounts.covered > 0 && (
+                <option value="covered">
+                  Hupuna đã có ({gapCounts.covered})
+                </option>
+              )}
+              {gapCounts.unique > 0 && (
+                <option value="unique">
+                  Ngách 1 đối thủ ({gapCounts.unique})
+                </option>
+              )}
+            </select>
           )}
         </div>
 
@@ -2277,30 +2360,57 @@ function CandidatesTab({
                               );
                             })()}
                             {c.hupunaCoverage &&
-                              (c.hupunaCoverage.covered ? (
-                                c.hupunaCoverage.matchedUrl ? (
-                                  <a
-                                    href={c.hupunaCoverage.matchedUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    title={
-                                      c.hupunaCoverage.matchedTitle ??
-                                      "Hupuna đã có bài liên quan"
-                                    }
-                                    className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800 hover:underline"
-                                  >
-                                    Hupuna đã có ↗
-                                  </a>
-                                ) : (
-                                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
-                                    Hupuna đã có
+                              (() => {
+                                const covStatus =
+                                  c.hupunaCoverage.status ??
+                                  (c.hupunaCoverage.covered
+                                    ? "covered"
+                                    : "missing");
+                                const scoreNote =
+                                  typeof c.hupunaCoverage.matchScore ===
+                                    "number" && c.hupunaCoverage.matchScore > 0
+                                    ? ` (${c.hupunaCoverage.matchScore}%)`
+                                    : "";
+                                if (covStatus === "covered") {
+                                  return c.hupunaCoverage.matchedUrl ? (
+                                    <a
+                                      href={c.hupunaCoverage.matchedUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      title={`Đã có bài: ${c.hupunaCoverage.matchedTitle ?? ""}${scoreNote}`}
+                                      className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800 hover:underline"
+                                    >
+                                      Hupuna đã có ↗
+                                    </a>
+                                  ) : (
+                                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                                      Hupuna đã có
+                                    </span>
+                                  );
+                                }
+                                if (covStatus === "partial") {
+                                  return c.hupunaCoverage.matchedUrl ? (
+                                    <a
+                                      href={c.hupunaCoverage.matchedUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      title={`Phủ một phần ở "${c.hupunaCoverage.matchedTitle ?? ""}"${scoreNote} — nên cập nhật bài cũ hoặc mở rộng`}
+                                      className="rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-700 hover:underline"
+                                    >
+                                      Cập nhật bài cũ ↗
+                                    </a>
+                                  ) : (
+                                    <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-700">
+                                      Phủ một phần
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">
+                                    Cơ hội mới
                                   </span>
-                                )
-                              ) : (
-                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">
-                                  Cơ hội mới
-                                </span>
-                              ))}
+                                );
+                              })()}
                             {edited && (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
                                 đã sửa

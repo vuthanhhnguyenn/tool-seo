@@ -42,6 +42,16 @@ export type CompetitorOverviewMetrics = {
     max: number;
     recommended: number;
   } | null;
+  domainContentOverview: {
+    domainCount: number;
+    totalSitemapUrls: number;
+    crawledPages: number;
+    avgHeadingsPerPage: number | null;
+    recent90DaysCount: number;
+    lastmodKnownCount: number;
+    buckets: { blog: number; product: number; category: number; other: number };
+    coverage: { missing: number; partial: number; covered: number; total: number };
+  };
   checklist: ChecklistItem[];
 };
 
@@ -293,6 +303,76 @@ export function computeOverviewMetrics(
     },
   ];
 
+  // 6. Free Domain Content Overview from real sitemap + crawled pages + Hupuna coverage
+  const domains = workspace.domains ?? [];
+  const totalSitemapUrls = domains.reduce(
+    (sum, d) => sum + (d.totalSitemapUrls ?? 0),
+    0,
+  );
+  const crawledPages = workspace.pages.filter(
+    (p) => Boolean(p.fetchedAt) && !p.crawlError,
+  );
+  const crawledPageIds = new Set(crawledPages.map((p) => p.id));
+  const headingCountOnCrawled = workspace.sections.filter(
+    (s) => crawledPageIds.has(s.pageId) && (s.tag === "h2" || s.tag === "h3"),
+  ).length;
+  const avgHeadingsPerPage =
+    crawledPages.length > 0
+      ? Math.round((headingCountOnCrawled / crawledPages.length) * 10) / 10
+      : null;
+
+  const buckets = { blog: 0, product: 0, category: 0, other: 0 };
+  let lastmodKnownCount = 0;
+  let recent90DaysCount = 0;
+  const nowMs = Date.now();
+  const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+  for (const p of workspace.pages) {
+    const b =
+      p.sitemapBucket ??
+      (p.pageType === "blog" ||
+      p.pageType === "product" ||
+      p.pageType === "category"
+        ? p.pageType
+        : "other");
+    if (b === "blog") buckets.blog += 1;
+    else if (b === "product") buckets.product += 1;
+    else if (b === "category") buckets.category += 1;
+    else buckets.other += 1;
+
+    if (p.lastmod) {
+      const ts = Date.parse(p.lastmod);
+      if (!Number.isNaN(ts)) {
+        lastmodKnownCount += 1;
+        if (nowMs - ts >= 0 && nowMs - ts <= ninetyDaysMs) {
+          recent90DaysCount += 1;
+        }
+      }
+    }
+  }
+
+  const coverage = { missing: 0, partial: 0, covered: 0, total: 0 };
+  for (const c of candidates) {
+    if (!c.hupunaCoverage) continue;
+    coverage.total += 1;
+    const st =
+      c.hupunaCoverage.status ??
+      (c.hupunaCoverage.covered ? "covered" : "missing");
+    if (st === "covered") coverage.covered += 1;
+    else if (st === "partial") coverage.partial += 1;
+    else coverage.missing += 1;
+  }
+
+  const domainContentOverview = {
+    domainCount: domains.length,
+    totalSitemapUrls,
+    crawledPages: crawledPages.length,
+    avgHeadingsPerPage,
+    recent90DaysCount,
+    lastmodKnownCount,
+    buckets,
+    coverage,
+  };
+
   return {
     totalKeywords,
     longTailCount,
@@ -309,6 +389,7 @@ export function computeOverviewMetrics(
     commercialBuyerPct,
     pageDistribution,
     wordCountStats,
+    domainContentOverview,
     checklist,
   };
 }

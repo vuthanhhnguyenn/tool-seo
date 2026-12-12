@@ -24,6 +24,7 @@ import {
   normalizeCandidateKey,
 } from './candidate-extractor';
 import { CompetitorRepo } from './competitor.repo';
+import { matchHupunaContent } from './content-gap-matcher';
 import { resolveRunTopicKeyword } from './run-topic';
 
 function aiField<T>(ai: T, aiReason?: string): Editable<T> {
@@ -51,21 +52,41 @@ export class CandidateService {
     > | null = null,
     @Optional()
     @Inject(CatalogService)
-    private readonly catalog: Pick<CatalogService, 'posts'> | null = null,
+    private readonly catalog: Partial<
+      Pick<CatalogService, 'posts' | 'linkTargets'>
+    > | null = null,
   ) {}
 
   private computeHupunaCoverage(keyword: string): HupunaCoverage | null {
     if (!this.catalog || typeof this.catalog.posts !== 'function') return null;
     try {
-      const hits = this.catalog.posts(keyword);
-      if (hits.length > 0) {
-        return {
-          covered: true,
-          matchedTitle: hits[0].title,
-          matchedUrl: hits[0].url,
-        };
+      const exactHits = this.catalog.posts(keyword);
+      const relatedTargets =
+        typeof this.catalog.linkTargets === 'function'
+          ? this.catalog.linkTargets([keyword])
+          : [];
+      const seen = new Set<string>();
+      const entries: { title: string; url: string }[] = [];
+      for (const hit of exactHits) {
+        if (!seen.has(hit.url)) {
+          seen.add(hit.url);
+          entries.push({ title: hit.title, url: hit.url });
+        }
       }
-      return { covered: false, matchedTitle: null, matchedUrl: null };
+      for (const target of relatedTargets) {
+        if (!seen.has(target.url)) {
+          seen.add(target.url);
+          entries.push({ title: target.title, url: target.url });
+        }
+      }
+      const match = matchHupunaContent(keyword, entries);
+      return {
+        covered: match.covered,
+        status: match.status,
+        matchScore: match.matchScore,
+        matchedTitle: match.matchedTitle,
+        matchedUrl: match.matchedUrl,
+      };
     } catch {
       return null;
     }

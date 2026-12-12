@@ -60,7 +60,7 @@ export type OutlineBrief = {
   intents?: Intent[];
   /** blocks: one run of sections per intent, main first; mixed: any order (OL-27). */
   intentLayout?: 'blocks' | 'mixed';
-  pageType: 'blog' | 'product';
+  pageType: 'blog' | 'product' | 'research';
   requiredIdeas: { id: string; text: string }[];
   paa: string[];
   secondaryKeywords: string[];

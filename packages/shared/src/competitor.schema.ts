@@ -91,8 +91,13 @@ export const AddCompetitorDomainSchema = z.object({
 });
 export type AddCompetitorDomain = z.infer<typeof AddCompetitorDomainSchema>;
 
+export const CoverageStatusSchema = z.enum(["covered", "partial", "missing"]);
+export type CoverageStatus = z.infer<typeof CoverageStatusSchema>;
+
 export const HupunaCoverageSchema = z.object({
   covered: z.boolean(),
+  status: CoverageStatusSchema.optional(),
+  matchScore: z.number().int().min(0).max(100).optional(),
   matchedTitle: z.string().nullable(),
   matchedUrl: z.string().nullable(),
 });
@@ -326,6 +331,9 @@ export type CompetitorTopic = z.infer<typeof CompetitorTopicSchema>;
 export const CompanyCoverageSchema = z.object({
   topic: z.string(),
   covered: z.boolean(),
+  status: CoverageStatusSchema.optional(),
+  matchScore: z.number().int().min(0).max(100).optional(),
+  matchedTitle: z.string().nullable().optional(),
   sourceUrls: z.array(z.string().url()),
 });
 export type CompanyCoverage = z.infer<typeof CompanyCoverageSchema>;
