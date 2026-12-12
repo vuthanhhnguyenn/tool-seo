@@ -23,7 +23,7 @@ def suggest_queries(focus: str) -> list[str]:
 
 def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, str]:
     """Tài liệu tham khảo [{name, text}], văn bản của nó cho bộ rule, và dữ kiện mức 3 của bài."""
-    if article.get("page_type") == "research":
+    if article.get("research_mode"):
         data = article.get("research") or {}
         docs = [{"name": "web: " + s.get("title", "Nguồn web"), "text": f.get("text", "")} for s, f in zip(data.get("sources", []), data.get("facts", []))]
         return docs, "\n".join(d["text"] for d in docs), ""
@@ -78,7 +78,7 @@ def _word_counts(report: dict) -> list[int]:
 
 def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str) -> tuple[dict, list[dict], str]:
     """Dựng brief: trả về (brief theo OutlineBrief, tài liệu tham khảo [{name, text}], văn bản của chúng)."""
-    company = {} if article.get("page_type") == "research" else be.company()
+    company = {} if article.get("research_mode") else be.company()
     docs, docs_text, _ = reference(be, article, knowledge_dir)
 
     handoff, report, unreadable = None, None, False
@@ -111,7 +111,7 @@ def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str)
         "competitorWordCounts": _word_counts(report or {}),
         "usedFocusKeywords": used_keywords(store, article["id"]),
         "lockedHeadings": locked,
-        "hasContactChannel": False if article.get("page_type") == "research" else bool(company.get("contact")),
+        "hasContactChannel": False if article.get("research_mode") else bool(company.get("contact")),
         "keywordSet": keyword_set,
         "competitorHeadings": _competitor_headings(report or {}),
         "facts": article.get("facts") or "",

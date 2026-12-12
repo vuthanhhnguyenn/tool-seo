@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS articles (
   intents_json TEXT NOT NULL DEFAULT '[]',
   intent_layout TEXT NOT NULL DEFAULT 'blocks',
   page_type TEXT NOT NULL DEFAULT 'blog',
+  research_mode INTEGER NOT NULL DEFAULT 0,
   notes TEXT NOT NULL DEFAULT '',
   facts TEXT NOT NULL DEFAULT '',
   research_json TEXT,
@@ -61,7 +62,7 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 # Python name -> column name for the JSON columns.
 JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json", "intents": "intents_json", "research": "research_json"}
 PLAIN_COLUMNS = {
-    "focus_keyword", "group_id", "intent", "intent_layout", "page_type", "notes", "status",
+    "focus_keyword", "group_id", "intent", "intent_layout", "page_type", "research_mode", "notes", "status",
     "outline_version_id", "draft_version_id", "approved_version_id",
     "facts", "competitor_run_id",
 }
@@ -88,6 +89,7 @@ def _article(row: sqlite3.Row) -> dict:
     for name, column in JSON_COLUMNS.items():
         raw = data.pop(column)
         data[name] = json.loads(raw) if raw is not None else None
+    data["research_mode"] = bool(data["research_mode"])
     # An article made before several intents existed has an empty list: its one intent.
     if not data["intents"]:
         data["intents"] = [data["intent"]]
@@ -120,6 +122,9 @@ class Store:
                 db.execute("ALTER TABLE articles ADD COLUMN intents_json TEXT NOT NULL DEFAULT '[]'")
             if "intent_layout" not in articles:
                 db.execute("ALTER TABLE articles ADD COLUMN intent_layout TEXT NOT NULL DEFAULT 'blocks'")
+            if "research_mode" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN research_mode INTEGER NOT NULL DEFAULT 0")
+            db.execute("UPDATE articles SET page_type = 'blog', research_mode = 1 WHERE page_type = 'research'")
             if "duration_ms" not in {r["name"] for r in db.execute("PRAGMA table_info(ai_calls)")}:
                 db.execute("ALTER TABLE ai_calls ADD COLUMN duration_ms INTEGER")
 

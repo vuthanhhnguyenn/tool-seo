@@ -132,7 +132,7 @@ const OutlineBriefObject = z.object({
   /** Main intent first. A brief from before several intents has none: it is `[intent]`. */
   intents: IntentListSchema.optional(),
   intentLayout: IntentLayoutSchema.default("blocks"),
-  pageType: z.enum(["blog", "product", "research"]),
+  pageType: z.enum(["blog", "product"]),
   requiredIdeas: z
     .array(z.object({ id: z.string(), text: z.string() }))
     .default([]),

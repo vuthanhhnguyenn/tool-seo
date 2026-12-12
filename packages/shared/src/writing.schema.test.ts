@@ -27,7 +27,8 @@ describe("writing contract", () => {
   });
 
   it("defaults the optional inputs of a new article", () => {
-    expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 })).toMatchObject({ intent: "commercial", pageType: "blog", secondaryKeywords: [] });
+    expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 })).toMatchObject({ intent: "commercial", pageType: "blog", researchMode: false, secondaryKeywords: [] });
+    expect(ArticleCreateSchema.safeParse({ focusKeyword: "a", groupId: 1, pageType: "research" }).success).toBe(false);
   });
 
   it("keeps one to three distinct intents and a layout for a new article", () => {

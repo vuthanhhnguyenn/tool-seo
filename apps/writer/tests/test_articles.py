@@ -54,6 +54,13 @@ def test_old_body_with_only_intent_still_works(client):
     assert (made["intents"], made["intent"], made["intentLayout"]) == (["informational"], "informational", "blocks")
 
 
+def test_research_mode_round_trips_independently_of_page_type(client):
+    made = _create(client, pageType="product", researchMode=True).json()
+    assert (made["pageType"], made["researchMode"]) == ("product", True)
+    copy = client.post(f"/writing/articles/{made['id']}/duplicate", headers=HEADERS).json()
+    assert (copy["pageType"], copy["researchMode"]) == ("product", True)
+
+
 def test_the_main_intent_is_the_first_of_the_list(client):
     made = _create(client, intent="informational", intents=["transactional", "informational"]).json()
     assert (made["intent"], made["intents"]) == ("transactional", ["transactional", "informational"])

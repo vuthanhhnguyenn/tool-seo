@@ -32,7 +32,12 @@ def test_custom_edit_needs_an_instruction():
 
 def test_new_article_defaults():
     a = ArticleCreate(focusKeyword="a", groupId=1)
-    assert (a.intent, a.page_type, a.secondary_keywords) == ("commercial", "blog", [])
+    assert (a.intent, a.page_type, a.research_mode, a.secondary_keywords) == ("commercial", "blog", False, [])
+
+
+def test_research_mode_is_separate_from_page_type():
+    a = ArticleCreate(focusKeyword="a", groupId=1, pageType="product", researchMode=True)
+    assert (a.page_type, a.research_mode) == ("product", True)
 
 
 def test_new_article_limits():

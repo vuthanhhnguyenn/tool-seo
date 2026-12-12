@@ -144,3 +144,14 @@ def test_brief_carries_the_intents_and_layout(store, be, knowledge):
     assert OutlineBrief.model_validate(brief).intents == ["commercial", "informational"]
     old, _, _ = build_brief(store, be, article(), [], knowledge)
     assert (old["intents"], old["intentLayout"]) == (["commercial"], "blocks")
+
+
+def test_reference_uses_research_mode_independent_of_page_type(be):
+    from writer.brief import reference
+    article_data = article(page_type="product", research_mode=True, research={
+        "facts": [{"text": "Chất liệu giấy", "sourceUrl": "https://example.com"}],
+        "sources": [{"title": "Nguồn", "url": "https://example.com"}],
+    })
+    docs, text, facts = reference(be, article_data, "missing")
+    assert docs == [{"name": "web: Nguồn", "text": "Chất liệu giấy"}]
+    assert text == "Chất liệu giấy" and facts == ""

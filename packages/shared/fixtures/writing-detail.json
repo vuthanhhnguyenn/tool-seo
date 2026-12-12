@@ -8,6 +8,7 @@
   "intents": ["commercial"],
   "intentLayout": "blocks",
   "pageType": "blog",
+  "researchMode": false,
   "notes": "",
   "facts": "",
   "competitorRunId": null,

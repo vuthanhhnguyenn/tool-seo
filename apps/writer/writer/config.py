@@ -40,3 +40,5 @@ class Settings(BaseSettings):
     knowledge_dir: str = "./data/knowledge"
     research_max_tokens: int = 16000
     research_timeout: float = 200
+    assistant_max_tokens: int = 1500
+    assistant_timeout: float = 40

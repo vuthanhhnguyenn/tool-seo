@@ -66,7 +66,7 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     article_id = store.create_article({
         "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
         "group_id": body.group_id, "intent": body.intent, "intents": body.intents or [body.intent],
-        "intent_layout": body.intent_layout, "page_type": body.page_type, "notes": body.notes.strip(),
+        "intent_layout": body.intent_layout, "page_type": body.page_type, "research_mode": body.research_mode, "notes": body.notes.strip(),
         "facts": body.facts.strip(), "competitor_run_id": body.competitor_run_id,
         "style": dump(body.style),
     }, user)
@@ -110,7 +110,7 @@ def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str 
 def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     store = request.app.state.store
     a = views.require_article(store, article_id)
-    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "intents", "intent_layout", "page_type", "notes", "style",
+    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "intents", "intent_layout", "page_type", "research_mode", "notes", "style",
             "facts", "competitor_run_id")
     copy = store.create_article({k: a[k] for k in keys}, user)
     outline = views.version_of(store, a["outline_version_id"])

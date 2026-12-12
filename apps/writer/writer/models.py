@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serial
 from pydantic.alias_generators import to_camel
 
 Intent = Literal["informational", "commercial", "transactional", "navigational"]
-PageType = Literal["blog", "product", "research"]
+PageType = Literal["blog", "product"]
 IntentLayout = Literal["blocks", "mixed"]
 MAX_INTENTS = 3
 ArticleStatus = Literal["new", "outline_review", "writing", "draft", "approved"]
@@ -236,6 +236,7 @@ class ArticleCreate(Camel):
     intents: list[Intent] | None = None
     intent_layout: IntentLayout = "blocks"
     page_type: PageType = "blog"
+    research_mode: bool = False
     notes: str = ""
     """facts: "Thông tin của Hupuna cho bài này", the only source for level-3 facts."""
     facts: str = Field(default="", max_length=2000)
@@ -288,6 +289,7 @@ class ArticleDetail(Camel):
     intents: list[Intent]
     intent_layout: IntentLayout
     page_type: PageType
+    research_mode: bool = False
     research: dict | None = None
     notes: str
     facts: str = ""

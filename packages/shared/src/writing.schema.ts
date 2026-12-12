@@ -11,7 +11,7 @@ import {
   RuleReportSchema,
 } from "./rules.schema";
 
-export const PageTypeSchema = z.enum(["blog", "product", "research"]);
+export const PageTypeSchema = z.enum(["blog", "product"]);
 export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "draft", "approved"]);
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 
@@ -36,6 +36,7 @@ export const ArticleCreateSchema = z.object({
   /** Ignored when there is a single intent. */
   intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema.default("blog"),
+  researchMode: z.boolean().default(false),
   notes: z.string().default(""),
   /** "Thông tin của Hupuna cho bài này": the only source for level-3 facts. */
   facts: z.string().max(2000).default(""),
@@ -119,6 +120,7 @@ const ArticleDetailObject = z.object({
   intents: IntentListSchema.optional(),
   intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema,
+  researchMode: z.boolean(),
   research: z.object({
     summary: z.string(),
     facts: z.array(z.object({ text: z.string(), sourceUrl: z.string().url() })),

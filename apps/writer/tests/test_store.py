@@ -53,6 +53,18 @@ def test_columns_added_to_old_database(tmp_path):
     assert "duration_ms" in call_columns
 
 
+def test_research_page_type_migrates_to_blog_and_flag(tmp_path):
+    path = str(tmp_path / "research.db")
+    db = sqlite3.connect(path)
+    db.executescript(OLD_SCHEMA)
+    db.execute("INSERT INTO articles (focus_keyword, group_id, page_type, created_by, created_at, updated_at)"
+               " VALUES ('hộp', 1, 'research', 'u', 'x', 'x')")
+    db.commit()
+    db.close()
+    article = Store(path).get_article(1)
+    assert (article["page_type"], article["research_mode"]) == ("blog", True)
+
+
 def test_an_article_made_before_intents_reads_as_its_one_intent(tmp_path):
     path = str(tmp_path / "old.db")
     db = sqlite3.connect(path)
@@ -78,6 +90,14 @@ def test_article_versions_round_trip(tmp_path):
     assert s.get_article(a)["skips"][0]["ruleId"] == "WR-1"
     s.delete_article(a)
     assert s.get_article(a) is None and s.get_version(v) is None
+
+
+def test_research_mode_round_trips_as_bool(tmp_path):
+    s = Store(str(tmp_path / "w.db"))
+    article_id = s.create_article({"focus_keyword": "hộp", "group_id": 1, "research_mode": True}, "u")
+    assert s.get_article(article_id)["research_mode"] is True
+    s.update_article(article_id, research_mode=False)
+    assert s.get_article(article_id)["research_mode"] is False
 
 
 def test_list_filters_by_keyword_and_status(tmp_path):
