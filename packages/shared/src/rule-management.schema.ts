@@ -142,3 +142,117 @@ export const RuleHealthSummarySchema = z.object({
   ),
 });
 export type RuleHealthSummary = z.infer<typeof RuleHealthSummarySchema>;
+
+// --- Rule Playground Chat & Auto Stress-Test ---
+
+export const RulePlaygroundSuiteSchema = z.enum([
+  "article",
+  "outline",
+  "competitor",
+]);
+export type RulePlaygroundSuite = z.infer<typeof RulePlaygroundSuiteSchema>;
+
+export const RulePlaygroundScopeSchema = z.object({
+  mode: z.enum(["single", "suite"]),
+  ruleKey: z.string().min(1).optional(),
+  suite: RulePlaygroundSuiteSchema.optional(),
+});
+export type RulePlaygroundScope = z.infer<typeof RulePlaygroundScopeSchema>;
+
+export const RulePlaygroundContextSchema = z.object({
+  focusKeyword: z.string().trim().max(200).default("hộp carton đóng hàng"),
+  facts: z.string().trim().max(2000).default(""),
+  competitorSample: z.string().trim().max(2000).default(""),
+});
+export type RulePlaygroundContext = z.infer<typeof RulePlaygroundContextSchema>;
+
+export const RulePlaygroundMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().min(1).max(4000),
+});
+export type RulePlaygroundMessage = z.infer<typeof RulePlaygroundMessageSchema>;
+
+export const RulePlaygroundFindingSchema = z.object({
+  ruleId: z.string(),
+  level: ManagedRuleLevelSchema,
+  quote: z.string().nullable(),
+  message: z.string(),
+});
+export type RulePlaygroundFinding = z.infer<typeof RulePlaygroundFindingSchema>;
+
+export const RuleSandboxResultSchema = z.object({
+  supported: z.boolean(),
+  passed: z.boolean(),
+  checkedRuleIds: z.array(z.string()),
+  findings: z.array(RulePlaygroundFindingSchema),
+  note: z.string().nullable().optional(),
+});
+export type RuleSandboxResult = z.infer<typeof RuleSandboxResultSchema>;
+
+export const RulePlaygroundActionProposalSchema = z.object({
+  type: z.enum(["add_phrase", "remove_phrase", "update_rule"]),
+  label: z.string().min(1),
+  reason: z.string().min(5),
+  phraseGroupKey: z.string().nullable().optional(),
+  phrase: z.string().nullable().optional(),
+  ruleKey: z.string().nullable().optional(),
+  enabled: z.boolean().nullable().optional(),
+  level: ManagedRuleLevelSchema.nullable().optional(),
+});
+export type RulePlaygroundActionProposal = z.infer<
+  typeof RulePlaygroundActionProposalSchema
+>;
+
+export const RulePlaygroundChatRequestSchema = z.object({
+  scope: RulePlaygroundScopeSchema,
+  message: z.string().trim().min(1).max(4000),
+  runSandbox: z.boolean().default(true),
+  context: RulePlaygroundContextSchema.optional(),
+  history: z.array(RulePlaygroundMessageSchema).max(12).default([]),
+});
+export type RulePlaygroundChatRequest = z.infer<
+  typeof RulePlaygroundChatRequestSchema
+>;
+
+export const RulePlaygroundChatResponseSchema = z.object({
+  reply: z.string(),
+  sandbox: RuleSandboxResultSchema.nullable(),
+  proposals: z.array(RulePlaygroundActionProposalSchema),
+  model: z.string().nullable(),
+});
+export type RulePlaygroundChatResponse = z.infer<
+  typeof RulePlaygroundChatResponseSchema
+>;
+
+export const RuleStressTestRequestSchema = z.object({
+  scope: RulePlaygroundScopeSchema,
+  context: RulePlaygroundContextSchema.optional(),
+});
+export type RuleStressTestRequest = z.infer<typeof RuleStressTestRequestSchema>;
+
+export const RuleStressTestCaseResultSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  sampleText: z.string(),
+  expected: z.enum(["fail", "pass"]),
+  actual: z.enum(["fail", "pass"]),
+  matchedExpectation: z.boolean(),
+  findings: z.array(RulePlaygroundFindingSchema),
+});
+export type RuleStressTestCaseResult = z.infer<
+  typeof RuleStressTestCaseResultSchema
+>;
+
+export const RuleStressTestResponseSchema = z.object({
+  ruleSummary: z.string(),
+  supported: z.boolean(),
+  matchedCount: z.number().int().min(0),
+  totalCount: z.number().int().min(0),
+  cases: z.array(RuleStressTestCaseResultSchema),
+  analysis: z.string(),
+  proposals: z.array(RulePlaygroundActionProposalSchema),
+  model: z.string().nullable(),
+});
+export type RuleStressTestResponse = z.infer<
+  typeof RuleStressTestResponseSchema
+>;

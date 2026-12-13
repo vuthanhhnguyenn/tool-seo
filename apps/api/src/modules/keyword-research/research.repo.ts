@@ -27,6 +27,19 @@ export const aiValue = <T>(ai: T, aiReason?: string): Editable<T> => ({
   editedAt: null,
 });
 
+const seedKey = (seeds: string[]) =>
+  seeds
+    .map((seed) =>
+      seed
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/đ/g, 'd')
+        .trim(),
+    )
+    .sort()
+    .join('\u0000');
+
 @Injectable()
 export class ResearchRepo {
   private readonly progressValues = new Map<number, number>();
@@ -66,6 +79,25 @@ export class ResearchRepo {
       }),
     );
     return id;
+  }
+
+  async findSimilarRun(
+    seeds: string[],
+    groupId: number,
+    sinceIso: string,
+  ): Promise<{ id: number; createdAt: string } | undefined> {
+    const wanted = seedKey(seeds);
+    const docs = await this.runCol
+      .find({
+        groupId,
+        status: 'done',
+        createdAt: { $gte: sinceIso },
+      })
+      .sort({ createdAt: 1, _id: 1 })
+      .toArray();
+
+    const match = docs.find((doc) => seedKey(doc.seeds) === wanted);
+    return match ? { id: match._id, createdAt: match.createdAt } : undefined;
   }
 
   async run(id: number): Promise<RunRow | undefined> {
@@ -122,7 +154,12 @@ export class ResearchRepo {
 
   /** Rows written before the location step existed still answer with a usable value. */
   private withLocation(row: KeywordRow): KeywordRow {
-    return { ...row, location: row.location ?? aiValue<string | null>(null) };
+    return {
+      ...row,
+      location: row.location ?? aiValue<string | null>(null),
+      // Rows written before the filter kept its lean.
+      suggestion: row.suggestion ?? null,
+    };
   }
 
   async keywords(runId: number): Promise<KeywordRow[]> {
@@ -166,6 +203,7 @@ export class ResearchRepo {
           serpState: 'none',
           seenIn: item.seenIn ?? [],
           doubtful: false,
+          suggestion: null,
         }),
       );
     }

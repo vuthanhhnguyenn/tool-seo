@@ -1,9 +1,24 @@
 // Article writing (stage C): the contract between the web and the Python writer.
 import { z } from "zod";
 import { IntentSchema } from "./handoff.schema";
-import { ArticleDraftSchema, OutlineBriefSchema, OutlineSchema, RuleReportSchema } from "./rules.schema";
+import {
+  ArticleDraftSchema,
+  DraftLinkSchema,
+  IntentLayoutSchema,
+  IntentListSchema,
+  OutlineBriefSchema,
+  OutlineSchema,
+  RuleReportSchema,
+} from "./rules.schema";
 
-export const PageTypeSchema = z.enum(["blog", "product"]);
+export const PageTypeSchema = z.enum(["blog", "product", "rewrite"]);
+export const SourceSnapshotSchema = z.object({
+  title: z.string(), metaDescription: z.string(), slug: z.string(), wordCount: z.number().int().nonnegative(),
+  headings: z.array(z.object({ level: z.union([z.literal(2), z.literal(3)]), text: z.string() })), fetchedAt: z.string(),
+});
+export type SourceSnapshot = z.infer<typeof SourceSnapshotSchema>;
+export const RewritePreviewSchema = SourceSnapshotSchema.extend({ suggestedKeyword: z.string() });
+export type RewritePreview = z.infer<typeof RewritePreviewSchema>;
 export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "draft", "approved"]);
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 
@@ -23,11 +38,36 @@ export const ArticleCreateSchema = z.object({
   questions: z.array(z.string()).max(10).default([]),
   groupId: z.number().int(),
   intent: IntentSchema.default("commercial"),
+  /** Absent means just `intent`; when given, `intent` is its first element. */
+  intents: IntentListSchema.optional(),
+  /** Ignored when there is a single intent. */
+  intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema.default("blog"),
+  sourceUrl: z.string().nullable().optional(),
+  researchMode: z.boolean().default(false),
   notes: z.string().default(""),
+  /** "Thông tin của Hupuna cho bài này": the only source for level-3 facts. */
+  facts: z.string().max(2000).default(""),
+  /** The competitor analysis run this article is based on. */
+  competitorRunId: z.number().int().nullable().default(null),
   style: WritingStyleSchema.prefault({}),
+}).superRefine((value, ctx) => {
+  if (value.pageType === "rewrite") {
+    if (!value.sourceUrl) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Bài viết lại cần link bài cũ" });
+    else if (!/^https?:\/\//i.test(value.sourceUrl)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Link phải bắt đầu bằng http:// hoặc https://" });
+  }
 });
 export type ArticleCreate = z.infer<typeof ArticleCreateSchema>;
+export const ArticleTypeBodySchema = z.object({ pageType: PageTypeSchema, researchMode: z.boolean(), sourceUrl: z.string().nullable().optional() }).superRefine((v, ctx) => {
+  if (v.pageType === "rewrite" && (!v.sourceUrl || !/^https?:\/\//i.test(v.sourceUrl))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Bài viết lại cần link hợp lệ" });
+});
+
+/** The body of PUT /writing/articles/{id}/facts. */
+export const ArticleFactsSchema = z.object({
+  facts: z.string().max(2000),
+  competitorRunId: z.number().int().nullable().default(null),
+});
+export type ArticleFacts = z.infer<typeof ArticleFactsSchema>;
 
 export const OutlineDocSchema = z.object({
   outline: OutlineSchema,
@@ -44,8 +84,21 @@ export const DraftDocSchema = z.object({
   faq: z.array(FaqItemSchema),
   /** parts that did not finish: section index, -1 is the intro */
   incomplete: z.array(z.number().int()),
+  /** Links picked for the article, kept beside the text and joined into the HTML only on export. */
+  links: z.array(DraftLinkSchema).default([]),
 });
 export type DraftDoc = z.infer<typeof DraftDocSchema>;
+
+export const LinkSuggestionSchema = z.object({
+  sectionIndex: z.number().int().min(-1),
+  anchor: z.string(),
+  url: z.string(),
+  title: z.string(),
+  kind: z.enum(["internal", "external"]),
+  reason: z.string(),
+});
+export type LinkSuggestion = z.infer<typeof LinkSuggestionSchema>;
+export const LinkSuggestionsSchema = z.object({ suggestions: z.array(LinkSuggestionSchema), note: z.string() });
 
 export const SkipSchema = z.object({ ruleId: z.string(), quote: z.string().nullable(), reason: z.string().min(5) });
 export type Skip = z.infer<typeof SkipSchema>;
@@ -55,6 +108,7 @@ export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() 
 
 export const ArticleSummarySchema = z.object({
   id: z.number(),
+  pageType: PageTypeSchema.nullish(),
   focusKeyword: z.string(),
   status: ArticleStatusSchema,
   title: z.string().nullable(),
@@ -72,15 +126,29 @@ export const VersionSummarySchema = z.object({
 });
 export type VersionSummary = z.infer<typeof VersionSummarySchema>;
 
-export const ArticleDetailSchema = z.object({
+const ArticleDetailObject = z.object({
   id: z.number(),
   focusKeyword: z.string(),
   secondaryKeywords: z.array(z.string()),
   questions: z.array(z.string()),
   groupId: z.number(),
   intent: IntentSchema,
+  /** Main intent first. Detail from before several intents has none: it is `[intent]`. */
+  intents: IntentListSchema.optional(),
+  intentLayout: IntentLayoutSchema.default("blocks"),
   pageType: PageTypeSchema,
+  sourceUrl: z.string().nullable(),
+  source: SourceSnapshotSchema.nullable(),
+  researchMode: z.boolean(),
+  research: z.object({
+    summary: z.string(),
+    facts: z.array(z.object({ text: z.string(), sourceUrl: z.string().url() })),
+    sources: z.array(z.object({ title: z.string(), url: z.string().url() })),
+    searchedAt: z.string(),
+  }).nullable().optional(),
   notes: z.string(),
+  facts: z.string().max(2000),
+  competitorRunId: z.number().int().nullable(),
   style: WritingStyleSchema,
   status: ArticleStatusSchema,
   outline: OutlineDocSchema.nullable(),
@@ -94,6 +162,10 @@ export const ArticleDetailSchema = z.object({
   images: z.array(ImageIdeaSchema),
   similarTitles: z.array(SimilarTitleSchema),
 });
+export const ArticleDetailSchema = ArticleDetailObject.transform((detail) => ({
+  ...detail,
+  intents: detail.intents ?? [detail.intent],
+}));
 export type ArticleDetail = z.infer<typeof ArticleDetailSchema>;
 
 export const OutlineAiEditSchema = z.object({
@@ -133,8 +205,24 @@ export const DraftAiEditSchema = z
   .refine((e) => e.action !== "custom" || !!e.instruction?.trim(), { message: "Nhập yêu cầu cho AI", path: ["instruction"] });
 export type DraftAiEdit = z.infer<typeof DraftAiEditSchema>;
 
+/** One whole-article review edit proposed by the model. */
+export const ReviewEditSchema = z.object({
+  sectionIndex: z.number().int(),
+  quote: z.string(),
+  replacement: z.string(),
+  reason: z.string(),
+  kind: z.enum(["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]),
+});
+export type ReviewEdit = z.infer<typeof ReviewEditSchema>;
+
+/** The answer of POST writing/articles/{id}/draft/review. */
+export const ReviewEditsSchema = z.object({ edits: z.array(ReviewEditSchema).max(12) });
+export type ReviewEdits = z.infer<typeof ReviewEditsSchema>;
+
 export const ExportPackageSchema = z.object({
   title: z.string(),
+  /** On-page article H1 heading (separate from SEO title; falls back to `title` when omitted/empty). */
+  h1: z.string().optional(),
   meta: z.string(),
   slug: z.string(),
   focusKeyword: z.string(),
@@ -142,12 +230,14 @@ export const ExportPackageSchema = z.object({
   html: z.string(),
   faq: z.array(FaqItemSchema),
   faqHtml: z.string(),
+  /** FAQPage JSON-LD block, to paste into WordPress if wanted. */
+  faqSchema: z.string().default(""),
   images: z.array(ImageIdeaSchema),
 });
 export type ExportPackage = z.infer<typeof ExportPackageSchema>;
 
 /** Names of the events the writer streams. */
-export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "done", "error"] as const;
+export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "refined", "done", "error"] as const;
 export type WritingEvent = (typeof WRITING_EVENTS)[number];
 
 /** Saving the article answers the same way as saving the outline. */

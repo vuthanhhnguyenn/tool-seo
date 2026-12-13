@@ -8,7 +8,13 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
 
   for (let attempt = 0; attempt < attempts; attempt++) {
     const controller = new AbortController();
-    const timeoutMs = path.includes("ai-edit") ? 65000 : 30000;
+    const timeoutMs = path.startsWith("writing/")
+      ? 150000
+      : path.includes("ai-edit") ||
+          path.includes("semantic-keywords") ||
+          path.includes("playground")
+        ? 65000
+        : 30000;
     const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(`/api/be/${path}`, {
@@ -26,10 +32,17 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
           typeof data.message === "string"
             ? data.message
             : null;
+        const detailErrorMessage =
+          typeof data === "object" &&
+          data !== null &&
+          "detail" in data &&
+          typeof data.detail === "string"
+            ? data.detail
+            : null;
         throw new Error(
           error.success
             ? error.data.message
-            : nestErrorMessage ?? `BE trả về lỗi ${response.status}`,
+            : nestErrorMessage ?? detailErrorMessage ?? `BE trả về lỗi ${response.status}`,
         );
       }
       return schema.parse(data);

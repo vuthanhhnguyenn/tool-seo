@@ -1,9 +1,10 @@
+import { Shell } from "../_components/ui";
 import { RulesDashboard } from "./_components/rules-dashboard";
 
 export default function RulesPage() {
   return (
-    <main className="h-full w-full">
+    <Shell title="Quản lý Rule">
       <RulesDashboard />
-    </main>
+    </Shell>
   );
 }

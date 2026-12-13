@@ -3,13 +3,12 @@
 from pydantic import Field
 
 from writer import views
-from writer.citations import parse_markers
-from writer.context import request_data, tagged
+from writer.context import tagged
 from writer.draft_service import current_draft
 from writer.edit_service import EditService
 from writer.models import Camel
 from writer.outline_service import current_outline
-from writer.parts import INTRO, allowed_ids
+from writer.parts import clean_text
 from writer.prompts import load_prompt
 
 
@@ -22,8 +21,8 @@ class IdeasService(EditService):
         article = views.require_article(self.store, article_id)
         doc = current_outline(self.store, article)["content"]
         outline = doc["outline"]
-        _, brief, cached = self._facts(article, doc)
-        # The sapo is part of the article text: written by the writer prompt, with source markers.
+        cached = self._cached(article, doc)
+        # The sapo is part of the article text, so the writer prompt writes it.
         sapo = field == "sapo"
         version = current_draft(self.store, article) if sapo else views.version_of(self.store, article["draft_version_id"])
         draft = version["content"]["draft"] if version else None
@@ -34,15 +33,9 @@ class IdeasService(EditService):
         elif field == "meta":
             lines.append(f"Meta đang có: {draft['meta'] if draft else outline['meta']}")
         else:
-            lines.append(f"Id nguồn được phép: {', '.join(allowed_ids(doc, INTRO)) or '(không có)'}")
             lines.append("Sapo đang có:\n" + draft["intro"])
-        question = request_data(article, brief) + "\n" + tagged("du_lieu", "\n".join(lines))
+        question = tagged("du_lieu", "\n".join(lines))
         task = f"{field}-ideas"
         prompt = load_prompt("writer" if sapo else "planner", task=task)
         answer = self.llm.json_call(task, prompt, cached, question, Ideas, 1200 if sapo else 800)
-        allowed = set(allowed_ids(doc, INTRO))
-        options = []
-        for raw in answer.options:
-            text, claims = parse_markers(raw.strip(), allowed) if sapo else (raw.strip(), [])
-            options.append({"text": text, "claims": claims})
-        return {"options": options}
+        return {"options": [{"text": clean_text(raw), "claims": []} for raw in answer.options]}

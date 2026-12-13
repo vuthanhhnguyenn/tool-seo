@@ -1,12 +1,86 @@
 export const button = "btn";
 export const primary = "btn btn-primary";
 export const field = "field";
+export function Spinner({ label = "Đang xử lý…" }: { label?: string }) { return <span role="status" className="inline-flex items-center gap-1"><span className="spinner" aria-hidden="true" /> <span className="sr-only">{label}</span></span>; }
 
-export function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+export function TaskLoading({ label, detail, progress }: { label: string; detail?: string; progress?: number }) {
+  const value = progress === undefined ? undefined : Math.max(0, Math.min(100, Math.round(progress)));
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-6">
-      <h1 className="text-xl font-semibold">{title}</h1>
+    <div className="task-loading" role="status" aria-live="polite" aria-busy="true">
+      <span className="task-loading-icon" aria-hidden="true">
+        <span className="spinner" />
+      </span>
+      <div className="task-loading-content">
+        <div className="task-loading-heading">
+          <span className="task-loading-label">{label}</span>
+          {value !== undefined && <span className="task-loading-value">{value}%</span>}
+        </div>
+        {detail && <p className="task-loading-detail">{detail}</p>}
+        <div className="task-loading-track" aria-hidden="true">
+          <span
+            className={value === undefined ? "task-loading-fill task-loading-indeterminate" : "task-loading-fill"}
+            style={value === undefined ? undefined : { width: `${value}%` }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description?: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div className="min-w-0 flex-1">
+        <h1 className="text-[22px] font-semibold leading-tight text-text">{title}</h1>
+        {description && <p className="mt-1 text-[15px] text-muted">{description}</p>}
+      </div>
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+export function Section({
+  number,
+  title,
+  children,
+}: {
+  number?: number;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="flex items-center gap-2 text-base font-semibold">
+        {number !== undefined && <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-xs text-white">{number}</span>}
+        {title}
+      </h2>
       {children}
+    </section>
+  );
+}
+
+export function EmptyState({ title, description }: { title: string; description?: string }) {
+  return (
+    <div className="flex min-h-40 flex-col items-center justify-center gap-1 text-center text-muted">
+      <p className="font-medium text-text">{title}</p>
+      {description && <p className="text-sm">{description}</p>}
+    </div>
+  );
+}
+
+export function Shell({ title, description, actions, children }: { title: string; description?: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <main className="page-shell mx-auto flex w-full min-w-0 max-w-[96rem] flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
+      <PageHeader title={title} description={description} actions={actions} />
+      <div className="flex min-w-0 flex-col gap-5">{children}</div>
     </main>
   );
 }

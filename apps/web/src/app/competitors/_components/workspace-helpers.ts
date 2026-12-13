@@ -92,9 +92,10 @@ export const SOURCE_LABELS: Record<CandidateSource, string> = {
 export const RUN_STATUS_LABELS: Record<CompetitorRunStatus, string> = {
   queued: "Đang xếp hàng",
   serp_loading: "Đang lấy SERP",
+  sitemap_loading: "Đang đọc sitemap đối thủ",
   domain_loading: "Đang tra cứu domain",
   awaiting_selection: "Chờ phân tích",
-  crawling: "Đang crawl trang đối thủ",
+  crawling: "Đang crawl trang con đối thủ",
   analyzing: "Đang phân loại & trích xuất từ khóa",
   done: "Hoàn tất",
   partial: "Hoàn tất một phần",

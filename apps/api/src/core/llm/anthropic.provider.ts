@@ -12,6 +12,8 @@ const MAX_429 = 3;
 const TIMEOUT_MS = 30_000;
 // The judge reads a whole article against many rules at once.
 const JUDGE_TIMEOUT_MS = 90_000;
+const timeoutError = (name: string) =>
+  new LlmError('HTTP', `${name}: hết thời gian xử lý`);
 
 type MessagesResponse = {
   content?: { type: string; input?: unknown }[];
@@ -55,6 +57,8 @@ export class AnthropicProvider implements LlmProvider {
   }
 
   async generate(req: LlmRequest): Promise<LlmResponse> {
+    const deadlineAt =
+      req.timeoutMs === undefined ? undefined : Date.now() + req.timeoutMs;
     const model = this.cfg.models[req.tier];
     const body = JSON.stringify({
       model,
@@ -67,10 +71,19 @@ export class AnthropicProvider implements LlmProvider {
     });
 
     for (let attempt = 0; ; attempt++) {
-      await this.limiter.acquire(0);
+      const remaining =
+        deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+      if (remaining !== undefined && remaining <= 0)
+        throw timeoutError(this.cfg.name);
+      await this.limiter.acquire(0, deadlineAt);
+      const requestRemaining =
+        deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+      if (requestRemaining !== undefined && requestRemaining <= 0)
+        throw timeoutError(this.cfg.name);
       const res = await this.post(
         body,
-        req.timeoutMs ?? (req.tier === 'judge' ? JUDGE_TIMEOUT_MS : TIMEOUT_MS),
+        requestRemaining ??
+          (req.tier === 'judge' ? JUDGE_TIMEOUT_MS : TIMEOUT_MS),
       );
 
       if (res.status === 429) {
@@ -80,11 +93,19 @@ export class AnthropicProvider implements LlmProvider {
             `${this.cfg.name}: hết hạn mức (429)`,
           );
         const after = Number(res.headers.get('retry-after'));
-        await this.sleep(
+        const delay =
           Number.isFinite(after) && after > 0
             ? after * 1000
-            : 2 ** attempt * 1000,
+            : 2 ** attempt * 1000;
+        const remaining =
+          deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+        if (remaining !== undefined && remaining <= 0)
+          throw timeoutError(this.cfg.name);
+        await this.sleep(
+          remaining === undefined ? delay : Math.min(delay, remaining),
         );
+        if (deadlineAt !== undefined && Date.now() >= deadlineAt)
+          throw timeoutError(this.cfg.name);
         continue;
       }
       if (!res.ok) {

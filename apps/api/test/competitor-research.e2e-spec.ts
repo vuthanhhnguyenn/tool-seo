@@ -35,6 +35,7 @@ import { HandoffClient } from '../src/modules/competitor-research/handoff.client
 import { InsightService } from '../src/modules/competitor-research/insight.service';
 import { MultiAiReviewService } from '../src/modules/competitor-research/multi-ai-review.service';
 import { ReferenceOutlineService } from '../src/modules/competitor-research/reference-outline.service';
+import { SemanticKeywordsService } from '../src/modules/competitor-research/semantic-keywords.service';
 import { SerpDiscoveryService } from '../src/modules/competitor-research/serp-discovery.service';
 
 /**
@@ -69,6 +70,14 @@ describe('Competitor Research (E2E)', () => {
         {
           provide: ReferenceOutlineService,
           useValue: { generate: jest.fn() },
+        },
+        {
+          provide: SemanticKeywordsService,
+          useValue: {
+            getOrExtractLsi: jest.fn(),
+            generateSemantic: jest.fn(),
+            update: jest.fn(),
+          },
         },
         CandidateService,
         CompetitorService,

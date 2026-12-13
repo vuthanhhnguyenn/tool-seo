@@ -4,7 +4,7 @@ import { normKey } from '../keyword';
 import { words } from '../../../core/rules/text/normalize';
 import type { Finding, Rule } from '../../../core/rules/engine/types';
 
-export type Variant = { text: string; basedOn: string; source: KeywordSource };
+export type Variant = { text: string; source: KeywordSource };
 export type ExpandInput = {
   seed: string;
   variants: Variant[];
@@ -13,7 +13,10 @@ export type ExpandInput = {
   competitors: string[];
 };
 
-const MAX_VARIANTS = 50;
+const MAX_VARIANTS = 30;
+// Openings the model likes to stamp onto every keyword; each may appear twice.
+const TEMPLATES = ['gia', 'noi mua', 'cach chon', 'so sanh'];
+const MAX_PER_TEMPLATE = 2;
 const PRICE = /\d[\d.,]*\s*(d|dong|vnd|k|nghin|ngan|trieu)(?![a-z])/;
 const PROMO = ['khuyen mai', 'giam gia', 'sale', 'flash sale', 'uu dai'];
 const PLACES = [
@@ -58,6 +61,30 @@ const PLACES = [
 const has = (text: string, phrase: string) =>
   ` ${normKey(text)} `.includes(` ${normKey(phrase)} `);
 
+// Words of a seed that say what the buyer wants to do, not which product it is.
+export const INTENT_WORDS = new Set(
+  'gia mua ban si le re loai noi o dau cach nao tot nhat bao nhieu la gi cua cho'.split(
+    ' ',
+  ),
+);
+
+/** The product words of each seed ("giá màng PE" → màng, pe). */
+const topics = (seed: string): string[][] =>
+  seed
+    .split(',')
+    .map((s) => normKey(s).split(' ').filter(Boolean))
+    .map((all) => {
+      const product = all.filter((w) => !INTENT_WORDS.has(w));
+      return product.length ? product : all;
+    })
+    .filter((t) => t.length > 0);
+
+/** Whether a keyword still names the product of one of the seeds. */
+export function onTopic(text: string, seed: string): boolean {
+  const have = new Set(normKey(text).split(' '));
+  return topics(seed).some((t) => t.every((w) => have.has(w)));
+}
+
 const perVariant = (
   id: string,
   check: (v: Variant, i: ExpandInput) => string | null,
@@ -75,15 +102,6 @@ const perVariant = (
 });
 
 export const expandRules: Rule<ExpandInput>[] = [
-  perVariant('KW-01', (v, i) => {
-    const base = normKey(v.basedOn);
-    const known = [...i.productFacts, ...i.deliveryAreas].some((f) =>
-      normKey(f).includes(base),
-    );
-    return base.length >= 2 && known
-      ? null
-      : `"${v.basedOn}" không có trong catalog hoặc khu vực giao hàng`;
-  }),
   perVariant('KW-02', (v) =>
     KeywordSourceSchema.safeParse(v.source).success
       ? null
@@ -124,10 +142,41 @@ export const expandRules: Rule<ExpandInput>[] = [
     );
     return place ? `Địa danh "${place}" ngoài khu vực giao hàng` : null;
   }),
+  // A variant must still name the product of a seed, in any order.
+  perVariant('KW-07', (v, i) =>
+    onTopic(v.text, i.seed)
+      ? null
+      : `Lạc chủ đề: phải chứa đủ các từ của từ gốc "${i.seed}"`,
+  ),
   perVariant('KW-06', (v) => {
     const length = words(v.text).length;
     return length >= 2 && length <= 8 ? null : 'Từ khóa phải dài 2 đến 8 từ';
   }),
+  {
+    id: 'KW-08',
+    level: 'B',
+    enforce: ['C'],
+    check: (i) => {
+      const used = new Map<string, number>();
+      return i.variants.flatMap((v): Finding[] => {
+        const key = ` ${normKey(v.text)} `;
+        const t = TEMPLATES.find((p) => key.startsWith(` ${p} `));
+        if (!t) return [];
+        const n = (used.get(t) ?? 0) + 1;
+        used.set(t, n);
+        return n > MAX_PER_TEMPLATE
+          ? [
+              {
+                ruleId: 'KW-08',
+                level: 'B',
+                quote: v.text,
+                message: `Nhân khuôn: quá ${MAX_PER_TEMPLATE} từ mở bằng "${t}"`,
+              },
+            ]
+          : [];
+      });
+    },
+  },
   {
     id: 'KW-05',
     level: 'B',

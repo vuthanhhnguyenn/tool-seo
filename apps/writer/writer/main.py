@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from writer import routes_articles, routes_draft
+from writer import routes_articles, routes_assistant, routes_draft
+from writer.assistant_service import AssistantService
 from writer.auth import require_internal_key
 from writer.be_client import BeClient, make_be_client
 from writer.config import Settings
@@ -24,6 +25,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     app.state.store = store or Store(settings.database_path)
     app.state.be = be or make_be_client(settings)
     app.state.llm = llm or make_llm(settings, app.state.store)
+    app.state.assistant = AssistantService(app.state.store, settings)
 
     @app.exception_handler(ApiError)
     def api_error(request: Request, error: ApiError):
@@ -43,4 +45,5 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     app.include_router(health)
     app.include_router(routes_articles.router)
     app.include_router(routes_draft.router)
+    app.include_router(routes_assistant.router)
     return app

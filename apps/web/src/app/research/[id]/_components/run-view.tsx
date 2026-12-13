@@ -1,17 +1,20 @@
 "use client"; // polls one run and lets the user review and edit it
 
-import { effective, ProductGroupSchema, RunDetailSchema, VolumeFetchSchema, VolumeResultSchema, type RunDetailDto } from "@seo/shared";
+import { effective, ProductGroupSchema, RunDetailSchema, VolumeResultSchema, type RunDetailDto } from "@seo/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
-import { button, Problem } from "../../../_components/ui";
-import { BUSY, RUN_STATUS } from "../../_components/labels";
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
+import { button, Problem, Spinner, TaskLoading } from "../../../_components/ui";
+import { BUSY } from "../../_components/labels";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
-import { lostOnRecluster, keyToView, viewToKey, type View } from "../_utils/workspace";
-import { BudgetGate } from "./budget-gate";
+import { keywordId, withPending, type PendingEdits } from "../_utils/pending";
+import { keyToView, looseWords, viewToKey, type View } from "../_utils/workspace";
+import { ResearchOverviewPanel } from "./research-overview-panel";
 import { Workspace } from "./workspace";
 
 const Groups = ProductGroupSchema.array();
@@ -45,38 +48,11 @@ function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
   return (
     <>
       <label className={`${button} focus-within:outline-2`} title="File CSV xuất từ Google Keyword Planner, dưới 2 MB">
+        {busy && <Spinner />}
         {busy ? "Đang nhập..." : "Nhập file"}
         <input type="file" accept=".csv" className="sr-only" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>
       {message && <span role={failed ? "alert" : "status"} className={failed ? "text-sm text-danger" : "text-sm"}>{message}</span>}
-    </>
-  );
-}
-
-function VolumeFetch({ runId, missing, done }: { runId: number; missing: number; done: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-
-  async function fetchVolume() {
-    if (!window.confirm(`Lấy lượt tìm cho tối đa ${missing} từ qua DataForSEO, phí khoảng $0,09. Tiếp tục?`)) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      const r = await callBe(VolumeFetchSchema, `research/runs/${runId}/volume/fetch`, jsonBody("POST", {}));
-      setMessage(`Gắn được ${r.matched} từ · phí $${r.cost.toLocaleString("vi-VN")}${r.skipped ? ` · bỏ qua ${r.skipped} từ không hợp lệ` : ""}`);
-      done();
-    } catch (cause) {
-      setMessage(errorMessage(cause));
-    }
-    setBusy(false);
-  }
-
-  return (
-    <>
-      <button type="button" className={button} disabled={busy || missing === 0} onClick={fetchVolume}>
-        {busy ? "Đang lấy..." : "Lấy lượt tìm"}
-      </button>
-      {message && <span role="status" className="text-sm">{message}</span>}
     </>
   );
 }
@@ -86,6 +62,9 @@ export function RunView({ runId }: { runId: number }) {
   const detail = useLoad(RunDetailSchema, `research/runs/${runId}?v=${version}`, isBusy);
   const groups = useLoad(Groups, "catalog/groups");
   const [problem, setProblem] = useState<string | null>(null);
+  /** Status changes shown before the save and the reload finish. */
+  const [pending, setPending] = useState<PendingEdits>({});
+  const [seen, setSeen] = useState(detail.data);
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<View | null>(() => {
     if (typeof window === "undefined") return null;
@@ -104,14 +83,27 @@ export function RunView({ runId }: { runId: number }) {
     return () => clearTimeout(t);
   }, [notice]);
 
+  /** Shows the edits at once; they go when the next reload brings the saved run. */
+  const showNow = (edits: { path: string; body: unknown }[]) =>
+    setPending((all) => {
+      const next = { ...all };
+      for (const e of edits) {
+        const id = keywordId(e.path);
+        if (id !== null) next[id] = e.body as PendingEdits[number];
+      }
+      return next;
+    });
+
   const send: Send = async (path, method, body) => {
     setSending(true);
     setProblem(null);
+    if (method === "PATCH") showNow([{ path, body }]);
     try {
       await callBe(anything, path, jsonBody(method, body ?? {}));
       setNotice("Đã lưu thay đổi");
     } catch (cause) {
       setProblem(errorMessage(cause));
+      setPending({});
     } finally {
       setSending(false);
     }
@@ -123,10 +115,16 @@ export function RunView({ runId }: { runId: number }) {
     setSending(true);
     setProblem(null);
     try {
-      for (const e of edits) await callBe(anything, e.path, jsonBody("PATCH", e.body));
+      showNow(edits);
+      const ids = edits.map((e) => keywordId(e.path));
+      // Keyword edits go in one request; anything else one by one as before.
+      if (ids.every((id) => id !== null))
+        await callBe(anything, "research/keywords", jsonBody("PATCH", { edits: edits.map((e, i) => ({ ...(e.body as object), id: ids[i] })) }));
+      else for (const e of edits) await callBe(anything, e.path, jsonBody("PATCH", e.body));
       setNotice("Đã lưu thay đổi");
     } catch (cause) {
       setProblem(errorMessage(cause));
+      setPending({});
     } finally {
       setSending(false);
     }
@@ -151,22 +149,31 @@ export function RunView({ runId }: { runId: number }) {
     }
   }
 
-  async function reopen(lost: number) {
-    if (lost > 0 && !window.confirm(`Phân cụm lại sau khi kiểm chứng sẽ mất ${lost} mục bạn đã sửa. Vẫn kiểm chứng thêm?`)) return;
-    await send(`research/runs/${runId}/reopen`, "POST");
+  // A run read after the save already holds the edits; while one is still saving they stay shown.
+  if (detail.data !== seen) {
+    setSeen(detail.data);
+    if (!sending && Object.keys(pending).length > 0) setPending({});
   }
-
-  const d = detail.data;
-  if (!d) return detail.error ? <Problem message={detail.error} retry={detail.reload} /> : (
-    <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-      <div className="skeleton h-4 w-48" />
-      <div className="skeleton h-4 w-72" />
-      <div className="skeleton h-4 w-60" />
-    </div>
-  );
-  const waiting = d.keywords.some((k) => effective(k.status) === "keep" && k.serpState !== "done");
-  const searched = d.keywords.some((k) => k.serpState === "done");
+  const d = detail.data && withPending(detail.data, pending);
+  if (!d) {
+    // The way back stays in every state, so a failed or slow load never strands the user.
+    return (
+      <section className="card flex flex-col gap-3">
+        <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
+        {detail.error ? (
+          <Problem message={detail.error} retry={detail.reload} />
+        ) : (
+          <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
+            <div className="skeleton h-5 w-56" />
+            <div className="skeleton h-4 w-72" />
+            <div className="skeleton h-4 w-60" />
+          </div>
+        )}
+      </section>
+    );
+  }
   const review = d.keywords.filter((k) => effective(k.status) === "review").length;
+  const loose = looseWords(d.keywords);
   const first = clusterRows(d)[0];
   // Until the user picks one, open the most promising cluster when there is one.
   const shown: View = view ?? first?.cluster.id ?? "all";
@@ -177,9 +184,9 @@ export function RunView({ runId }: { runId: number }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
             <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
-            <p className="text-base font-semibold break-words">{d.run.seeds.join(", ")}</p>
+            <h1 className="text-xl font-semibold break-words">{d.run.seeds.join(", ")}</h1>
             <p role="status" className="text-sm text-muted">
-              {RUN_STATUS[d.run.status]} · {d.keywords.length} từ · {d.clusters.length} cụm
+              <StatusBadge {...statusInfo("run", d.run.status)} /> · {d.keywords.length} từ · {d.clusters.length} cụm
             </p>
             {d.run.newProduct && <span className="badge badge-blue self-start">Phát triển sản phẩm mới</span>}
           </div>
@@ -189,18 +196,14 @@ export function RunView({ runId }: { runId: number }) {
               <div>
                 <MenuItem title="Tải CSV" hint="Toàn bộ cụm và từ khóa" onClick={() => downloadCsv(d)} />
                 <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} disabled={sending} />
-                {searched && <MenuItem title="Phân cụm lại" hint="Không tốn điểm" onClick={() => rerun("cluster")} disabled={sending} />}
-                {(d.run.status === "done" || d.run.status === "failed") && waiting && (
-                  <MenuItem title="Kiểm chứng thêm" hint="Tra Google các từ còn chờ" onClick={() => reopen(lostOnRecluster(d))} />
-                )}
-                <VolumeFetch runId={runId} missing={d.keywords.filter((k) => effective(k.status) !== "drop" && k.volume === null).length} done={() => setVersion((v) => v + 1)} />
+                <MenuItem title="Phân cụm lại" hint="AI gom lại từ đầu" onClick={() => rerun("cluster")} disabled={sending} />
                 <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />
               </div>
             </details>
           )}
         </div>
         <ol className="steps">
-          {stepStates(d.run.status, searched).map((state, i) => (
+          {stepStates(d.run.status).map((state, i) => (
             <li key={STEPS[i]} data-state={state} aria-current={state === "active" ? "step" : undefined}>
               <span>{state === "done" ? "✓" : i + 1}</span>
               {STEPS[i]}
@@ -213,13 +216,21 @@ export function RunView({ runId }: { runId: number }) {
             Đang gửi yêu cầu…
           </p>
         )}
-        {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? RUN_STATUS[d.run.status]} />}
+        {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? statusInfo("run", d.run.status).label} />}
         {nextStep(d) && <p className="hint">{nextStep(d)}</p>}
         {review > 0 && !isBusy(d) && shown !== "review" && (
           <p className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="badge badge-orange">{review} từ cần bạn xem</span>
+            <StatusBadge tone="wait" label={`${review} từ cần bạn xem`} />
             <button type="button" className="link" onClick={() => show("review")}>
               Xem ngay
+            </button>
+          </p>
+        )}
+        {loose > 0 && d.run.status === "done" && (
+          <p className="flex flex-wrap items-center gap-3 text-sm">
+            <StatusBadge tone="wait" label={`${loose} từ chưa có cụm`} />
+            <button type="button" className={button} disabled={sending} onClick={() => send(`research/runs/${runId}/assign`, "POST")}>
+              Xếp {loose} từ chưa có cụm
             </button>
           </p>
         )}
@@ -228,32 +239,39 @@ export function RunView({ runId }: { runId: number }) {
         {problem && <Problem message={problem} />}
         {notice && <p role="status" className="text-sm text-muted">{notice}</p>}
       </section>
-      {d.run.status === "awaiting_budget" && <BudgetGate key={version} runId={runId} send={send} />}
+      {d.run.status === "awaiting_budget" && (
+        <section className="card flex flex-wrap items-center gap-3">
+          <p className="flex-1 text-sm">Lượt này được tạo trước khi bỏ bước tra Google. Gom cụm bằng AI để hoàn tất.</p>
+          <button type="button" className={button} disabled={sending} onClick={() => rerun("cluster")}>
+            Gom cụm bằng AI
+          </button>
+        </section>
+      )}
+      {d.keywords.length > 0 && (
+        <details className="card">
+          <summary className="cursor-pointer text-sm font-semibold">Tổng quan chi tiết</summary>
+          <div className="mt-3">
+            <ResearchOverviewPanel
+              detail={d}
+              view={shown}
+              onShow={show}
+              onDownloadCsv={() => downloadCsv(d)}
+            />
+          </div>
+        </details>
+      )}
       <Workspace detail={d} groups={groups.data ?? []} view={shown} show={show} send={send} sendMany={sendMany} sending={sending} reload={() => setVersion((v) => v + 1)} />
     </>
   );
 }
 
 function Progress({ percent, label }: { percent: number; label: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="flex justify-between gap-3 text-sm">
-        <span>
-          <span className="spinner" aria-hidden="true" />
-          {label}
-        </span>
-        <span className="font-semibold tabular-nums">{percent}%</span>
-      </p>
-      <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-        <div className="progress-fill progress-busy" style={{ width: `${percent}%` }} />
-      </div>
-    </div>
-  );
+  return <TaskLoading label={label} progress={percent} />;
 }
 
 /** Only says the clusters shown are provisional while a re-check runs. */
 function nextStep(d: RunDetailDto): string {
-  return isBusy(d) && d.clusters.length ? "Đang kiểm chứng. Cụm bên dưới là bản dự kiến." : "";
+  return isBusy(d) && d.clusters.length ? "Đang chạy. Cụm bên dưới là bản dự kiến." : "";
 }
 
 function MenuItem({ title, hint, onClick, disabled }: { title: string; hint: string; onClick: () => void; disabled?: boolean }) {

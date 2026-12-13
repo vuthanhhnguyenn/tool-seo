@@ -12,6 +12,7 @@ import {
 } from '../../core/db/collections';
 import { MONGO } from '../../core/db/mongo.module';
 import { CompetitorRepo } from './competitor.repo';
+import { matchHupunaContent } from './content-gap-matcher';
 
 const STOPWORDS = new Set([
   'la',
@@ -163,32 +164,32 @@ export class ComparisonService {
     } else {
       companyCoverageStatus = 'available';
       companyCoverage = topics.map((topic) => {
-        const matches = companyRows.filter((row) => {
-          const companyText = normalizeTopic(row.title);
-          return (
-            companyText.length > 0 &&
-            (companyText.includes(topic.normalizedTopic) ||
-              topic.normalizedTopic.includes(companyText))
-          );
-        });
+        const match = matchHupunaContent(topic.topic, companyRows);
         return {
           topic: topic.topic,
-          covered: matches.length > 0,
-          sourceUrls: [...new Set(matches.map((row) => row.url))],
+          covered: match.covered,
+          status: match.status,
+          matchScore: match.matchScore,
+          matchedTitle: match.matchedTitle,
+          sourceUrls: match.matchedUrls,
         };
       });
+      const coverageByTopic = new Map(
+        companyCoverage.map((cov) => [cov.topic, cov]),
+      );
       contentGaps = topics
-        .filter((topic) =>
-          companyCoverage.every(
-            (coverage) => coverage.topic !== topic.topic || !coverage.covered,
-          ),
-        )
-        .map((topic) => ({
-          topic: topic.topic,
-          sourceUrls: topic.sourceUrls,
-          reason:
-            'Không tìm thấy tiêu đề/bài/trang sản phẩm công ty khớp topic này.',
-        }));
+        .filter((topic) => !coverageByTopic.get(topic.topic)?.covered)
+        .map((topic) => {
+          const cov = coverageByTopic.get(topic.topic);
+          return {
+            topic: topic.topic,
+            sourceUrls: topic.sourceUrls,
+            reason:
+              cov?.status === 'partial' && cov.matchedTitle
+                ? `Mới phủ một phần ở "${cov.matchedTitle}" (${cov.matchScore ?? 0}%) — nên cập nhật bài cũ hoặc mở rộng chuyên sâu.`
+                : 'Không tìm thấy tiêu đề/bài/trang sản phẩm công ty khớp topic này.',
+          };
+        });
     }
 
     const result = CompetitorComparisonSchema.parse({

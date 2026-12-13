@@ -4,6 +4,7 @@ import { classifyRules } from './classify.rules';
 import { referenceOutlineRules } from './outline.rules';
 import { competitorPreflightRules } from './preflight.rules';
 import { reviewRules } from './review.rules';
+import { resolveRunTopicKeyword } from '../run-topic';
 
 const cfg = loadRuleConfig();
 
@@ -78,6 +79,73 @@ describe('competitor-research rules', () => {
     const ids = new Set(res.findings.map((f) => f.ruleId));
     expect(ids.has('G-01')).toBe(true);
     expect(ids.has('G-14')).toBe(true);
+  });
+
+  it('review rule CO-07 blocks approving location-tagged keywords when seed has no location', async () => {
+    const blocked = await runRules(
+      reviewRules,
+      {
+        seedKeyword: 'in hộp giấy cứng cao cấp',
+        candidates: [
+          {
+            id: 21,
+            keyword: 'In bao bì hộp giấy, túi giấy Bình Chánh',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+          {
+            id: 22,
+            keyword: 'Giá in hộp giấy cứng cao cấp',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+        ],
+        items: [
+          {
+            candidateId: 21,
+            verdict: 'fit',
+            reason: 'Khớp sản phẩm hộp giấy trong catalog Hupuna (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+          {
+            candidateId: 22,
+            verdict: 'fit',
+            reason: 'Khớp trực tiếp nhu cầu báo giá hộp giấy (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+        ],
+      },
+      cfg,
+    );
+    expect(blocked.passed).toBe(false);
+    expect(blocked.findings.map((f) => [f.ruleId, f.quote])).toEqual([
+      ['CO-07', '21'],
+    ]);
+
+    const allowedWhenRejected = await runRules(
+      reviewRules,
+      {
+        seedKeyword: 'in hộp giấy cứng cao cấp',
+        candidates: [
+          {
+            id: 21,
+            keyword: 'Báo giá in hộp giấy cứng cao cấp tại TPHCM',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+        ],
+        items: [
+          {
+            candidateId: 21,
+            verdict: 'reject',
+            reason: 'Từ khóa gắn địa điểm cục bộ TPHCM không thuộc từ khóa gốc (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+        ],
+      },
+      cfg,
+    );
+    expect(allowedWhenRejected.passed).toBe(true);
   });
 
   it('outline rules reuse core writer rules (OL-01/03/04/12/13/15/17/19) + competitor rules (CO-06/OL-02/11)', async () => {
@@ -224,5 +292,100 @@ describe('competitor-research rules', () => {
     );
     expect(res.findings).toEqual([]);
     expect(res.passed).toBe(true);
+  });
+
+  it('resolves topic keyword (never competitor domain) in domain mode and blocks competitor names in outlines', async () => {
+    expect(
+      resolveRunTopicKeyword({
+        researchMode: 'domain',
+        focusKeyword: 'dizota.vn',
+        secondaryKeywords: ['hộp carton'],
+      }),
+    ).toBe('hộp carton');
+    expect(
+      resolveRunTopicKeyword(
+        {
+          researchMode: 'domain',
+          focusKeyword: 'dizota.vn',
+          secondaryKeywords: [],
+        },
+        ['thùng carton 3 lớp'],
+      ),
+    ).toBe('thùng carton 3 lớp');
+
+    const res = await runRules(
+      referenceOutlineRules,
+      {
+        seedKeyword: 'hộp carton',
+        crawledPageCount: 5,
+        allowedCandidateIds: new Set([1]),
+        allowedUrls: new Set(['https://dizota.vn/hop-carton']),
+        competitorDomains: ['dizota.vn'],
+        options: [
+          {
+            id: 'opt-1',
+            contentType: 'category_page',
+            angle: 'Trang danh mục',
+            targetAudience: 'Chủ shop',
+            summary: 'Danh mục hộp carton theo quy cách.',
+            titleOptions: [
+              'Dizota.vn hộp carton nắp đối, nắp gài và tiêu chí chọn',
+              'Hộp carton nắp đối giá sỉ cho shop bán hàng toàn quốc',
+              'Hộp carton 3 lớp và 5 lớp đóng hàng theo kích thước',
+            ],
+            metaDescription:
+              'Hộp carton các kích thước phổ biến, phân loại 3 lớp 5 lớp nắp đối và tiêu chí chọn mua đúng nhu cầu đóng gói hàng hóa cho chủ shop và doanh nghiệp.',
+            slug: 'dizota-vn-hop-carton-theo-nhom-san-pham',
+            suggestedH1: 'Hộp carton đóng hàng theo kích thước',
+            sections: [
+              {
+                id: 's1',
+                tag: 'h2',
+                heading: 'Phân loại hộp carton theo kiểu dáng nắp',
+                group: 'mandatory',
+                reason: 'Giúp chọn đúng loại hộp.',
+                candidateIds: [1],
+                evidenceUrls: ['https://dizota.vn/hop-carton'],
+              },
+              {
+                id: 's2',
+                tag: 'h2',
+                heading: 'Tiêu chí chọn độ dày sóng 3 lớp và 5 lớp',
+                group: 'mandatory',
+                reason: 'Tránh bẹp móp khi vận chuyển.',
+                candidateIds: [],
+                evidenceUrls: ['https://dizota.vn/hop-carton'],
+              },
+              {
+                id: 's3',
+                tag: 'h2',
+                heading: 'Kích thước đóng hàng phổ biến theo ngành',
+                group: 'opportunity',
+                reason: 'Tận dụng catalog Hupuna.',
+                candidateIds: [],
+                evidenceUrls: ['https://dizota.vn/hop-carton'],
+              },
+              {
+                id: 's4',
+                tag: 'h2',
+                heading: 'Quy trình đặt sản xuất và kiểm hàng thực tế',
+                group: 'opportunity',
+                reason: 'Minh bạch bước đặt mua.',
+                candidateIds: [],
+                evidenceUrls: ['https://dizota.vn/hop-carton'],
+              },
+            ],
+          },
+        ],
+      },
+      cfg,
+    );
+    expect(res.passed).toBe(false);
+    expect(
+      res.findings.some((f) => f.message.includes('dizota.vn')),
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.message.includes('dizota')),
+    ).toBe(true);
   });
 });

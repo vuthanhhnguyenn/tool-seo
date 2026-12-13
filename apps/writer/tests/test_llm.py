@@ -3,6 +3,7 @@ from types import SimpleNamespace as NS
 import anthropic
 import httpx2
 import pytest
+import time
 from pydantic import BaseModel
 
 from writer.llm import Llm, LlmError, LlmIncomplete
@@ -80,7 +81,8 @@ def test_json_call_caches_the_fixed_part_and_logs_usage(store):
     sent = client.sent[0]
     assert [b.get("cache_control") for b in sent["system"]] == [None, None, {"type": "ephemeral"}]
     assert sent["tool_choice"] == {"type": "auto"} and "temperature" not in sent
-    assert sent["output_config"] == {"effort": "low"} and sent["max_tokens"] == 4500
+    # Left to think, Haiku spent the whole limit on a large outline and never answered.
+    assert sent["thinking"] == {"type": "disabled"} and "output_config" not in sent
     row = store.calls()[0]
     assert (row["task"], row["cache_read_tokens"], row["prompt_version"], row["ok"]) == ("outline", 900, "abc12345", 1)
 
@@ -166,6 +168,17 @@ def test_each_task_uses_the_model_that_suits_it():
     assert [llm.model_for(t) for t in ("outline", "outline-fix", "section", "edit", "title-ideas", "faq", "images")] == [
         "p", "p", "w", "f", "w", "l", "l",
     ]
+    assert [llm.model_for(t) for t in ("intro", "review")] == ["w", "f"]
+
+
+def test_calls_record_duration(store):
+    class SlowClient(FakeClient):
+        def create(self, **kwargs):
+            time.sleep(0.02)
+            return super().create(**kwargs)
+
+    assert llm(store, SlowClient(created=[tool({"ok": True})])).json_call("outline", PROMPT, [], "u", Answer, 100).ok
+    assert store.calls()[0]["duration_ms"] >= 20
 
 
 def test_thinking_is_off_for_models_other_than_claude():
@@ -192,3 +205,40 @@ def test_the_client_sends_the_headers_opencode_needs():
     client = make_llm(Settings(api_key="k" * 32, opencode_api_key="go-key"), None).client
     assert client.default_headers["x-api-key"] == "go-key"
     assert client.default_headers["x-opencode-session"].startswith("seo-writer-")
+
+
+def test_refine_uses_the_editing_model():
+    llm = Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l", "editing": "e"})
+    assert llm.model_for("refine") == "e"
+
+
+def test_refine_falls_back_to_polish_without_an_editing_model():
+    llm = Llm(None, None, {"planning": "p", "writing": "w", "polish": "pol", "light": "l"})
+    assert llm.model_for("refine") == "pol"
+
+
+def test_defaults_use_haiku_for_planning_and_editing():
+    from writer.config import Settings
+
+    settings = Settings(api_key="k" * 32, _env_file=None)
+    assert settings.model_planning == settings.model_editing == "claude-haiku-5-5"
+    assert settings.writer_cluster == 2
+    assert settings.writer_refine is True
+
+
+def test_gpt_models_get_an_effort_and_more_room_instead_of_thinking_off():
+    prompt = Prompt("p", "x", "v")
+    gpt = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"})
+    request = gpt._request("section", prompt, [], "u", 100)
+    assert request["output_config"] == {"effort": "medium"} and "thinking" not in request
+    assert request["max_tokens"] == 100 + 8000
+    high = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"}, gpt_effort="high")
+    assert high._request("section", prompt, [], "u", 100)["output_config"] == {"effort": "high"}
+
+
+def test_force_tool_sends_tool_choice_any(store):
+    client = FakeClient(created=[tool({"ok": True})])
+    forced = Llm(store, client, {"planning": "claude-m", "writing": "claude-m", "polish": "claude-m", "light": "claude-m"},
+                 sleep=lambda s: None, force_tool=True)
+    assert forced.json_call("outline", PROMPT, [], "dữ liệu", Answer, 500) == Answer(ok=True)
+    assert client.sent[0]["tool_choice"] == {"type": "any"}

@@ -2,7 +2,7 @@ import threading
 import time
 
 from fastapi import Request
-from fakes import HEADERS, events, report
+from fakes import HEADERS, events, outline, report
 from test_draft import generate, ready
 
 from writer.edit_service import EditService
@@ -12,7 +12,7 @@ from writer.routes_draft import FindingRef, fix_draft
 
 def written(client, llm, store, be, parts=None, final=None):
     article = ready(client, llm, store)
-    llm.streams = parts or [["Mở bài."], ["Hộp dày 3 lớp ⟦SP-1⟧. Bạn dễ đóng gói."], ["Mục hai."]]
+    llm.streams = parts or [["Hộp dày 3 lớp. Bạn dễ đóng gói."], ["Mục hai."], ["Mở bài."]]
     generate(client, article)
     if final:
         store.set_report(store.get_article(article)["draft_version_id"], final)
@@ -40,18 +40,10 @@ def test_saving_drops_claims_of_removed_sentences_and_clears_approval(client, ll
     assert be.article_calls[-1]["useJudge"] is False
 
 
-def test_a_claim_for_a_source_the_section_does_not_use_is_dropped(client, llm, store, be):
-    article = written(client, llm, store, be)
-    doc = read(client, article)["draft"]
-    doc["draft"]["claims"].append({"sentence": "Mục hai.", "sourceId": "SP-9"})
-    client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
-    assert [c["sourceId"] for c in read(client, article)["draft"]["draft"]["claims"]] == ["SP-1"]
-
-
 def test_editing_a_cut_part_by_hand_completes_it(client, llm, store, be):
     from writer.llm import LlmIncomplete
 
-    article = written(client, llm, store, be, parts=[["Mở."], ["Một."], ["nửa", LlmIncomplete("x")]])
+    article = written(client, llm, store, be, parts=[["Một."], ["nửa", LlmIncomplete("x")], ["Mở."]])
     doc = read(client, article)["draft"]
     client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
     assert read(client, article)["draft"]["incomplete"] == [1]
@@ -63,13 +55,12 @@ def test_editing_a_cut_part_by_hand_completes_it(client, llm, store, be):
 def test_ai_edit_replaces_only_the_selection_and_saves_nothing(client, llm, store, be):
     article = written(client, llm, store, be)
     versions = len(store.list_versions(article))
-    llm.streams = [["Bạn đóng gói nhanh, dày 3 lớp ⟦SP-1⟧."]]
+    llm.streams = [["Bạn đóng gói nhanh, dày 3 lớp."]]
     body = {"sectionIndex": 0, "selection": "Bạn dễ đóng gói.", "action": "custom", "instruction": "nhấn tốc độ"}
     got = events(post(client, article, "draft/ai-edit", body))
-    assert "⟦" not in "".join(d["text"] for n, d in got if n == "delta")
     name, proposal = got[-1]
     assert name == "proposal" and proposal["text"] == "Hộp dày 3 lớp. Bạn đóng gói nhanh, dày 3 lớp."
-    assert [c["sentence"] for c in proposal["claims"]] == ["Hộp dày 3 lớp.", "Bạn đóng gói nhanh, dày 3 lớp."]
+    assert proposal["claims"] == []
     assert "nhấn tốc độ" in llm.asked[0][1] and len(store.list_versions(article)) == versions
 
 
@@ -85,16 +76,16 @@ def test_fix_proposes_per_section_and_saves_nothing(client, llm, store, be):
     article = written(client, llm, store, be)
     before = (len(store.list_versions(article)), read(client, article)["draftVersionId"])
     be.article_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [
-        {"ruleId": "R-0", "level": "B", "message": "lỗi 0", "quote": "Hộp dày 3 lớp"},
-        {"ruleId": "R-1", "level": "B", "message": "lỗi 1", "quote": "Mục hai"},
+        {"ruleId": "R-0", "level": "H", "message": "lỗi 0", "quote": "Hộp dày 3 lớp"},
+        {"ruleId": "R-1", "level": "H", "message": "lỗi 1", "quote": "Mục hai"},
     ]}]
-    llm.streams = [["Mục đã sửa ⟦SP-1⟧."], ["Mục đã sửa ⟦SP-1⟧."]]
+    llm.streams = [["Mục đã sửa ⟦SP-1⟧."], ["Mục đã sửa."]]
     got = events(post(client, article, "draft/fix", {"ruleId": None, "quote": None}))
     assert {n for n, _ in got} == {"status", "proposal"}
     by_index = {p["sectionIndex"]: p for p in (d for n, d in got if n == "proposal")}
     assert set(by_index) == {0, 1}
     assert all(p["text"] == "Mục đã sửa." for p in by_index.values())
-    assert by_index[0]["claims"] == [{"sentence": "Mục đã sửa.", "sourceId": "SP-1"}]
+    assert by_index[0]["claims"] == []
     assert by_index[0]["findings"] == [{"ruleId": "R-0", "message": "lỗi 0", "quote": "Hộp dày 3 lớp"}]
     assert by_index[1]["findings"] == [{"ruleId": "R-1", "message": "lỗi 1", "quote": "Mục hai"}]
     assert (len(store.list_versions(article)), read(client, article)["draftVersionId"]) == before
@@ -103,8 +94,8 @@ def test_fix_proposes_per_section_and_saves_nothing(client, llm, store, be):
 def test_a_cut_rewrite_gives_no_proposal(client, llm, store, be):
     article = written(client, llm, store, be)
     be.article_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [
-        {"ruleId": "R-0", "level": "B", "message": "lỗi 0", "quote": "Hộp dày 3 lớp"},
-        {"ruleId": "R-1", "level": "B", "message": "lỗi 1", "quote": "Mục hai"},
+        {"ruleId": "R-0", "level": "H", "message": "lỗi 0", "quote": "Hộp dày 3 lớp"},
+        {"ruleId": "R-1", "level": "H", "message": "lỗi 1", "quote": "Mục hai"},
     ]}]
     llm.streams = [["Mục đã sửa ⟦SP-1⟧."], ["nửa", LlmIncomplete("cắt")]]
     got = events(post(client, article, "draft/fix", {"ruleId": None, "quote": None}))
@@ -115,10 +106,10 @@ def test_a_cut_rewrite_gives_no_proposal(client, llm, store, be):
 
 
 def test_skipped_findings_get_no_proposal(client, llm, store, be):
-    article = written(client, llm, store, be, final=report("B", quote="Hộp dày 3 lớp"))
+    article = written(client, llm, store, be, final=report("H", quote="Hộp dày 3 lớp"))
     ok = post(client, article, "skips", {"ruleId": "R-0", "quote": "Hộp dày 3 lớp", "reason": "đã kiểm"})
     assert ok.status_code == 200
-    be.article_reports = [report("B", quote="Hộp dày 3 lớp")]
+    be.article_reports = [report("H", quote="Hộp dày 3 lớp")]
     llm.streams = [["x"]]
     got = events(post(client, article, "draft/fix", {"ruleId": None, "quote": None}))
     assert [n for n, _ in got if n == "proposal"] == []
@@ -129,7 +120,7 @@ def test_skipped_findings_get_no_proposal(client, llm, store, be):
 def test_saving_works_while_proposals_stream(client, llm, store, be):
     article = written(client, llm, store, be)
     be.article_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [
-        {"ruleId": "R-0", "level": "B", "message": "lỗi", "quote": "Mục hai"}]}]
+        {"ruleId": "R-0", "level": "H", "message": "lỗi", "quote": "Mục hai"}]}]
     request = Request({"type": "http", "app": client.app})
     fix_draft(request, article, FindingRef(), "u@x")  # the stream opens without taking the article lock
     assert store.try_lock(article)  # so autosave can take it while proposals stream
@@ -141,21 +132,107 @@ def test_saving_works_while_proposals_stream(client, llm, store, be):
     assert saved.status_code == 200
 
 
-def test_skipped_findings_are_left_alone_and_hard_ones_cannot_be_skipped(client, llm, store, be):
-    article = written(client, llm, store, be, final=report("B", "H", quote="Mục hai"))
-    llm.streams = [["x"]]
-    hard = post(client, article, "skips", {"ruleId": "R-1", "quote": "Mục hai", "reason": "đã kiểm"})
-    assert (hard.status_code, hard.json()["code"]) == (400, "CANNOT_SKIP")
+def test_hard_findings_can_be_passed_with_a_reason(client, llm, store, be):
+    article = written(client, llm, store, be, final=report("H", quote="Mục hai"))
     unknown = post(client, article, "skips", {"ruleId": "R-9", "quote": None, "reason": "đã kiểm"})
-    assert unknown.status_code == 400
+    assert (unknown.status_code, unknown.json()["code"]) == (400, "CANNOT_SKIP")
+    short = post(client, article, "skips", {"ruleId": "R-0", "quote": "Mục hai", "reason": "ok"})
+    assert short.status_code == 422
     ok = post(client, article, "skips", {"ruleId": "R-0", "quote": "Mục hai", "reason": "đã kiểm"}).json()
     assert ok["skips"][0]["ruleId"] == "R-0"
-    llm.streams = []
-    be.article_reports = [report("B", quote="Mục hai")]
-    events(post(client, article, "draft/fix", {"ruleId": None, "quote": None}))
-    assert llm.asked == []
     gone = client.delete(f"/writing/articles/{article}/skips", params={"ruleId": "R-0", "quote": "Mục hai"}, headers=HEADERS).json()
     assert gone["skips"] == []
+
+
+def test_an_outline_finding_can_be_passed_before_any_draft(client, llm, store, be):
+    a = client.post("/writing/articles", json={"focusKeyword": "thùng carton", "groupId": 36}, headers=HEADERS).json()["id"]
+    llm.answers = [outline()]
+    be.outline_reports = [report("H")]
+    client.post(f"/writing/articles/{a}/outline/generate", headers=HEADERS)
+    assert post(client, a, "outline/approve").json()["code"] == "OUTLINE_BLOCKED"
+    assert post(client, a, "skips", {"ruleId": "R-0", "quote": None, "reason": "đã kiểm"}).status_code == 200
+    assert post(client, a, "outline/approve").json()["status"] == "writing"
+
+
+def test_fix_all_touches_only_sections_with_h_findings(client, llm, store, be):
+    article = written(client, llm, store, be)
+    be.article_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [
+        {"ruleId": "WR-60", "level": "H", "message": "giá", "quote": "Mục hai"},
+        {"ruleId": "WR-23", "level": "W", "message": "dài", "quote": "Hộp dày 3 lớp"},
+    ]}]
+    llm.streams = [["Mục hai đã sửa."]]
+    got = events(post(client, article, "draft/fix", {"ruleId": None, "quote": None}))
+    assert [p["sectionIndex"] for n, p in got if n == "proposal"] == [1]
+
+
+def test_fix_all_leaves_wr24_to_the_user(client, llm, store, be):
+    article = written(client, llm, store, be)
+    be.article_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [
+        {"ruleId": "WR-24", "level": "H", "message": "còn chỗ thiếu", "quote": "Mục hai"},
+    ]}]
+    got = events(post(client, article, "draft/fix", {"ruleId": None, "quote": None}))
+    assert ("status", {"message": "Không có đoạn nào cần sửa"}) in got and llm.asked == []
+
+
+def test_fix_all_places_wr17_in_intro_or_last_section(client, llm, store, be):
+    article = written(client, llm, store, be)
+    be.article_reports = [{"ruleSetVersion": "v1", "passed": False, "findings": [
+        {"ruleId": "WR-17", "level": "H", "message": "Từ khóa chính không có trong 100 từ đầu"},
+        {"ruleId": "WR-17", "level": "H", "message": "Từ khóa chính không có trong đoạn cuối"},
+    ]}]
+    llm.streams = [["Sửa một."], ["Sửa hai."]]
+    got = events(post(client, article, "draft/fix", {"ruleId": None, "quote": None}))
+    assert sorted(p["sectionIndex"] for n, p in got if n == "proposal") == [-1, 1]
+
+
+def edit_of(quote, replacement, index=0, kind="dai_dong"):
+    return {"sectionIndex": index, "quote": quote, "replacement": replacement, "reason": "vì thế", "kind": kind}
+
+
+def review(client, article):
+    return events(post(client, article, "draft/review"))
+
+
+def test_review_groups_edits_into_proposals(client, llm, store, be):
+    article = written(client, llm, store, be)
+    llm.answers = [{"edits": [
+        edit_of("Hộp dày 3 lớp.", "Hộp 3 lớp."),
+        edit_of("Bạn dễ đóng gói.", "Bạn đóng gói dễ.", kind="lap_y"),
+        edit_of("Mục hai.", "Mục cuối.", index=1),
+    ]}]
+    got = review(client, article)
+    proposals = {p["sectionIndex"]: p for n, p in got if n == "proposal"}
+    assert proposals[0]["text"] == "Hộp 3 lớp. Bạn đóng gói dễ."
+    assert [f["ruleId"] for f in proposals[0]["findings"]] == ["Dài dòng", "Lặp ý"]
+    assert proposals[1]["text"] == "Mục cuối."
+    assert llm.asked[-1][0] == "review"
+
+
+def test_review_drops_edit_with_unknown_quote(client, llm, store, be):
+    article = written(client, llm, store, be)
+    llm.answers = [{"edits": [edit_of("không có câu này", "x"), edit_of("Mục hai.", "y", index=9)]}]
+    got = review(client, article)
+    assert [n for n, _ in got] == ["status", "status"]
+    assert got[-1][1]["message"] == "AI không thấy chỗ nào cần sửa"
+
+
+def test_review_inserts_missing_idea_after_quote(client, llm, store, be):
+    article = written(client, llm, store, be)
+    llm.answers = [{"edits": [edit_of("Hộp dày 3 lớp.", "Sóng B chịu lực.", kind="thieu_y")]}]
+    [proposal] = [p for n, p in review(client, article) if n == "proposal"]
+    assert proposal["text"] == "Hộp dày 3 lớp. Sóng B chịu lực. Bạn dễ đóng gói."
+
+
+def test_review_saves_nothing_and_takes_no_lock(client, llm, store, be):
+    article = written(client, llm, store, be)
+    before = len(store.list_versions(article))
+    llm.answers = [{"edits": [edit_of("Mục hai.", "Khác.", index=1)]}]
+    stream = EditService(store, be, llm).review(article)
+    assert next(stream).startswith("event: status")
+    assert store.try_lock(article)
+    store.unlock(article)
+    assert any(m.startswith("event: proposal") for m in stream)
+    assert len(store.list_versions(article)) == before
 
 
 def test_judge_check_is_saved_on_the_current_version(client, llm, store, be):
@@ -215,7 +292,90 @@ def test_fixing_a_named_finding_uses_the_stored_report(client, llm, store, be):
     assert (len(store.list_versions(article)), read(client, article)["draftVersionId"]) == before
 
 
-def test_the_article_sources_can_be_read(client, llm, store, be):
+def with_missing(client, llm, store, be):
     article = written(client, llm, store, be)
-    got = client.get(f"/writing/articles/{article}/sources", headers=HEADERS).json()
-    assert got[0]["id"] == "SP-1" and "Hộp carton" in got[0]["text"]
+    doc = read(client, article)["draft"]
+    doc["draft"]["sections"][0]["text"] = "Hộp dày 3 lớp. Giá [CẦN BỔ SUNG: giá] mỗi thùng."
+    doc["draft"]["sections"][1]["text"] = "Mục hai."
+    client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
+    llm.asked.clear()
+    return article
+
+
+def test_drop_missing_proposes_only_parts_with_a_placeholder(client, llm, store, be):
+    article = with_missing(client, llm, store, be)
+    versions = len(store.list_versions(article))
+    llm.streams = [["Hộp dày 3 lớp."]]
+    got = events(post(client, article, "draft/drop-missing", {"quote": None}))
+    proposals = [p for n, p in got if n == "proposal"]
+    assert [(p["sectionIndex"], p["text"]) for p in proposals] == [(0, "Hộp dày 3 lớp.")]
+    assert proposals[0]["findings"][0]["quote"] == "[CẦN BỔ SUNG: giá]"
+    assert "[CẦN BỔ SUNG: giá]" in llm.asked[0][1] and len(store.list_versions(article)) == versions
+
+
+def test_drop_missing_refuses_a_rewrite_that_keeps_a_placeholder_or_adds_a_number(client, llm, store, be):
+    article = with_missing(client, llm, store, be)
+    for answer in ["Hộp dày 3 lớp. Giá [CẦN BỔ SUNG: giá].", "Hộp dày 3 lớp, giá 12.000đ."]:
+        llm.streams = [[answer]]
+        got = events(post(client, article, "draft/drop-missing", {"quote": None}))
+        assert not [p for n, p in got if n == "proposal"]
+        assert any(n == "status" and "không bỏ được" in p["message"] for n, p in got)
+
+
+def test_drop_missing_with_a_quote_touches_only_that_part(client, llm, store, be):
+    article = with_missing(client, llm, store, be)
+    got = events(post(client, article, "draft/drop-missing", {"quote": "[CẦN BỔ SUNG: phí ship]"}))
+    assert ("status", {"message": "Không còn chỗ [CẦN BỔ SUNG] nào"}) in got and llm.asked == []
+
+
+LINK = {"sectionIndex": 0, "anchor": "Hộp dày 3 lớp", "url": "https://x.vn/hop/", "kind": "internal"}
+DEAD = {"sectionIndex": 0, "anchor": "không có trong mục", "url": "https://x.vn/khac/", "kind": "internal"}
+
+
+def put_links(client, article, links):
+    return client.put(f"/writing/articles/{article}/draft/links", json={"links": links}, headers=HEADERS).json()
+
+
+def test_choosing_links_saves_a_version_and_drops_dead_anchors(client, llm, store, be):
+    article = written(client, llm, store, be)
+    versions = len(store.list_versions(article))
+    saved = put_links(client, article, [LINK, DEAD])
+    after = read(client, article)
+    assert after["draft"]["links"] == [LINK] and saved["versionId"] == after["draftVersionId"]
+    assert len(store.list_versions(article)) == versions + 1
+    assert be.article_calls[-1]["links"] == [LINK]
+
+
+def test_saving_text_keeps_the_links_and_ignores_links_from_the_client(client, llm, store, be):
+    article = written(client, llm, store, be)
+    put_links(client, article, [LINK])
+    doc = read(client, article)["draft"]
+    doc["links"] = [DEAD]
+    doc["draft"]["sections"][1]["text"] = "Mục hai đã sửa."
+    client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS)
+    assert read(client, article)["draft"]["links"] == [LINK]
+
+
+def test_a_draft_saved_without_links_still_saves(client, llm, store, be):
+    article = written(client, llm, store, be)
+    doc = read(client, article)["draft"]
+    doc.pop("links")
+    assert client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS).status_code == 200
+    assert read(client, article)["draft"]["links"] == []
+
+
+def test_rewriting_one_section_keeps_the_links(client, llm, store, be):
+    article = written(client, llm, store, be)
+    put_links(client, article, [LINK])
+    llm.streams = [["Mục hai viết lại."]]
+    events(post(client, article, "draft/sections/1/regenerate"))
+    assert read(client, article)["draft"]["links"] == [LINK]
+    assert be.article_calls[-1]["links"] == [LINK]
+
+
+def test_changing_links_needs_a_new_approval(client, llm, store, be):
+    article = written(client, llm, store, be)
+    store.update_article(article, approved_version_id=1, status="approved")
+    put_links(client, article, [LINK])
+    after = read(client, article)
+    assert (after["approvedVersionId"], after["status"]) == (None, "draft")

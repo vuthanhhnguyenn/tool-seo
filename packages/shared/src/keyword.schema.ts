@@ -27,8 +27,15 @@ export const CreateRunSchema = z.object({
   groupId: z.number().int(),
   auto: z.boolean().default(false),
   newProduct: z.boolean().default(false),
+  force: z.boolean().default(false),
 });
 export type CreateRun = z.infer<typeof CreateRunSchema>;
+
+export const CreateRunResultSchema = z.union([
+  z.object({ runId: z.number().int() }),
+  z.object({ similarRunId: z.number().int(), similarCreatedAt: z.string() }),
+]);
+export type CreateRunResult = z.infer<typeof CreateRunResultSchema>;
 
 export const DropReasonSchema = z.enum([
   "khac_nganh",
@@ -37,6 +44,7 @@ export const DropReasonSchema = z.enum([
   "trung_bien_the",
   "luot_tim_thap",
   "y_dinh_khong_phuc_vu",
+  "sai_chinh_ta",
 ]);
 export type DropReason = z.infer<typeof DropReasonSchema>;
 
@@ -49,6 +57,12 @@ export const KeywordEditSchema = z.object({
 });
 export type KeywordEdit = z.infer<typeof KeywordEditSchema>;
 
+/** Many keyword edits in one request, so keeping or dropping a selection is one round trip. */
+export const KeywordEditsSchema = z.object({
+  edits: z.array(KeywordEditSchema.extend({ id: z.number().int() })).min(1).max(500),
+});
+export type KeywordEdits = z.infer<typeof KeywordEditsSchema>;
+
 export const ClusterEditSchema = z.object({
   name: z.string().trim().min(1).optional(),
   headKeywordId: z.number().int().optional(),
@@ -57,24 +71,29 @@ export const ClusterEditSchema = z.object({
 });
 export type ClusterEdit = z.infer<typeof ClusterEditSchema>;
 
-export const SearchRequestSchema = z.object({
-  lookups: z.number().int().min(0),
-});
+export const ClusterTargetSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("existing"),
+    url: z.string().url(),
+    title: z.string(),
+    reason: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal("new"),
+    title: z.string().min(1),
+    reason: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal("later"),
+    reason: z.string().min(1),
+  }),
+]);
+export type ClusterTarget = z.infer<typeof ClusterTargetSchema>;
 
 export const RerunSchema = z.object({
   step: z.enum(["filter", "cluster"]),
   confirm: z.boolean().default(false),
 });
-
-export const QuoteSchema = z.object({
-  need: z.number(),
-  cached: z.number(),
-  credits: z.number(),
-  cap: z.number(),
-  waiting: z.number(),
-  creditsLeft: z.number().nullable(),
-});
-export type Quote = z.infer<typeof QuoteSchema>;
 
 const editable = <T extends z.ZodType>(value: T) =>
   z.object({
@@ -119,8 +138,10 @@ export const KeywordSchema = z.object({
   serpState: SerpStateSchema,
   /** Which suggestion sources showed this keyword. */
   seenIn: z.array(z.enum(["google", "ddg"])),
-  /** The AI grouping was not sure, so it is checked on Google by itself. */
+  /** The AI grouping was not sure this word belongs to its cluster. */
   doubtful: z.boolean(),
+  /** What the AI filter would do with the word, also when it left the choice to the user. */
+  suggestion: z.enum(["keep", "drop"]).nullable().default(null),
 });
 export type KeywordDto = z.infer<typeof KeywordSchema>;
 
@@ -133,8 +154,26 @@ export const ClusterSchema = z.object({
   evidence: z.array(z.string()),
   ownPosition: z.number().nullable(),
   flagged: z.boolean(),
+  target: editable(ClusterTargetSchema).nullable().default(null),
 });
 export type ClusterDto = z.infer<typeof ClusterSchema>;
+
+export const MapRequestSchema = z.object({
+  overwriteEdited: z.boolean().default(false),
+});
+export type MapRequest = z.infer<typeof MapRequestSchema>;
+
+export const MapResultSchema = z.object({
+  mapped: z.number(),
+  skippedEdited: z.number(),
+  lostEdits: z.number(),
+});
+export type MapResult = z.infer<typeof MapResultSchema>;
+
+export const PatchClusterTargetSchema = z.object({
+  target: ClusterTargetSchema.nullable(),
+});
+export type PatchClusterTarget = z.infer<typeof PatchClusterTargetSchema>;
 
 export const RunDetailSchema = z.object({
   run: RunSchema,
@@ -151,11 +190,3 @@ export const RunStartedSchema = z.object({
 /** The CSV as base64; the API accepts JSON bodies up to 4 MB. */
 export const VolumeUploadSchema = z.object({ file: z.string().min(1) });
 export const VolumeResultSchema = z.object({ matched: z.number() });
-
-export const VolumeFetchSchema = z.object({
-  matched: z.number(),
-  asked: z.number(),
-  skipped: z.number(),
-  cost: z.number(),
-});
-export type VolumeFetch = z.infer<typeof VolumeFetchSchema>;

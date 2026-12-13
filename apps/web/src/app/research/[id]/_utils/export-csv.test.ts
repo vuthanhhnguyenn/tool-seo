@@ -19,6 +19,7 @@ const keyword = (id: number, text: string, over: Partial<KeywordDto> = {}): Keyw
   serpState: "done",
   seenIn: [],
   doubtful: false,
+  suggestion: null,
   ...over,
 });
 
@@ -31,6 +32,7 @@ const cluster: ClusterDto = {
   evidence: [],
   ownPosition: 9,
   flagged: false,
+  target: null,
 };
 
 const detail = (keywords: KeywordDto[]): RunDetailDto => ({
@@ -57,9 +59,9 @@ describe("toCsv", () => {
       ),
     );
     expect(rows.slice(1)).toEqual([
-      "Thùng carton ship hàng,thùng carton,Chính,Mua hàng (Transactional),Giữ,,9,AI đề xuất,",
-      "Thùng carton ship hàng,thùng carton nhỏ,Phụ,Mua hàng (Transactional),Giữ,320,9,AI đề xuất,",
-      ",bị loại,,,Loại,,,AI đề xuất,Khác ngành",
+      "Thùng carton ship hàng,thùng carton,Chính,Mua hàng (Transactional),Giữ,,AI đề xuất,",
+      "Thùng carton ship hàng,thùng carton nhỏ,Phụ,Mua hàng (Transactional),Giữ,320,AI đề xuất,",
+      ",bị loại,,,Loại,,AI đề xuất,Khác ngành",
     ]);
   });
 

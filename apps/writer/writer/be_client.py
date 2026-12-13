@@ -15,7 +15,10 @@ TIMEOUT = 120.0
 
 
 class BeError(Exception):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        # None khi lỗi mạng; số HTTP khi API trả lỗi.
+        self.status = status
 
 
 def _b64(data: bytes) -> str:
@@ -38,6 +41,8 @@ class BeClient:
         self.headers = {"x-api-key": api_key}
         self.auth_secret = auth_secret
         self.http = http or httpx.Client(timeout=TIMEOUT)
+        self._products_cache: list[dict] | None = None
+        self._products_cached_at = 0.0
 
     def _call(self, method: str, path: str, **kwargs):
         try:
@@ -48,12 +53,9 @@ class BeClient:
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as error:
-            raise BeError(f"API {path} lỗi {error.response.status_code}") from None
+            raise BeError(f"API {path} lỗi {error.response.status_code}", error.response.status_code) from None
         except (httpx.HTTPError, ValueError) as error:
             raise BeError(f"Không đọc được {path}: {type(error).__name__}") from None
-
-    def products(self, group_id: int) -> list[dict]:
-        return self._call("GET", "/catalog/products", params={"groupId": group_id})
 
     def company(self) -> dict:
         return self._call("GET", "/settings/company")
@@ -61,11 +63,59 @@ class BeClient:
     def site_posts(self, q: str) -> list[dict]:
         return self._call("GET", "/catalog/posts", params={"q": q})
 
+    def products(self) -> list[dict]:
+        """Return the catalog products, cached briefly to avoid a request per article."""
+        now = time.monotonic()
+        if self._products_cache is not None and now - self._products_cached_at < 600:
+            return self._products_cache
+        products = self._call("GET", "/catalog/products")
+        if not isinstance(products, list):
+            raise BeError("Dữ liệu sản phẩm không hợp lệ")
+        self._products_cache = products
+        self._products_cached_at = now
+        return products
+
+    def link_targets(self, terms: list[str]) -> list[dict]:
+        return self._call("GET", "/catalog/link-targets", params=[("q", t) for t in terms if t.strip()])
+
     def check_outline(self, body: dict) -> dict:
         return self._call("POST", "/rules/check-outline", json=body)
 
     def check_article(self, body: dict) -> dict:
         return self._call("POST", "/rules/check", json=body)
+
+    def competitor_handoff(self, run_id: int) -> dict | None:
+        """None khi lượt bị xóa (404) hoặc chưa có so sánh/insight (409); lỗi khác vẫn nổi lên."""
+        try:
+            return self._call("GET", f"/competitors/runs/{run_id}/handoff")
+        except BeError as error:
+            if error.status in (404, 409):
+                return None
+            raise
+
+    def competitor_report(self, run_id: int) -> dict | None:
+        """None khi lượt không đọc được (bị xóa hoặc lỗi bất kỳ)."""
+        try:
+            return self._call("GET", f"/competitors/runs/{run_id}/report")
+        except BeError:
+            return None
+
+    def competitor_semantic(self, run_id: int) -> dict | None:
+        """GET competitors/runs/:id/semantic-keywords; thân rỗng, null hoặc lỗi → None."""
+        try:
+            pack = self._call("GET", f"/competitors/runs/{run_id}/semantic-keywords")
+        except BeError:
+            return None
+        return pack if isinstance(pack, dict) and isinstance(pack.get("items"), list) else None
+
+    def suggest(self, queries: list[str]) -> list[str]:
+        """POST /search/suggest; lỗi thì trả rỗng, nhóm long-tail chỉ còn PAA và đối thủ."""
+        try:
+            answer = self._call("POST", "/search/suggest", json={"queries": queries})
+        except BeError:
+            return []
+        suggestions = answer.get("suggestions") if isinstance(answer, dict) else None
+        return [s for s in suggestions if isinstance(s, str)] if isinstance(suggestions, list) else []
 
 
 def make_be_client(settings: Settings) -> BeClient:

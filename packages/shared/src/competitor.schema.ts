@@ -5,6 +5,7 @@ import { IntentSchema } from "./handoff.schema";
 export const CompetitorRunStatusSchema = z.enum([
   "queued",
   "serp_loading",
+  "sitemap_loading",
   "domain_loading",
   "awaiting_selection",
   "crawling",
@@ -37,7 +38,70 @@ export type CompetitorPageType = z.infer<typeof CompetitorPageTypeSchema>;
 export const CompetitorSectionTagSchema = z.enum(["h1", "h2", "h3"]);
 export type CompetitorSectionTag = z.infer<typeof CompetitorSectionTagSchema>;
 
-export const MAX_COMPETITOR_URLS_PER_RUN = 20;
+export const MAX_COMPETITOR_URLS_PER_RUN = 60;
+
+export const CompetitorPageSourceSchema = z.enum([
+  "serp",
+  "sitemap",
+  "internal_link",
+]);
+export type CompetitorPageSource = z.infer<typeof CompetitorPageSourceSchema>;
+
+export const CompetitorSitemapBucketSchema = z.enum([
+  "blog",
+  "product",
+  "category",
+  "page",
+  "other",
+]);
+export type CompetitorSitemapBucket = z.infer<
+  typeof CompetitorSitemapBucketSchema
+>;
+
+export const CompetitorDomainStatusSchema = z.enum([
+  "ok",
+  "fallback",
+  "empty",
+  "blocked",
+  "pending",
+]);
+export type CompetitorDomainStatus = z.infer<
+  typeof CompetitorDomainStatusSchema
+>;
+
+export const CompetitorDomainSchema = z.object({
+  id: z.number().int().positive(),
+  runId: z.number().int().positive(),
+  domain: z.string(),
+  serpPosition: z.number().int().min(1).nullable(),
+  serpUrl: z.string().nullable(),
+  sitemapStatus: CompetitorDomainStatusSchema,
+  sitemapUrl: z.string().nullable(),
+  totalSitemapUrls: z.number().int().min(0),
+  matchedSubpageCount: z.number().int().min(0),
+  crawledSubpageCount: z.number().int().min(0),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type CompetitorDomainDto = z.infer<typeof CompetitorDomainSchema>;
+
+export const AddCompetitorDomainSchema = z.object({
+  domain: z.string().trim().min(3).max(255),
+});
+export type AddCompetitorDomain = z.infer<typeof AddCompetitorDomainSchema>;
+
+export const CoverageStatusSchema = z.enum(["covered", "partial", "missing"]);
+export type CoverageStatus = z.infer<typeof CoverageStatusSchema>;
+
+export const HupunaCoverageSchema = z.object({
+  covered: z.boolean(),
+  status: CoverageStatusSchema.optional(),
+  matchScore: z.number().int().min(0).max(100).optional(),
+  matchedTitle: z.string().nullable(),
+  matchedUrl: z.string().nullable(),
+});
+export type HupunaCoverage = z.infer<typeof HupunaCoverageSchema>;
 
 export const CreateCompetitorRunSchema = z.object({
   clusterId: z.number().int().positive(),
@@ -51,6 +115,13 @@ export type CreateCompetitorRun = z.infer<typeof CreateCompetitorRunSchema>;
 export const CreateDirectCompetitorRunSchema = z.object({
   query: z.string().trim().min(1).max(500),
   mode: z.enum(["keyword", "domain"]),
+  /** Optional topic/keyword filter when running in `domain` (free sitemap) mode. */
+  filterKeyword: z.string().trim().max(200).optional(),
+  /** Secondary keywords picked together with the focus keyword (keyword mode). */
+  secondaryKeywords: z
+    .array(z.string().trim().min(1).max(200))
+    .max(30)
+    .default([]),
 });
 export type CreateDirectCompetitorRun = z.infer<
   typeof CreateDirectCompetitorRunSchema
@@ -177,6 +248,10 @@ export const CompetitorPageSchema = z.object({
   wordCount: z.number().int().min(0).nullable(),
   crawlError: z.string().nullable(),
   fetchedAt: z.string().nullable(),
+  source: CompetitorPageSourceSchema.optional(),
+  sitemapBucket: CompetitorSitemapBucketSchema.nullable().optional(),
+  lastmod: z.string().nullable().optional(),
+  relevanceScore: z.number().min(0).max(100).nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -256,6 +331,9 @@ export type CompetitorTopic = z.infer<typeof CompetitorTopicSchema>;
 export const CompanyCoverageSchema = z.object({
   topic: z.string(),
   covered: z.boolean(),
+  status: CoverageStatusSchema.optional(),
+  matchScore: z.number().int().min(0).max(100).optional(),
+  matchedTitle: z.string().nullable().optional(),
   sourceUrls: z.array(z.string().url()),
 });
 export type CompanyCoverage = z.infer<typeof CompanyCoverageSchema>;
@@ -370,7 +448,7 @@ export type CandidateEvidence = z.infer<typeof CandidateEvidenceSchema>;
 export const CandidateMetricSchema = z.object({
   name: z.enum(["search_volume", "rank_group", "rank_absolute"]),
   value: z.number().int().min(0),
-  provider: z.enum(["dataforseo", "geekflare", "manual"]),
+  provider: z.enum(["dataforseo", "geekflare", "keywordtool", "manual"]),
   fetchedAt: z.string(),
   url: z.string().url().nullable(),
 });
@@ -469,6 +547,7 @@ export const KeywordCandidateSchema = z.object({
   contentType: editableOf(ContentTypeSchema.nullable()),
   decision: editableOf(CandidateDecisionSchema),
   consensus: ConsensusSchema.nullable(),
+  hupunaCoverage: HupunaCoverageSchema.nullable().optional(),
   reviews: z.array(CandidateReviewSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -479,6 +558,7 @@ export const CandidateListQuerySchema = z.object({
   decision: CandidateDecisionSchema.optional(),
   label: z.enum(["nen_viet", "can_nhac", "loai", "unreviewed"]).optional(),
   needsReview: z.enum(["true", "false"]).optional(),
+  domain: z.string().trim().max(255).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -607,6 +687,7 @@ export const ReviewStartedSchema = z.object({
 
 export const CompetitorWorkspaceSchema = z.object({
   run: CompetitorRunSchema,
+  domains: z.array(CompetitorDomainSchema).optional(),
   serpResults: z.array(SerpDiscoveryItemSchema),
   domainKeywords: z.array(CompetitorDomainKeywordSchema),
   pages: z.array(CompetitorPageSchema),
@@ -614,6 +695,10 @@ export const CompetitorWorkspaceSchema = z.object({
   classifications: z.array(PageClassificationSchema),
   latestRound: ReviewRoundSchema.nullable(),
   referenceOutline: z.lazy(() => ReferenceOutlineDtoSchema).nullable(),
+  semanticKeywords: z
+    .lazy(() => SemanticKeywordPackSchema)
+    .nullable()
+    .optional(),
   candidateStats: z.object({
     total: z.number().int().min(0),
     approved: z.number().int().min(0),
@@ -775,3 +860,63 @@ export const AiEditReferenceOutlineResultSchema = z.object({
 export type AiEditReferenceOutlineResult = z.infer<
   typeof AiEditReferenceOutlineResultSchema
 >;
+
+export const SemanticKeywordKindSchema = z.enum(["lsi", "semantic"]);
+export type SemanticKeywordKind = z.infer<typeof SemanticKeywordKindSchema>;
+
+export const SemanticKeywordCategorySchema = z.enum([
+  "spec_material",
+  "application",
+  "benefit_feature",
+  "synonym_context",
+]);
+export type SemanticKeywordCategory = z.infer<
+  typeof SemanticKeywordCategorySchema
+>;
+
+export const SemanticKeywordItemSchema = z.object({
+  id: z.string().min(1),
+  term: z.string().trim().min(1).max(120),
+  normalizedKey: z.string().min(1),
+  kind: SemanticKeywordKindSchema,
+  category: SemanticKeywordCategorySchema,
+  pageCount: z.number().int().min(0),
+  totalPages: z.number().int().min(0),
+  selected: z.boolean(),
+  source: z.enum(["rule", "ai", "manual"]),
+  reason: z.string().nullable().optional(),
+  sampleUrls: z.array(z.string()).default([]),
+});
+export type SemanticKeywordItem = z.infer<typeof SemanticKeywordItemSchema>;
+
+export const SemanticKeywordPackSchema = z.object({
+  runId: z.number().int().positive(),
+  items: z.array(SemanticKeywordItemSchema),
+  model: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type SemanticKeywordPack = z.infer<typeof SemanticKeywordPackSchema>;
+
+export const UpdateSemanticKeywordsSchema = z.object({
+  selectedIds: z.array(z.string().min(1)).optional(),
+  addManual: z
+    .array(
+      z.object({
+        term: z.string().trim().min(1).max(120),
+        kind: SemanticKeywordKindSchema.default("semantic"),
+        category: SemanticKeywordCategorySchema.default("synonym_context"),
+      }),
+    )
+    .max(50)
+    .optional(),
+  removeIds: z.array(z.string().min(1)).optional(),
+});
+export type UpdateSemanticKeywords = z.infer<
+  typeof UpdateSemanticKeywordsSchema
+>;
+
+/** Nhận diện nhanh từ khóa đuôi dài (Long-tail): từ 4 từ trở lên (tránh từ khóa gốc ngắn). */
+export function isLongTailKeyword(keyword: string): boolean {
+  const words = keyword.trim().split(/\s+/).filter(Boolean);
+  return words.length >= 4;
+}

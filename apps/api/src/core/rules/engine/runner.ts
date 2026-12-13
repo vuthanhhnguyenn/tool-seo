@@ -25,6 +25,7 @@ export async function runRules<I>(
   input: I,
   cfg: RuleConfig,
   timeoutMs = 5000,
+  options?: { recordExecution?: boolean },
 ): Promise<RuleReport> {
   const phraseOverrides = getRuntimePhraseOverrides();
   const effectiveCfg =
@@ -64,7 +65,7 @@ export async function runRules<I>(
   }
 
   const passed = !findings.some(blocks);
-  if (checkedRuleIds.length > 0) {
+  if (checkedRuleIds.length > 0 && options?.recordExecution !== false) {
     recordRuntimeRuleExecution({
       ruleIds: checkedRuleIds,
       findings: findings.map((f) => ({

@@ -17,8 +17,11 @@ import {
   type RuleModule,
 } from "@seo/shared";
 import { callBe, errorMessage } from "@/lib/be-client";
+import { StatusBadge } from "../../_components/status";
+import { statusInfo } from "../../_utils/status.util";
+import { RulePlaygroundChat } from "./rule-playground-chat";
 
-type TabKey = "rules" | "phrases" | "health" | "audit";
+type TabKey = "rules" | "phrases" | "health" | "audit" | "playground";
 
 const MODULE_LABELS: Record<RuleModule, string> = {
   keyword_research: "Nghiên cứu từ khóa",
@@ -29,11 +32,6 @@ const MODULE_LABELS: Record<RuleModule, string> = {
   judge: "AI Judge",
 };
 
-const LEVEL_META: Record<ManagedRuleLevel, { label: string; cls: string }> = {
-  H: { label: "H · Chặn cứng", cls: "bg-red-100 text-red-800 border-red-200" },
-  B: { label: "B · Bắt buộc sửa", cls: "bg-amber-100 text-amber-800 border-amber-200" },
-  W: { label: "W · Cảnh báo", cls: "bg-sky-100 text-sky-800 border-sky-200" },
-};
 
 const ACTION_META: Record<RuleAuditLog["action"], { label: string; cls: string }> = {
   update: { label: "Cập nhật", cls: "bg-indigo-100 text-indigo-800" },
@@ -70,6 +68,7 @@ function summarizeSnapshot(obj: Record<string, unknown> | null): string {
 
 export function RulesDashboard() {
   const [tab, setTab] = useState<TabKey>("rules");
+  const [playgroundRuleKey, setPlaygroundRuleKey] = useState<string | null>(null);
   const [days, setDays] = useState<number>(30);
 
   // Rules tab state
@@ -188,6 +187,10 @@ export function RulesDashboard() {
       else if (tab === "phrases") void loadPhrases();
       else if (tab === "health") void loadHealth();
       else if (tab === "audit") void loadAudit();
+      else if (tab === "playground") {
+        void loadRules();
+        void loadPhrases();
+      }
     }, 0);
     return () => globalThis.clearTimeout(id);
   }, [tab, loadRules, loadPhrases, loadHealth, loadAudit]);
@@ -363,26 +366,22 @@ export function RulesDashboard() {
   const disabledCount = useMemo(() => rules.filter((r) => !r.enabled).length, [rules]);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">
-            Quản lý Rule hệ thống &amp; Nhật ký Kiểm toán (Audit Log)
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Trích xuất trực tiếp toàn bộ quy tắc kiểm duyệt của Từ khóa, Đối thủ, Dàn ý và Viết bài. Hỗ trợ rà soát định kỳ, bật/tắt, chỉnh mức độ, sửa từ cấm và hoàn tác theo Audit Log.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs font-medium text-slate-500" htmlFor="rule-days">
+    <div className="flex flex-col gap-5">
+      {/* Compact toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e3e7f3] bg-white px-5 py-3.5 shadow-xs">
+        <p className="text-sm text-[#53648c]">
+          Quản lý toàn bộ quy tắc kiểm duyệt, từ điển từ cấm, kiểm thử sandbox và lịch sử hoàn tác (Audit Log).
+        </p>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs font-medium text-[#53648c]">
             Kỳ thống kê:
-          </label>
+          </span>
           <select
             id="rule-days"
+            aria-label="Kỳ thống kê"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800"
+            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800"
           >
             <option value={7}>7 ngày gần nhất</option>
             <option value={30}>30 ngày gần nhất</option>
@@ -403,7 +402,7 @@ export function RulesDashboard() {
         </div>
       )}
 
-      {/* 4 Tabs */}
+      {/* 5 Tabs */}
       <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
         {(
           [
@@ -411,6 +410,7 @@ export function RulesDashboard() {
             { key: "phrases", label: "Từ điển & Từ cấm" },
             { key: "health", label: "Thống kê định kỳ" },
             { key: "audit", label: "Audit Log" },
+            { key: "playground", label: "💬 Trợ lý kiểm thử Rule" },
           ] as const
         ).map((t) => (
           <button
@@ -519,7 +519,7 @@ export function RulesDashboard() {
                           {MODULE_LABELS[r.module]} · {r.step}
                         </div>
                         {r.hasOverride && (
-                          <span className="mt-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                          <span className="mt-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-700">
                             Đã tùy chỉnh
                           </span>
                         )}
@@ -534,13 +534,9 @@ export function RulesDashboard() {
                         )}
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <span
-                          className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium ${LEVEL_META[r.level].cls}`}
-                        >
-                          {LEVEL_META[r.level].label}
-                        </span>
+                        <StatusBadge {...statusInfo("rule", r.level)} />
                         {r.level !== r.defaultLevel && (
-                          <div className="mt-1 text-[11px] text-slate-400">
+                          <div className="mt-1 text-xs text-slate-400">
                             Mặc định: {r.defaultLevel}
                           </div>
                         )}
@@ -571,13 +567,25 @@ export function RulesDashboard() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right align-top">
-                        <button
-                          type="button"
-                          onClick={() => openEditRule(r)}
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          Sửa rule
-                        </button>
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlaygroundRuleKey(r.key);
+                              setTab("playground");
+                            }}
+                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                          >
+                            Kiểm thử
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditRule(r)}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            Sửa rule
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -932,6 +940,20 @@ export function RulesDashboard() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB 5: TRỢ LÝ KIỂM THỬ RULE */}
+      {tab === "playground" && (
+        <RulePlaygroundChat
+          rules={rules}
+          phrases={phrases}
+          initialRuleKey={playgroundRuleKey}
+          onAppliedChange={async () => {
+            await Promise.all([loadRules(), loadPhrases()]);
+          }}
+          onError={(msg) => setError(msg)}
+          onToast={(msg) => showToast(msg)}
+        />
       )}
 
       {/* MODAL: SỬA RULE */}

@@ -1,27 +1,27 @@
 "use client"; // clusters on the left, the words of the chosen one on the right
 
-import { CompetitorRunsResponseSchema, effective, isEdited, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
+import { CompetitorRunsResponseSchema, effective, isEdited, isWholeCatalog, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
 import { startFromCluster } from "@/lib/competitor-handoff";
 import { useLoad } from "@/lib/use-load";
 import { button, field, primary, Problem } from "../../../_components/ui";
-import { BUSY, INTENT, KEYWORD_STATUS, SOURCE } from "../../_components/labels";
+import { StatusBadge } from "../../../_components/status";
+import { statusInfo } from "../../../_utils/status.util";
+import { BUSY, INTENT, SOURCE } from "../../_components/labels";
 import { clusterRows, type ClusterRow } from "../_utils/clusters";
 import { locationRows } from "../_utils/locations";
-import { CHIPS, inView, keyToView, proof, viewToKey, visible, type Chip, type Proof, type Sort, type View } from "../_utils/workspace";
+import { CHIPS, chipCounts, followAi, inView, keyToView, lean, tileCounts, unsure, viewToKey, visible, type Chip, type Sort, type View } from "../_utils/workspace";
+import { BulkBar } from "./bulk-bar";
 import { ClusterPanel } from "./cluster-panel";
 import { CompetitorButton } from "./competitor-button";
 import { KeywordPanel } from "./keyword-panel";
+import { PickDialog } from "./pick-dialog";
+import { StatTiles } from "./stat-tiles";
+import { TargetCard } from "./target-card";
+import { countUnmapped } from "../_utils/target";
 import { LocationGather } from "./location-gather";
 import type { Send, SendMany } from "./run-view";
 
-const PROOF: Record<Proof, [string, string]> = {
-  google: ["badge badge-accent", "Google ✓"],
-  guess: ["badge badge-orange", "AI đoán"],
-  waiting: ["badge", "Chờ tra"],
-  failed: ["badge badge-danger", "Tra lỗi"],
-  none: ["", ""],
-};
 const SIDE: [View, string][] = [
   ["all", "Tất cả từ"],
   ["review", "Cần xem"],
@@ -30,6 +30,7 @@ const SIDE: [View, string][] = [
 
 /** The run group and every group below it. */
 function subGroups(groups: ProductGroupDto[], root: number) {
+  if (groups.some((g) => g.id === root && isWholeCatalog(g.name))) return groups;
   const ids = [root];
   for (let i = 0; i < ids.length; i++)
     for (const g of groups) if (g.parentId === ids[i] && !ids.includes(g.id)) ids.push(g.id);
@@ -39,14 +40,17 @@ function subGroups(groups: ProductGroupDto[], root: number) {
 type Props = { detail: RunDetailDto; groups: ProductGroupDto[]; view: View; show: (view: View) => void; send: Send; sendMany: SendMany; sending: boolean; reload: () => void };
 
 export function Workspace({ detail, groups, view, show, send, sendMany, sending, reload }: Props) {
-  const [picked, setPicked] = useState<number[]>([]);
+  const [pickedRaw, setPicked] = useState<number[]>([]);
   const [chips, setChips] = useState<Chip[]>([]);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort | null>(null);
   const [word, setWord] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [pickMode, setPickMode] = useState<"competitor" | "writing" | null>(null);
   const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=100&offset=0");
 
+  // Ids of words a rerun or merge removed would otherwise stay in the basket, counted but never shown.
+  const picked = pickedRaw.filter((id) => detail.keywords.some((k) => k.id === id));
   const clusters = clusterRows(detail);
   const places = locationRows(detail.keywords);
   // A cluster or place that disappeared (merged, rerun, all words moved) falls back to the full list.
@@ -58,27 +62,33 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   // Only rows on screen are changed, so a filter never hides part of a bulk edit.
   const chosen = rows.filter((k) => picked.includes(k.id));
   const count = (v: View) => detail.keywords.filter((k) => inView(k, v)).length;
+  const tabs = chipCounts(visible(detail.keywords, shown, [], search, null));
   const clusterName = (id: number | null) => {
     const row = clusters.find((r) => r.cluster.id === id);
-    return row ? effective(row.cluster.name) : "";
+    return row ? row.title : "";
   };
   const selectedWord = detail.keywords.find((k) => k.id === word);
   const selectedCluster = detail.clusters.find((c) => c.id === editing);
-
-  const go = (v: View) => {
-    setPicked([]);
-    show(v);
+  const mapTargets = () => {
+    const edited = detail.clusters.filter((c) => c.target && isEdited(c.target)).length;
+    const overwrite = edited > 0 && window.confirm("Chạy lại ghép trang sẽ mất " + edited + " chỉnh sửa. Bạn vẫn muốn chạy lại?");
+    if (edited > 0 && !overwrite) return;
+    void send("research/runs/" + detail.run.id + "/map", "POST", { overwriteEdited: overwrite });
   };
+
+  // The basket of picked words survives a change of cluster, place or filter.
+  const go = (v: View) => show(v);
+  const unpick = (ids: number[]) => setPicked((p) => p.filter((id) => !ids.includes(id)));
   const patch = async (body: (id: number) => unknown, ids = chosen.map((k) => k.id)) => {
     await sendMany(ids.map((id) => ({ path: `research/keywords/${id}`, body: body(id) })));
-    setPicked([]);
+    unpick(ids);
   };
   const order = (by: Sort["by"]) => setSort((s) => (s?.by === by ? { by, down: !s.down } : { by, down: by === "volume" }));
   const arrow = (by: Sort["by"]) => (sort?.by === by ? (sort.down ? " ▼" : " ▲") : "");
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <nav aria-label="Cụm từ khóa" className="card hidden max-h-[75vh] flex-col gap-1 overflow-y-auto lg:sticky lg:top-4 lg:flex">
+      <nav aria-label="Cụm từ khóa" className="card hidden flex-col gap-1 lg:sticky lg:top-4 lg:flex">
         {SIDE.map(([id, label]) => (
           <NavItem key={String(id)} label={label} count={count(id)} active={shown === id} onClick={() => go(id)} />
         ))}
@@ -87,11 +97,9 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
         {clusters.map((r) => (
           <NavItem
             key={r.cluster.id}
-            label={effective(r.cluster.name)}
+            label={r.title}
             count={r.members.length}
             active={shown === r.cluster.id}
-            dot={r.members.some((k) => k.serpState === "done")}
-            flag={r.tier === "chance"}
             onClick={() => go(r.cluster.id)}
           />
         ))}
@@ -114,6 +122,8 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
         <NavItem label="Ghi chú" count={detail.run.notes.length} active={shown === "notes"} onClick={() => go("notes")} />
       </nav>
 
+      <div className="flex min-w-0 flex-col gap-3">
+      <StatTiles counts={tileCounts(detail.keywords, clusters.length)} unmapped={countUnmapped(detail.clusters)} view={shown} firstCluster={clusters[0]?.cluster.id ?? null} show={go} map={mapTargets} mapBusy={sending} />
       <section className="card flex min-w-0 flex-col gap-3">
         {competitors.error && <Problem message={competitors.error} retry={competitors.reload} />}
         <select aria-label="Chọn cụm hoặc danh sách" className={`${field} lg:hidden`} value={viewKey} onChange={(e) => go(keyToView(e.target.value))}>
@@ -124,7 +134,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
           ))}
           {clusters.map((r) => (
             <option key={r.cluster.id} value={viewToKey(r.cluster.id)}>
-              {effective(r.cluster.name)} ({r.members.length})
+              {r.title} ({r.members.length})
             </option>
           ))}
           {!places.gathered ? (
@@ -150,6 +160,11 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             others={clusters.filter((r) => r !== current)}
             competitorRun={competitors.data?.items.find((r) => r.clusterId === current.cluster.id)?.id}
             edit={() => setEditing(current.cluster.id)}
+            send={send}
+            write={() => {
+              setPicked(current.members.map((k) => k.id));
+              setPickMode("writing");
+            }}
             merge={async (target) => {
               if (!window.confirm(`Gộp cụm này vào "${clusterName(target)}"?`)) return;
               await patch(() => ({ clusterId: target }), current.members.map((k) => k.id));
@@ -170,116 +185,126 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
           )
         ) : (
           <>
+            {shown === "review" && followAi(detail.keywords).length > 0 && (
+              <button
+                type="button"
+                className={`${primary} self-start`}
+                disabled={sending}
+                onClick={() => sendMany(followAi(detail.keywords).map(({ id, status }) => ({ path: `research/keywords/${id}`, body: { status } })))}
+              >
+                Làm theo gợi ý AI ({followAi(detail.keywords).length})
+              </button>
+            )}
             {typeof shown === "object" && (
               <LocationGather runId={detail.run.id} gathered={places.gathered} busy={BUSY.includes(detail.run.status)} onFinished={reload} />
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              <input type="search" aria-label="Tìm từ khóa" placeholder="Tìm từ khóa" className={`${field} min-w-40 flex-1`} value={search} onChange={(e) => setSearch(e.target.value)} />
-              {CHIPS.map(([id, label, hint]) => (
-                <button key={id} type="button" title={hint} aria-pressed={chips.includes(id)} className={button} onClick={() => setChips((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))}>
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-col gap-2">
+              <input type="search" aria-label="Tìm từ khóa" placeholder="Tìm từ khóa" className={`${field} w-full`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <div className="flex items-center gap-2">
+                {CHIPS.map(([id, label, hint]) => (
+                  <button key={id} type="button" title={hint} aria-pressed={chips.includes(id)} className={`${button} min-w-0 flex-1 truncate px-2`} onClick={() => setChips((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))}>
+                    {label} <span className="tabular-nums text-muted">{tabs[id]}</span>
+                  </button>
+                ))}
+              </div>
             </div>
             {rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">{search || chips.length ? "Không có từ nào khớp bộ lọc." : "Không có từ nào."}</p>
             ) : (
-              <div className="table-scroll">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th className="check">
-                        <label className="check-hit">
-                          <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => setPicked(e.target.checked ? rows.map((k) => k.id) : [])} />
-                        </label>
-                      </th>
-                      <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
-                        <button type="button" onClick={() => order("text")}>Từ khóa{arrow("text")}</button>
-                      </th>
-                      <th className="num" aria-sort={sort?.by === "volume" ? (sort.down ? "descending" : "ascending") : "none"}>
-                        <button type="button" onClick={() => order("volume")}>Lượt tìm{arrow("volume")}</button>
-                      </th>
-                      <th>Kiểm chứng</th>
-                      {shown === "review" && <th>Quyết định</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((k) => {
-                      const status = effective(k.status);
-                      const [tone, text] = PROOF[proof(k)];
-                      const head = current && effective(current.cluster.headKeywordId) === k.id;
-                      return (
-                        <tr key={k.id} className={`row-link ${picked.includes(k.id) ? "bg-accent/10" : ""}`} onClick={() => setWord(k.id)}>
-                          <td className="check" onClick={(e) => e.stopPropagation()}>
-                            <label className="check-hit">
-                              <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
-                            </label>
-                          </td>
-                          <td>
-                            <button type="button" className="text-left font-medium" onClick={() => setWord(k.id)}>
-                              {k.text}
-                            </button>
-                            {head && <span className="badge badge-blue ml-2">Từ chính</span>}
-                            {(isEdited(k.status) || isEdited(k.clusterId)) && <span className="badge ml-2">Đã sửa</span>}
-                            <div className="text-xs text-muted">
-                              {[SOURCE[k.source], status === "keep" ? "" : KEYWORD_STATUS[status], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}
-                              {status === "review" && k.reason ? ` · ${k.reason}` : ""}
-                            </div>
-                          </td>
-                          <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
-                          <td>{tone && <span className={tone}>{text}</span>}</td>
-                          {shown === "review" && (
-                            <td onClick={(e) => e.stopPropagation()}>
-                              <span className="flex gap-1.5">
-                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
-                                  Giữ
-                                </button>
-                                <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
-                                  Loại
-                                </button>
-                              </span>
+              <div className="table-region" role="region" aria-label="Bảng từ khóa">
+                <p className="table-scroll-hint">Vuốt ngang để xem đầy đủ các cột.</p>
+                <div className="table-scroll" tabIndex={0}>
+                  <table className="table min-w-[40rem]">
+                    <thead>
+                      <tr>
+                        <th className="check">
+                          <label className="check-hit">
+                            <input type="checkbox" aria-label="Chọn tất cả đang hiện" checked={chosen.length === rows.length} onChange={(e) => (e.target.checked ? setPicked((p) => [...p, ...rows.map((k) => k.id).filter((id) => !p.includes(id))]) : unpick(rows.map((k) => k.id)))} />
+                          </label>
+                        </th>
+                        <th aria-sort={sort?.by === "text" ? (sort.down ? "descending" : "ascending") : "none"}>
+                          <button type="button" onClick={() => order("text")}>Từ khóa{arrow("text")}</button>
+                        </th>
+                        <th className="num" aria-sort={sort?.by === "volume" ? (sort.down ? "descending" : "ascending") : "none"}>
+                          <button type="button" onClick={() => order("volume")}>Lượt tìm{arrow("volume")}</button>
+                        </th>
+                        <th className="w-32">Ghi chú</th>
+                        {shown === "review" && <th>Quyết định</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((k) => {
+                        const status = effective(k.status);
+                        const head = current && effective(current.cluster.headKeywordId) === k.id;
+                        return (
+                          <tr key={k.id} className={`row-link ${picked.includes(k.id) ? "bg-accent/10" : ""}`} onClick={() => setWord(k.id)}>
+                            <td className="check" onClick={(e) => e.stopPropagation()}>
+                              <label className="check-hit">
+                                <input type="checkbox" aria-label={`Chọn ${k.text}`} checked={picked.includes(k.id)} onChange={() => setPicked((p) => (p.includes(k.id) ? p.filter((x) => x !== k.id) : [...p, k.id]))} />
+                              </label>
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            <td>
+                              <button type="button" className="text-left font-medium" onClick={() => setWord(k.id)}>
+                                {k.text}
+                              </button>
+                              {head && <span className="badge badge-blue ml-2">Từ chính</span>}
+                              {status === "review" && lean(k) && (
+                                <span className={`badge ml-2 ${lean(k) === "keep" ? "badge-accent" : "badge-danger"}`}>AI: nên {lean(k) === "keep" ? "giữ" : "loại"}</span>
+                              )}
+                              {(isEdited(k.status) || isEdited(k.clusterId)) && <span className="badge ml-2">Đã sửa</span>}
+                              <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
+                                <StatusBadge {...statusInfo("keyword", status)} />
+                                {[SOURCE[k.source], current ? "" : clusterName(effective(k.clusterId))].filter(Boolean).join(" · ")}
+                                {status === "review" && k.reason ? ` · ${k.reason}` : ""}
+                              </div>
+                            </td>
+                            <td className="num">{k.volume !== null ? k.volume.toLocaleString("vi-VN") : <span className="text-muted">chưa có số</span>}</td>
+                            <td>{unsure(k) && <StatusBadge tone="wait" label="AI chưa chắc" />}</td>
+                            {shown === "review" && (
+                              <td onClick={(e) => e.stopPropagation()}>
+                                <span className="flex gap-1.5">
+                                  <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "keep" })}>
+                                    Giữ
+                                  </button>
+                                  <button type="button" className={button} disabled={sending} onClick={() => send(`research/keywords/${k.id}`, "PATCH", { status: "drop" })}>
+                                    Loại
+                                  </button>
+                                </span>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-            {chosen.length > 0 && (
-              <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface py-2 text-sm">
-                <span>Đã chọn {chosen.length}</span>
-                <button type="button" className={primary} disabled={sending} onClick={() => patch(() => ({ status: "keep" }))}>
-                  Giữ
-                </button>
-                <button type="button" className={button} disabled={sending} onClick={() => patch(() => ({ status: "drop" }))}>
-                  Loại
-                </button>
-                {/* Moves made before the run is done would be overwritten by the real grouping. */}
-                {detail.run.status === "done" && clusters.length > 0 && (
-                  <select aria-label="Chuyển từ đã chọn sang cụm" className={field} value="" disabled={sending} onChange={(e) => e.target.value && patch(() => ({ clusterId: Number(e.target.value) }))}>
-                    <option value="">Chuyển sang cụm…</option>
-                    {clusters.map(({ cluster: c }) => (
-                      <option key={c.id} value={c.id}>
-                        {effective(c.name)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {detail.run.status === "done" && current && chosen.length === 1 && (
-                  <button type="button" className={button} disabled={sending} onClick={async () => { await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id }); setPicked([]); }}>
-                    Đặt làm từ chính
-                  </button>
-                )}
-                <button type="button" className={button} onClick={() => setPicked([])}>
-                  Bỏ chọn
-                </button>
-              </div>
+            {picked.length > 0 && (
+              <BulkBar
+                picked={picked.length}
+                chosen={chosen.length}
+                sending={sending}
+                done={detail.run.status === "done"}
+                clusters={clusters.map(({ cluster: c, title }) => ({ id: c.id, title }))}
+                canSetHead={current !== undefined && chosen.length === 1}
+                keep={() => patch(() => ({ status: "keep" }))}
+                drop={() => patch(() => ({ status: "drop" }))}
+                moveTo={(id) => patch(() => ({ clusterId: id }))}
+                setHead={async () => {
+                  if (!current) return;
+                  await send(`research/clusters/${current.cluster.id}`, "PATCH", { headKeywordId: chosen[0].id });
+                  unpick([chosen[0].id]);
+                }}
+                clear={() => setPicked([])}
+                competitor={() => setPickMode("competitor")}
+                write={() => setPickMode("writing")}
+              />
             )}
           </>
         )}
       </section>
+      </div>
       {selectedWord && (
         <KeywordPanel
           key={selectedWord.id}
@@ -291,61 +316,81 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
           close={() => setWord(null)}
         />
       )}
+      {pickMode && (
+        <PickDialog
+          detail={detail}
+          pickedIds={picked}
+          competitors={competitors.data?.items ?? []}
+          competitorsReady={competitors.data !== null || competitors.error !== null}
+          mode={pickMode}
+          onClose={() => setPickMode(null)}
+          onRemove={(id) => unpick([id])}
+          onDone={() => {
+            setPickMode(null);
+            setPicked([]);
+          }}
+        />
+      )}
       {selectedCluster && <ClusterPanel key={selectedCluster.id} cluster={selectedCluster} send={send} close={() => setEditing(null)} />}
     </div>
   );
 }
 
-function NavItem({ label, count, active, dot, flag, onClick }: { label: string; count: number; active: boolean; dot?: boolean; flag?: boolean; onClick: () => void }) {
+function NavItem({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-current={active ? "true" : undefined} onClick={onClick} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${active ? "bg-accent text-on-accent" : "hover:bg-raised"}`}>
-      {dot !== undefined && (
-        <span aria-label={dot ? "Đã kiểm chứng" : "Chưa kiểm chứng"} title={dot ? "Đã kiểm chứng trên Google" : "Chưa kiểm chứng"}>
-          {dot ? "●" : "○"}
-        </span>
-      )}
-      <span className="min-w-0 flex-1 break-words">{label}</span>
-      {flag && <span className="badge badge-orange">Nên làm</span>}
-      <span className={active ? "" : "text-muted"}>{count}</span>
+      <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+      <span className={`tabular-nums ${active ? "" : "text-muted"}`}>{count}</span>
     </button>
   );
 }
 
-type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competitorRun?: number; edit: () => void; merge: (target: number) => void };
+type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competitorRun?: number; edit: () => void; merge: (target: number) => void; write: () => void; send: Send };
 
-function ClusterHead({ row, done, others, competitorRun, edit, merge }: HeadProps) {
+function ClusterHead({ row, done, others, competitorRun, edit, merge, write, send }: HeadProps) {
   const c = row.cluster;
   const kind = effective(c.intent);
-  const checked = row.members.some((k) => k.serpState === "done");
   return (
     <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="text-base font-semibold break-words">{effective(c.name)}</h2>
+      <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+        <h2 className="text-base font-semibold break-words">{row.title}</h2>
+        {row.topic !== row.title && <p className="text-sm text-muted break-words">Chủ đề: {row.topic}</p>}
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
           <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
-          <span>Hạng Hupuna: {c.ownPosition ?? "—"}</span>
-          {!done ? <span className="badge">Cụm dự kiến</span> : !checked && <span className="badge badge-orange">Chưa kiểm chứng</span>}
-          {c.flagged && !isEdited(c.name) && <span className="badge badge-danger">Cần đặt tên</span>}
+          {!done && <span className="badge">Cụm dự kiến</span>}
+          {c.flagged && !isEdited(c.name) && <StatusBadge tone="wait" label="Cần đặt tên" />}
           {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
         </p>
+        {c.reason && <p className="text-sm text-muted break-words">{c.reason}</p>}
+        <TargetCard cluster={c} send={send} />
       </div>
       {done && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={button} onClick={edit}>
-            Sửa cụm
+        <div className="flex items-center gap-2">
+          <button type="button" className={`${primary} whitespace-nowrap`} onClick={write}>
+            Viết bài cho cụm này
           </button>
-          {others.length > 0 && (
-            <select aria-label="Gộp cụm này vào cụm khác" className={field} value="" onChange={(e) => e.target.value && merge(Number(e.target.value))}>
-              <option value="">Gộp vào…</option>
-              {others.map((r) => (
-                <option key={r.cluster.id} value={r.cluster.id}>
-                  {effective(r.cluster.name)}
-                </option>
-              ))}
-            </select>
-          )}
-          <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
+          <details className="menu">
+            <summary className={`${button} whitespace-nowrap`}>Thêm</summary>
+            <div>
+              <button type="button" onClick={edit}>
+                Sửa cụm
+              </button>
+              {others.length > 0 && (
+                <select aria-label="Gộp cụm này vào cụm khác" className={`${field} w-full`} value="" onChange={(e) => e.target.value && merge(Number(e.target.value))}>
+                  <option value="">Gộp vào…</option>
+                  {others.map((r) => (
+                    <option key={r.cluster.id} value={r.cluster.id}>
+                      {r.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="px-2.5 py-1">
+                <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
+              </div>
+            </div>
+          </details>
         </div>
       )}
     </header>

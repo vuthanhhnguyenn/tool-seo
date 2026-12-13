@@ -1,4 +1,3 @@
-import { allocate } from './budget';
 import { isMarketplaceOrSocial, normalizeUrl, overlap } from './url';
 
 describe('normalizeUrl', () => {
@@ -27,20 +26,6 @@ describe('overlap', () => {
   it('only looks at the first 10 unique pages', () => {
     const many = Array.from({ length: 12 }, (_, i) => `https://a.com/${i}`);
     expect(overlap(many, ['https://a.com/11'])).toBe(0);
-  });
-});
-
-describe('allocate', () => {
-  const item = (groupId: number, rank: number) => ({ groupId, rank });
-  it('shares the cap between groups in rank order', () => {
-    const picked = allocate(
-      [item(1, 1), item(1, 2), item(1, 3), item(2, 4)],
-      3,
-    );
-    expect(picked.map((x) => x.rank)).toEqual([1, 4, 2]);
-  });
-  it('returns nothing for a cap of 0', () => {
-    expect(allocate([item(1, 1)], 0)).toEqual([]);
   });
 });
 

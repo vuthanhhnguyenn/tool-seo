@@ -27,13 +27,21 @@ const envSchema = z
     // Python service for stage C (outline and article writing).
     WRITER_URL: z.string().default('http://127.0.0.1:4100'),
     GEEKFLARE_API_KEY: z.string().default(''),
+    // Other SERP providers, tried before Geekflare. Empty key = skipped.
+    SERPER_API_KEY: z.string().default(''),
+    BRIGHTDATA_API_KEY: z.string().default(''),
+    BRIGHTDATA_ZONE: z.string().default(''),
     DATAFORSEO_LOGIN: z.string().default(''),
     DATAFORSEO_PASSWORD: z.string().default(''),
+    // Free keyword ideas over MCP. Empty = not used.
+    KEYWORDTOOL_MCP_URL: z.string().default(''),
     // OpenCode Go: the first provider tried. Empty key = skipped.
     OPENCODE_API_KEY: z.string().default(''),
     OPENCODE_BASE_URL: z.string().default('https://opencode.ai/zen/go/v1'),
     // cluster and judge tiers: few calls that need judgement.
     OPENCODE_MODEL_REASONING: z.string().default('claude-haiku-5-5'),
+    // plan tier: groups and edits the keyword clusters, thinking off.
+    OPENCODE_MODEL_PLAN: z.string().default('qwen3.8-max'),
     // lite and write tiers: many simple calls, run with thinking off.
     OPENCODE_MODEL_TEXT: z.string().default('deepseek-v4.1-flash'),
     CLAUDE_API: z.string().default(''),

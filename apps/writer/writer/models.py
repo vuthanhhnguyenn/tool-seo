@@ -2,14 +2,17 @@
 
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
+from urllib.parse import urlparse
 from pydantic.alias_generators import to_camel
 
 Intent = Literal["informational", "commercial", "transactional", "navigational"]
-PageType = Literal["blog", "product"]
+PageType = Literal["blog", "product", "rewrite"]
+IntentLayout = Literal["blocks", "mixed"]
+MAX_INTENTS = 3
 ArticleStatus = Literal["new", "outline_review", "writing", "draft", "approved"]
 
-WRITING_EVENTS = ("status", "section_start", "delta", "section_end", "report", "proposal", "done", "error")
+WRITING_EVENTS = ("status", "section_start", "delta", "section_end", "report", "proposal", "refined", "done", "error")
 
 
 class Camel(BaseModel):
@@ -17,6 +20,8 @@ class Camel(BaseModel):
 
     # Fields that zod declares optional (not nullable): left out when empty.
     omit_when_none: ClassVar[tuple[str, ...]] = ()
+    # Legacy inputs the other side no longer wants in a save: removed from every dump.
+    drop_always: ClassVar[tuple[str, ...]] = ()
 
     @model_serializer(mode="wrap")
     def _drop_empty_optionals(self, handler):
@@ -25,6 +30,9 @@ class Camel(BaseModel):
             for key in (name, to_camel(name)):
                 if key in data and data[key] is None:
                     del data[key]
+        for name in self.drop_always:
+            for key in (name, to_camel(name)):
+                data.pop(key, None)
         return data
 
 
@@ -45,15 +53,43 @@ class RuleReport(Camel):
 
 
 class OutlineSection(Camel):
-    omit_when_none = ("covers", "differentiator")
+    omit_when_none = ("covers", "differentiator", "format", "intent")
+    drop_always = ("goal", "source_ids")
     heading: str
-    level: Literal[2, 3]
-    goal: str
+    level: Literal[2, 3] = 2
+
+    @field_validator("level", mode="before")
+    @classmethod
+    def _level_from_tag(cls, value):
+        # Some models answer "H2" or "h3" instead of the number.
+        if isinstance(value, str) and value.strip().upper() in ("H2", "H3"):
+            return int(value.strip()[1])
+        return value
+
+    """angle: one sentence — the question this section answers for the reader."""
+    angle: str
+    must_cover: list[str] = []
     secondary: list[str]
-    source_ids: list[str]
+    terms: list[str] = []
+    needs_data: list[str] = []
+    # Legacy inputs of outlines saved before the angle; accepted, dropped on dump.
+    goal: str | None = None
+    source_ids: list[str] | None = None
     target_words: int = Field(gt=0)
     covers: list[str] | None = None
     differentiator: bool | None = None
+    # Dạng trình bày của mục: đoạn văn (mặc định, bỏ trống), bảng, danh sách hoặc các bước.
+    format: Literal["doan", "bang", "danh_sach", "cac_buoc"] | None = None
+    # Ý định của riêng mục này; chỉ có khi bài có từ hai ý định.
+    intent: Intent | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _angle_from_goal(cls, data):
+        """An old section carries its aim in `goal`; reading it back fills `angle`."""
+        if isinstance(data, dict) and data.get("angle") is None and isinstance(data.get("goal"), str):
+            return {**data, "angle": data["goal"]}
+        return data
 
 
 class Outline(Camel):
@@ -63,6 +99,9 @@ class Outline(Camel):
     focus_keyword: str
     sections: list[OutlineSection]
     faq: list[str]
+    reader: str = ""
+    article_goal: str = ""
+    entities: list[str] = []
 
 
 class RequiredIdea(Camel):
@@ -75,8 +114,30 @@ class UsedKeyword(Camel):
     url: str
 
 
+class KeywordItem(Camel):
+    keyword: str
+    source: Literal["seed", "paa", "suggest", "competitor", "heading", "ai", "user"]
+    volume: int | None = None
+
+
+class KeywordSet(Camel):
+    long_tail: list[KeywordItem] = []
+    lsi: list[KeywordItem] = []
+    semantic: list[KeywordItem] = []
+
+
 class OutlineBrief(Camel):
     intent: Intent
+    intents: list[Intent] = []
+    intent_layout: IntentLayout = "blocks"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_intent_when_none_listed(cls, data):
+        """A brief saved before several intents has no list: it is its one intent."""
+        if isinstance(data, dict) and not data.get("intents") and data.get("intent"):
+            return {**data, "intents": [data["intent"]]}
+        return data
     page_type: PageType
     required_ideas: list[RequiredIdea] = []
     paa: list[str] = []
@@ -85,6 +146,10 @@ class OutlineBrief(Camel):
     used_focus_keywords: list[UsedKeyword] = []
     locked_headings: list[str] = []
     has_contact_channel: bool = False
+    keyword_set: KeywordSet = Field(default_factory=KeywordSet)
+    competitor_headings: list[str] = []
+    facts: str = ""
+    references: list[str] = []
 
 
 class OutlineDoc(Camel):
@@ -95,7 +160,7 @@ class OutlineDoc(Camel):
 
 class ArticleSection(Camel):
     heading: str
-    level: Literal[2, 3]
+    level: Literal[2, 3] = 2
     text: str
     source_ids: list[str] = []
 
@@ -107,6 +172,7 @@ class Claim(Camel):
 
 class ArticleDraft(Camel):
     title: str = ""
+    h1: str = ""
     meta: str = ""
     slug: str = ""
     focus_keyword: str
@@ -121,10 +187,20 @@ class FaqItem(Camel):
     answer: str
 
 
+class DraftLink(Camel):
+    """A link picked for the article, kept beside the text: section_index -1 is the intro."""
+
+    section_index: int = Field(ge=-1)
+    anchor: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    kind: Literal["internal", "external"]
+
+
 class DraftDoc(Camel):
     draft: ArticleDraft
     faq: list[FaqItem]
     incomplete: list[int]
+    links: list[DraftLink] = Field(default_factory=list)
 
 
 class Skip(Camel):
@@ -157,13 +233,62 @@ class ArticleCreate(Camel):
     questions: list[str] = Field(default=[], max_length=10)
     group_id: int
     intent: Intent = "commercial"
+    """intents: 1 to 3 search intents, the first is the main one (and becomes `intent`)."""
+    intents: list[Intent] | None = None
+    intent_layout: IntentLayout = "blocks"
     page_type: PageType = "blog"
+    source_url: str | None = None
+    research_mode: bool = False
     notes: str = ""
+    """facts: "Thông tin của Hupuna cho bài này", the only source for level-3 facts."""
+    facts: str = Field(default="", max_length=2000)
+    competitor_run_id: int | None = None
     style: WritingStyle = WritingStyle()
+
+    @model_validator(mode="after")
+    def _intents_are_one_to_three_distinct(self):
+        if self.intents is None:
+            return self
+        if not 1 <= len(self.intents) <= MAX_INTENTS:
+            raise ValueError(f"Chọn từ 1 đến {MAX_INTENTS} ý định tìm kiếm")
+        if len(set(self.intents)) != len(self.intents):
+            raise ValueError("Mỗi ý định tìm kiếm chỉ chọn một lần")
+        self.intent = self.intents[0]
+        return self
+
+    @model_validator(mode="after")
+    def _rewrite_source_required(self):
+        if self.page_type == "rewrite":
+            parsed = urlparse(self.source_url or "")
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError("Bài viết lại cần link http/https hợp lệ")
+        return self
+
+
+class ArticleFacts(Camel):
+    """The body of PUT /writing/articles/{id}/facts."""
+    facts: str = Field(max_length=2000)
+    competitor_run_id: int | None = None
+
+
+class ArticleTypeBody(Camel):
+    """The body of PUT /writing/articles/{id}/type: the kind of article and the research flag, changeable after creation."""
+    page_type: PageType
+    research_mode: bool
+    source_url: str | None = None
+
+    @model_validator(mode="after")
+    def _rewrite_source_required(self):
+        if self.page_type == "rewrite":
+            parsed = urlparse(self.source_url or "")
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError("Bài viết lại cần link http/https hợp lệ")
+        return self
 
 
 class ArticleSummary(Camel):
     id: int
+    page_type: PageType
     focus_keyword: str
     status: ArticleStatus
     title: str | None
@@ -180,14 +305,23 @@ class VersionSummary(Camel):
 
 
 class ArticleDetail(Camel):
+    omit_when_none = ("research",)
     id: int
     focus_keyword: str
     secondary_keywords: list[str]
     questions: list[str]
     group_id: int
     intent: Intent
+    intents: list[Intent]
+    intent_layout: IntentLayout
     page_type: PageType
+    source_url: str | None = None
+    source: dict | None = None
+    research_mode: bool = False
+    research: dict | None = None
     notes: str
+    facts: str = ""
+    competitor_run_id: int | None = None
     style: WritingStyle
     status: ArticleStatus
     outline: OutlineDoc | None
@@ -220,8 +354,23 @@ class DraftAiEdit(Camel):
         return self
 
 
+class ReviewEdit(Camel):
+    """One whole-article review edit proposed by the model."""
+    section_index: int
+    quote: str
+    replacement: str
+    reason: str
+    kind: Literal["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]
+
+
+class ReviewEdits(Camel):
+    """The answer of POST writing/articles/{id}/draft/review."""
+    edits: list[ReviewEdit] = Field(max_length=12)
+
+
 class ExportPackage(Camel):
     title: str
+    h1: str = ""
     meta: str
     slug: str
     focus_keyword: str
@@ -229,4 +378,5 @@ class ExportPackage(Camel):
     html: str
     faq: list[FaqItem]
     faq_html: str
+    faq_schema: str = ""
     images: list[ImageIdea]

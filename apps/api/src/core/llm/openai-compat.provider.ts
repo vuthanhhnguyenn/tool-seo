@@ -8,6 +8,8 @@ import {
 import { parseDuration, RateLimiter } from './rate-limiter';
 
 const MAX_429 = 3;
+const timeoutError = (name: string) =>
+  new LlmError('HTTP', `${name}: hết thời gian xử lý`);
 
 type ChatResponse = {
   choices?: { message?: { content?: string | null } }[];
@@ -53,6 +55,8 @@ export class OpenAiCompatProvider implements LlmProvider {
   }
 
   async generate(req: LlmRequest): Promise<LlmResponse> {
+    const deadlineAt =
+      req.timeoutMs === undefined ? undefined : Date.now() + req.timeoutMs;
     const model = this.cfg.models[req.tier];
     const limiter = this.limiter(model);
     const estimate =
@@ -80,16 +84,33 @@ export class OpenAiCompatProvider implements LlmProvider {
     });
 
     for (let attempt = 0; ; attempt++) {
-      await limiter.acquire(estimate);
-      const res = await this.fetchImpl(`${this.cfg.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.cfg.apiKey}`,
-          ...this.cfg.headers,
-        },
-        body,
-      });
+      const budgetRemaining =
+        deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+      if (budgetRemaining !== undefined && budgetRemaining <= 0)
+        throw timeoutError(this.cfg.name);
+      await limiter.acquire(estimate, deadlineAt);
+      const requestRemaining =
+        deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+      if (requestRemaining !== undefined && requestRemaining <= 0)
+        throw timeoutError(this.cfg.name);
+      let res: Response;
+      try {
+        res = await this.fetchImpl(`${this.cfg.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.cfg.apiKey}`,
+            ...this.cfg.headers,
+          },
+          body,
+          ...(requestRemaining === undefined
+            ? {}
+            : { signal: AbortSignal.timeout(requestRemaining) }),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new LlmError('HTTP', `${this.cfg.name}: ${this.detail(message)}`);
+      }
 
       const remaining = Number(res.headers.get('x-ratelimit-remaining-tokens'));
       const reset = parseDuration(
@@ -110,11 +131,19 @@ export class OpenAiCompatProvider implements LlmProvider {
               : `${this.cfg.name}: HTTP ${res.status}`,
           );
         const after = Number(res.headers.get('retry-after'));
-        await this.sleep(
+        const delay =
           Number.isFinite(after) && after > 0
             ? after * 1000
-            : 2 ** attempt * 1000,
+            : 2 ** attempt * 1000;
+        const remaining =
+          deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+        if (remaining !== undefined && remaining <= 0)
+          throw timeoutError(this.cfg.name);
+        await this.sleep(
+          remaining === undefined ? delay : Math.min(delay, remaining),
         );
+        if (deadlineAt !== undefined && Date.now() >= deadlineAt)
+          throw timeoutError(this.cfg.name);
         continue;
       }
       if (!res.ok) {

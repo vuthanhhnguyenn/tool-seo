@@ -1,5 +1,6 @@
-// Rules for independent multi-AI keyword candidate reviews (spec rules §7 G-01, G-04, G-14).
+// Rules for independent multi-AI keyword candidate reviews (spec rules §7 G-01, G-04, G-14, CO-07).
 import type { Finding, Level, Rule } from '../../../core/rules/engine/types';
+import { detectUnrequestedLocation } from '../vn-location';
 import { reasonProblem } from './classify.rules';
 
 export type ReviewRuleItem = {
@@ -10,8 +11,11 @@ export type ReviewRuleItem = {
 };
 
 export type ReviewBatchRuleInput = {
+  seedKeyword?: string;
+  secondaryKeywords?: string[];
   candidates: {
     id: number;
+    keyword?: string;
     hasMetrics: boolean;
     evidenceIds: string[];
   }[];
@@ -84,6 +88,26 @@ export const reviewRules: Rule<ReviewBatchRuleInput>[] = [
       }
       seen.add(item.candidateId);
       return findings;
+    });
+  }),
+  rule('CO-07', 'B', (i) => {
+    const byId = new Map(i.candidates.map((c) => [c.id, c]));
+    return i.items.flatMap((item) => {
+      if (item.verdict !== 'fit') return [];
+      const cand = byId.get(item.candidateId);
+      if (!cand?.keyword) return [];
+      const loc = detectUnrequestedLocation(
+        cand.keyword,
+        i.seedKeyword ?? '',
+        i.secondaryKeywords ?? [],
+      );
+      if (!loc) return [];
+      return [
+        {
+          quote: String(item.candidateId),
+          message: `Từ khóa gắn địa điểm cục bộ ("${loc}") không có trong từ khóa gốc, phải loại thay vì duyệt`,
+        },
+      ];
     });
   }),
 ];

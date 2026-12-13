@@ -198,7 +198,11 @@ describe('CompetitorService', () => {
     );
 
     const dto = await service.createDirect(
-      { mode: 'domain', query: 'https://www.hupuna.com/san-pham' },
+      {
+        mode: 'domain',
+        query: 'https://www.hupuna.com/san-pham',
+        secondaryKeywords: [],
+      },
       'u1',
     );
     expect(dto.researchMode).toBe('domain');

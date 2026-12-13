@@ -1,10 +1,12 @@
 "use client"; // a person approves one version, then copies it into WordPress and Rank Math
 
-import { ArticleDetailSchema, ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
+import { ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
+import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { button, field, primary, Problem } from "../../../_components/ui";
+import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
+import { openBlocking } from "../_utils/draft-stream";
 
 type Props = {
   detail: ArticleDetail;
@@ -21,13 +23,11 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
   const approved = detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
 
   const report = detail.draftReport;
-  const open = (report?.findings ?? []).filter(
-    (f) => f.level === "H" || (f.level === "B" && !detail.skips.some((s) => s.ruleId === f.ruleId && (s.quote ?? "") === (f.quote ?? ""))),
-  );
+  const open = openBlocking(report, detail.skips);
   const checks = [
     { ok: (detail.draft?.incomplete.length ?? 0) === 0, label: "Mọi mục đã viết xong" },
     { ok: report !== null && open.length === 0, label: report ? `Không còn lỗi chặn hay lỗi chưa xử lý (${open.length})` : "Bài chưa được chấm" },
-    { ok: report?.judged === true, label: report?.judged ? "AI đã chấm bản này" : "AI chưa chấm bản này, sẽ chấm khi bạn bấm duyệt" },
+    { ok: report?.judged === true, label: report?.judged ? "AI đã chấm kỹ bản này" : "Chưa chấm kỹ (AI) — không bắt buộc để duyệt" },
   ];
 
   const load = useCallback(async () => {
@@ -93,7 +93,13 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
           <p className="hint">Bản này đã duyệt. Sửa bài sẽ bỏ trạng thái duyệt.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={primary} disabled={busy !== ""} onClick={approve}>
+            <button
+              type="button"
+              className={primary}
+              disabled={busy !== "" || open.length > 0}
+              title={open.length > 0 ? `Còn ${open.length} lỗi chặn chưa xử lý` : undefined}
+              onClick={approve}
+            >
               {busy === "approve" ? "Đang duyệt…" : "Duyệt bản này"}
             </button>
             <button type="button" className={button} onClick={openDraft}>
@@ -101,6 +107,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
             </button>
           </div>
         )}
+        {!approved && open.length > 0 && <p className="hint">Còn {open.length} lỗi chặn. Sửa hoặc cho qua ở tab Bài viết rồi mới duyệt và xuất được.</p>}
         {error && <Problem message={error} />}
       </section>
 
@@ -112,6 +119,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
             {busy === "images" ? "AI đang gợi ý…" : detail.images.length ? "Gợi ý lại" : "Gợi ý ảnh cần chụp"}
           </button>
         </div>
+        {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
         <ul className="flex flex-col gap-2 text-sm">
           {detail.images.map((image, i) => (
             <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
@@ -131,17 +139,21 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
 }
 
 function Package({ pack }: { pack: ExportPackage }) {
+  const h1 = (pack.h1 ?? "").trim() || pack.title;
   const rows: [string, string, number][] = [
-    ["Tiêu đề bài (H1) và SEO title", pack.title, 1],
+    ["Title SEO (dán vào Rank Math)", pack.title, 1],
+    ["Tiêu đề bài viết H1 (dán vào ô Title WordPress)", h1, 1],
     ["Meta description", pack.meta, 3],
     ["Focus keyword", [pack.focusKeyword, ...pack.secondaryKeywords].join(", "), 2],
     ["Slug", pack.slug, 1],
     ["Nội dung HTML", pack.html, 12],
     ...(pack.faqHtml ? ([["FAQ (HTML)", pack.faqHtml, 8]] as [string, string, number][]) : []),
+    ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
 
   function download() {
-    const html = `<!doctype html>\n<meta charset="utf-8">\n<title>${pack.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</title>\n${pack.html}\n${pack.faqHtml}\n`;
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const html = `<!doctype html>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>\n<h1>${esc(h1)}</h1>\n${pack.html}\n${pack.faqHtml}\n`;
     const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
     link.click();

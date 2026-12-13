@@ -11,6 +11,7 @@ import {
 } from '../db/collections';
 import { fromDoc, toDoc } from '../db/ids';
 import { MONGO, MONGO_CLIENT } from '../db/mongo.module';
+import { matchLinkTargets, type LinkTarget } from './match-link-targets';
 import { matchPosts } from './match-posts';
 import {
   type CatalogProduct,
@@ -25,12 +26,20 @@ import {
 const COMPANY_KEY = 'company';
 
 export type SyncResult = { products: number; groups: number; posts: number };
+export type CatalogSummary = {
+  groups: number;
+  products: number;
+  posts: number;
+  pages: number;
+  /** Latest product sync time, null when the catalog was never synced. */
+  syncedAt: string | null;
+};
 
 /** Everything the synchronous readers need, loaded once at startup and after every sync. */
 type Snapshot = {
   groups: ProductGroup[];
   products: (CatalogProduct & { syncedAt: string })[];
-  posts: { title: string; url: string }[];
+  posts: { title: string; url: string; type: 'post' | 'page' }[];
   company: CompanyInfo;
 };
 
@@ -80,7 +89,11 @@ export class CatalogService implements OnModuleInit {
     this.snapshot = {
       groups: groupDocs.map((g) => fromDoc(g)),
       products: productDocs.map((p) => fromDoc(p)),
-      posts: postDocs.map((p) => ({ title: p.title, url: p.url })),
+      posts: postDocs.map((p) => ({
+        title: p.title,
+        url: p.url,
+        type: p.type,
+      })),
       company: CompanyInfoSchema.parse(companyDoc?.value ?? {}),
     };
   }
@@ -165,6 +178,22 @@ export class CatalogService implements OnModuleInit {
     return this.snapshot.groups;
   }
 
+  /** Totals for the Website screen: no search needed, and zeros before the first sync. */
+  summary(): CatalogSummary {
+    const { groups, products, posts } = this.snapshot;
+    const syncedAt = products.reduce<string | null>(
+      (latest, p) => (latest === null || p.syncedAt > latest ? p.syncedAt : latest),
+      null,
+    );
+    return {
+      groups: groups.length,
+      products: products.length,
+      posts: posts.filter((p) => p.type === 'post').length,
+      pages: posts.filter((p) => p.type === 'page').length,
+      syncedAt,
+    };
+  }
+
   /** Products of a group and its sub-groups; all products without a group id. */
   products(groupId?: number): CatalogProduct[] {
     const all = this.snapshot.products;
@@ -174,7 +203,15 @@ export class CatalogService implements OnModuleInit {
   }
 
   posts(query: string): { title: string; url: string }[] {
-    return matchPosts(this.snapshot.posts, query);
+    return matchPosts(this.snapshot.posts, query).map(({ title, url }) => ({
+      title,
+      url,
+    }));
+  }
+
+  /** Pages and products an article may link to, best word match first. */
+  linkTargets(terms: string[]): LinkTarget[] {
+    return matchLinkTargets(this.snapshot.posts, this.snapshot.products, terms);
   }
 
   company(): CompanyInfo {

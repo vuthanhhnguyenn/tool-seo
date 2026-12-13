@@ -37,3 +37,6 @@ export const SyncResultSchema = z.object({
   groups: z.number(),
   posts: z.number(),
 });
+
+/** The website's "Tất cả sản phẩm" is one category with part of the goods; the tool reads it as everything. */
+export const isWholeCatalog = (groupName: string) => groupName.normalize("NFC").trim().toLowerCase() === "tất cả sản phẩm";

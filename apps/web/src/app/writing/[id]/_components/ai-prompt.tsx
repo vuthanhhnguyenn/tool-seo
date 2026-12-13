@@ -4,7 +4,7 @@ import { OutlineProposalSchema, type OutlineDoc, type OutlineProposal } from "@s
 import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { button, field, primary, Problem } from "../../../_components/ui";
+import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { outlineText } from "../_utils/outline-ops";
 import { DiffView } from "./diff-view";
 
@@ -74,6 +74,7 @@ export function AiPrompt({ articleId, doc, target, setTarget, before, accept }: 
         {busy && <span className="spinner" aria-hidden="true" />}
         {busy ? "AI đang sửa…" : "Gửi yêu cầu"}
       </button>
+      {busy && <TaskLoading label="AI đang chỉnh sửa dàn ý…" detail="Dàn ý hiện tại được giữ nguyên cho đến khi bạn nhận đề xuất." />}
       {error && <Problem message={error} />}
       {answer && (
         <div className="flex flex-col gap-2">

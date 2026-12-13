@@ -2,7 +2,7 @@
 
 import { ErrorResponseSchema } from "@seo/shared";
 import { useCallback, useRef, useState } from "react";
-import { parseSse } from "./sse";
+import { readSse } from "./sse";
 
 export function useStream() {
   const [busy, setBusy] = useState(false);
@@ -41,24 +41,9 @@ export function useStream() {
         return;
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const { events, rest } = parseSse(buffer);
-        buffer = rest;
-        for (const ev of events) on(ev.name, ev.data);
-      }
-
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        const { events } = parseSse(buffer + "\n\n");
-        for (const ev of events) on(ev.name, ev.data);
-      }
+      await readSse(response.body, ({ name, data }) => {
+        if (!controller.signal.aborted) on(name, data);
+      });
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
       on("error", { message: cause instanceof Error ? cause.message : "Lỗi kết nối luồng dữ liệu" });

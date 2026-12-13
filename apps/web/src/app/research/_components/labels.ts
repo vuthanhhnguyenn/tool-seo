@@ -1,21 +1,13 @@
+import { statusInfo } from "../../_utils/status.util";
 import type { DropReason, Intent, KeywordSource, KeywordStatus, RunStatus } from "@seo/shared";
 
-export const RUN_STATUS: Record<RunStatus, string> = {
-  collecting: "Đang thu thập",
-  filtering: "Đang lọc",
-  awaiting_budget: "Chờ duyệt",
-  searching: "Đang tra Google",
-  clustering: "Đang phân cụm",
-  done: "Xong",
-  failed: "Lỗi",
-};
 export const BUSY: RunStatus[] = ["collecting", "filtering", "searching", "clustering"];
 
 export const KEYWORD_STATUS: Record<KeywordStatus, string> = {
-  new: "Mới",
-  keep: "Giữ",
-  drop: "Loại",
-  review: "Cần xem",
+  new: statusInfo("keyword", "new").label,
+  keep: statusInfo("keyword", "keep").label,
+  drop: statusInfo("keyword", "drop").label,
+  review: statusInfo("keyword", "review").label,
 };
 export const SOURCE: Record<KeywordSource, string> = {
   seed: "Từ gốc",
@@ -31,6 +23,12 @@ export const INTENT: Record<Intent, string> = {
   transactional: "Mua hàng (Transactional)",
   navigational: "Điều hướng (Navigational)",
 };
+export const INTENT_SHORT: Record<Intent, string> = {
+  informational: "Tìm hiểu",
+  commercial: "So sánh",
+  transactional: "Mua hàng",
+  navigational: "Điều hướng",
+};
 export const DROP: Record<DropReason, string> = {
   khac_nganh: "Khác ngành",
   ten_doi_thu: "Tên đối thủ",
@@ -38,4 +36,5 @@ export const DROP: Record<DropReason, string> = {
   trung_bien_the: "Trùng biến thể",
   luot_tim_thap: "Lượt tìm thấp",
   y_dinh_khong_phuc_vu: "Ý định không phục vụ",
+  sai_chinh_ta: "Sai chính tả",
 };

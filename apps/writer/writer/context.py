@@ -1,7 +1,5 @@
-"""The facts one article may use, and how they are put into prompts."""
+"""Dữ kiện một bài được dùng, và cách đưa chúng vào prompt."""
 
-from writer.be_client import BeClient
-from writer.sources import build_brief, build_sources
 from writer.store import Store
 from writer.style import style_lines, style_of
 
@@ -15,8 +13,25 @@ def tagged(tag: str, text: str) -> str:
     return f"<{tag}>\n{safe(text)}\n</{tag}>"
 
 
-def render_sources(sources: list[dict]) -> str:
-    return "\n".join(f'<nguon id="{s["id"]}">\n{safe(s["text"])}\n</nguon>' for s in sources) or "(không có nguồn)"
+def render_reference(catalog: list[dict]) -> str:
+    """Catalog tham khảo (đặc tả §4): chỉ để tham khảo, không còn id để trích dẫn."""
+    if not catalog:
+        return "(không có sản phẩm tham khảo)"
+    return "\n\n".join(f"<san_pham>\n{safe(item['name'])}\n{safe(item['text'])}\n</san_pham>" for item in catalog)
+
+
+def render_facts(article: dict, company: dict) -> str:
+    """Dữ kiện mức 3 (đặc tả §4): facts người dùng nhập cho bài, cộng thông tin công ty."""
+    lines = []
+    facts = (article.get("facts") or "").strip()
+    if facts:
+        lines.append(f"Thông tin của Hupuna cho bài này:\n{facts}")
+    if company.get("brand"):
+        company_lines = [f"Thương hiệu: {company['brand']}"]
+        if company.get("contact"):
+            company_lines.append(f"Liên hệ: {company['contact']}")
+        lines.append("Thông tin công ty:\n" + "\n".join(company_lines))
+    return "\n\n".join(lines)
 
 
 def used_keywords(store: Store, article_id: int) -> list[dict]:
@@ -27,20 +42,28 @@ def used_keywords(store: Store, article_id: int) -> list[dict]:
     ]
 
 
-def article_context(store: Store, be: BeClient, article: dict, locked: list[str]) -> tuple[list[dict], dict, dict]:
-    """Sources, outline brief and company information."""
-    company = be.company()
-    sources = build_sources(be.products(article["group_id"]), company)
-    brief = build_brief(article, company, used_keywords(store, article["id"]), locked)
-    return sources, brief, company
+LAYOUTS = {"blocks": "chia khối theo intent", "mixed": "trộn đều"}
+
+
+def intents_of(data: dict) -> list[str]:
+    """The intents of an article or a brief, main first; data from before several intents has only `intent`."""
+    return list(data.get("intents") or [data["intent"]])
+
+
+def intent_line(article: dict) -> str:
+    """One intent reads exactly as before; several name the layout too."""
+    intents = intents_of(article)
+    if len(intents) == 1:
+        return intents[0]
+    return f"{' + '.join(intents)}. Bố cục: {LAYOUTS[article.get('intent_layout') or 'blocks']}"
 
 
 def request_data(article: dict, brief: dict) -> str:
     lines = [
         f"Từ khóa chính: {article['focus_keyword']}",
         f"Từ khóa phụ: {'; '.join(article['secondary']) or '(không có)'}",
-        f"Câu hỏi khách hay hỏi: {'; '.join(article['questions']) or '(không có)'}",
-        f"Ý định tìm kiếm: {article['intent']}",
+        f"Gợi ý câu hỏi (tham khảo, không bắt buộc): {'; '.join(article['questions']) or '(không có)'}",
+        f"Ý định tìm kiếm: {intent_line(article)}",
         f"Kiểu trang: {article['page_type']}",
         f"Ghi chú: {article['notes'] or '(không có)'}",
         f"Kênh liên hệ: {'có' if brief['hasContactChannel'] else 'chưa có'}",

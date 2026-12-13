@@ -6,11 +6,14 @@ Từ khóa cần chấm, mỗi dòng "id: từ khóa":
 Nhóm sản phẩm, mỗi dòng "id: tên":
 {{nhom}}
 
-Sản phẩm thật của công ty:
+Sản phẩm công ty có tên khớp từ gốc (đây là loại hàng công ty bán):
+{{san_pham_khop}}
+
+Sản phẩm công ty, những sản phẩm khớp từ gốc đứng đầu (chỉ để tham khảo: danh sách này thiếu và có thể thừa):
 {{san_pham}}
 
 Phát triển sản phẩm mới: {{san_pham_moi}}
-- "tắt": chỉ giữ từ về sản phẩm công ty đang bán. Từ về sản phẩm không có trong danh sách trên thì loại với lý do khong_ban_san_pham_nay.
+- "tắt": giữ từ về đúng loại hàng của các sản phẩm khớp từ gốc ở trên, kể cả quy cách, màu, công dụng, giá, chỗ mua, câu hỏi kiến thức về loại hàng đó. Từ nói về một LOẠI HÀNG khác thì loại với lý do khong_ban_san_pham_nay, dù cùng tên gọi chung: ví dụ khi sản phẩm khớp là băng dính đóng gói và in logo, thì băng dính điện, băng dính bạc chịu nhiệt, băng dính cảnh báo, băng dính chống trơn là loại hàng khác. Thiết bị, dịch vụ công ty không bán cũng loại. Nếu mục sản phẩm khớp trống thì chỉ loại khi rõ ràng khác hẳn các nhóm sản phẩm, còn lại đánh "unsure": true.
 - "bật": công ty đang muốn làm hàng mới. Từ về một sản phẩm gần với nhóm hàng hiện có mà công ty chưa bán vẫn được giữ, gắn vào nhóm gần nhất. Không được loại với lý do khong_ban_san_pham_nay.
 
 Lỗi của lần chấm trước, nếu có:
@@ -18,10 +21,12 @@ Lỗi của lần chấm trước, nếu có:
 
 Trả "verdicts", mỗi id đầu vào đúng một mục:
 - "id": id đã cho.
-- "keep": true nếu người tìm từ này có thể là khách mua sản phẩm trong danh sách, hoặc cần thông tin để chọn mua.
+- "keep": true nếu người tìm từ này có thể là khách mua loại hàng của các nhóm sản phẩm trên, hoặc cần thông tin để chọn mua. Từ lạc sang vật khác chỉ vì giống chữ (ví dụ "màng pet", "mang pending" khi nói về màng PE) thì loại với lý do khac_nganh.
 - "dropReason": null nếu giữ. Nếu loại thì chọn một trong: khac_nganh, ten_doi_thu, khong_ban_san_pham_nay, trung_bien_the, y_dinh_khong_phuc_vu.
 - "groupId": nếu giữ, id nhóm sản phẩm cụ thể nhất khớp với từ; nếu loại thì null.
 - Loại với lý do trung_bien_the khi hai từ cùng một nhu cầu và chỉ khác chữ đệm; giữ từ ngắn và tự nhiên nhất.
 - Loại với lý do y_dinh_khong_phuc_vu khi từ dài, gượng, khó có người thật gõ.
-- "confidence": 0 đến 1, mức bạn chắc chắn. Không rõ công ty có bán hay không thì để thấp.
-- "reason": tối đa 2 câu, nêu sản phẩm hoặc chi tiết cụ thể làm căn cứ. Cấm trả lời chung chung như "vì phù hợp".
+- "confidence": 0 đến 1, mức bạn chắc chắn về quyết định.
+- "unsure": true chỉ khi bạn không biết từ này có nói về loại hàng của các nhóm sản phẩm trên hay không. Từ về loại hàng đó (kể cả quy cách, màu, ứng dụng, giá, chỗ mua, câu hỏi kiến thức) là giữ, "unsure": false, dù quy cách không có trong danh sách sản phẩm.
+- "spelling": nếu từ khóa viết sai chính tả hoặc thiếu dấu tiếng Việt, ghi cách viết đúng của chính từ đó (cùng nghĩa, giữ nguyên con số, không đổi vật liệu hay sản phẩm; ví dụ "màng pe da nang" → "màng pe đà nẵng"). Viết đúng rồi thì để chuỗi rỗng. Tên riêng, từ viết tắt, tiếng Anh không phải lỗi. Từ sai chính tả vẫn chấm "keep" theo nhu cầu của nó.
+- "reason": tối đa 2 câu, nêu nhóm hàng, sản phẩm hoặc chi tiết cụ thể làm căn cứ. Cấm trả lời chung chung như "vì phù hợp".

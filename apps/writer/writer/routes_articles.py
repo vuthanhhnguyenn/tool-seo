@@ -9,9 +9,19 @@ from writer.be_client import BeError
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
 from writer.llm import LlmError
-from writer.models import ArticleCreate, ArticleDetail, ArticleSummary, OutlineAiEdit, OutlineDoc, WritingStyle
+from writer.models import (
+    ArticleCreate,
+    ArticleDetail,
+    ArticleFacts,
+    ArticleSummary,
+    OutlineAiEdit,
+    OutlineDoc,
+    WritingStyle,
+    ArticleTypeBody,
+)
 from writer.outline_service import OutlineService, dump
 from writer.sse import acquire, locked_sse
+from writer.source_reader import SourceReader, SourceReadError
 
 router = APIRouter(prefix="/writing/articles")
 User = Depends(require_internal_key)
@@ -27,7 +37,7 @@ def _lines(values: list[str]) -> list[str]:
 
 def _outlines(request: Request) -> OutlineService:
     s = request.app.state
-    return OutlineService(s.store, s.be, s.llm)
+    return OutlineService(s.store, s.be, s.llm, s.settings.knowledge_dir, s.settings)
 
 
 def _held(request: Request, article_id: int, job):
@@ -55,9 +65,15 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     focus = " ".join(body.focus_keyword.split())
     if not focus:
         raise ApiError(400, "BAD_REQUEST", "Nhập từ khóa chính")
+    if body.page_type == "rewrite":
+        try: SourceReader(request.app.state.settings)._check(body.source_url or "")
+        except SourceReadError as e: raise ApiError(422, "BAD_REQUEST", str(e)) from None
     article_id = store.create_article({
         "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
-        "group_id": body.group_id, "intent": body.intent, "page_type": body.page_type, "notes": body.notes.strip(),
+        "group_id": body.group_id, "intent": body.intent, "intents": body.intents or [body.intent],
+        "intent_layout": body.intent_layout, "page_type": body.page_type, "research_mode": body.research_mode, "notes": body.notes.strip(),
+        "facts": body.facts.strip(), "competitor_run_id": body.competitor_run_id,
+        "source_url": body.source_url if body.page_type == "rewrite" else None,
         "style": dump(body.style),
     }, user)
     try:
@@ -86,11 +102,35 @@ def save_style(request: Request, article_id: int, body: WritingStyle, user: str 
     return views.detail(store, article_id)
 
 
+@router.put("/{article_id}/type")
+def save_type(request: Request, article_id: int, body: ArticleTypeBody, user: str = User) -> ArticleDetail:
+    """Used by the next outline and draft; what is already written stays until it is regenerated."""
+    store = request.app.state.store
+    if body.page_type == "rewrite":
+        try: SourceReader(request.app.state.settings)._check(body.source_url or "")
+        except SourceReadError as e: raise ApiError(422, "BAD_REQUEST", str(e)) from None
+    _held(request, article_id, lambda: store.update_article(
+        article_id, page_type=body.page_type, research_mode=1 if body.research_mode else 0, source_url=body.source_url if body.page_type == "rewrite" else None, source_json=None if body.source_url != store.get_article(article_id).get("source_url") else store.get_article(article_id).get("source_json"),
+    ))
+    return views.detail(store, article_id)
+
+
+@router.put("/{article_id}/facts")
+def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str = User) -> ArticleDetail:
+    """'Thông tin của Hupuna cho bài này' và lượt phân tích đối thủ, dùng cho lần lập dàn ý kế tiếp."""
+    store = request.app.state.store
+    _held(request, article_id, lambda: store.update_article(
+        article_id, facts=body.facts.strip(), competitor_run_id=body.competitor_run_id,
+    ))
+    return views.detail(store, article_id)
+
+
 @router.post("/{article_id}/duplicate")
 def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     store = request.app.state.store
     a = views.require_article(store, article_id)
-    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "page_type", "notes", "style")
+    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "intents", "intent_layout", "page_type", "research_mode", "notes", "style", "source_url", "source_json",
+            "facts", "competitor_run_id")
     copy = store.create_article({k: a[k] for k in keys}, user)
     outline = views.version_of(store, a["outline_version_id"])
     if outline:
@@ -98,12 +138,35 @@ def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDet
         store.update_article(copy, outline_version_id=version, status="outline_review")
     return views.detail(store, copy)
 
+@router.post("/rewrite/preview")
+def rewrite_preview(request: Request, body: dict, user: str = User) -> dict:
+    url = body.get("url") if isinstance(body, dict) else None
+    try:
+        result = SourceReader(request.app.state.settings).read(url or "")
+    except SourceReadError as e:
+        raise ApiError(422, "BAD_REQUEST", str(e)) from None
+    result.pop("text", None)
+    return result
+
 
 @router.post("/{article_id}/outline/generate")
 def generate_outline(request: Request, article_id: int, user: str = User):
     store = request.app.state.store
     views.require_article(store, article_id)
     return locked_sse(store, article_id, lambda: _outlines(request).generate(article_id, user))
+
+@router.post("/{article_id}/research")
+def research(request: Request, article_id: int, user: str = User):
+    def job():
+        article = views.require_article(request.app.state.store, article_id)
+        from writer.research_service import ResearchService
+        try:
+            data = ResearchService(request.app.state.store, request.app.state.settings).run(article)
+        except Exception as error:
+            raise ApiError(502, "RESEARCH_ERROR", str(error)) from None
+        request.app.state.store.update_article(article_id, research=data)
+        return views.detail(request.app.state.store, article_id)
+    return _held(request, article_id, job)
 
 
 @router.put("/{article_id}/outline")
@@ -120,6 +183,14 @@ def edit_outline(request: Request, article_id: int, body: OutlineAiEdit, user: s
             raise ApiError(502, "AI_ERROR", str(error)) from None
 
     return _held(request, article_id, job)
+
+
+@router.post("/{article_id}/outline/fix")
+def fix_outline(request: Request, article_id: int, user: str = User):
+    """Nút "Sửa lỗi bằng AI" (§6.3): một lần outline-fix trên các lỗi đang có, lưu thành phiên bản mới."""
+    store = request.app.state.store
+    views.require_article(store, article_id)
+    return locked_sse(store, article_id, lambda: _outlines(request).fix(article_id, user))
 
 
 class IdeaRequest(BaseModel):

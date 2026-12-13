@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CORE, type AiCallDoc } from '../db/collections';
 import { testMongo } from '../db/testing';
-import { AiCallService } from './ai-call.service';
+import { AiCallService, stripFence } from './ai-call.service';
 import { LlmError, type LlmProvider, type LlmRequest } from './llm.type';
 
 function provider(outputs: (string | Error)[]) {
@@ -119,5 +119,12 @@ describe('AiCallService', () => {
     ).rejects.toMatchObject({ code: 'HTTP' });
 
     expect((await logs()).map((l) => l.ok)).toEqual([true, false]);
+  });
+});
+
+describe('stripFence', () => {
+  it('unwraps a json fence and leaves plain JSON alone', () => {
+    expect(stripFence('```json\n{"a":1}\n```')).toBe('{"a":1}');
+    expect(stripFence('{"a":1}')).toBe('{"a":1}');
   });
 });

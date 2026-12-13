@@ -1,7 +1,8 @@
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runRules } from '../../core/rules/engine/runner';
 import { type FilterInput, filterRules } from './rules/filter.rules';
-import { FilterService } from './filter.service';
+import { FilterService, matchingProducts, seedFacts } from './filter.service';
+import { runScope } from './scope';
 import { fakeCatalog, memoryRepo } from './testing';
 
 const cfg = loadRuleConfig();
@@ -70,7 +71,9 @@ describe('filter rules', () => {
 });
 
 describe('FilterService', () => {
-  type Opts = { vars: { tu_khoa: string; san_pham_moi: string } };
+  type Opts = {
+    vars: { tu_khoa: string; san_pham_moi: string; san_pham_khop: string };
+  };
   const idsOf = (o: Opts) =>
     o.vars.tu_khoa.split('\n').map((l) => Number(l.split(':')[0]));
   const answerAll = (extra: (id: number) => object = () => ({})) =>
@@ -100,7 +103,7 @@ describe('FilterService', () => {
     );
     await repo.addKeywords(
       run,
-      texts.map((text) => ({ text, source: 'ai' as const })),
+      texts.map((text) => ({ text, source: 'suggest' as const })),
     );
     return {
       repo,
@@ -125,7 +128,7 @@ describe('FilterService', () => {
       'ten_doi_thu',
     ]);
     expect(idsOf(call.mock.calls[0][0])).not.toContain(first.id);
-    expect((await m.repo.run(m.run))!.status).toBe('awaiting_budget');
+    expect((await m.repo.run(m.run))!.status).toBe('done');
     expect((await m.repo.run(m.run))!.notes.join(' ')).toMatch(
       /Thời gian: lọc \d+ giây/,
     );
@@ -151,17 +154,99 @@ describe('FilterService', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
-  it('sends unsure verdicts to review and keeps dropped words stored', async () => {
+  it('asks the user only when the AI says it is unsure, and stores its lean', async () => {
     const call = answerAll((id) =>
       id === 1
-        ? { confidence: 0.69 }
+        ? { confidence: 0.4, unsure: true }
         : id === 2
-          ? { confidence: 0.7 }
+          ? { confidence: 0.5 }
           : { keep: false, dropReason: 'khac_nganh', groupId: null },
     );
     const m = await make(call, ['a', 'b', 'c']);
     await m.service.filter(m.run);
     expect(await states(m)).toEqual(['review', 'keep', 'drop']);
+    expect((await m.repo.keywords(m.run)).map((k) => k.suggestion)).toEqual([
+      'keep',
+      'keep',
+      'drop',
+    ]);
+  });
+
+  it('sends words in alphabetical batches so variants sit together', async () => {
+    const call = answerAll();
+    const m = await make(call, ['màng pe xanh', 'băng keo', 'màng pe đen']);
+    await m.service.filter(m.run);
+    const sent = call.mock.calls[0][0].vars.tu_khoa
+      .split('\n')
+      .map((l) => l.split(': ')[1]);
+    expect(sent).toEqual(['băng keo', 'màng pe đen', 'màng pe xanh']);
+  });
+
+  it('leaves words the AI invented and nobody typed to the user', async () => {
+    const m = await make(answerAll(), ['a', 'b']);
+    const [a, b] = await m.repo.keywords(m.run);
+    await m.repo.updateKeyword(a.id, { source: 'ai' });
+    await m.repo.updateKeyword(b.id, { source: 'ai', seenIn: ['google'] });
+    await m.service.filter(m.run);
+    expect(await states(m)).toEqual(['review', 'keep']);
+    expect((await m.repo.keyword(a.id))!.suggestion).toBe('keep');
+  });
+
+  const spelling = (fixes: Record<string, string>) =>
+    jest.fn((o: Opts) =>
+      Promise.resolve({
+        verdicts: o.vars.tu_khoa.split('\n').map((line) => {
+          const [id, text] = line.split(': ');
+          return verdict(Number(id), { spelling: fixes[text] ?? '' });
+        }),
+      }),
+    );
+  const rows = async (m: Awaited<ReturnType<typeof make>>) =>
+    (await m.repo.keywords(m.run)).map((k) => [
+      k.text,
+      k.status.ai,
+      k.dropReason,
+    ]);
+
+  it('rewrites a misspelt word, or drops it when the right form is already there', async () => {
+    const m = await make(
+      spelling({
+        'màng pe da nang': 'màng pe đà nẵng',
+        'màng pe đổ be tông': 'màng pe đổ bê tông',
+      }),
+      ['màng pe da nang', 'màng pe đổ be tông', 'màng pe đổ bê tông'],
+    );
+    await m.service.filter(m.run);
+    expect(await rows(m)).toEqual([
+      ['màng pe đà nẵng', 'keep', null],
+      ['màng pe đổ be tông', 'drop', 'sai_chinh_ta'],
+      ['màng pe đổ bê tông', 'keep', null],
+    ]);
+    const [renamed, wrong] = await m.repo.keywords(m.run);
+    expect(renamed.reason).toContain('màng pe da nang');
+    expect(wrong.reason).toContain('màng pe đổ bê tông');
+  });
+
+  it('ignores a correction that changes a number or rewrites the word', async () => {
+    const m = await make(
+      spelling({
+        'thùng 3 lớp': 'thùng 5 lớp',
+        'băng keo trong': 'màng bọc thực phẩm',
+      }),
+      ['thùng 3 lớp', 'băng keo trong'],
+    );
+    await m.service.filter(m.run);
+    expect((await rows(m)).map((r) => r[0])).toEqual([
+      'thùng 3 lớp',
+      'băng keo trong',
+    ]);
+  });
+
+  it('tells the AI which catalog products the seed names', async () => {
+    const call = answerAll();
+    const m = await make(call, ['hạt giống rẻ']);
+    await m.service.filter(m.run);
+    expect(call.mock.calls[0][0].vars.san_pham_khop).toBeDefined();
   });
 
   it('never drops a seed on its own', async () => {
@@ -235,5 +320,95 @@ describe('FilterService', () => {
     await m.service.filter(m.run);
     expect(ai).toHaveBeenCalledTimes(1);
     expect((await m.repo.keywords(m.run))[0].status.ai).toBe('keep');
+  });
+});
+
+describe('matchingProducts', () => {
+  const product = (name: string) => ({
+    id: 1,
+    name,
+    url: 'u',
+    groupIds: [1],
+    attributes: [],
+    description: '',
+  });
+  it('lists the products whose name holds every product word of a seed', () => {
+    const names = matchingProducts(
+      [
+        product('Băng dính in logo'),
+        product('Dụng Cụ Cắt Băng Dính'),
+        product('Băng dính in logo'),
+        product('Hộp carton'),
+        product('Băng keo'),
+      ],
+      ['giá băng dính'],
+    );
+    expect(names).toEqual(['Băng dính in logo', 'Dụng Cụ Cắt Băng Dính']);
+  });
+});
+
+describe('seedFacts', () => {
+  const product = (name: string) => ({
+    id: 1,
+    name,
+    url: 'u',
+    groupIds: [1],
+    attributes: [],
+    description: '',
+  });
+  it('puts products named by a seed first, accents and buying words ignored', () => {
+    const facts = seedFacts(
+      [
+        product('Hộp carton nắp đối'),
+        product('Màng PE khổ 50cm'),
+        product('Băng keo trong'),
+        product('Màng PE đen'),
+      ],
+      ['giá mang pe'],
+    );
+    expect(facts.slice(0, 2)).toEqual(['Màng PE khổ 50cm', 'Màng PE đen']);
+    expect(facts).toHaveLength(4);
+  });
+  it('matches whole words only', () => {
+    expect(
+      seedFacts([product('Hộp in opera'), product('Màng PE')], ['pe'])[0],
+    ).toBe('Màng PE');
+  });
+});
+
+describe('runScope', () => {
+  const product = (name: string, group: number) => ({
+    id: group,
+    name,
+    url: 'u',
+    groupIds: [group],
+    attributes: [],
+    description: '',
+  });
+  const everything = [product('Hộp carton', 16), product('Màng PE', 38)];
+  const catalog = {
+    groups: () => [
+      { id: 16, parentId: 0, name: 'Tất cả sản phẩm', count: 1 },
+      { id: 38, parentId: 394, name: 'Màng Pe', count: 1 },
+    ],
+    products: (id?: number) =>
+      id === undefined
+        ? everything
+        : everything.filter((p) => p.groupIds.includes(id)),
+    company: fakeCatalog().company,
+  };
+
+  it('reads the site category "Tất cả sản phẩm" as the whole catalog', () => {
+    const scope = runScope(catalog, 16);
+    expect(scope.whole).toBe(true);
+    expect(scope.products).toHaveLength(2);
+    expect(scope.groups.map((g) => g.id)).toEqual([16, 38]);
+  });
+
+  it('keeps to a group the user picked', () => {
+    const scope = runScope(catalog, 38);
+    expect(scope.whole).toBe(false);
+    expect(scope.products.map((p) => p.name)).toEqual(['Màng PE']);
+    expect(scope.groups.map((g) => g.id)).toEqual([38]);
   });
 });

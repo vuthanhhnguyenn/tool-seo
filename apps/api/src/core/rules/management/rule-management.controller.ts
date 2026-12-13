@@ -15,16 +15,22 @@ import {
   RollbackRuleAuditSchema,
   RuleAuditTargetSchema,
   RuleModuleSchema,
+  RulePlaygroundChatRequestSchema,
+  RuleStressTestRequestSchema,
   UpdatePhraseGroupSchema,
   UpdateRuleOverrideSchema,
 } from '@seo/shared';
 import { CurrentUser } from '../../auth/current-user.decorator';
 import { parse } from '../../common/parse';
 import { RuleManagementService } from './rule-management.service';
+import { RulePlaygroundService } from './rule-playground.service';
 
 @Controller('rules/manage')
 export class RuleManagementController {
-  constructor(private readonly service: RuleManagementService) {}
+  constructor(
+    private readonly service: RuleManagementService,
+    private readonly playground: RulePlaygroundService,
+  ) {}
 
   @Get('rules')
   listRules(
@@ -138,5 +144,17 @@ export class RuleManagementController {
   ) {
     const { reason } = parse(RollbackRuleAuditSchema, body);
     return this.service.rollbackAudit(id, reason, actor);
+  }
+
+  @Post('playground/chat')
+  playgroundChat(@Body() body: unknown) {
+    return this.playground.chat(parse(RulePlaygroundChatRequestSchema, body));
+  }
+
+  @Post('playground/stress-test')
+  playgroundStressTest(@Body() body: unknown) {
+    return this.playground.stressTest(
+      parse(RuleStressTestRequestSchema, body),
+    );
   }
 }

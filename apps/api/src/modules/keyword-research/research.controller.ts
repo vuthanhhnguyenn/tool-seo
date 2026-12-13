@@ -10,10 +10,12 @@ import {
 } from '@nestjs/common';
 import {
   ClusterEditSchema,
+  MapRequestSchema,
+  PatchClusterTargetSchema,
   CreateRunSchema,
   KeywordEditSchema,
+  KeywordEditsSchema,
   RerunSchema,
-  SearchRequestSchema,
   VolumeUploadSchema,
 } from '@seo/shared';
 import type { Queue } from 'bullmq';
@@ -22,18 +24,16 @@ import { CurrentUser } from '../../core/auth/current-user.decorator';
 import { parse } from '../../core/common/parse';
 import { DEFAULT_JOB_OPTIONS, RESEARCH_QUEUE } from '../../core/jobs/queues';
 import type { ResearchJob } from './research.processor';
+import { MapService } from './map.service';
 import { ResearchRepo } from './research.repo';
 import { ResearchService } from './research.service';
-import { SerpStepService } from './serp-step.service';
-import { VolumeService } from './volume.service';
 
 @Controller('research')
 export class ResearchController {
   constructor(
     private readonly repo: ResearchRepo,
     private readonly research: ResearchService,
-    private readonly searcher: SerpStepService,
-    private readonly volumes: VolumeService,
+    private readonly mapper: MapService,
     @InjectQueue(RESEARCH_QUEUE) private readonly queue: Queue<ResearchJob>,
   ) {}
 
@@ -49,6 +49,18 @@ export class ResearchController {
   @Post('runs')
   async create(@Body() body: unknown, @CurrentUser() user: string) {
     const r = parse(CreateRunSchema, body);
+    if (!r.force) {
+      const since = new Date(
+        Date.now() - 30 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const similar = await this.repo.findSimilarRun(r.seeds, r.groupId, since);
+      if (similar) {
+        return {
+          similarRunId: similar.id,
+          similarCreatedAt: similar.createdAt,
+        };
+      }
+    }
     const runId = await this.repo.createRun(
       r.seeds,
       r.groupId,
@@ -69,33 +81,10 @@ export class ResearchController {
     return this.research.detail(id);
   }
 
-  @Get('runs/:id/quote')
-  quote(@Param('id', ParseIntPipe) id: number) {
-    return this.searcher.quote(id);
-  }
-
   @Post('runs/:id/volume')
   volume(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
     const { file } = parse(VolumeUploadSchema, body);
     return this.research.addVolume(id, Buffer.from(file, 'base64'));
-  }
-
-  /** Paid: the web asks the user before calling this. */
-  @Post('runs/:id/volume/fetch')
-  fetchVolume(@Param('id', ParseIntPipe) id: number) {
-    return this.volumes.fetch(id);
-  }
-
-  @Post('runs/:id/search')
-  async search(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
-    const { lookups } = parse(SearchRequestSchema, body);
-    await this.searcher.approve(id, lookups);
-    try {
-      return await this.enqueue({ runId: id, step: 'search', lookups });
-    } catch (error) {
-      await this.repo.setStatus(id, 'awaiting_budget');
-      throw error;
-    }
   }
 
   @Post('runs/:id/rerun')
@@ -109,9 +98,38 @@ export class ResearchController {
     return this.enqueue({ runId: id, step });
   }
 
+  /** Places the words that have no cluster; existing clusters are left as they are. */
+  @Post('runs/:id/assign')
+  async assign(@Param('id', ParseIntPipe) id: number) {
+    await this.research.prepareAssign(id);
+    return this.enqueue({ runId: id, step: 'assign' });
+  }
+
+  /** One AI pass that gives every cluster a target page; hand edits are kept unless overwrite is asked. */
+  @Post('runs/:id/map')
+  map(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.mapper.run(id, parse(MapRequestSchema, body ?? {}).overwriteEdited);
+  }
+
+  @Patch('clusters/:id/target')
+  async editTarget(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+    @CurrentUser() user: string,
+  ) {
+    await this.mapper.edit(id, parse(PatchClusterTargetSchema, body).target, user);
+    return { ok: true };
+  }
+
   @Get('clusters/:id/handoff')
   handoff(@Param('id', ParseIntPipe) id: number) {
     return this.research.handoff(id);
+  }
+
+  @Patch('keywords')
+  async editKeywords(@Body() body: unknown, @CurrentUser() user: string) {
+    const { edits } = parse(KeywordEditsSchema, body);
+    return { edited: await this.research.editKeywords(edits, user) };
   }
 
   @Patch('keywords/:id')
@@ -137,12 +155,5 @@ export class ResearchController {
   async locations(@Param('id', ParseIntPipe) id: number) {
     await this.research.prepareLocations(id);
     return this.enqueue({ runId: id, step: 'locations' });
-  }
-
-  /** Another search round for keywords still waiting. */
-  @Post('runs/:id/reopen')
-  async reopen(@Param('id', ParseIntPipe) id: number) {
-    await this.searcher.reopen(id);
-    return (await this.research.detail(id)).run;
   }
 }

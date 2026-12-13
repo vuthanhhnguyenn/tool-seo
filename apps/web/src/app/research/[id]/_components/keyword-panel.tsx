@@ -76,7 +76,6 @@ export function KeywordPanel({ keyword: k, groups, competitors, places, send, cl
         <section className="flex flex-col gap-1">
           <h3 className="font-semibold">Nghiên cứu đối thủ</h3>
           <CompetitorButton start={() => startFromKeyword(k.text)} existing={keywordRunId(competitors, k.text)} />
-          {k.serpState !== "done" && <p className="text-muted">Từ chưa tra Google: có thể tốn điểm tra SERP.</p>}
         </section>
       )}
       <section className="flex flex-col gap-1">

@@ -125,4 +125,80 @@ describe('SerpDiscoveryService', () => {
     expect(result.cached).toBe(false);
     expect(result.results).toHaveLength(1);
   });
+
+  it('supplements SERP with a commercial query when primary results only contain marketplaces', async () => {
+    const repo = new CompetitorRepo(mongo.db, mongo.client);
+    const run = await repo.createRun({
+      clusterId: 0,
+      clusterName: 'Túi chống sốc',
+      intent: null,
+      focusKeyword: 'Túi chống sốc',
+      secondaryKeywords: [],
+      status: 'queued',
+      selectedUrls: [],
+      startedBy: 'dev',
+    });
+    const serp = {
+      get: jest.fn().mockImplementation(async (query: string) => {
+        if (query === 'Túi chống sốc') {
+          return {
+            cached: false,
+            fetchedAt: '2026-12-10T00:00:00.000Z',
+            results: [
+              {
+                url: 'https://shopee.vn/tui-chong-soc-laptop',
+                title: 'Shopee',
+                snippet: '',
+                position: 1,
+              },
+              {
+                url: 'https://www.dienmayxanh.com/tui-chong-soc',
+                title: 'Điện Máy Xanh',
+                snippet: '',
+                position: 2,
+              },
+            ],
+          };
+        }
+        return {
+          cached: false,
+          fetchedAt: '2026-12-10T00:00:00.000Z',
+          results: [
+            {
+              url: 'https://shopee.vn/ignored-extra',
+              title: 'Shopee Extra',
+              snippet: '',
+              position: 1,
+            },
+            {
+              url: 'https://vietbox.vn/tui-xop-hoi-chong-soc',
+              title: 'Túi xốp hơi chống sốc giá sỉ',
+              snippet: 'Xưởng sản xuất túi chống sốc',
+              position: 2,
+            },
+            {
+              url: 'https://baobigiare.vn/tui-chong-soc-dong-hang',
+              title: 'Túi chống sốc đóng hàng',
+              snippet: 'Báo giá sỉ',
+              position: 3,
+            },
+          ],
+        };
+      }),
+    } as unknown as SerpService;
+
+    const discovery = await new SerpDiscoveryService(repo, serp).discover(
+      run.id,
+    );
+
+    expect(serp.get).toHaveBeenCalledWith('Túi chống sốc giá sỉ', {
+      minResults: 5,
+    });
+    expect(discovery.results.map((r) => r.domain)).toEqual([
+      'shopee.vn',
+      'dienmayxanh.com',
+      'vietbox.vn',
+      'baobigiare.vn',
+    ]);
+  });
 });

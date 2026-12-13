@@ -92,10 +92,18 @@ export class PageClassifierService {
         contentExcerpt: page.contentExcerpt ?? null,
         schemaTypes: page.schemaTypes ?? [],
         wordCount: page.wordCount,
-        seedKeyword: run.focusKeyword,
+        seedKeyword:
+          run.researchMode === 'domain'
+            ? (run.secondaryKeywords[0] ?? '')
+            : run.focusKeyword,
       });
       results.set(page.id, classified);
-      if (classified.ambiguous && !page.crawlError) {
+      if (
+        classified.ambiguous &&
+        !page.crawlError &&
+        Boolean(page.fetchedAt || page.title || page.snippet) &&
+        ambiguousPages.length < 25
+      ) {
         ambiguousPages.push({
           pageId: page.id,
           url: page.url,
@@ -116,7 +124,10 @@ export class PageClassifierService {
           tier: 'lite',
           promptFile: PROMPT_FILE,
           vars: {
-            seed: run.focusKeyword,
+            seed:
+              run.researchMode === 'domain'
+                ? (run.secondaryKeywords[0] ?? '')
+                : run.focusKeyword,
             pages: JSON.stringify(ambiguousPages),
           },
           schema: AiClassifySchema,

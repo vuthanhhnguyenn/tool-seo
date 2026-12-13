@@ -10,20 +10,20 @@ Khai báo trong `apps/web/src/app/globals.css` (`:root` và `@theme inline`).
 
 | Tên | Mã | Dùng cho |
 |---|---|---|
-| `page` | `#f3f4f7` | Nền trang |
+| `page` | `#eef3ff` | Nền trang |
 | `surface` | `#ffffff` | Nền thẻ, nền thanh công cụ |
-| `raised` | `#f7f8fa` | Nền phụ: hàng hover, đầu nhóm, nút thường |
-| `line` | `#e5e7eb` | Đường viền, đường kẻ bảng |
-| `text` | `#333333` | Chữ chính |
-| `muted` | `#6b7280` | Chữ phụ, nhãn cột |
-| `accent` | `#06539f` | Mục đang chọn, nút chính, viền khi focus |
+| `raised` | `#f4f7ff` | Nền phụ: hàng hover, đầu nhóm, nút thường |
+| `line` | `#dbe4fa` | Đường viền, đường kẻ bảng |
+| `text` | `#0f1b3d` | Chữ chính |
+| `muted` | `#53648c` | Chữ phụ, nhãn cột |
+| `accent` | `#1f6bff` | Mục đang chọn, nút chính, viền khi focus |
 | `on-accent` | `#ffffff` | Chữ trên nền `accent` |
-| `navy` | `#17335f` | Nền đậm, trạng thái hover của nút chính |
-| `yellow` | `#ffc107` | Viền khối gợi ý (`.hint`) |
-| `orange` | `#a16207` | Nhãn cảnh báo |
-| `blue` | `#1d6fd1` | Nhãn thông tin |
-| `pink` | `#f2c8ed` | Phân biệt nhóm dữ liệu |
-| `danger` | `#d61f42` | Lỗi, thao tác phá huỷ |
+| `navy` | `#0b1f4d` | Nền đậm, trạng thái hover của nút chính |
+| `yellow` | `#ffc83d` | Viền khối gợi ý (`.hint`) |
+| `orange` | `#b45309` | Nhãn cảnh báo |
+| `blue` | `#1f6bff` | Nhãn thông tin |
+| `pink` | `#ff8ad8` | Phân biệt nhóm dữ liệu |
+| `danger` | `#e11d48` | Lỗi, thao tác phá huỷ |
 | `hint-bg` | `#fff8e1` | Nền khối gợi ý (`.hint`) |
 
 `--danger` đậm hơn đỏ brand `#ED2C4F` của hupuna.com để chữ trắng trên nền đỏ đạt WCAG AA.
@@ -32,7 +32,7 @@ Dùng bằng class Tailwind (`bg-surface`, `text-muted`, `border-line`...) hoặ
 
 ## Font
 
-**Be Vietnam Pro** (Google Fonts, nạp trong `apps/web/src/app/layout.tsx`), thay cho Poppins-SVN mà hupuna.com dùng. Be Vietnam Pro là font gần nhất có đủ dấu tiếng Việt.
+**Lexend** cho tiêu đề và **Plus Jakarta Sans** cho nội dung (Google Fonts, nạp trong `apps/web/src/app/layout.tsx`).
 
 ## Thành phần dùng chung
 

@@ -31,7 +31,7 @@ export function ClusterPanel({ cluster: c, send, close }: { cluster: ClusterDto;
           setName(null);
         }}
       >
-        <label htmlFor="cluster-name">Tên cụm</label>
+        <label htmlFor="cluster-name">Chủ đề cụm</label>
         <textarea id="cluster-name" className={field} rows={2} value={name ?? effective(c.name)} onChange={(e) => setName(e.target.value)} />
         {name !== null && name.trim() && name !== effective(c.name) && (
           <button type="submit" className={`${primary} self-start`}>

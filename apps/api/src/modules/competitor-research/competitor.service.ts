@@ -9,6 +9,7 @@ import {
   CandidateListSchema,
   CompetitorComparisonSchema,
   CompetitorDomainKeywordSchema,
+  CompetitorDomainSchema,
   CompetitorInsightDtoSchema,
   CompetitorOutlineHandoffSchema,
   CompetitorPageSchema,
@@ -42,6 +43,8 @@ import { HandoffClient } from './handoff.client';
 import { SerpDiscoveryService } from './serp-discovery.service';
 import { normalizeUrl } from '../../core/search/url';
 import { normalizeCompetitorDomain } from './domain-keywords.service';
+import { normalizeLsiKey } from './lsi-extractor';
+import { resolveRunTopicKeyword } from './run-topic';
 
 function applyEdit<T>(
   field: Editable<T>,
@@ -119,13 +122,25 @@ export class CompetitorService {
         ? normalizeCompetitorDomain(input.query)
         : input.query;
 
+    const filterKeyword =
+      input.mode === 'domain' ? (input.filterKeyword?.trim() ?? '') : '';
+    const clusterName =
+      input.mode === 'domain' && filterKeyword
+        ? `${query} · ${filterKeyword}`
+        : query;
+
     const row = await this.repo.createRun({
       clusterId: null,
       researchMode: input.mode,
-      clusterName: query,
+      clusterName,
       intent: null,
       focusKeyword: query,
-      secondaryKeywords: [],
+      secondaryKeywords:
+        input.mode === 'keyword'
+          ? uniqueSecondary(input.secondaryKeywords, query)
+          : filterKeyword
+            ? [filterKeyword]
+            : [],
       status: 'awaiting_selection',
       selectedUrls,
       startedBy,
@@ -142,6 +157,7 @@ export class CompetitorService {
       );
     if (
       run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
       run.status === 'domain_loading' ||
       run.status === 'crawling' ||
       run.status === 'analyzing'
@@ -159,13 +175,14 @@ export class CompetitorService {
       );
     if (
       run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
       run.status === 'domain_loading' ||
       run.status === 'crawling' ||
       run.status === 'analyzing'
     )
       throw new ConflictException('Lượt đối thủ đang được xử lý');
 
-    await this.repo.setStatus(id, 'domain_loading');
+    await this.repo.setStatus(id, 'sitemap_loading');
     return run.status;
   }
 
@@ -409,8 +426,13 @@ export class CompetitorService {
     ).length;
     const unreviewed = candidates.filter((c) => c.consensus === null).length;
 
+    const domains = ((await this.repo.domains?.(id)) ?? []).map((d) =>
+      CompetitorDomainSchema.parse(d),
+    );
+
     return CompetitorWorkspaceSchema.parse({
       run,
+      domains,
       serpResults: await this.serp(id),
       domainKeywords: await this.domainKeywords(id),
       pages,
@@ -418,6 +440,7 @@ export class CompetitorService {
       classifications,
       latestRound,
       referenceOutline: await this.repo.referenceOutline(id),
+      semanticKeywords: (await this.repo.semanticKeywords?.(id)) ?? null,
       candidateStats: {
         total: candidates.length,
         approved,
@@ -466,14 +489,24 @@ export class CompetitorService {
         const flag = c.consensus?.needsReview ?? false;
         if (String(flag) !== query.needsReview) return false;
       }
+      if (query.domain) {
+        const target = query.domain.toLowerCase().replace(/^www\./, '');
+        const hasDomain = c.evidence.some(
+          (e) => e.domain?.toLowerCase().replace(/^www\./, '') === target,
+        );
+        if (!hasDomain) return false;
+      }
       return true;
     });
 
-    // Sort: approved/pending by consensus score desc, then evidence count desc
+    // Sort: consensus score desc, then unique competitor domains desc, then evidence count desc
     filtered.sort((a, b) => {
       const sa = a.consensus?.score ?? -1;
       const sb = b.consensus?.score ?? -1;
       if (sb !== sa) return sb - sa;
+      const da = new Set(a.evidence.map((e) => e.domain).filter(Boolean)).size;
+      const db = new Set(b.evidence.map((e) => e.domain).filter(Boolean)).size;
+      if (db !== da) return db - da;
       if (b.evidence.length !== a.evidence.length)
         return b.evidence.length - a.evidence.length;
       return a.id - b.id;
@@ -558,7 +591,11 @@ export class CompetitorService {
 
     return ApprovedKeywordHandoffSchema.parse({
       runId: run.id,
-      seedKeyword: run.focusKeyword,
+      seedKeyword:
+        resolveRunTopicKeyword(
+          run,
+          approved.map((c) => effective(c.keyword)),
+        ) || run.focusKeyword,
       researchMode: run.researchMode,
       generatedAt: new Date().toISOString(),
       keywords: approved.map((c) => ({
@@ -577,4 +614,33 @@ export class CompetitorService {
       })),
     });
   }
+
+  async deleteRun(id: number): Promise<{ deleted: true; id: number }> {
+    const run = await this.repo.run(id);
+    if (!run) throw new NotFoundException(`Không có lượt đối thủ ${id}`);
+    if (
+      run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
+      run.status === 'domain_loading' ||
+      run.status === 'crawling' ||
+      run.status === 'analyzing'
+    ) {
+      throw new ConflictException(
+        'Lượt chạy đang được xử lý, vui lòng chờ hoàn tất trước khi xóa',
+      );
+    }
+    await this.repo.deleteRun(id);
+    return { deleted: true, id };
+  }
+}
+
+/** Secondary words without the focus word and without repeats (accents and case ignored). */
+function uniqueSecondary(words: string[], focus: string): string[] {
+  const seen = new Set([normalizeLsiKey(focus)]);
+  return words.filter((w) => {
+    const key = normalizeLsiKey(w);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

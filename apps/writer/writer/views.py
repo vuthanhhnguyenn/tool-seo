@@ -26,8 +26,16 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
         "questions": a["questions"],
         "groupId": a["group_id"],
         "intent": a["intent"],
+        "intents": a["intents"],
+        "intentLayout": a["intent_layout"],
         "pageType": a["page_type"],
+        "sourceUrl": a.get("source_url"),
+        "source": a.get("source"),
+        "researchMode": a["research_mode"],
+        "research": a.get("research"),
         "notes": a["notes"],
+        "facts": a["facts"],
+        "competitorRunId": a["competitor_run_id"],
         "style": style_of(a["style"]),
         "status": a["status"],
         "outline": outline and outline["content"],
@@ -53,5 +61,6 @@ def summary(store: Store, article: dict) -> ArticleSummary:
         title = outline["content"]["outline"]["titles"][outline["content"]["chosenTitle"]]
     return ArticleSummary(
         id=article["id"], focus_keyword=article["focus_keyword"], status=article["status"],
+        page_type=article["page_type"],
         title=title, updated_at=article["updated_at"],
     )

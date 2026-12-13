@@ -1,30 +1,23 @@
 // What the keyword workspace shows: which words, in which order, and how sure each one is.
-import { effective, isEdited, type KeywordDto, type RunDetailDto } from "@seo/shared";
+import { effective, type KeywordDto } from "@seo/shared";
 
 /** A view is the whole list, one side list, the id of a cluster, or a place (`null` = not gathered yet). */
 export type View = "all" | "review" | "drop" | "notes" | number | { location: string | null };
-export type Chip = "quiet" | "guess" | "ai";
+export type Chip = "quiet" | "unsure" | "ai";
 export type Sort = { by: "text" | "volume"; down: boolean };
 
 export const CHIPS: [Chip, string, string][] = [
-  ["quiet", "Lượt 0 / chưa có số", "Từ chưa thấy lượt tìm, vẫn có thể có khách"],
-  ["guess", "AI đoán", "AI xếp vào cụm, chưa kiểm chứng trên Google"],
-  ["ai", "Từ AI đề xuất", "Không đến từ gợi ý tìm kiếm hay Google Ads"],
+  ["quiet", "Chưa có số", "Từ chưa thấy lượt tìm, vẫn có thể có khách"],
+  ["unsure", "AI chưa chắc", "AI xếp vào cụm nhưng chưa chắc, nên xem lại"],
+  ["ai", "Từ AI đề xuất", "Không đến từ gợi ý tìm kiếm"],
 ];
 
-export type Proof = "google" | "guess" | "waiting" | "failed" | "none";
-
-/** How a word's place in its cluster is known. */
-export function proof(k: KeywordDto): Proof {
-  if (k.serpState === "done") return "google";
-  if (k.serpState === "failed") return "failed";
-  if (effective(k.clusterId) !== null) return "guess";
-  return k.serpState === "pending" ? "waiting" : "none";
-}
+/** The grouping was not sure this word belongs where it is. */
+export const unsure = (k: KeywordDto) => k.doubtful && effective(k.clusterId) !== null;
 
 const matches: Record<Chip, (k: KeywordDto) => boolean> = {
   quiet: (k) => !k.volume,
-  guess: (k) => proof(k) === "guess",
+  unsure,
   ai: (k) => k.source === "ai",
 };
 
@@ -64,9 +57,33 @@ export function visible(keywords: KeywordDto[], view: View, chips: Chip[], searc
   );
 }
 
-/** Edits that grouping the words again would overwrite. */
-export function lostOnRecluster(d: Pick<RunDetailDto, "keywords" | "clusters">): number {
-  const moved = d.keywords.filter((k) => isEdited(k.clusterId)).length;
-  const changed = d.clusters.filter((c) => isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)).length;
-  return moved + changed;
+/** What the AI filter would do with a word; older runs only kept the verdict and its drop reason. */
+export function lean(k: KeywordDto): "keep" | "drop" | null {
+  if (k.suggestion) return k.suggestion;
+  if (k.confidence === null) return null;
+  return k.dropReason ? "drop" : "keep";
+}
+
+/** The edits that "follow the AI" makes: review words it has an opinion on. */
+export function followAi(keywords: KeywordDto[]): { id: number; status: "keep" | "drop" }[] {
+  return keywords.flatMap((k) => {
+    const status = lean(k);
+    return effective(k.status) === "review" && status ? [{ id: k.id, status }] : [];
+  });
+}
+
+/** Words still wanted that sit in no cluster and that the user did not take out of one. */
+export const looseWords = (keywords: KeywordDto[]) =>
+  keywords.filter((k) => effective(k.status) !== "drop" && k.clusterId.edited === null && k.clusterId.ai === null).length;
+
+/** The numbers on the stat tiles: words still wanted, words to review, clusters, words taken out. */
+export function tileCounts(keywords: KeywordDto[], clusterCount: number) {
+  const count = (view: View) => keywords.filter((k) => inView(k, view)).length;
+  return { all: count("all"), review: count("review"), clusters: clusterCount, dropped: count("drop") };
+}
+
+/** How many of the given rows each filter tab would keep, for the count shown on the tab. */
+export function chipCounts(rows: KeywordDto[]): Record<Chip, number> {
+  const count = (chip: Chip) => rows.filter(matches[chip]).length;
+  return { quiet: count("quiet"), unsure: count("unsure"), ai: count("ai") };
 }

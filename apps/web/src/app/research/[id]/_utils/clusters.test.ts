@@ -19,6 +19,7 @@ const keyword = (id: number, cluster: number, volume: number | null = null): Key
   serpState: "done",
   seenIn: [],
   doubtful: false,
+  suggestion: null,
 });
 
 const cluster = (id: number, ownPosition: number | null, head: number): ClusterDto => ({
@@ -30,29 +31,35 @@ const cluster = (id: number, ownPosition: number | null, head: number): ClusterD
   evidence: [],
   ownPosition,
   flagged: false,
+  target: null,
 });
 
 const detail = (clusters: ClusterDto[], keywords: KeywordDto[]) => ({ clusters, keywords }) as RunDetailDto;
 
 describe("clusterRows", () => {
-  it("puts positions 5 to 20 first, then unranked, then the top 4", () => {
-    const rows = clusterRows(
-      detail([cluster(1, 2, 1), cluster(2, null, 2), cluster(3, 14, 3), cluster(4, 5, 4)], [keyword(1, 1), keyword(2, 2), keyword(3, 3), keyword(4, 4)]),
-    );
-    expect(rows.map((r) => [r.cluster.id, r.tier])).toEqual([
-      [4, "chance"],
-      [3, "chance"],
-      [2, "none"],
-      [1, "top"],
-    ]);
-  });
-
-  it("ranks by search volume inside a tier and hides clusters left empty", () => {
-    const rows = clusterRows(detail([cluster(1, 6, 1), cluster(2, 18, 2), cluster(3, null, 9)], [keyword(1, 1, 10), keyword(2, 2, 500)]));
+  it("ranks by total search volume, unknown last, whatever the old position was, and hides empty clusters", () => {
+    const rows = clusterRows(detail([cluster(1, 6, 1), cluster(2, null, 2), cluster(3, 2, 3), cluster(4, null, 9)], [keyword(1, 1, 10), keyword(2, 2, 500), keyword(3, 3)]));
     expect(rows.map((r) => [r.cluster.id, r.volume])).toEqual([
       [2, 500],
       [1, 10],
+      [3, null],
     ]);
+  });
+
+  it("puts the bigger cluster first when neither has a search number", () => {
+    const rows = clusterRows(detail([cluster(1, null, 1), cluster(2, null, 2)], [keyword(1, 1), keyword(2, 2), keyword(3, 2)]));
+    expect(rows.map((r) => r.cluster.id)).toEqual([2, 1]);
+  });
+
+  it("titles a cluster with its head keyword, the AI topic kept apart", () => {
+    const [row] = clusterRows(detail([cluster(1, null, 2)], [keyword(1, 1), keyword(2, 1)]));
+    expect(row.title).toBe("từ 2");
+    expect(row.topic).toBe("cụm 1");
+  });
+
+  it("falls back to the topic when the head keyword is gone", () => {
+    const [row] = clusterRows(detail([cluster(1, null, 99)], [keyword(1, 1)]));
+    expect(row.title).toBe("cụm 1");
   });
 
   it("lists the head keyword first", () => {

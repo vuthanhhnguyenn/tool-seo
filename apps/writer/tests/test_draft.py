@@ -1,16 +1,24 @@
 import json
+import threading
+import time
 
-from fakes import HEADERS, events, outline, report
+import pytest
+from fakes import HEADERS, FakeLlm, events, outline, report, section
 
+from writer import draft_service
 from writer.draft_service import DraftService
 from writer.llm import LlmError, LlmIncomplete
-from writer.parts import DisplayFilter
 
 
-def ready(client, llm, store):
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    monkeypatch.setattr(draft_service, "RETRY_WAIT", 0)
+
+
+def ready(client, llm, store, *headings):
     body = {"focusKeyword": "thùng carton", "groupId": 36}
     a = client.post("/writing/articles", json=body, headers=HEADERS).json()
-    llm.answers = [outline("Một", "Hai")]
+    llm.answers = [outline(*(headings or ("Một", "Hai")))]
     client.post(f"/writing/articles/{a['id']}/outline/generate", headers=HEADERS)
     approved = client.post(f"/writing/articles/{a['id']}/outline/approve", headers=HEADERS).json()
     assert approved["status"] == "writing"
@@ -25,30 +33,98 @@ def generate(client, article_id):
     return events(client.post(f"/writing/articles/{article_id}/draft/generate", headers=HEADERS))
 
 
-def test_parts_stream_in_order_without_markers_and_claims_are_saved(client, llm, store, be):
+def test_parts_stream_in_order_without_markers(client, llm, store, be):
     article = ready(client, llm, store)
-    llm.streams = [list(p) for p in PARTS]
+    llm.streams = [PARTS[1], PARTS[2], PARTS[0]]  # các mục trước, mở bài ở làn cuối
     got = generate(client, article)
     order = [(n, d.get("index")) for n, d in got if n in ("section_start", "section_end")]
-    assert order == [("section_start", -1), ("section_end", -1), ("section_start", 0), ("section_end", 0), ("section_start", 1), ("section_end", 1)]
+    assert order == [("section_start", 0), ("section_end", 0), ("section_start", 1), ("section_end", 1), ("section_start", -1), ("section_end", -1)]
     deltas = "".join(d["text"] for n, d in got if n == "delta")
-    assert "⟦" not in deltas and "SP-" not in deltas
+    assert "⟦" not in deltas and "⟧" not in deltas
     assert [n for n, _ in got][-2:] == ["report", "done"]
     draft = got[-1][1]["detail"]["draft"]
     assert draft["draft"]["intro"] == "Mở bài về thùng. Hết."
     assert [s["text"] for s in draft["draft"]["sections"]] == ["Mục một dày.", "Mục hai."]
-    assert draft["draft"]["claims"] == [
-        {"sentence": "Mở bài về thùng.", "sourceId": "SP-1"}, {"sentence": "Mục một dày.", "sourceId": "SP-1"},
-    ]
+    assert draft["draft"]["claims"] == []
     assert (draft["incomplete"], got[-1][1]["detail"]["status"]) == ([], "draft")
     assert len(be.article_calls) == 1 and be.article_calls[0]["useJudge"] is False
+    assert [t for t, *_ in llm.asked] == ["section", "section", "intro"]
     cached = {json.dumps(c, ensure_ascii=False) for _, _, c in llm.asked}
     assert len(cached) == 1  # the cached block is the same for every part
 
 
+def test_check_body_has_facts_and_terms(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [list(p) for p in PARTS]
+    generate(client, article)
+    body = be.article_calls[-1]
+    assert "sources" not in body
+    assert "Hupuna" in body["facts"] and "Hộp carton" in body["catalogText"]
+    assert body["terms"] == [[], []] and body["longTail"] == []
+
+
+def test_packet_lists_other_sections_scope(client, llm, store):
+    article = ready(client, llm, store)
+    llm.streams = [list(p) for p in PARTS]
+    generate(client, article)
+    first = llm.asked[0][1]
+    assert "Viết mục: Một" in first
+    assert first.split("Các mục khác đã lo")[1].count("- Hai:") == 1 and "- Một:" not in first
+
+
+class ByHeading(FakeLlm):
+    """Trả lời theo nội dung câu hỏi, để chạy song song vẫn biết phần nào nhận chữ nào."""
+
+    def __init__(self, replies):
+        super().__init__()
+        self.replies, self.calls = replies, []
+        self.guard = threading.Lock()
+
+    def stream_text(self, task, prompt, cached, user, max_tokens):
+        key = "intro" if task == "intro" else user.split("Viết mục: ")[1].split("\n")[0]
+        with self.guard:
+            self.calls.append(key)
+            delay, chunks = self.replies[key].pop(0)
+        time.sleep(delay)
+        for chunk in chunks:
+            if isinstance(chunk, Exception):
+                raise chunk
+            yield chunk
+
+
+def run_with(client, llm, store, be, replies):
+    article = ready(client, llm, store)
+    fake = ByHeading(replies)
+    got = list(DraftService(store, be, fake, concurrency=3, refine=False).generate(article, "u"))
+    saved = store.get_version(store.get_article(article)["draft_version_id"])["content"]
+    return fake, got, saved
+
+
+def test_sections_written_in_parallel_saved_in_order(client, llm, store, be):
+    _, got, saved = run_with(client, llm, store, be, {
+        "intro": [(0.3, ["Mở."])], "Một": [(0.15, ["Một."])], "Hai": [(0, ["Hai."])],
+    })
+    ends = [json.loads(m.split("data: ")[1])["index"] for m in got if m.startswith("event: section_end")]
+    assert ends == [1, 0, -1]  # phần nhanh xong trước
+    assert saved["draft"]["intro"] == "Mở."
+    assert [s["text"] for s in saved["draft"]["sections"]] == ["Một.", "Hai."]
+
+
+def test_failed_section_retried_once_then_left_empty(client, llm, store, be):
+    fake, got, saved = run_with(client, llm, store, be, {
+        "intro": [(0, ["Mở."])],
+        "Một": [(0, [LlmError("502")]), (0, [LlmError("502")])],
+        "Hai": [(0, [LlmError("429")]), (0, ["Hai."])],
+    })
+    assert fake.calls.count("Một") == 2 and fake.calls.count("Hai") == 2
+    assert [s["text"] for s in saved["draft"]["sections"]] == ["", "Hai."]
+    assert saved["incomplete"] == [0]
+    assert any('"error"' in m for m in got if m.startswith("event: section_end"))
+
+
 def test_a_cut_part_is_marked_incomplete_and_not_rewritten(client, llm, store, be):
     article = ready(client, llm, store)
-    llm.streams = [["Mở."], ["Mục một."], ["nửa chừng", LlmIncomplete("cắt")]]
+    llm.streams = [["Mục một."], ["nửa chừng", LlmIncomplete("cắt")], ["Mở."]]
     be.article_reports = [report("B", quote="nửa chừng")]
     got = generate(client, article)
     assert ("section_end", {"index": 1, "complete": False}) in got
@@ -70,21 +146,21 @@ def test_writing_checks_with_code_only_and_rewrites_nothing(client, llm, store, 
 
 def test_service_down_stops_at_the_first_part(client, llm, store):
     article = ready(client, llm, store)
-    llm.streams = [[LlmError("không gọi được")]]
+    llm.streams = [[LlmError("không gọi được")] for _ in range(6)]
     assert generate(client, article)[-1] == ("error", {"message": "không gọi được"})
     assert store.get_article(article)["draft_version_id"] is None
 
 
 def test_leaving_midway_keeps_what_was_written(client, llm, store, be):
     article = ready(client, llm, store)
-    llm.streams = [["Mở."], ["Một."], ["Hai."]]
-    stream = DraftService(store, be, llm).generate(article, "u")
+    llm.streams = [["Một."], ["Hai."], ["Mở."]]
+    stream = DraftService(store, be, llm, concurrency=1, refine=False).generate(article, "u")
     for message in stream:
         if message.startswith("event: section_end"):
             break
     stream.close()
     saved = store.get_version(store.get_article(article)["draft_version_id"])["content"]
-    assert saved["draft"]["intro"] == "Mở." and saved["incomplete"] == [0, 1]
+    assert saved["draft"]["sections"][0]["text"] == "Một." and saved["incomplete"] == [-1, 1]
 
 
 def test_approving_needs_an_outline_without_hard_findings(client, llm, store, be):
@@ -113,30 +189,25 @@ def test_faq_answers_follow_the_outline_questions(client, llm, store):
 
 def test_one_part_can_be_written_again(client, llm, store, be):
     article = ready(client, llm, store)
-    llm.streams = [["Mở."], ["nửa", LlmIncomplete("cắt")], ["Hai ⟦SP-1⟧."]]
+    llm.streams = [["nửa", LlmIncomplete("cắt")], ["Hai ⟦SP-1⟧."], ["Mở."]]
     generate(client, article)
     llm.streams = [["Một viết lại."]]
     got = events(client.post(f"/writing/articles/{article}/draft/sections/0/regenerate", headers=HEADERS))
     detail = got[-1][1]["detail"]
     assert detail["draft"]["draft"]["sections"][0]["text"] == "Một viết lại."
     assert detail["draft"]["incomplete"] == []
-    assert [c["sentence"] for c in detail["draft"]["draft"]["claims"]] == ["Hai."]
+    assert detail["draft"]["draft"]["claims"] == []
     assert be.article_calls[-1]["useJudge"] is False
 
 
-def test_display_filter_never_leaks_a_split_marker():
-    f = DisplayFilter()
-    out = [f.feed(c) for c in ["Dày ", "⟦", "SP-", "1⟧", " lắm ⟦SP-2⟧", ".", " Cuối ⟦dở"]] + [f.flush()]
-    assert "".join(out) == "Dày lắm. Cuối"
-    assert all("⟦" not in x and "⟧" not in x for x in out)
-
-
-def test_the_part_being_written_is_named_while_it_streams(client, llm, store, be):
+def test_progress_is_reported_as_parts_finish(client, llm, store, be):
     article = ready(client, llm, store)
     llm.streams = [list(p) for p in PARTS]
     got = generate(client, article)
     messages = [d["message"] for n, d in got if n == "status"]
-    assert messages[:3] == ["AI đang viết 1/3: Mở bài", "AI đang viết 2/3: Một", "AI đang viết 3/3: Hai"]
+    assert messages == ["AI đang viết 3 phần theo cụm, cụm sau biết các mục trước đã viết gì", "Đang viết cụm 1/2", "Đã xong 1/3 phần", "Đã xong 2/3 phần", "Đang viết cụm 2/2", "Đã xong 3/3 phần", "Đang chấm rule"]
+    clusters = [(d["cluster"], d["clusters"]) for n, d in got if n == "status" and "cluster" in d]
+    assert clusters == [(1, 2), (2, 2)]
     llm.streams = [["Mục một mới."]]
     again = events(client.post(f"/writing/articles/{article}/draft/sections/0/regenerate", headers=HEADERS))
     assert ("status", {"message": "AI đang viết lại: Một"}) in again
@@ -145,9 +216,222 @@ def test_the_part_being_written_is_named_while_it_streams(client, llm, store, be
 def test_a_heading_written_inside_a_part_never_reaches_the_article(client, llm, store, be):
     article = ready(client, llm, store)
     llm.streams = [
-        ["Mở."],
         ["Đoạn dẫn.\n\n### Hai\n\nViết lấn sang mục sau."],
         ["Ý đầu.\n\n#### Ý nhỏ\n\nÝ sau."],
+        ["Mở."],
     ]
     draft = generate(client, article)[-1][1]["detail"]["draft"]["draft"]
     assert [s["text"] for s in draft["sections"]] == ["Đoạn dẫn.", "Ý đầu.\n\nÝ sau."]
+
+
+def test_section_packet_tells_the_writer_the_layout():
+    from writer.draft_service import section_packet
+
+    doc = {"outline": {"sections": [
+        {"heading": "Các loại", "level": 2, "angle": "Có mấy loại", "mustCover": [], "secondary": [], "targetWords": 200, "format": "bang"},
+        {"heading": "Mục hai", "level": 2, "angle": "x", "mustCover": [], "secondary": [], "targetWords": 100},
+    ]}}
+    assert "Dạng trình bày: bảng" in section_packet(doc, 0)
+    assert "Dạng trình bày" not in section_packet(doc, 1)
+
+
+def run_cluster(llm, store, be, article, cluster):
+    """Chạy generate với concurrency 1 cho chắc thứ tự gọi, rồi lấy bài đã lưu."""
+    got = list(DraftService(store, be, llm, concurrency=1, cluster=cluster, refine=False).generate(article, "u"))
+    saved = store.get_version(store.get_article(article)["draft_version_id"])["content"]
+    return got, saved
+
+
+def test_a_later_cluster_prompt_contains_the_text_of_earlier_sections(client, llm, store, be):
+    article = ready(client, llm, store, "Một", "Hai", "Ba", "Bốn")
+    llm.streams = [["Một."], ["Hai."], ["Ba."], ["Bốn."], ["Mở."]]
+    run_cluster(llm, store, be, article, cluster=2)
+    assert "Các mục đã viết" not in llm.asked[0][1]  # cụm đầu không có gì để đọc
+    third = llm.asked[2][1]
+    assert "Các mục đã viết" in third and "## Một\nMột." in third and "Hai." in third
+    assert "Ba." not in third  # cụm 1 chỉ thấy cụm trước
+    fourth = llm.asked[3][1]
+    assert "## Hai\nHai." in fourth
+    assert "Ba." not in fourth  # hai mục cùng cụm chưa thấy nhau
+    intro = llm.asked[4][1]
+    assert "Ba." in intro and "Bốn." in intro
+
+
+def test_the_intro_is_written_after_the_body_and_sees_it(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [["Một."], ["Hai."], ["Mở."]]
+    _, saved = run_cluster(llm, store, be, article, cluster=2)
+    intro = llm.asked[2][1]
+    assert "## Một\nMột." in intro and "## Hai\nHai." in intro
+    assert saved["draft"]["intro"] == "Mở."
+
+
+def test_cluster_one_runs_sections_one_by_one(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [["Một."], ["Hai."], ["Mở."]]
+    run_cluster(llm, store, be, article, cluster=1)
+    assert "Các mục đã viết" not in llm.asked[0][1]
+    assert "## Một\nMột." in llm.asked[1][1]
+
+
+def test_a_failed_section_does_not_block_the_next_cluster(client, llm, store, be):
+    article = ready(client, llm, store, "Một", "Hai", "Ba", "Bốn")
+    llm.streams = [[LlmError("x")], [LlmError("x")], ["Hai."], ["Ba."], ["Bốn."], ["Mở."]]
+    run_cluster(llm, store, be, article, cluster=2)
+    saved = store.get_version(store.get_article(article)["draft_version_id"])["content"]
+    texts = [s["text"] for s in saved["draft"]["sections"]]
+    assert texts[0] == "" and texts[1:] == ["Hai.", "Ba.", "Bốn."]
+    # cụm sau vẫn biết mục còn lại của cụm trước đã viết gì
+    assert "Hai." in llm.asked[3][1] and "Một." not in llm.asked[3][1]
+
+
+def test_section_packet_lists_written_sections_before_the_others():
+    from writer.parts import INTRO
+    from writer.draft_service import section_packet
+
+    doc = {"outline": {"sections": [section("Các loại"), section("Mục hai")]}}
+    assert "Các mục đã viết" not in section_packet(doc, 1)
+    packet = section_packet(doc, 1, written=(("Các loại", "Có ba loại."),))
+    assert "Các mục đã viết (đọc để không nhắc lại, dùng đúng tên gọi đã dùng):" in packet
+    assert "## Các loại\nCó ba loại." in packet
+    assert packet.index("Các mục đã viết") < packet.index("Các mục khác đã lo")
+    assert "## Các loại\nCó ba loại." in section_packet(doc, INTRO, written=(("Các loại", "Có ba loại."),))
+
+
+def test_regenerate_sees_the_other_sections_text(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [["Một."], ["Hai."], ["Mở."]]
+    generate(client, article)
+    llm.streams = [["Một viết lại."]]
+    events(client.post(f"/writing/articles/{article}/draft/sections/0/regenerate", headers=HEADERS))
+    user = llm.asked[-1][1]
+    assert "## Hai\nHai." in user and "## Mở bài\nMở." in user
+    assert "Một." not in user  # mục đang viết lại không thấy chính nó
+
+
+def test_section_packet_marks_the_differentiating_section():
+    from writer.draft_service import section_packet
+
+    doc = {"outline": {"sections": [
+        {"heading": "Cách tính", "level": 2, "angle": "x", "mustCover": [], "secondary": [], "targetWords": 150, "differentiator": True},
+        {"heading": "Mục hai", "level": 2, "angle": "y", "mustCover": [], "secondary": [], "targetWords": 100},
+    ]}}
+    assert "Mục khác biệt" in section_packet(doc, 0)
+    assert "Mục khác biệt" not in section_packet(doc, 1)
+
+
+REPEATED = "Hộp dày 3 lớp. Hộp dày 3 lớp."
+
+
+def parse_sse(text):
+    out = []
+    for block in text.split("\n\n"):
+        if block.strip():
+            name, data = block.split("\n", 1)
+            out.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return out
+
+
+def run_refine(llm, store, be, article, refine=True):
+    raw = list(DraftService(store, be, llm, concurrency=1, cluster=2, refine=refine).generate(article, "u"))
+    got = parse_sse("".join(raw))
+    drafts = [v for v in store.list_versions(article) if v["kind"] == "draft"]
+    return got, drafts
+
+
+def edit(**extra):
+    return {"sectionIndex": 0, "quote": REPEATED, "replacement": "Hộp dày 3 lớp.", "reason": "lặp ý", "kind": "lap_y"} | extra
+
+
+def test_refine_applies_edits_and_saves_a_second_version(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit()]}]
+    got, drafts = run_refine(llm, store, be, article)
+    assert len(drafts) == 2
+    current = store.get_version(store.get_article(article)["draft_version_id"])["content"]
+    assert current["draft"]["sections"][0]["text"] == "Hộp dày 3 lớp."
+    assert drafts[0]["note"] == "AI biên tập: 1 chỗ"
+    refined = [d for n, d in got if n == "refined"]
+    assert refined and refined[0]["applied"] == 1 and refined[0]["edits"][0]["kind"] == "lap_y"
+    assert got[-1][0] == "done"
+
+
+def test_the_original_version_stays_restorable(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit()]}]
+    _, drafts = run_refine(llm, store, be, article)
+    original = min(drafts, key=lambda d: d["id"])
+    assert store.get_version(original["id"])["content"]["draft"]["sections"][0]["text"] == REPEATED
+
+
+def test_a_refine_failure_keeps_the_original_and_still_finishes(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [LlmError("hỏng")]
+    got, drafts = run_refine(llm, store, be, article)
+    assert len(drafts) == 1
+    assert not any(n == "refined" for n, _ in got) and got[-1][0] == "done"
+
+
+def test_unsafe_edits_are_not_applied(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit(replacement="Hộp dày 7 lớp.")]}]  # 7 không có trong bài
+    got, drafts = run_refine(llm, store, be, article)
+    assert len(drafts) == 1 and not any(n == "refined" for n, _ in got)
+
+
+def test_refine_off_makes_no_call(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    run_refine(llm, store, be, article, refine=False)
+    assert not any(task == "refine" for task, *_ in llm.asked)
+
+
+def test_the_refine_prompt_lists_planned_and_actual_words(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": []}]
+    run_refine(llm, store, be, article)
+    asked = [a for a in llm.asked if a[0] == "refine"]
+    assert asked and "[mục 0] Một (dự kiến 600 từ, đang 8 từ)" in asked[0][1]
+    assert "[mục -1] Mở bài" in asked[0][1]
+
+
+def _two_intent_doc(intents=("commercial", "transactional")):
+    return {
+        "brief": {"intent": intents[0], "intents": list(intents)},
+        "outline": {"sections": [
+            {"heading": "So sánh 3 lớp và 5 lớp", "level": 2, "angle": "x", "mustCover": [], "secondary": [], "targetWords": 200,
+             "intent": "commercial"},
+            {"heading": "Đặt mua thùng", "level": 2, "angle": "y", "mustCover": [], "secondary": [], "targetWords": 200,
+             "intent": "transactional"},
+            {"heading": "Mục cũ", "level": 2, "angle": "z", "mustCover": [], "secondary": [], "targetWords": 100},
+        ]},
+    }
+
+
+def test_section_packet_tells_each_section_its_own_intent():
+    from writer.draft_service import section_packet
+    doc = _two_intent_doc()
+    assert "Ý định của mục này: transactional" in section_packet(doc, 1)
+    assert "Ý định của mục này: commercial" in section_packet(doc, 0)
+    assert "Ý định của mục này" not in section_packet(doc, 2)  # mục cũ chưa gán intent
+    assert "- Đặt mua thùng [transactional]: y" in section_packet(doc, 0)
+
+
+def test_the_intro_of_a_several_intent_article_gets_the_main_intent():
+    from writer.draft_service import section_packet
+    from writer.parts import INTRO
+    assert "Ý định chính của bài: commercial" in section_packet(_two_intent_doc(), INTRO)
+
+
+def test_a_one_intent_article_packet_has_no_intent_lines():
+    from writer.draft_service import section_packet
+    from writer.parts import INTRO
+    doc = _two_intent_doc(intents=("commercial",))
+    for index in (0, 1, INTRO):
+        packet = section_packet(doc, index)
+        assert "Ý định" not in packet and "[transactional]" not in packet

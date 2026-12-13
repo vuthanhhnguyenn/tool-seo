@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -14,6 +15,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { randomUUID } from 'node:crypto';
 import {
+  AddCompetitorDomainSchema,
   AddManualCandidatesResultSchema,
   AddManualCandidatesSchema,
   AiEditReferenceOutlineSchema,
@@ -33,6 +35,7 @@ import {
   SerpDiscoveryItemSchema,
   StartReviewSchema,
   UpdateReferenceOutlineOptionSchema,
+  UpdateSemanticKeywordsSchema,
   type CreateJobResponse,
 } from '@seo/shared';
 import { CurrentUser } from '../../core/auth/current-user.decorator';
@@ -47,6 +50,7 @@ import { DomainKeywordsService } from './domain-keywords.service';
 import { InsightService } from './insight.service';
 import { MultiAiReviewService } from './multi-ai-review.service';
 import { ReferenceOutlineService } from './reference-outline.service';
+import { SemanticKeywordsService } from './semantic-keywords.service';
 
 @Controller('competitors')
 export class CompetitorController {
@@ -60,6 +64,7 @@ export class CompetitorController {
     private readonly multiAiReview: MultiAiReviewService,
     private readonly repo: CompetitorRepo,
     private readonly referenceOutline: ReferenceOutlineService,
+    private readonly semanticKeywords: SemanticKeywordsService,
   ) {}
 
   @Post('runs')
@@ -117,10 +122,6 @@ export class CompetitorController {
 
   @Post('runs/:id/domain-keywords')
   async discoverDomainKeywords(@Param('id', ParseIntPipe) id: number) {
-    if (!this.domainKeywords.isConfigured())
-      throw new BadRequestException(
-        'Cần cấu hình DATAFORSEO_LOGIN và DATAFORSEO_PASSWORD trong apps/api/.env',
-      );
     const previousStatus = await this.service.beginDomainKeywords(id);
     const jobId = randomUUID();
     try {
@@ -137,6 +138,35 @@ export class CompetitorController {
       await this.service.restoreStatus(id, previousStatus);
       throw error;
     }
+    return { jobId } satisfies CreateJobResponse;
+  }
+
+  @Post('runs/:id/domains')
+  async addCompetitorDomain(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    const run = await this.service.detail(id);
+    if (
+      run.status === 'serp_loading' ||
+      run.status === 'sitemap_loading' ||
+      run.status === 'domain_loading' ||
+      run.status === 'crawling' ||
+      run.status === 'analyzing'
+    ) {
+      throw new ConflictException('Lượt đối thủ đang được xử lý');
+    }
+    const { domain } = parse(AddCompetitorDomainSchema, body);
+    const jobId = randomUUID();
+    await this.queue.add(
+      COMPETITOR_QUEUE,
+      { runId: id, step: 'add_domain', domain },
+      {
+        jobId,
+        ...DEFAULT_JOB_OPTIONS,
+        attempts: 1,
+      },
+    );
     return { jobId } satisfies CreateJobResponse;
   }
 
@@ -166,6 +196,11 @@ export class CompetitorController {
   @Get('runs/:id')
   detail(@Param('id', ParseIntPipe) id: number) {
     return this.service.detail(id);
+  }
+
+  @Delete('runs/:id')
+  deleteRun(@Param('id', ParseIntPipe) id: number) {
+    return this.service.deleteRun(id);
   }
 
   @Get('runs/:id/report')
@@ -268,6 +303,11 @@ export class CompetitorController {
     void _user;
     const extracted = await this.candidateService.extractForRun(id);
     return { runId: id, extracted };
+  }
+
+  @Post('runs/:id/candidates/enrich-volume')
+  enrichCandidateVolumes(@Param('id', ParseIntPipe) id: number) {
+    return this.candidateService.enrichFreeVolumes(id);
   }
 
   @Post('runs/:id/candidates/manual')
@@ -425,6 +465,27 @@ export class CompetitorController {
     return this.referenceOutline.aiEditItem(
       id,
       parse(AiEditReferenceOutlineSchema, body),
+    );
+  }
+
+  @Get('runs/:id/semantic-keywords')
+  getSemanticKeywords(@Param('id', ParseIntPipe) id: number) {
+    return this.semanticKeywords.getOrExtractLsi(id);
+  }
+
+  @Post('runs/:id/semantic-keywords/generate')
+  generateSemanticKeywords(@Param('id', ParseIntPipe) id: number) {
+    return this.semanticKeywords.generateSemantic(id);
+  }
+
+  @Patch('runs/:id/semantic-keywords')
+  updateSemanticKeywords(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.semanticKeywords.update(
+      id,
+      parse(UpdateSemanticKeywordsSchema, body),
     );
   }
 }

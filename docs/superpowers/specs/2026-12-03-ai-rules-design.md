@@ -193,7 +193,7 @@ AI chỉ được thấy đúng đầu vào ghi ở đây.
 |---|---|---|---|
 | KW-01 | Chỉ sinh từ thuộc tính có thật trong catalog và từ khu vực giao hàng trong thông tin công ty | P, C | B |
 | KW-02 | Mỗi từ ghi nguồn sinh: `autocomplete`, `paa`, `related`, `ai`. Từ có nguồn `ai` phải qua kiểm tra SERP ở bước 4 | C | B |
-| KW-03 | Tối đa 50 biến thể AI cho mỗi seed. Không sinh từ chứa tên đối thủ | C | B |
+| KW-03 | Tối đa 30 biến thể AI cho mỗi seed, mỗi kiểu mở bằng "giá", "nơi mua", "cách chọn", "so sánh" tối đa 2 từ (KW-08). Không sinh từ chứa tên đối thủ | C | B |
 | KW-04 | Không sinh từ chứa giá cụ thể, khuyến mãi, thương hiệu không bán, địa danh ngoài khu vực giao hàng | C | B |
 | KW-05 | Không có hai biến thể trùng nhau sau khi bỏ dấu và chuẩn hóa khoảng trắng | C | B |
 

@@ -18,6 +18,7 @@ const word = (id: number, location: string | null, extra: Partial<KeywordDto> = 
   serpState: "none",
   seenIn: [],
   doubtful: false,
+  suggestion: null,
   ...extra,
 });
 

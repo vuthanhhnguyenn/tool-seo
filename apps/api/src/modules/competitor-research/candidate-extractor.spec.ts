@@ -110,5 +110,201 @@ describe('candidate-extractor', () => {
         }),
       ]),
     );
+
+    // Trailing competitor brand in title ("Rival Packaging") is excluded
+    expect(byKey.has('rival packaging')).toBe(false);
+  });
+
+  it('filters third-party company/brand names while keeping valid local and generic SEO keywords', () => {
+    const result = extractKeywordCandidates({
+      seedKeyword: 'hộp carton',
+      competitorBrands: ['Gumato'],
+      pages: [
+        {
+          id: 10,
+          url: 'https://thunggiaythanhtam.com/hop-carton',
+          domain: 'thunggiaythanhtam.com',
+          title: 'Hộp carton giá rẻ | Bao bì Thành Tâm',
+          snippet: null,
+          h1: 'Hộp carton đóng hàng',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            {
+              tag: 'h2',
+              text: 'Công ty TNHH công nghệ bao bì giấy Tiến Phát',
+            },
+            { tag: 'h2', text: 'Mua hộp carton Thành Tâm' },
+            { tag: 'h2', text: 'Hộp carton LefoBox giá sỉ' },
+            { tag: 'h2', text: 'Hộp carton Gumato' },
+            { tag: 'h2', text: 'vietbox.vn' },
+            { tag: 'h2', text: 'hộp carton biên hoà' },
+            { tag: 'h2', text: 'Công ty sản xuất hộp carton tại Hà Nội' },
+            { tag: 'h2', text: 'Xưởng In Hộp Carton Giá Sỉ' },
+            { tag: 'h2', text: 'Hộp carton đóng hàng shopee' },
+          ],
+        },
+        {
+          id: 11,
+          url: 'https://hopcartonbienhoa.vn/top-10-cong-ty-hop-carton',
+          domain: 'hopcartonbienhoa.vn',
+          title: 'Top 10 công ty sản xuất hộp carton uy tín tại TPHCM',
+          snippet: null,
+          h1: 'Top 10 công ty sản xuất hộp carton uy tín',
+          position: 2,
+          crawlError: null,
+          kind: 'news_blog',
+          intent: 'commercial',
+          sections: [
+            { tag: 'h2', text: '1. Bao bì giấy Như Phương' },
+            { tag: 'h2', text: '2. Hộp carton Magix' },
+            { tag: 'h2', text: 'Tiêu chí chọn mua hộp carton chất lượng' },
+          ],
+        },
+      ],
+    });
+
+    const keys = new Set(result.map((c) => c.normalizedKey));
+
+    // Competitor names & company legal entities are excluded
+    expect(keys.has('cong ty tnhh cong nghe bao bi giay tien phat')).toBe(
+      false,
+    );
+    expect(keys.has('bao bi thanh tam')).toBe(false);
+    expect(keys.has('mua hop carton thanh tam')).toBe(false);
+    expect(keys.has('hop carton lefobox gia si')).toBe(false);
+    expect(keys.has('hop carton gumato')).toBe(false);
+    expect(keys.has('vietbox vn')).toBe(false);
+    expect(keys.has('bao bi giay nhu phuong')).toBe(false);
+    expect(keys.has('hop carton magix')).toBe(false);
+
+    // Unrequested local doorway keywords are excluded when seed has no location
+    expect(keys.has('hop carton bien hoa')).toBe(false);
+    expect(keys.has('cong ty san xuat hop carton tai ha noi')).toBe(false);
+
+    // Valid generic and platform SEO keywords are preserved
+    expect(keys.has('xuong in hop carton gia si')).toBe(true);
+    expect(keys.has('hop carton dong hang shopee')).toBe(true);
+    expect(keys.has('tieu chi chon mua hop carton chat luong')).toBe(true);
+  });
+
+  it('filters Vietnamese province/district location keywords unless explicitly requested in seed (CO-07)', () => {
+    const general = extractKeywordCandidates({
+      seedKeyword: 'in hộp giấy cứng cao cấp',
+      pages: [
+        {
+          id: 30,
+          url: 'https://inhoahiep.vn/in-hop-giay',
+          domain: 'inhoahiep.vn',
+          title: 'Giá in hộp giấy cứng cao cấp',
+          snippet: null,
+          h1: 'Giá in hộp giấy cứng cao cấp',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'commercial',
+          sections: [
+            { tag: 'h2', text: 'Báo giá in hộp giấy cứng cao cấp tại TPHCM' },
+            { tag: 'h2', text: 'In bao bì hộp giấy, túi giấy Bình Chánh' },
+            { tag: 'h2', text: 'In bao bì hộp giấy, túi giấy Cần Giờ' },
+            { tag: 'h2', text: 'In bao bì hộp giấy, túi giấy Nhà Bè' },
+            { tag: 'h2', text: 'In hộp giấy cứng Quận 7' },
+            { tag: 'h2', text: 'Xưởng in hộp giấy cứng cao cấp theo yêu cầu' },
+          ],
+        },
+      ],
+    });
+    const generalKeys = new Set(general.map((c) => c.normalizedKey));
+    expect(generalKeys.has('bao gia in hop giay cung cao cap tai tphcm')).toBe(
+      false,
+    );
+    expect(generalKeys.has('in bao bi hop giay tui giay binh chanh')).toBe(
+      false,
+    );
+    expect(generalKeys.has('in bao bi hop giay tui giay can gio')).toBe(false);
+    expect(generalKeys.has('in bao bi hop giay tui giay nha be')).toBe(false);
+    expect(generalKeys.has('in hop giay cung quan 7')).toBe(false);
+    expect(generalKeys.has('gia in hop giay cung cao cap')).toBe(true);
+    expect(generalKeys.has('xuong in hop giay cung cao cap theo yeu cau')).toBe(
+      true,
+    );
+
+    // When user explicitly targets a location in seed, keep that matching location only
+    const localSeed = extractKeywordCandidates({
+      seedKeyword: 'in hộp giấy tại TPHCM',
+      pages: [
+        {
+          id: 31,
+          url: 'https://inhoahiep.vn/in-hop-giay-tphcm',
+          domain: 'inhoahiep.vn',
+          title: 'Báo giá in hộp giấy tại TPHCM',
+          snippet: null,
+          h1: 'In hộp giấy Hồ Chí Minh giá rẻ',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            { tag: 'h2', text: 'In hộp giấy tại Hà Nội' },
+            { tag: 'h2', text: 'In hộp giấy Bình Chánh' },
+          ],
+        },
+      ],
+    });
+    const localKeys = new Set(localSeed.map((c) => c.normalizedKey));
+    expect(localKeys.has('bao gia in hop giay tai tphcm')).toBe(true);
+    expect(localKeys.has('in hop giay ho chi minh gia re')).toBe(true);
+    expect(localKeys.has('in hop giay tai ha noi')).toBe(false);
+    expect(localKeys.has('in hop giay binh chanh')).toBe(false);
+  });
+
+  it('filters e-commerce UI chrome and off-topic headings while keeping topical packaging keywords', () => {
+    const result = extractKeywordCandidates({
+      seedKeyword: 'hộp carton nắp đối',
+      pages: [
+        {
+          id: 20,
+          url: 'https://cartongiare.com/products/hop-carton-nap-doi',
+          domain: 'cartongiare.com',
+          title: 'Hộp carton nắp đối giá rẻ',
+          snippet: null,
+          h1: 'Hộp carton nắp đối 3 lớp',
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            { tag: 'h2', text: 'Đăng nhập tài khoản' },
+            { tag: 'h2', text: 'Khôi phục mật khẩu' },
+            { tag: 'h2', text: 'Giỏ hàng của bạn' },
+            { tag: 'h2', text: 'Sản phẩm đã xem' },
+            { tag: 'h2', text: 'Chính sách bảo mật thông tin' },
+            { tag: 'h2', text: 'Ưu đãi thành viên VIP' },
+            { tag: 'h2', text: 'Tuyển đại lý toàn quốc' },
+            { tag: 'h2', text: 'Thùng carton đóng hàng 3 lớp' },
+            { tag: 'h2', text: 'Kích thước hộp carton nắp đối phổ biến' },
+          ],
+        },
+      ],
+    });
+
+    const keys = new Set(result.map((c) => c.normalizedKey));
+
+    // Auth/cart/footer UI chrome & off-topic headings are excluded
+    expect(keys.has('dang nhap tai khoan')).toBe(false);
+    expect(keys.has('khoi phuc mat khau')).toBe(false);
+    expect(keys.has('gio hang cua ban')).toBe(false);
+    expect(keys.has('san pham da xem')).toBe(false);
+    expect(keys.has('chinh sach bao mat thong tin')).toBe(false);
+    expect(keys.has('uu dai thanh vien vip')).toBe(false);
+    expect(keys.has('tuyen dai ly toan quoc')).toBe(false);
+
+    // Relevant packaging keywords (including hộp <-> thùng synonyms) are preserved
+    expect(keys.has('hop carton nap doi')).toBe(true);
+    expect(keys.has('hop carton nap doi 3 lop')).toBe(true);
+    expect(keys.has('thung carton dong hang 3 lop')).toBe(true);
+    expect(keys.has('kich thuoc hop carton nap doi pho bien')).toBe(true);
   });
 });

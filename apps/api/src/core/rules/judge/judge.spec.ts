@@ -38,14 +38,11 @@ describe('judge', () => {
     expect(f).toEqual([
       {
         ruleId: 'WR-42',
-        level: 'B',
+        level: 'W',
         quote: 'đây là giải pháp đóng gói rất đáng tiền',
         message: 'rút bài học',
       },
     ]);
-  });
-  it('blocks on WR-43 again: it passed the golden samples on 2026-12-05', () => {
-    expect(JUDGE_RULES['WR-43'].level).toBe('B');
   });
   it('asks the judge tier, which is a stronger model than lite', async () => {
     const ai = fakeAi({ findings: [] });
@@ -88,7 +85,7 @@ describe('judge', () => {
     });
     expect(await judge(ai, ['WR-42'], TEXT, [], 'v1')).toEqual([]);
   });
-  it('turns a judge failure into CHECK_ERROR for every asked rule', async () => {
+  it('turns a judge failure into a non-blocking CHECK_ERROR for every asked rule', async () => {
     const f = await judge(
       fakeAi(new Error('hết lượt')),
       ['WR-42', 'WR-43'],
@@ -99,8 +96,8 @@ describe('judge', () => {
     expect(
       f.map((x) => [x.ruleId, x.level, x.message.startsWith('CHECK_ERROR')]),
     ).toEqual([
-      ['WR-42', 'B', true],
-      ['WR-43', 'B', true],
+      ['WR-42', 'W', true],
+      ['WR-43', 'W', true],
     ]);
   });
   it('rejects an unknown rule id up front', async () => {
@@ -124,10 +121,12 @@ describe('judge', () => {
     ]);
     expect(ai.calls[0].vars.luat).toContain('WR-42');
   });
-  it('defines every judge rule from the spec', () => {
+
+  it('defines every remaining judge rule, all advice-only (spec §7)', () => {
     expect(Object.keys(JUDGE_RULES).sort()).toEqual(
       [
         'G-04',
+        'G-17',
         'OL-02',
         'OL-05',
         'OL-06',
@@ -137,21 +136,14 @@ describe('judge', () => {
         'OL-18',
         'OL-22',
         'WR-07',
-        'WR-23',
-        'WR-32',
-        'WR-38',
-        'WR-51',
-        'G-17',
         'WR-10',
         'WR-11',
         'WR-12',
-        'WR-15',
-        'WR-21',
-        'WR-22',
-        'WR-26',
+        'WR-23',
         'WR-28',
+        'WR-32',
         'WR-36',
-        'WR-37',
+        'WR-38',
         'WR-40',
         'WR-42',
         'WR-43',
@@ -160,6 +152,12 @@ describe('judge', () => {
         'WR-47',
       ].sort(),
     );
-    expect(JUDGE_RULES['WR-21'].level).toBe('H');
+    for (const r of Object.values(JUDGE_RULES))
+      expect([r.text.length > 0, r.level]).toEqual([true, 'W']);
+  });
+
+  it('drops the source-based criteria and the voice-sample criterion', () => {
+    for (const id of ['WR-15', 'WR-21', 'WR-22', 'WR-26', 'WR-37', 'WR-51'])
+      expect([id, JUDGE_RULES[id]]).toEqual([id, undefined]);
   });
 });

@@ -13,8 +13,16 @@ CREATE TABLE IF NOT EXISTS articles (
   questions_json TEXT NOT NULL DEFAULT '[]',
   group_id INTEGER NOT NULL,
   intent TEXT NOT NULL DEFAULT 'commercial',
+  intents_json TEXT NOT NULL DEFAULT '[]',
+  intent_layout TEXT NOT NULL DEFAULT 'blocks',
   page_type TEXT NOT NULL DEFAULT 'blog',
+  source_url TEXT,
+  source_json TEXT,
+  research_mode INTEGER NOT NULL DEFAULT 0,
   notes TEXT NOT NULL DEFAULT '',
+  facts TEXT NOT NULL DEFAULT '',
+  research_json TEXT,
+  competitor_run_id INTEGER,
   status TEXT NOT NULL DEFAULT 'new',
   outline_version_id INTEGER,
   draft_version_id INTEGER,
@@ -46,6 +54,7 @@ CREATE TABLE IF NOT EXISTS ai_calls (
   output_tokens INTEGER,
   cache_read_tokens INTEGER,
   cache_write_tokens INTEGER,
+  duration_ms INTEGER,
   ok INTEGER NOT NULL,
   error TEXT,
   created_at TEXT NOT NULL
@@ -53,10 +62,11 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 """
 
 # Python name -> column name for the JSON columns.
-JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json"}
+JSON_COLUMNS = {"secondary": "secondary_json", "questions": "questions_json", "skips": "skips_json", "images": "images_json", "style": "style_json", "intents": "intents_json", "research": "research_json"}
 PLAIN_COLUMNS = {
-    "focus_keyword", "group_id", "intent", "page_type", "notes", "status",
+    "focus_keyword", "group_id", "intent", "intent_layout", "page_type", "research_mode", "notes", "status",
     "outline_version_id", "draft_version_id", "approved_version_id",
+    "facts", "competitor_run_id", "source_url", "source_json",
 }
 
 
@@ -79,7 +89,14 @@ def _columns(fields: dict) -> dict:
 def _article(row: sqlite3.Row) -> dict:
     data = dict(row)
     for name, column in JSON_COLUMNS.items():
-        data[name] = json.loads(data.pop(column))
+        raw = data.pop(column)
+        data[name] = json.loads(raw) if raw is not None else None
+    data["research_mode"] = bool(data["research_mode"])
+    raw_source = data.get("source_json")
+    data["source"] = json.loads(raw_source) if raw_source else None
+    # An article made before several intents existed has an empty list: its one intent.
+    if not data["intents"]:
+        data["intents"] = [data["intent"]]
     return data
 
 
@@ -94,8 +111,30 @@ class Store:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
             # Databases made before writing options existed.
-            if "style_json" not in {r["name"] for r in db.execute("PRAGMA table_info(articles)")}:
+            articles = {r["name"] for r in db.execute("PRAGMA table_info(articles)")}
+            if "style_json" not in articles:
                 db.execute("ALTER TABLE articles ADD COLUMN style_json TEXT NOT NULL DEFAULT '{}'")
+            # Databases made before the writing architecture v2 columns existed.
+            if "facts" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN facts TEXT NOT NULL DEFAULT ''")
+            if "research_json" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN research_json TEXT")
+            if "competitor_run_id" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN competitor_run_id INTEGER")
+            # Databases made before an article could have several intents.
+            if "intents_json" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN intents_json TEXT NOT NULL DEFAULT '[]'")
+            if "intent_layout" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN intent_layout TEXT NOT NULL DEFAULT 'blocks'")
+            if "research_mode" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN research_mode INTEGER NOT NULL DEFAULT 0")
+            if "source_url" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN source_url TEXT")
+            if "source_json" not in articles:
+                db.execute("ALTER TABLE articles ADD COLUMN source_json TEXT")
+            db.execute("UPDATE articles SET page_type = 'blog', research_mode = 1 WHERE page_type = 'research'")
+            if "duration_ms" not in {r["name"] for r in db.execute("PRAGMA table_info(ai_calls)")}:
+                db.execute("ALTER TABLE ai_calls ADD COLUMN duration_ms INTEGER")
 
     @contextmanager
     def _db(self):
@@ -178,12 +217,13 @@ class Store:
         return [dict(r) for r in rows]
 
     def log_call(self, task: str, model: str, prompt_version: str, input_tokens: int | None, output_tokens: int | None,
-                 cache_read: int | None, cache_write: int | None, ok: bool, error: str | None) -> None:
+                 cache_read: int | None, cache_write: int | None, ok: bool, error: str | None,
+                 duration_ms: int | None = None) -> None:
         with self._db() as db:
             db.execute(
                 "INSERT INTO ai_calls (task, model, prompt_version, input_tokens, output_tokens, cache_read_tokens,"
-                " cache_write_tokens, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (task, model, prompt_version, input_tokens, output_tokens, cache_read, cache_write, int(ok), error, now()),
+                " cache_write_tokens, duration_ms, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (task, model, prompt_version, input_tokens, output_tokens, cache_read, cache_write, duration_ms, int(ok), error, now()),
             )
 
     def calls(self) -> list[dict]:

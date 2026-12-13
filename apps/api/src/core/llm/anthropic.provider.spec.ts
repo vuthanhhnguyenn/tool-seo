@@ -9,6 +9,7 @@ const cfg: ProviderConfig = {
     write: 'm-write',
     lite: 'm-lite',
     cluster: 'm-cluster',
+    plan: 'm-plan',
     judge: 'm-judge',
   },
   rpm: 100,

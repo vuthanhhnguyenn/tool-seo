@@ -1,11 +1,10 @@
-import { Shell } from "../_components/ui";
+import { Shell, button } from "../_components/ui";
 import { ArticleList } from "./_components/article-list";
-import { NewArticle } from "./_components/new-article";
+import Link from "next/link";
 
 export default function WritingPage() {
   return (
-    <Shell title="Viết bài">
-      <NewArticle />
+    <Shell title="Bài viết" description="Xem các bài viết theo trạng thái và mở bài để tiếp tục chỉnh sửa." actions={<Link href="/writing/new" className={button}>+ Viết bài mới</Link>}>
       <ArticleList />
     </Shell>
   );

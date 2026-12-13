@@ -11,8 +11,10 @@ import {
   type Editable,
   effective,
   type KeywordEdit,
+  type KeywordEdits,
   type RunStatus,
 } from '@seo/shared';
+import { mapLimit } from '../../core/search/pool';
 import { normKey } from './keyword';
 import { parsePlannerCsv } from './planner-csv';
 import { aiValue, ResearchRepo } from './research.repo';
@@ -76,15 +78,29 @@ export class ResearchService {
     if (!k) throw new NotFoundException(`Không có từ khóa ${id}`);
     const reset = edit.reset ?? false;
     const from = effective(k.clusterId);
-    await this.repo.updateKeyword(id, {
+    const next = {
       status: apply(k.status, edit.status, reset, user),
       groupId: apply(k.groupId, edit.groupId, reset, user),
       clusterId: apply(k.clusterId, edit.clusterId, reset, user),
       location: apply(k.location, edit.location, reset, user),
-    });
-    const moved = effective((await this.repo.keyword(id))!.clusterId);
+    };
+    await this.repo.updateKeyword(id, next);
+    const moved = effective(next.clusterId);
     if (from !== null && from !== moved) await this.replaceHead(from, id, user);
-    return this.repo.keyword(id);
+    return { ...k, ...next };
+  }
+
+  /** A selection kept or dropped at once: one request, edits run a few at a time. */
+  async editKeywords(
+    edits: KeywordEdits['edits'],
+    user: string,
+  ): Promise<number> {
+    // Moves between clusters may change a head, so those go one by one.
+    const moves = edits.some((e) => e.clusterId !== undefined || e.reset);
+    await mapLimit(edits, moves ? 1 : 8, ({ id, ...edit }) =>
+      this.editKeyword(id, edit, user),
+    );
+    return edits.length;
   }
 
   /** A cluster whose head moved away takes its most searched remaining keyword. */
@@ -147,6 +163,14 @@ export class ResearchService {
     );
   }
 
+  async prepareAssign(runId: number): Promise<void> {
+    const { run } = await this.detail(runId);
+    if (!['done', 'failed'].includes(run.status))
+      throw new BadRequestException('Lượt chạy đang bận');
+    await this.repo.resetProgress(runId);
+    await this.repo.setStatus(runId, 'clustering');
+  }
+
   /** Clears what the step will write again. Needs confirm when user edits would be lost. */
   async prepareRerun(
     runId: number,
@@ -162,14 +186,8 @@ export class ResearchService {
         lostEdits: lost,
       });
     await this.repo.resetProgress(runId);
-    // A cluster rerun starts from what is on screen, so unchecked words keep their place.
-    if (step === 'cluster') {
-      for (const k of await this.repo.keywords(runId))
-        await this.repo.updateKeyword(k.id, {
-          clusterId: aiValue(k.clusterId.ai),
-        });
-      return;
-    }
+    // Grouping again replaces every cluster itself.
+    if (step === 'cluster') return;
     await this.repo.clearClusters(runId);
     for (const k of await this.repo.keywords(runId))
       await this.repo.updateKeyword(k.id, {

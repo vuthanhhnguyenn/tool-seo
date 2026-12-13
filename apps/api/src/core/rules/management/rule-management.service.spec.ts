@@ -109,7 +109,7 @@ describe('RuleManagementService', () => {
       'admin@hupuna.com',
     );
     expect(reset.hasOverride).toBe(false);
-    expect(reset.level).toBe('B');
+    expect(reset.level).toBe('H'); // OL-01 blocks since the v2 rule set (spec §7)
   });
 
   it('updates and rolls back phrase group overrides and reflects in loadRuleConfig', async () => {

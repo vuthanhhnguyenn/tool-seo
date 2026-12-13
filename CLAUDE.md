@@ -27,11 +27,11 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 |---|---|---|
 | WordPress REST API công khai | Danh sách bài, trang, sản phẩm đang có (chống viết trùng, keyword map) | `GET /wp-json/wp/v2/posts`, `/pages`... chỉ đọc, không auth |
 | Trang sản phẩm trên website | Catalog: tên, quy cách, thông số, công dụng | Crawl trang công khai, parse HTML |
-| SERP API (Serper hoặc DataForSEO) | Top 20 Google, autocomplete, People Also Ask, Related Searches | API key, cấu hình qua env |
+| SERP API (Geekflare) | Top Google cho bước đọc đối thủ (bước 8–9). Nghiên cứu từ khóa không tra | API key, cấu hình qua env |
 | Trang đối thủ | Heading, độ dài, nội dung bài top | Fetch + parse HTML trang công khai |
 | Google Keyword Planner | Lượt tìm ước tính (dạng khoảng) | Người dùng upload file CSV, không bắt buộc |
 | Folder chung (chưa làm, spec riêng) | File, tài liệu nội bộ team đẩy vào để tool tham khảo | Đọc thư mục dùng chung |
-| LLM API (hiện dùng Claude Haiku 5.5 qua hhtechapi; adapter để đổi provider) | Lọc, phân cụm, phân tích đối thủ, dàn ý, viết, biên tập | API key qua env. Viết lớp adapter để đổi provider dễ |
+| LLM API (hiện dùng OpenCode Go, model chọn theo tác vụ; adapter để đổi provider) | Lọc, phân cụm, phân tích đối thủ, dàn ý, viết, biên tập | API key qua env. Viết lớp adapter để đổi provider dễ |
 
 Không scrape trang kết quả Google trực tiếp (vi phạm ToS, bị chặn). Luôn đi qua SERP API. Ngoại lệ duy nhất (chốt 2026-12-05, chấp nhận rủi ro bị chặn): endpoint gợi ý tìm kiếm của Google và DuckDuckGo, gọi qua `apps/api/src/core/search/suggest.client.ts`.
 Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
@@ -40,27 +40,21 @@ Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
 
 ### A. Nghiên cứu từ khóa
 1. **Chuẩn bị dữ liệu nền**: lấy bài/trang/sản phẩm từ WordPress, crawl trang sản phẩm thành catalog. Lưu lại.
-2. **Thu thập từ khóa**: input 1 đến 5 seed keyword + nhóm sản phẩm. Lấy autocomplete, PAA, related qua SERP API. AI sinh thêm biến thể từ catalog (giá, nơi mua, so sánh, khu vực, quy cách). Gắn volume nếu có file Keyword Planner.
+2. **Thu thập từ khóa**: input 1 đến 5 seed keyword + nhóm sản phẩm. Lấy gợi ý tìm kiếm miễn phí (Google, DuckDuckGo, Keyword Tool). AI sinh thêm biến thể từ catalog (giá, nơi mua, so sánh, khu vực, quy cách). Gắn volume nếu Keyword Tool hoặc file Keyword Planner có. Không gọi nguồn tính phí.
 3. **Lọc** (duyệt tùy chọn): chuẩn hóa không dấu/sai chính tả, bỏ từ chứa tên đối thủ, bỏ volume quá thấp. AI so với catalog để loại từ không liên quan, trả về confidence. UI chỉ cần hiện các từ confidence thấp.
-4. **Phân cụm + intent** (duyệt tùy chọn): lấy top 20 cho mỗi từ, lưu kèm ngày lấy (cache, không gọi lại). Ghi vị trí website công ty nếu có trong top 20. Clustering theo SERP overlap trên top 10:
-   - trùng >= 7 URL: gộp
-   - 4 đến 6: vùng mập mờ, AI quyết dựa trên intent và dạng trang top, ghi lý do
-   - <= 3: tách
-   - Chuẩn hóa URL trước khi so (bỏ query string, trailing slash, http/https, www).
-   - Tránh gộp dây chuyền (A giống B, B giống C nhưng A khác C): chọn head keyword cho mỗi cụm rồi so với head.
-   - AI đặt tên cụm, chọn head keyword, gán intent (informational / commercial / transactional / navigational).
+4. **Phân cụm + intent** (duyệt tùy chọn): AI gom các từ đã giữ theo nghĩa và ý định tìm kiếm (tối đa 300 từ một lượt), đặt tên cụm, chọn head keyword (từ có volume lớn nhất, không có thì AI chọn), gán intent (informational / commercial / transactional / navigational), ghi lý do và đánh dấu từ AI chưa chắc. Không tra Google, không có vị trí hiện tại của website (chốt 2026-12-09).
 
 ### B. Lập kế hoạch
 5. **Keyword map** (duyệt tùy chọn): mỗi cụm gắn đúng một trang. AI ghép cụm với bài cũ (từ WordPress) kèm lý do, hoặc đề xuất trang mới.
-6. **Chấm ưu tiên**: theo volume, giá trị sản phẩm, vị trí hiện tại (từ bước 4). Cụm đang ở vị trí 5 đến 20 lên đầu. AI viết một dòng lý do mỗi cụm. Người dùng kéo đổi thứ tự, chọn cụm để viết.
+6. **Chấm ưu tiên**: theo volume và giá trị sản phẩm. AI viết một dòng lý do mỗi cụm. Người dùng kéo đổi thứ tự, chọn cụm để viết.
 
 ### C. Viết bài
 7. **Bắt đầu bài**: chọn cụm (head = từ khóa chính, còn lại = từ khóa phụ) HOẶC gõ thẳng một từ khóa (bỏ qua A, B). Lấy thông số sản phẩm liên quan từ catalog. Cảnh báo nếu WordPress đã có bài tiêu đề gần giống.
-8. **Dữ liệu Google cho bài**: dùng lại cache bước 4 nếu có, không thì gọi SERP API. Xác định kiểu bài (blog hay trang sản phẩm) từ dạng trang top. PAA/related thành từ khóa phụ.
+8. **Dữ liệu Google cho bài**: gọi SERP API (có cache). Xác định kiểu bài (blog hay trang sản phẩm) từ dạng trang top. PAA/related thành từ khóa phụ.
 9. **Đọc đối thủ**: fetch 5 bài top, lấy heading, độ dài. AI tìm: ý bài nào cũng có (bắt buộc), ý chưa ai có (cơ hội), chỗ đối thủ sai.
 10. **Dàn ý** (duyệt tùy chọn): AI đề xuất title, meta description, H2/H3, từ khóa phụ cho từng mục, điểm khác biệt. AI tự soát đủ ý bắt buộc từ bước 9. Trả 3 phương án title.
-11. **Viết bài**: AI viết từng mục theo dàn ý, mỗi lần gửi kèm đúng phần thông số sản phẩm liên quan. Sau đó một lượt AI biên tập: đối chiếu thông số với catalog, đánh dấu câu có số liệu không nguồn, thống nhất giọng văn.
-12. **Kiểm tra onpage**: rule engine (code, không phải AI) chấm checklist bên dưới. Mục fail thì gửi AI viết lại riêng mục đó. AI viết thêm FAQ (từ PAA) và alt ảnh.
+11. **Viết bài**: AI viết các mục song song theo dàn ý, mỗi mục chỉ nhận phạm vi của nó. Viết xong, code chấm rule ngay, rồi một lượt AI rà cả bài (lặp ý, lạc đề, dài dòng, mâu thuẫn, thiếu ý) đưa ra đề xuất để người dùng nhận hoặc bỏ.
+12. **Kiểm tra onpage**: rule engine (code, không phải AI) chấm checklist bên dưới. Mức H chặn duyệt (người dùng cho qua được, kèm lý do), mức W là gợi ý. Người dùng bấm "AI sửa" thì AI đề xuất sửa riêng đoạn lỗi. AI viết thêm FAQ (từ PAA) và alt ảnh. AI chấm kỹ (judge) chỉ chạy khi người dùng bấm.
 13. **Duyệt và xuất** (BẮT BUỘC có người duyệt): người dùng sửa, duyệt. Xuất HTML giữ heading + title SEO, meta description, focus keyword để dán vào Rank Math. AI đưa vài phương án title/meta và gợi ý ảnh cần chụp.
 
 Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bước 3, 4, 5, 10, lưu lý do), hoặc chỉ chạy C từ bước 7.
@@ -73,26 +67,26 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Có đúng một H1; H2/H3 đúng thứ bậc
 - Ảnh có alt
 - Không chứa từ cấm (danh sách cấu hình được)
-- Không có rule về link trong phase 1
+- Link (chốt 2026-12-11): ba luật mức W, không chặn duyệt: ít hơn 3 link nội bộ (WR-69), một URL lặp (WR-70), anchor chung chung như "tại đây" (WR-71). Chỉ tính link còn hiệu lực (anchor vẫn nằm trong mục).
 
 ## Quy tắc bắt buộc với AI
 
-- AI KHÔNG được bịa: lượt tìm, giá, cam kết giao hàng, đổi trả, thông số. Các dữ liệu này chỉ lấy từ Keyword Planner, catalog, website. Thiếu thì đánh dấu "cần bổ sung", để trống.
-- Mọi thông số trong bài phải truy được về một bản ghi catalog. Lưu nguồn để bước biên tập kiểm tra.
+- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Không bao giờ bịa lượt tìm.
+- Catalog chỉ là tài liệu tham khảo: có thể thiếu hoặc thừa, không bắt bài viết phải trích nguồn theo catalog.
 - Mọi quyết định tự động của AI (lọc, phân cụm, keyword map, ưu tiên) phải lưu kèm lý do để hiện trên UI.
 - Output của LLM luôn yêu cầu JSON theo schema, validate (ví dụ zod) trước khi dùng. Retry khi parse lỗi.
 - Prompt để trong file riêng (ví dụ `prompts/`), không viết cứng rải rác trong code.
 - Dùng prompt caching / batch khi provider hỗ trợ để giảm chi phí.
 
-- Bộ máy RULE ở `apps/api/src/core/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/core/llm` (Claude kiểu Anthropic qua hhtechapi, dự phòng Groq rồi OpenRouter). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
-- Giai đoạn C nằm ở `apps/writer` (Python, FastAPI, Claude Sonnet 5.5, database riêng); Nest chuyển tiếp `/writing/*`. Phần chấm bằng code và AI (judge, Sonnet 5.5) vẫn ở Nest: writer gọi `/rules/check-outline` và `/rules/check`. Spec: `docs/superpowers/specs/2026-12-05-article-writer-design.md`.
+- Bộ máy RULE ở `apps/api/src/core/rules` (luật code, judge, vòng sửa), lớp gọi AI ở `apps/api/src/core/llm` (OpenCode Go trước, rồi Claude, Gemini, Groq, OpenRouter; bên nào trống key thì bỏ qua). Mọi bước có AI phải gọi qua `AiCallService` và `runWithFixes`, prompt để ở `apps/api/prompts/`. Thử bộ rule: `POST /rules/check`. Đo judge: `npm run judge:eval -w @seo/api`.
+- Giai đoạn C nằm ở `apps/writer` (Python, FastAPI, OpenCode Go, model theo tác vụ trong `apps/writer/.env.example`, database riêng); Nest chuyển tiếp `/writing/*`. Phần chấm vẫn ở Nest: writer gọi `/rules/check-outline` và `/rules/check`. Spec: `docs/superpowers/specs/2026-12-08-writing-architecture-v2-design.md`.
 - Mọi bước có AI phải đi qua bộ RULE: `docs/superpowers/specs/2026-12-03-ai-rules-design.md` (bản nháp, chờ duyệt). Làm feature này sau base, trước giai đoạn C.
 
 ## Cấu trúc code (2 người làm)
 
 - `apps/api/src/core`: phần dùng chung. `apps/api/src/modules/keyword-research` (bước 2–4) và `modules/competitor-research` (bước 8–9) không import code của nhau; trao đổi qua `ClusterHandoffSchema`.
 - Mỗi module có bảng, migration, prompt và schema shared riêng. Chi tiết: `docs/lam-viec-2-nguoi.md`.
-- SERP hiện dùng Geekflare (2 điểm mỗi lượt, lưu 30 ngày). Không tra khi người dùng chưa duyệt số lượt.
+- SERP (Geekflare, 2 điểm mỗi lượt, lưu 30 ngày) chỉ còn bước đọc đối thủ dùng. Không tra khi người dùng chưa duyệt số lượt.
 
 ## Quy ước sửa kết quả AI
 
@@ -106,7 +100,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Đăng bài hoặc ghi bất cứ gì vào WordPress
 - Theo dõi thứ hạng hằng tuần, content decay
 - Topical map, sitemap
-- Internal link, backlink, anchor text, rule onpage về link
+- Backlink về website (offsite). Gợi ý link nội bộ và link ngoài trong bài đã nằm trong phạm vi từ 2026-12-11: sau khi viết, người dùng bấm "Gợi ý link", nhận hoặc bỏ từng đề xuất; link lưu riêng cạnh bài (`DraftDoc.links`), chỉ ghép vào HTML khi xuất. Link ngoài chỉ lấy từ `EXTERNAL_LINKS`
 - Tự phát hiện và xử lý cannibalization (301, canonical)
 - Google Search Console, Ahrefs
 
@@ -126,4 +120,4 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Hỏi trước khi chọn thư viện lớn, database, hoặc thay đổi kiến trúc.
 - Secret (API key) chỉ để trong `.env`, không commit. Có `.env.example`.
 - Làm theo thứ tự ưu tiên: giai đoạn C chạy được với một từ khóa trước, rồi mới tới A và B.
-- Viết test cho phần logic thuần: chuẩn hóa URL, tính SERP overlap, clustering, rule engine onpage.
+- Viết test cho phần logic thuần: chuẩn hóa URL, phân cụm, rule engine onpage.

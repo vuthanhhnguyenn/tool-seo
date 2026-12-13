@@ -1,16 +1,18 @@
 "use client"; // loads one article and switches between outline, article and export
 
-import { ArticleDetailSchema, type ArticleDetail, type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { button, Problem } from "../../../_components/ui";
+import { Problem } from "../../../_components/ui";
+import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
+import type { Tab, WriteProgress } from "../_utils/steps";
+import { ArticleHeader } from "./article-header";
 import { DraftEditor } from "./draft-editor";
 import { ExportTab } from "./export-tab";
 import { OutlineEditor } from "./outline-editor";
+import { WritingOverview } from "./writing-overview";
 import { VersionsDrawer } from "./versions-drawer";
-
-type Tab = "outline" | "draft" | "export";
 
 const hasDraftTab = (d: ArticleDetail) => ["writing", "draft", "approved"].includes(d.status);
 
@@ -22,7 +24,9 @@ export function Editor({ articleId }: { articleId: number }) {
   const [attempt, setAttempt] = useState(0);
   const [autoStart, setAutoStart] = useState(false);
   const [notice, setNotice] = useState("");
+  const [progress, setProgress] = useState<WriteProgress | null>(null);
   const [history, setHistory] = useState(false);
+  const [checksRequest, setChecksRequest] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -41,7 +45,7 @@ export function Editor({ articleId }: { articleId: number }) {
 
   // The article changed as a whole: the editors start again from it.
   const replace = useCallback((next: ArticleDetail, message = "") => {
-    setDetail(next);
+    setDetail((current) => ({ ...next, researchMode: next.researchMode ?? current?.researchMode }));
     setAutoStart(false);
     setNotice(message);
     setGeneration((g) => g + 1);
@@ -67,48 +71,46 @@ export function Editor({ articleId }: { articleId: number }) {
   );
 
   if (!detail)
-    return error ? (
-      <Problem message={error} retry={() => setAttempt((a) => a + 1)} />
-    ) : (
-      <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-        <div className="skeleton h-4 w-48" />
-        <div className="skeleton h-4 w-72" />
-        <div className="skeleton h-4 w-60" />
-      </div>
+    // The way back stays while loading or failed, so the user is never stranded.
+    return (
+      <section className="card flex flex-col gap-3">
+        <Link href="/writing" className="link self-start">← Danh sách bài viết</Link>
+        {error ? (
+          <>
+            <h1 className="text-lg font-semibold">Không tải được bài viết #{articleId}</h1>
+            <Problem message={error} retry={() => setAttempt((a) => a + 1)} />
+          </>
+        ) : (
+          <div role="status" aria-label="Đang tải bài viết" className="flex flex-col gap-2">
+            <h1 className="text-lg font-semibold">Đang tải bài viết #{articleId}</h1>
+            <div className="skeleton h-4 w-72" />
+            <div className="skeleton h-4 w-60" />
+          </div>
+        )}
+      </section>
     );
 
-  const tabs: { id: Tab; label: string; enabled: boolean }[] = [
-    { id: "outline", label: "Dàn ý", enabled: true },
-    { id: "draft", label: "Bài viết", enabled: hasDraftTab(detail) },
-    { id: "export", label: "Duyệt và xuất", enabled: detail.draft !== null },
-  ];
+  // Step bar: 0 outline, 1 write, 2 check (the checks sit beside the draft), 3 approve and export.
+  const openStep = (index: number) => {
+    if (index === 0) setTab("outline");
+    else if (index === 3) setTab("export");
+    else {
+      setTab("draft");
+      if (index === 2) setChecksRequest((n) => n + 1);
+    }
+  };
 
   return (
     <>
-      <p className="text-sm text-muted">
-        <Link href="/writing" className="link">
-          Danh sách bài
-        </Link>
-        {" · "}Từ khóa chính: <strong>{detail.focusKeyword}</strong>
-        <button type="button" className={`${button} ml-3`} onClick={() => setHistory(true)}>
-          Lịch sử bản
-        </button>
-      </p>
-      {notice && <p role="status" className="hint">{notice}</p>}
-      <div className="tabs">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" aria-pressed={tab === t.id} disabled={!t.enabled} className="disabled:opacity-40" onClick={() => setTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <ArticleHeader detail={detail} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => setHistory(true)} patch={patch} />
+      {tab === "export" && <WritingOverview detail={detail} openChecks={() => openStep(2)} />}
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"}>
-        <OutlineEditor key={generation} detail={detail} replace={replace} saved={saved} approved={approved} />
+        <OutlineEditor key={generation} detail={detail} replace={replace} patch={patch} saved={saved} approved={approved} />
       </div>
       {hasDraftTab(detail) && (
         <div hidden={tab !== "draft"}>
-          <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} />
+          <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} onProgress={setProgress} />
         </div>
       )}
       {tab === "export" && <ExportTab detail={detail} patch={patch} openDraft={() => setTab("draft")} />}

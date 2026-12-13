@@ -3,17 +3,22 @@ import type {
   CandidateDecision,
   CandidateEvidence,
   CandidateMetric,
+  CompetitorDomainStatus,
   CompetitorInsight,
+  CompetitorPageSource,
+  CompetitorSitemapBucket,
   Consensus,
   ContentType,
   Editable,
   FitLevel,
+  HupunaCoverage,
   Intent,
   PageKind,
   ReferenceOutlinePayload,
   ReviewRoundDto,
   ReviewRoundStatus,
   ReviewVerdict,
+  SemanticKeywordItem,
 } from '@seo/shared';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { nextId } from '../../core/db/counters';
@@ -24,7 +29,9 @@ import {
   type CompetitorCandidateReviewDoc,
   type CompetitorCandidateReviewRow,
   type CompetitorComparisonDoc,
+  type CompetitorDomainDoc,
   type CompetitorDomainKeywordDoc,
+  type CompetitorDomainRow,
   type CompetitorInsightDoc,
   type CompetitorKeywordCandidateDoc,
   type CompetitorPageClassificationDoc,
@@ -34,6 +41,7 @@ import {
   type CompetitorReviewCallDoc,
   type CompetitorReviewRoundDoc,
   type CompetitorRunDoc,
+  type CompetitorSemanticKeywordsDoc,
 } from './db/collections';
 
 export type { CompetitorRunRow } from './db/collections';
@@ -332,6 +340,10 @@ export class CompetitorRepo {
             schemaTypes: null,
             crawlError: null,
             fetchedAt: null,
+            source: 'serp',
+            sitemapBucket: null,
+            lastmod: null,
+            relevanceScore: null,
             createdAt: now,
             updatedAt: now,
           },
@@ -339,6 +351,179 @@ export class CompetitorRepo {
         );
       }
     });
+  }
+
+  /** Upsert discovered sub-pages (from sitemap.xml or internal links) without overwriting already-stored SERP pages. */
+  async upsertDiscoveredPages(
+    runId: number,
+    pages: {
+      url: string;
+      domain: string;
+      title: string | null;
+      snippet: string | null;
+      position: number | null;
+      source: CompetitorPageSource;
+      sitemapBucket: CompetitorSitemapBucket | null;
+      lastmod: string | null;
+      relevanceScore: number | null;
+    }[],
+  ): Promise<void> {
+    if (pages.length === 0) return;
+    const collection = this.db.collection<CompetitorPageDoc>(COMPETITOR.pages);
+    const now = new Date().toISOString();
+    for (const page of pages) {
+      const existing = await collection.findOne({ runId, url: page.url });
+      if (existing) {
+        await collection.updateOne(
+          { _id: existing._id },
+          {
+            $set: {
+              sitemapBucket: existing.sitemapBucket ?? page.sitemapBucket,
+              lastmod: existing.lastmod ?? page.lastmod,
+              relevanceScore:
+                existing.relevanceScore !== null &&
+                existing.relevanceScore !== undefined
+                  ? Math.max(existing.relevanceScore, page.relevanceScore ?? 0)
+                  : page.relevanceScore,
+              updatedAt: now,
+            },
+          },
+        );
+      } else {
+        await collection.insertOne({
+          _id: await nextId(this.db, COMPETITOR.pages),
+          runId,
+          url: page.url,
+          domain: page.domain,
+          title: page.title,
+          metaDescription: null,
+          snippet: page.snippet,
+          position: page.position,
+          pageType:
+            page.sitemapBucket === 'blog'
+              ? 'blog'
+              : page.sitemapBucket === 'product'
+                ? 'product'
+                : page.sitemapBucket === 'category'
+                  ? 'category'
+                  : 'unknown',
+          h1: null,
+          httpStatus: null,
+          wordCount: null,
+          contentExcerpt: null,
+          schemaTypes: null,
+          crawlError: null,
+          fetchedAt: null,
+          source: page.source,
+          sitemapBucket: page.sitemapBucket,
+          lastmod: page.lastmod,
+          relevanceScore: page.relevanceScore,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+  }
+
+  async domains(runId: number): Promise<CompetitorDomainRow[]> {
+    const docs = await this.db
+      .collection<CompetitorDomainDoc>(COMPETITOR.domains)
+      .find({ runId })
+      .sort({ serpPosition: 1, matchedSubpageCount: -1, _id: 1 })
+      .toArray();
+    return docs.map(fromDoc);
+  }
+
+  async upsertDomain(input: {
+    runId: number;
+    domain: string;
+    serpPosition: number | null;
+    serpUrl: string | null;
+    sitemapStatus: CompetitorDomainStatus;
+    sitemapUrl: string | null;
+    totalSitemapUrls: number;
+    matchedSubpageCount: number;
+    crawledSubpageCount: number;
+    note: string | null;
+  }): Promise<CompetitorDomainRow> {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorDomainDoc>(COMPETITOR.domains)
+      .updateOne(
+        { runId: input.runId, domain: input.domain },
+        {
+          $set: {
+            serpPosition: input.serpPosition,
+            serpUrl: input.serpUrl,
+            sitemapStatus: input.sitemapStatus,
+            sitemapUrl: input.sitemapUrl,
+            totalSitemapUrls: input.totalSitemapUrls,
+            matchedSubpageCount: input.matchedSubpageCount,
+            crawledSubpageCount: input.crawledSubpageCount,
+            note: input.note,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.domains),
+            runId: input.runId,
+            domain: input.domain,
+            createdAt: now,
+          },
+        },
+        { upsert: true },
+      );
+    const saved = await this.db
+      .collection<CompetitorDomainDoc>(COMPETITOR.domains)
+      .findOne({ runId: input.runId, domain: input.domain });
+    return fromDoc(saved!);
+  }
+
+  async refreshDomainCrawlCounts(runId: number): Promise<void> {
+    const pages = await this.pages(runId);
+    const crawledByDomain = new Map<string, number>();
+    const totalByDomain = new Map<string, number>();
+    for (const p of pages) {
+      totalByDomain.set(p.domain, (totalByDomain.get(p.domain) ?? 0) + 1);
+      if (p.fetchedAt && !p.crawlError) {
+        crawledByDomain.set(p.domain, (crawledByDomain.get(p.domain) ?? 0) + 1);
+      }
+    }
+    const domains = await this.domains(runId);
+    const now = new Date().toISOString();
+    for (const d of domains) {
+      await this.db
+        .collection<CompetitorDomainDoc>(COMPETITOR.domains)
+        .updateOne(
+          { _id: d.id },
+          {
+            $set: {
+              matchedSubpageCount: totalByDomain.get(d.domain) ?? 0,
+              crawledSubpageCount: crawledByDomain.get(d.domain) ?? 0,
+              updatedAt: now,
+            },
+          },
+        );
+    }
+  }
+
+  /** Deletes specific pages (e.g. off-topic sitemap false positives confirmed after crawl) along with their sections and classifications. */
+  async deletePagesByIds(runId: number, pageIds: number[]): Promise<number> {
+    if (pageIds.length === 0) return 0;
+    await this.transaction(async (session) => {
+      await this.db
+        .collection<CompetitorPageDoc>(COMPETITOR.pages)
+        .deleteMany({ runId, _id: { $in: pageIds } }, { session });
+      await this.db
+        .collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections)
+        .deleteMany({ pageId: { $in: pageIds } }, { session });
+      await this.db
+        .collection<CompetitorPageClassificationDoc>(
+          COMPETITOR.pageClassifications,
+        )
+        .deleteMany({ pageId: { $in: pageIds } }, { session });
+    });
+    await this.refreshDomainCrawlCounts(runId);
+    return pageIds.length;
   }
 
   async page(runId: number, url: string) {
@@ -445,6 +630,9 @@ export class CompetitorRepo {
         .deleteMany({ runId }, { session });
       await this.db
         .collection(COMPETITOR.domainKeywords)
+        .deleteMany({ runId }, { session });
+      await this.db
+        .collection(COMPETITOR.domains)
         .deleteMany({ runId }, { session });
       await this.db
         .collection(COMPETITOR.insights)
@@ -630,6 +818,7 @@ export class CompetitorRepo {
     intent: Editable<Intent | null>;
     contentType: Editable<ContentType | null>;
     decision: Editable<CandidateDecision>;
+    hupunaCoverage?: HupunaCoverage | null;
   }) {
     const now = new Date().toISOString();
     await this.db
@@ -646,6 +835,9 @@ export class CompetitorRepo {
             intent: input.intent,
             contentType: input.contentType,
             decision: input.decision,
+            ...(input.hupunaCoverage !== undefined
+              ? { hupunaCoverage: input.hupunaCoverage }
+              : {}),
             updatedAt: now,
           },
           $setOnInsert: {
@@ -658,6 +850,36 @@ export class CompetitorRepo {
         },
         { upsert: true },
       );
+  }
+
+  /** Removes previously extracted candidates no longer produced by the extractor,
+   * while preserving manual keywords and any candidate edited/decided by a user. */
+  async deleteStaleUneditedCandidates(
+    runId: number,
+    keepNormalizedKeys: string[],
+  ): Promise<number> {
+    const col = this.db.collection<CompetitorKeywordCandidateDoc>(
+      COMPETITOR.keywordCandidates,
+    );
+    const stale = await col
+      .find({
+        runId,
+        normalizedKey: { $nin: keepNormalizedKeys },
+        'decision.edited': null,
+        'keyword.edited': null,
+        'intent.edited': null,
+        'contentType.edited': null,
+        'evidence.source': { $ne: 'manual' },
+      })
+      .project<{ _id: number }>({ _id: 1 })
+      .toArray();
+    if (stale.length === 0) return 0;
+    const staleIds = stale.map((d) => d._id);
+    await col.deleteMany({ _id: { $in: staleIds } });
+    await this.db
+      .collection<CompetitorCandidateReviewDoc>(COMPETITOR.candidateReviews)
+      .deleteMany({ candidateId: { $in: staleIds } });
+    return staleIds.length;
   }
 
   async updateCandidate(
@@ -931,5 +1153,104 @@ export class CompetitorRepo {
         { upsert: true },
       );
     return (await this.referenceOutline(input.runId))!;
+  }
+
+  // --- Semantic & LSI keywords ---
+
+  async semanticKeywords(runId: number) {
+    const doc = await this.db
+      .collection<CompetitorSemanticKeywordsDoc>(COMPETITOR.semanticKeywords)
+      .findOne({ runId });
+    if (!doc) return null;
+    return {
+      runId: doc.runId,
+      items: doc.items,
+      model: doc.model,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  async saveSemanticKeywords(input: {
+    runId: number;
+    items: SemanticKeywordItem[];
+    model: string | null;
+  }) {
+    const now = new Date().toISOString();
+    await this.db
+      .collection<CompetitorSemanticKeywordsDoc>(COMPETITOR.semanticKeywords)
+      .updateOne(
+        { runId: input.runId },
+        {
+          $set: {
+            items: input.items,
+            model: input.model,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.semanticKeywords),
+            runId: input.runId,
+          },
+        },
+        { upsert: true },
+      );
+    return (await this.semanticKeywords(input.runId))!;
+  }
+
+  /** Xóa toàn bộ dữ liệu liên quan đến 1 lượt nghiên cứu đối thủ trên tất cả các collection. */
+  async deleteRun(runId: number): Promise<boolean> {
+    const pages = await this.db
+      .collection<CompetitorPageDoc>(COMPETITOR.pages)
+      .find({ runId }, { projection: { _id: 1 } })
+      .toArray();
+    const pageIds = pages.map((p) => p._id);
+
+    const rounds = await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .find({ runId }, { projection: { _id: 1 } })
+      .toArray();
+    const roundIds = rounds.map((r) => r._id);
+
+    const candidates = await this.db
+      .collection<CompetitorKeywordCandidateDoc>(COMPETITOR.keywordCandidates)
+      .find({ runId }, { projection: { _id: 1 } })
+      .toArray();
+    const candidateIds = candidates.map((c) => c._id);
+
+    if (pageIds.length > 0) {
+      await this.db
+        .collection(COMPETITOR.pageSections)
+        .deleteMany({ pageId: { $in: pageIds } });
+    }
+    if (roundIds.length > 0) {
+      await this.db
+        .collection(COMPETITOR.reviewCalls)
+        .deleteMany({ roundId: { $in: roundIds } });
+      await this.db
+        .collection(COMPETITOR.candidateReviews)
+        .deleteMany({ roundId: { $in: roundIds } });
+    }
+    if (candidateIds.length > 0) {
+      await this.db
+        .collection(COMPETITOR.candidateReviews)
+        .deleteMany({ candidateId: { $in: candidateIds } });
+    }
+
+    await Promise.all([
+      this.db.collection(COMPETITOR.domains).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.domainKeywords).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.pages).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.pageClassifications).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.keywordCandidates).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.reviewRounds).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.referenceOutlines).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.semanticKeywords).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.comparisons).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.insights).deleteMany({ runId }),
+    ]);
+
+    const res = await this.db
+      .collection<CompetitorRunDoc>(COMPETITOR.runs)
+      .deleteOne({ _id: runId });
+    return res.deletedCount > 0;
   }
 }

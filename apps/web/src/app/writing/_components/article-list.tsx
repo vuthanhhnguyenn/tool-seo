@@ -1,29 +1,20 @@
 "use client";
 
-import { ArticleDetailSchema, ArticleSummarySchema, type ArticleStatus } from "@seo/shared";
+import { ArticleStatusSchema } from "@seo/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, useLoad } from "@/lib/use-load";
 import { button, Card, field, Problem } from "../../_components/ui";
 
-const ArticleListSchema = ArticleSummarySchema.array();
+import { StatusBadge } from "../../_components/status";
+import { statusInfo } from "../../_utils/status.util";
+import { ARTICLE_TYPES, ArticleDetailSchema, WritingSummarySchema } from "../_utils/article-contract";
 
-const STATUS_LABEL: Record<ArticleStatus, string> = {
-  new: "Mới tạo",
-  outline_review: "Duyệt dàn ý",
-  writing: "Đang viết",
-  draft: "Bản nháp",
-  approved: "Đã duyệt",
-};
-
-const STATUS_TONE: Record<ArticleStatus, string> = {
-  new: "",
-  outline_review: "badge-blue",
-  writing: "badge-orange",
-  draft: "badge-blue",
-  approved: "badge-accent",
-};
+const ArticleListSchema = { parse(raw: unknown) {
+  if (!Array.isArray(raw)) throw new Error("Danh sách bài không hợp lệ");
+  return raw.map((item) => WritingSummarySchema.parse(item));
+} };
 
 export function ArticleList() {
   const [query, setQuery] = useState("");
@@ -33,14 +24,58 @@ export function ArticleList() {
     return () => clearTimeout(t);
   }, [query]);
   const [status, setStatus] = useState<string>("");
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
-
   const params = new URLSearchParams();
   if (debouncedQuery) params.set("q", debouncedQuery);
   if (status) params.set("status", status);
   const qs = params.toString();
   const path = qs ? `writing/articles?${qs}` : "writing/articles";
+
+  return (
+    <Card title="Danh sách bài viết">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Tìm theo từ khóa hoặc tiêu đề…"
+          aria-label="Tìm bài viết"
+          className={`${field} min-w-60 flex-1`}
+        />
+        <select
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+          aria-label="Lọc theo trạng thái"
+          className={`${field} field-auto`}
+        >
+          <option value="">Tất cả trạng thái</option>
+          {ArticleStatusSchema.options.map((key) => (
+            <option key={key} value={key}>
+              {statusInfo("article", key).label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {query.trim() !== debouncedQuery ? (
+        <p role="status" className="hint">Đang cập nhật kết quả…</p>
+      ) : (
+        <ArticleResults key={path} path={path} filtered={Boolean(qs)} clearFilters={() => {
+          setQuery("");
+          setDebouncedQuery("");
+          setStatus("");
+        }} />
+      )}
+    </Card>
+  );
+}
+
+function ArticleResults({ path, filtered, clearFilters }: {
+  path: string;
+  filtered: boolean;
+  clearFilters: () => void;
+}) {
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const articles = useLoad(ArticleListSchema, path);
 
@@ -72,31 +107,7 @@ export function ArticleList() {
   }
 
   return (
-    <Card title="Danh sách bài viết">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Tìm theo từ khóa hoặc tiêu đề…"
-          aria-label="Tìm bài viết"
-          className={`${field} min-w-60 flex-1`}
-        />
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          aria-label="Lọc theo trạng thái"
-          className={field}
-        >
-          <option value="">Tất cả trạng thái</option>
-          {(Object.keys(STATUS_LABEL) as ArticleStatus[]).map((key) => (
-            <option key={key} value={key}>
-              {STATUS_LABEL[key]}
-            </option>
-          ))}
-        </select>
-      </div>
-
+    <>
       {articles.error && <Problem message={articles.error} retry={articles.reload} />}
       {actionError && <Problem message={actionError} />}
 
@@ -106,8 +117,11 @@ export function ArticleList() {
           <div className="skeleton h-4 w-72" />
           <div className="skeleton h-4 w-60" />
         </div>
-      ) : articles.data && articles.data.length === 0 ? (
-        <p className="hint">Chưa có bài viết nào.</p>
+      ) : !articles.data ? null : articles.data.length === 0 ? (
+        <div className="hint flex flex-wrap items-center gap-2">
+          {filtered ? "Không tìm thấy bài viết phù hợp." : "Chưa có bài viết nào."}
+          {filtered && <button type="button" className={button} onClick={clearFilters}>Xóa bộ lọc</button>}
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="table">
@@ -115,6 +129,7 @@ export function ArticleList() {
               <tr>
                 <th>Từ khóa chính</th>
                 <th>Tiêu đề</th>
+                <th>Kiểu bài</th>
                 <th>Trạng thái</th>
                 <th>Cập nhật</th>
                 <th>Thao tác</th>
@@ -125,8 +140,9 @@ export function ArticleList() {
                 <tr key={item.id}>
                   <td className="font-medium">{item.focusKeyword}</td>
                   <td>{item.title ?? <span className="text-muted">Chưa có tiêu đề</span>}</td>
+                  <td>{ARTICLE_TYPES.find(({ value }) => value === item.pageType)?.label ?? "Chưa rõ" }</td>
                   <td>
-                    <span className={`badge ${STATUS_TONE[item.status]}`}>{STATUS_LABEL[item.status]}</span>
+                    <StatusBadge {...statusInfo("article", item.status)} />
                   </td>
                   <td className="whitespace-nowrap text-xs text-muted">
                     {new Date(item.updatedAt).toLocaleString("vi-VN")}
@@ -160,6 +176,6 @@ export function ArticleList() {
           </table>
         </div>
       )}
-    </Card>
+    </>
   );
 }

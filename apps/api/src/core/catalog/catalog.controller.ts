@@ -21,6 +21,11 @@ export class CatalogController {
     return { jobId };
   }
 
+  @Get('catalog/summary')
+  summary() {
+    return this.catalog.summary();
+  }
+
   @Get('catalog/groups')
   groups() {
     return this.catalog.groups();
@@ -37,6 +42,12 @@ export class CatalogController {
   @Get('catalog/posts')
   posts(@Query('q') q?: string) {
     return this.catalog.posts(typeof q === 'string' ? q : '');
+  }
+
+  @Get('catalog/link-targets')
+  linkTargets(@Query('q') q?: string | string[]) {
+    const terms = Array.isArray(q) ? q : q ? [q] : [];
+    return this.catalog.linkTargets(terms.filter((t) => typeof t === 'string'));
   }
 
   @Get('settings/company')

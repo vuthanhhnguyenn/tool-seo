@@ -10,9 +10,11 @@ const sec = (
 ): OutlineSection => ({
   heading,
   level: 2,
-  goal: 'Biết thông số',
+  angle: 'Mục này cho biết thông số cần thiết.',
+  mustCover: ['độ dày', 'khổ rộng'],
   secondary: [],
-  sourceIds: ['c1'],
+  terms: [],
+  needsData: [],
   targetWords: 150,
   ...extra,
 });
@@ -32,6 +34,9 @@ const good: Outline = {
     sec('Cách chọn theo nhu cầu'),
   ],
   faq: ['Màng PE có tái chế được không?'],
+  reader: 'Nhân viên kho đang so sánh các loại màng.',
+  articleGoal: 'Đọc xong chọn được đúng loại màng.',
+  entities: [],
 };
 const run = async (id: string, o: Outline) =>
   (
@@ -40,14 +45,14 @@ const run = async (id: string, o: Outline) =>
       o,
       cfg,
     )
-  ).passed;
+  ).findings;
 const withSections = (sections: OutlineSection[]): Outline => ({
   ...good,
   sections,
 });
 
 const cases: [string, Outline, boolean][] = [
-  ['OL-01', good, true],
+  ['OL-01', good, false],
   [
     'OL-01',
     {
@@ -58,41 +63,37 @@ const cases: [string, Outline, boolean][] = [
         good.titles[2],
       ],
     },
-    false,
+    true,
   ],
-  ['OL-03', good, true],
+  ['OL-03', good, false],
   [
     'OL-03',
     {
       ...good,
       meta: 'Màng PE giá tốt, click ngay để xem thêm thông tin chi tiết về sản phẩm của Hupuna hôm nay nhé bạn ơi, đừng bỏ lỡ cơ hội này.',
     },
-    false,
+    true,
   ],
-  ['OL-04', good, true],
-  ['OL-04', withSections([sec('A'), sec('B'), sec('C')]), false],
-  ['OL-12', good, true],
+  ['OL-04', good, false],
+  ['OL-04', withSections([sec('A'), sec('B'), sec('C')]), true],
+  ['OL-12', good, false],
   [
     'OL-12',
     withSections([sec('Tìm hiểu về màng PE'), ...good.sections.slice(1)]),
-    false,
+    true,
   ],
-  ['OL-13', good, true],
-  [
-    'OL-13',
-    withSections([sec('Màng PE 🔥'), ...good.sections.slice(1)]),
-    false,
-  ],
-  ['OL-14', good, true],
+  ['OL-13', good, false],
+  ['OL-13', withSections([sec('Màng PE 🔥'), ...good.sections.slice(1)]), true],
+  ['OL-14', good, false],
   [
     'OL-14',
     withSections([
-      sec('Màng PE là gì', { goal: '' }),
+      sec('Màng PE là gì', { angle: '' }),
       ...good.sections.slice(1),
     ]),
-    false,
+    true,
   ],
-  ['OL-15', good, true],
+  ['OL-15', good, false],
   [
     'OL-15',
     withSections([
@@ -101,36 +102,25 @@ const cases: [string, Outline, boolean][] = [
       sec('C'),
       sec('D'),
     ]),
-    false,
+    true,
   ],
-  ['OL-17', good, true],
+  ['OL-17', good, false],
   [
     'OL-17',
     withSections([sec('Màng PE Là Gì'), ...good.sections.slice(1)]),
-    false,
-  ],
-  ['OL-19', good, true],
-  ['OL-19', { ...good, slug: 'Màng-PE' }, false],
-  [
-    'OL-21',
-    withSections([
-      sec('A', { sourceIds: [], goal: '[CẦN BỔ SUNG: thông số]' }),
-      ...good.sections.slice(1),
-    ]),
     true,
   ],
-  [
-    'OL-21',
-    withSections([sec('A', { sourceIds: [] }), ...good.sections.slice(1)]),
-    false,
-  ],
+  ['OL-19', good, false],
+  ['OL-19', { ...good, slug: 'Màng-PE' }, true],
+  ['OL-23', good, false],
+  ['OL-23', { ...good, entities: ['sóng B', 'định lượng giấy'] }, true],
 ];
 
 describe('outline rules', () => {
-  it.each(cases)('%s case %# → passes=%s', async (id, o, ok) =>
-    expect([id, await run(id, o)]).toEqual([id, ok]),
+  it.each(cases)('%s case %# → findings=%s', async (id, o, expected) =>
+    expect([id, (await run(id, o)).length > 0]).toEqual([id, expected]),
   );
-  it('every outline rule has one passing and one failing case', () => {
+  it('every outline rule has one clean and one flagged case', () => {
     for (const r of outlineRules)
       expect([
         r.id,
@@ -139,12 +129,65 @@ describe('outline rules', () => {
           .map((c) => c[2])
           .sort(),
       ]).toEqual([r.id, [false, true]]);
+    expect(outlineRules.map((r) => r.id)).not.toContain('OL-21');
   });
+
+  it('OL-01 blocks at H: the onpage checklist is mandatory', async () => {
+    const r = await runRules(
+      outlineRules.filter((x) => x.id === 'OL-01'),
+      {
+        ...good,
+        titles: ['Chọn màng PE', good.titles[1], good.titles[2]],
+      },
+      cfg,
+    );
+    expect(r.passed).toBe(false);
+    expect(r.findings.every((f) => f.level === 'H')).toBe(true);
+  });
+
+  it('OL-03 blocks at H', async () => {
+    const r = await runRules(
+      outlineRules.filter((x) => x.id === 'OL-03'),
+      { ...good, meta: 'Meta ngắn.' },
+      cfg,
+    );
+    expect(r.passed).toBe(false);
+  });
+
+  it('OL-14 wants an angle, two must-cover ideas and a length', async () => {
+    for (const bad of [
+      sec('A', { angle: ' ' }),
+      sec('A', { mustCover: ['chỉ một ý'] }),
+      sec('A', { targetWords: 0 }),
+    ]) {
+      const r = await run(
+        'OL-14',
+        withSections([bad, ...good.sections.slice(1)]),
+      );
+      expect(r.map((f) => f.ruleId)).toEqual(['OL-14']);
+    }
+  });
+
   it('OL-04 rejects a lone H3 under an H2', async () =>
     expect(
-      await run(
-        'OL-04',
-        withSections([...good.sections, sec('Con', { level: 3 })]),
+      (
+        await run(
+          'OL-04',
+          withSections([...good.sections, sec('Con', { level: 3 })]),
+        )
+      ).length,
+    ).toBe(1));
+
+  it('OL-23 is quiet when a mustCover line carries the entity', async () => {
+    const covered: Outline = {
+      ...good,
+      entities: ['sóng B'],
+      sections: good.sections.map((s, i) =>
+        i === 0
+          ? { ...s, mustCover: [...(s.mustCover ?? []), 'nêu rõ sóng B'] }
+          : s,
       ),
-    ).toBe(false));
+    };
+    expect(await run('OL-23', covered)).toEqual([]);
+  });
 });

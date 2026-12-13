@@ -23,15 +23,18 @@ WAITS = (1, 3)
 # The models think before answering and that counts against max_tokens.
 # Claude thinks longer on the rewriting tasks, the others answer at once.
 HEADROOM_CLAUDE, HEADROOM_OTHER = 4000, 2000
+# GPT models cannot switch thinking off (they reject it with "none"): they get a reasoning effort and room for it.
+HEADROOM_GPT = 8000
 
 
 # planning: the outline; writing: drafting Vietnamese prose and copy; polish: fixing and editing that draft;
 # light: short, simple answers.
 TASK_KIND = {
     "outline": "planning", "outline-fix": "planning", "outline-edit": "planning", "outline-edit-section": "planning",
-    "section": "writing", "section-fix": "polish", "edit": "polish",
+    "intro": "writing", "section": "writing", "section-fix": "polish", "drop-missing": "polish", "edit": "polish", "review": "polish",
+    "refine": "editing",
     "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
-    "faq": "light", "images": "light",
+    "faq": "light", "images": "light", "links": "light",
 }
 
 
@@ -67,9 +70,11 @@ def _parse_answer(content) -> object:
 
 class Llm:
     def __init__(self, store: Store, client, models: dict[str, str], effort: str = "low", secret: str = "",
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep, gpt_effort: str = "medium",
+                 stream_calls: bool = False, force_tool: bool = False):
         self.store, self.client, self.models = store, client, models
-        self.effort, self.secret, self.sleep = effort, secret, sleep
+        self.effort, self.secret, self.sleep, self.gpt_effort = effort, secret, sleep, gpt_effort
+        self.stream_calls, self.force_tool = stream_calls, force_tool
 
     def _scrub(self, error: Exception) -> str:
         text = str(error) or type(error).__name__
@@ -78,7 +83,7 @@ class Llm:
         return text[:300]
 
     def model_for(self, task: str) -> str:
-        return self.models[TASK_KIND.get(task, "planning")]
+        return self.models.get(TASK_KIND.get(task, "planning")) or self.models["polish"]
 
     def _request(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
         system = [{"type": "text", "text": t} for t in [prompt.text, *cached]]
@@ -89,38 +94,48 @@ class Llm:
         model = self.model_for(task)
         request = {
             "model": model,
-            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_OTHER),
+            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_GPT if model.startswith("gpt") else HEADROOM_OTHER),
             "system": system,
             "messages": [{"role": "user", "content": user}],
         }
-        if not model.startswith("claude"):
+        if model.startswith("gpt"):
+            request["output_config"] = {"effort": self.gpt_effort}
+        elif not model.startswith("claude"):
             # Left on, these models spend the whole output limit thinking and answer nothing.
             request["thinking"] = {"type": "disabled"}
         elif self.effort:
             request["output_config"] = {"effort": self.effort}
         return request
 
-    def _log(self, task: str, model: str, prompt: Prompt, usage, ok: bool, error: str | None) -> None:
+    def _log(self, task: str, model: str, prompt: Prompt, usage, ok: bool, error: str | None,
+             duration_ms: int | None) -> None:
         self.store.log_call(
             task, model, prompt.version,
             getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
             getattr(usage, "cache_read_input_tokens", None), getattr(usage, "cache_creation_input_tokens", None),
-            ok, error,
+            ok, error, duration_ms,
         )
 
     def _create(self, task: str, prompt: Prompt, request: dict):
         for attempt in range(ATTEMPTS):
+            started = time.monotonic()
             try:
-                answer = self.client.messages.create(**request)
+                if self.stream_calls:
+                    # Some gateways (9router) answer a plain call with an event stream; read it as one.
+                    with self.client.messages.stream(**request) as stream:
+                        answer = stream.get_final_message()
+                else:
+                    answer = self.client.messages.create(**request)
                 if not getattr(answer, "content", None):
                     raise _Empty("Claude không trả về nội dung")
-                return answer
+                return answer, round((time.monotonic() - started) * 1000)
             except Exception as error:
+                duration = round((time.monotonic() - started) * 1000)
                 if _retryable(error) and attempt < ATTEMPTS - 1:
                     self.sleep(WAITS[attempt])
                     continue
                 message = self._scrub(error)
-                self._log(task, request["model"], prompt, None, False, message)
+                self._log(task, request["model"], prompt, None, False, message, duration)
                 raise LlmError(f"Không gọi được Claude: {message}") from None
 
     def json_call(self, task: str, prompt: Prompt, cached: list[str], user: str,
@@ -130,18 +145,22 @@ class Llm:
         content, problem = question, ""
         for _ in range(2):
             request = self._request(task, prompt, cached, content, max_tokens)
-            request |= {"tools": [tool], "tool_choice": {"type": "auto"}}
-            answer = self._create(task, prompt, request)
+            # "any" stops Haiku on hhtech from writing thousands of tokens around the tool call (4x slower).
+            request |= {"tools": [tool], "tool_choice": {"type": "any" if self.force_tool else "auto"}}
+            # With a large brief Haiku thought until the limit and never sent the result.
+            request.pop("output_config", None)
+            request["thinking"] = {"type": "disabled"}
+            answer, duration = self._create(task, prompt, request)
             try:
                 if answer.stop_reason == "max_tokens":
                     raise ValueError("Câu trả lời bị cắt vì quá dài, hãy viết gọn hơn")
                 result = schema.model_validate(_parse_answer(answer.content))
             except (ValidationError, ValueError) as error:
                 problem = str(error)[:600]
-                self._log(task, request["model"], prompt, answer.usage, False, problem)
+                self._log(task, request["model"], prompt, answer.usage, False, problem, duration)
                 content = f"{question}\n\n{load_prompt('retry').text}\n<loi>{problem}</loi>"
                 continue
-            self._log(task, request["model"], prompt, answer.usage, True, None)
+            self._log(task, request["model"], prompt, answer.usage, True, None, duration)
             return result
         raise LlmError(f"Claude trả lời sai cấu trúc: {problem}")
 
@@ -150,6 +169,7 @@ class Llm:
         request = self._request(task, prompt, cached, user, max_tokens)
         for attempt in range(ATTEMPTS):
             started = False
+            began = time.monotonic()
             try:
                 with self.client.messages.stream(**request) as stream:
                     for chunk in stream.text_stream:
@@ -163,11 +183,12 @@ class Llm:
                     self.sleep(WAITS[attempt])
                     continue
                 message = self._scrub(error)
-                self._log(task, request["model"], prompt, None, False, message)
+                self._log(task, request["model"], prompt, None, False, message, round((time.monotonic() - began) * 1000))
                 kind = LlmIncomplete if started else LlmError
                 raise kind(f"Claude ngắt giữa chừng: {message}" if started else f"Không gọi được Claude: {message}") from None
             finished = final.stop_reason == "end_turn"
-            self._log(task, request["model"], prompt, final.usage, finished, None if finished else f"stop: {final.stop_reason}")
+            self._log(task, request["model"], prompt, final.usage, finished,
+                      None if finished else f"stop: {final.stop_reason}", round((time.monotonic() - began) * 1000))
             if not finished:
                 raise LlmIncomplete(f"Claude dừng trước khi viết xong ({final.stop_reason})")
             return
@@ -184,5 +205,6 @@ def make_llm(settings: Settings, store: Store) -> Llm:
         max_retries=0, timeout=120.0,
     )
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
-                "light": settings.model_light},
-               settings.writer_effort, settings.opencode_api_key)
+                "light": settings.model_light, "editing": settings.model_editing},
+               settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort,
+               stream_calls=settings.writer_stream_calls, force_tool=settings.writer_force_tool)
