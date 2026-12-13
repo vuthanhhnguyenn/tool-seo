@@ -14,11 +14,13 @@
   "scripts": {
     "build:shared": "npm run build -w @seo/shared",
     "dev": "npm run build:shared && concurrently -n shared,api,web \"npm run dev -w @seo/shared\" \"npm run dev -w @seo/api\" \"npm run dev -w @seo/web\"",
+    "local": "node scripts/start-redis.mjs && npm run build:shared && concurrently --kill-others -n shared,api,web,writer \"npm run dev -w @seo/shared\" \"npm run dev -w @seo/api\" \"npm run dev -w @seo/web\" \"npm run writer\"",
+    "vercel": "node scripts/start-redis.mjs && npm run build:shared && concurrently --kill-others -n shared,api,writer,tunnel \"npm run dev -w @seo/shared\" \"npm run dev -w @seo/api\" \"npm run writer\" \"npm run tunnel -- --wait-for-api\"",
     "build": "npm run build:shared && npm run build --workspaces --if-present",
     "test": "npm run build:shared && npm run test --workspaces --if-present",
     "lint": "npm run build:shared && npm run lint --workspaces --if-present",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
     "tunnel": "node scripts/tunnel.mjs",
-    "writer": "uv run --directory apps/writer uvicorn --factory writer.main:create_app --host 127.0.0.1 --port 4100"
+    "writer": "node scripts/writer.mjs"
   }
 }

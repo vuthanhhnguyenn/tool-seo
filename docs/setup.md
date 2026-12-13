@@ -13,6 +13,7 @@ Tạo file env:
 - Chép `apps/api/.env.example` thành `apps/api/.env`, điền `API_KEY`. Sinh key:
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 - Chép `apps/web/.env.example` thành `apps/web/.env.local`, điền `BE_API_KEY` bằng đúng `API_KEY` ở trên.
+- Chép `apps/writer/.env.example` thành `apps/writer/.env`, đặt cùng `API_KEY` và điền cấu hình nhà cung cấp AI cho Writer. Nếu dùng 9Router như cấu hình hiện tại, mở 9Router trên máy trước khi chạy.
 
 ### MongoDB Atlas
 
@@ -45,18 +46,10 @@ Chép dữ liệu cũ từ SQLite (chỉ chạy một lần, bởi người qu�
 Chạy:
 
 ```bash
-docker compose up -d
-npm run dev
+npm run local
 ```
 
-Mở http://localhost:3000.
-
-Phần Viết bài cần thêm dịch vụ Python:
-
-- Chép `apps/writer/.env.example` thành `apps/writer/.env`, điền `API_KEY` giống `apps/api/.env` và `OPENCODE_API_KEY` (key OpenCode Go).
-- Ở cửa sổ khác: `npm run writer` (nghe ở `127.0.0.1:4100`, web gọi qua Nest).
-
-Chưa chạy thì trang Viết bài báo "Dịch vụ viết bài chưa chạy".
+Lệnh khởi động Redis, API, Web và Writer. Mở http://localhost:3000. Nếu cần chạy riêng Writer, dùng `npm run writer`. Lệnh dùng môi trường `apps/writer/.venv` nếu đã có, hoặc dùng uv để thiết lập và chạy.
 
 ## 2. Bật đăng nhập (đang tắt)
 
@@ -97,11 +90,13 @@ vercel env add AUTH_SECRET production
 vercel env add AUTH_USERS production
 ```
 
-Mỗi lần demo:
+Mỗi lần demo, mở Docker Desktop và chạy từ thư mục gốc:
 
-1. Mở Docker Desktop, chạy `docker compose up -d`.
-2. Chạy BE: `npm run dev` (hoặc `npm run build` rồi `npm run start:prod -w @seo/api`). Cần viết bài thì chạy thêm `npm run writer`.
-3. Ở cửa sổ khác: `npm run tunnel`. Script lấy URL tunnel mới, cập nhật `BE_URL` trên Vercel và deploy lại.
+```bash
+npm run vercel
+```
+
+Lệnh khởi động Redis, Nest và Writer trên máy. Sau khi Nest phản hồi ở cổng 4000, lệnh mở Cloudflare Tunnel, cập nhật `BE_URL` và deploy frontend lên Vercel Production.
 
 Máy tắt hoặc đóng cửa sổ tunnel thì web trên Vercel không gọi được BE.
 
