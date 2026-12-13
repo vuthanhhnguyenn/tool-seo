@@ -13,6 +13,11 @@ apps/writer/data/
 apps/writer/.venv/
 __pycache__/
 .pytest_cache/
+/tmp/
+/npm/
+/apps/writer/.p4*-pytest-tmp-*/
+/apps/writer/.tmp-pytest/
+/apps/writer/tmp-test-audit-*/
 
 .vercel
 .env*
