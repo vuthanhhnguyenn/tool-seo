@@ -13,7 +13,7 @@ export type ExpandInput = {
   competitors: string[];
 };
 
-const MAX_VARIANTS = 30;
+const MAX_VARIANTS = 25;
 // Openings the model likes to stamp onto every keyword; each may appear twice.
 const TEMPLATES = ['gia', 'noi mua', 'cach chon', 'so sanh'];
 const MAX_PER_TEMPLATE = 2;
@@ -82,7 +82,15 @@ const topics = (seed: string): string[][] =>
 /** Whether a keyword still names the product of one of the seeds. */
 export function onTopic(text: string, seed: string): boolean {
   const have = new Set(normKey(text).split(' '));
-  return topics(seed).some((t) => t.every((w) => have.has(w)));
+  return topics(seed).some((topic) => {
+    if (topic.every((word) => have.has(word))) return true;
+    const sameTapeName =
+      topic.length >= 2 &&
+      have.has('bang') &&
+      ((topic[0] === 'bang' && topic[1] === 'keo' && have.has('dinh')) ||
+        (topic[0] === 'bang' && topic[1] === 'dinh' && have.has('keo')));
+    return sameTapeName && topic.slice(2).every((word) => have.has(word));
+  });
 }
 
 const perVariant = (

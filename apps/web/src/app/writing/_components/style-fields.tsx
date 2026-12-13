@@ -11,27 +11,34 @@ export const TONES: Record<WritingStyle["tone"], string> = {
   thuyet_phuc: "Thuyết phục",
 };
 
+export function ToneField({ value, onChange }: { value: WritingStyle["tone"]; onChange: (tone: WritingStyle["tone"]) => void }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="font-medium">Giọng văn</span>
+      <select className={field} value={value} onChange={(e) => onChange(e.target.value as WritingStyle["tone"])}>
+        {Object.entries(TONES).map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 const LENGTHS = [800, 1200, 1800];
 
-export function StyleFields({ value, onChange }: { value: WritingStyle; onChange: (next: WritingStyle) => void }) {
-  const [custom, setCustom] = useState(!LENGTHS.includes(value.targetWords));
+export function StyleFields({ value, onChange, showTone = true }: { value: WritingStyle; onChange: (next: WritingStyle) => void; showTone?: boolean }) {
+  const [forceCustom, setForceCustom] = useState(false);
+  const custom = forceCustom || !LENGTHS.includes(value.targetWords);
   const set = (patch: Partial<WritingStyle>) => onChange({ ...value, ...patch });
   const thin = value.h2Count !== null && value.targetWords / value.h2Count < 120;
 
   return (
     <fieldset className="grid gap-3 md:col-span-2 md:grid-cols-2">
-      <legend className="mb-2 text-sm font-semibold">Giọng văn và khung bài</legend>
+      <legend className="mb-2 text-sm font-semibold">{showTone ? "Giọng văn và khung bài" : "Khung bài"}</legend>
 
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Giọng văn</span>
-        <select className={field} value={value.tone} onChange={(e) => set({ tone: e.target.value as WritingStyle["tone"] })}>
-          {Object.entries(TONES).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {showTone && <ToneField value={value.tone} onChange={(tone) => set({ tone })} />}
 
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Tả thêm về giọng (không bắt buộc)</span>
@@ -50,7 +57,7 @@ export function StyleFields({ value, onChange }: { value: WritingStyle; onChange
         <span className="font-medium">Số mục H2</span>
         <select className={field} value={value.h2Count ?? ""} onChange={(e) => set({ h2Count: e.target.value ? Number(e.target.value) : null })}>
           <option value="">Để AI quyết</option>
-          {[4, 5, 6, 7, 8].map((n) => (
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
             <option key={n} value={n}>
               {n} mục
             </option>
@@ -64,7 +71,7 @@ export function StyleFields({ value, onChange }: { value: WritingStyle; onChange
           className={field}
           value={custom ? "custom" : value.targetWords}
           onChange={(e) => {
-            setCustom(e.target.value === "custom");
+            setForceCustom(e.target.value === "custom");
             if (e.target.value !== "custom") set({ targetWords: Number(e.target.value) });
           }}
         >

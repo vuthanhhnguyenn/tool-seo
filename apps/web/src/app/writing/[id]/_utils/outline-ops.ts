@@ -33,6 +33,33 @@ export function moveSection(doc: OutlineDoc, from: number, to: number): OutlineD
   return withSections(doc, sections.toSpliced(from, 1).toSpliced(to, 0, sections[from]));
 }
 
+/** Moves an H2 and all following H3s as one group; `to` may target any section in a group. */
+export function moveHeadingGroup(doc: OutlineDoc, from: number, to: number): OutlineDoc {
+  const { sections } = doc.outline;
+  if (!sections[from] || sections[from].level !== 2 || !sections[to]) return doc;
+
+  const groupAt = (index: number) => {
+    let start = index;
+    while (start > 0 && sections[start].level !== 2) start -= 1;
+    if (sections[start].level !== 2) return null;
+    let end = start + 1;
+    while (end < sections.length && sections[end].level !== 2) end += 1;
+    return { start, end };
+  };
+
+  const source = groupAt(from);
+  const destination = groupAt(to);
+  if (!source || !destination || source.start === destination.start) return doc;
+
+  const moved = sections.slice(source.start, source.end);
+  const remaining = [...sections.slice(0, source.start), ...sections.slice(source.end)];
+  const movingDown = destination.start > source.start;
+  const removedBeforeDestination = movingDown ? source.end - source.start : 0;
+  const destinationEnd = destination.end - removedBeforeDestination;
+  const insertion = movingDown ? destinationEnd : destination.start;
+  return withSections(doc, [...remaining.slice(0, insertion), ...moved, ...remaining.slice(insertion)]);
+}
+
 export function updateSection(doc: OutlineDoc, index: number, patch: Partial<Section>): OutlineDoc {
   return withSections(doc, doc.outline.sections.map((s, i) => (i === index ? { ...s, ...patch } : s)));
 }

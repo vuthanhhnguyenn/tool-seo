@@ -165,20 +165,24 @@ export class CompetitorRepo {
   }
 
   async comparisonPages(runId: number) {
-    const pages = await this.db
-      .collection<CompetitorPageDoc>(COMPETITOR.pages)
-      .find({ runId })
-      .toArray();
+    const pages = await this.readablePages(runId);
     const result = [];
-    for (const page of pages.filter((item) => !item.crawlError)) {
+    for (const page of pages) {
       const sections = await this.db
         .collection<CompetitorPageSectionDoc>(COMPETITOR.pageSections)
-        .find({ pageId: page._id })
+        .find({ pageId: page.id })
         .sort({ position: 1, _id: 1 })
         .toArray();
-      result.push({ ...fromDoc(page), sections: sections.map(fromDoc) });
+      result.push({ ...page, sections: sections.map(fromDoc) });
     }
     return result;
+  }
+
+  /** Pages actually fetched without a crawl error; SERP-only rows are not evidence. */
+  async readablePages(runId: number) {
+    return (await this.pages(runId)).filter(
+      (page) => Boolean(page.fetchedAt) && !page.crawlError,
+    );
   }
 
   async saveComparison(

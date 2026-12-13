@@ -73,9 +73,23 @@ export const mapRules: Rule<MapInput>[] = [
       : null;
   }),
   rule('KM-04', (i) => {
-    const got = new Set(i.decisions.map((d) => d.clusterId));
-    const miss = [...i.candidates.keys()].filter((id) => !got.has(id));
-    return miss.length ? `Thiếu quyết định cho cụm ${miss.join(', ')}` : null;
+    const expected = new Set(i.candidates.keys());
+    const counts = new Map<number, number>();
+    for (const decision of i.decisions)
+      counts.set(decision.clusterId, (counts.get(decision.clusterId) ?? 0) + 1);
+    const missing = [...expected].filter((id) => !counts.has(id));
+    const duplicate = [...counts]
+      .filter(([id, count]) => expected.has(id) && count > 1)
+      .map(([id]) => id);
+    const unknown = [...counts.keys()].filter((id) => !expected.has(id));
+    const problems = [
+      missing.length ? `thiếu ${missing.join(', ')}` : '',
+      duplicate.length ? `lặp ${duplicate.join(', ')}` : '',
+      unknown.length ? `id lạ ${unknown.join(', ')}` : '',
+    ].filter(Boolean);
+    return problems.length
+      ? `Quyết định cụm không hợp lệ: ${problems.join('; ')}`
+      : null;
   }),
 ];
 

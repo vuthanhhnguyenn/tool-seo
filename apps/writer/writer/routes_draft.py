@@ -1,13 +1,13 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Body, Request
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from writer import views
 from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
 from writer.export_service import ExportService
-from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftDoc, DraftLink, ExportPackage, Skip, VersionSummary
+from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftDoc, DraftLink, ExportPackage, FindingTarget, VersionSummary
 from writer.routes_articles import User, _held
 from writer.sse import locked_sse, sse
 
@@ -49,6 +49,25 @@ class JudgeChoice(BaseModel):
 class FindingRef(BaseModel):
     ruleId: str | None = None
     quote: str | None = None
+    target: FindingTarget | None = None
+    expectedVersionId: int | None = None
+
+
+class SkipRequest(Camel):
+    omit_when_none = ("target", "expected_version_id")
+    rule_id: str
+    quote: str | None
+    target: FindingTarget | None = None
+    expected_version_id: int | None = None
+    reason: str = Field(min_length=5)
+
+
+class SkipRemoval(Camel):
+    omit_when_none = ("target", "expected_version_id")
+    rule_id: str
+    quote: str | None = None
+    target: FindingTarget | None = None
+    expected_version_id: int | None = None
 
 
 def _edits(request: Request) -> EditService:
@@ -79,11 +98,8 @@ def suggest_links(request: Request, article_id: int, user: str = User) -> dict:
 @router.post("/draft/ai-edit")
 def ai_edit(request: Request, article_id: int, body: DraftAiEdit, user: str = User):
     service = _edits(request)
-    service.require_selection(article_id, body.section_index, body.selection)
-    return locked_sse(
-        service.store, article_id,
-        lambda: service.ai_edit(article_id, body.section_index, body.selection, body.action, body.instruction),
-    )
+    prepared = service.prepare_ai_edit(article_id, body)
+    return sse(service.ai_edit(article_id, body, prepared))
 
 
 @router.post("/draft/check")
@@ -95,8 +111,10 @@ def check_draft(request: Request, article_id: int, body: JudgeChoice, user: str 
 def fix_draft(request: Request, article_id: int, body: FindingRef, user: str = User):
     service = _edits(request)
     current_draft(service.store, views.require_article(service.store, article_id))
+    target = body.target.model_dump(by_alias=True, exclude_none=True) if body.target else None
+    prepared = service.prepare_fix(article_id, body.ruleId, body.quote, target, body.expectedVersionId)
     # No article lock: proposals are not saved, so autosave keeps working while they stream.
-    return sse(service.fix(article_id, body.ruleId, body.quote, user))
+    return sse(service.fix(article_id, body.ruleId, body.quote, user, target, body.expectedVersionId, prepared))
 
 
 @router.post("/draft/review")
@@ -120,14 +138,31 @@ def drop_missing(request: Request, article_id: int, body: MissingRef):
 
 
 @router.post("/skips")
-def add_skip(request: Request, article_id: int, body: Skip, user: str = User) -> ArticleDetail:
+def add_skip(request: Request, article_id: int, body: SkipRequest, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _edits(request).add_skip(article_id, body))
     return views.detail(request.app.state.store, article_id)
 
 
 @router.delete("/skips")
-def remove_skip(request: Request, article_id: int, ruleId: str, quote: str | None = None, user: str = User) -> ArticleDetail:
-    _held(request, article_id, lambda: _edits(request).remove_skip(article_id, ruleId, quote))
+def remove_skip(
+    request: Request,
+    article_id: int,
+    body: SkipRemoval | None = Body(default=None),
+    ruleId: str | None = None,
+    quote: str | None = None,
+    user: str = User,
+) -> ArticleDetail:
+    target = body.target.model_dump(by_alias=True, exclude_none=True) if body and body.target else None
+    rule_id = body.rule_id if body else ruleId
+    skip_quote = body.quote if body else quote
+    expected_version_id = body.expected_version_id if body else None
+    if rule_id is None:
+        raise ApiError(400, "BAD_SKIP", "Thiếu mã lỗi cần hoàn tác")
+    _held(
+        request,
+        article_id,
+        lambda: _edits(request).remove_skip(article_id, rule_id, skip_quote, target, expected_version_id),
+    )
     return views.detail(request.app.state.store, article_id)
 
 

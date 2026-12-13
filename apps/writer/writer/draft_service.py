@@ -1,8 +1,10 @@
 """Bước 11 (đặc tả §6.4): các phần của bài được viết song song, chấm bằng code rồi lưu."""
 
+import json
 import queue
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 
@@ -45,12 +47,69 @@ def require_writable(article: dict) -> None:
         raise ApiError(409, "OUTLINE_NOT_APPROVED", "Hãy duyệt dàn ý trước khi viết")
 
 
-def same_finding(finding: dict, rule_id: str, quote: str | None) -> bool:
-    return finding["ruleId"] == rule_id and (finding.get("quote") or "") == (quote or "")
+def _new_blockers(before: dict, after: dict) -> bool:
+    def issues(report: dict) -> Counter:
+        return Counter(
+            (f["ruleId"], f.get("quote"), f.get("message"), (f.get("target") or {}).get("index"))
+            for f in report.get("findings", []) if f["level"] in ("H", "B")
+        )
+    return bool(issues(after) - issues(before))
 
 
-def skipped(finding: dict, skips: list[dict]) -> bool:
-    return any(same_finding(finding, s["ruleId"], s["quote"]) for s in skips)
+def _target_key(target: dict | None) -> str | None:
+    return json.dumps(target, ensure_ascii=False, sort_keys=True) if target else None
+
+
+def same_finding(finding: dict, rule_id: str, quote: str | None, target: dict | None = None) -> bool:
+    if finding["ruleId"] != rule_id or (finding.get("quote") or "") != (quote or ""):
+        return False
+    return target is None or _target_key(finding.get("target")) == _target_key(target)
+
+
+def skipped(
+    finding: dict,
+    skips: list[dict],
+    version_id: int | None = None,
+    report_findings: list[dict] | None = None,
+) -> bool:
+    all_findings = report_findings or [finding]
+    for skip in skips:
+        if skip["ruleId"] != finding["ruleId"] or (skip.get("quote") or "") != (finding.get("quote") or ""):
+            continue
+        matches = [
+            candidate for candidate in all_findings
+            if candidate["ruleId"] == skip["ruleId"]
+            and (candidate.get("quote") or "") == (skip.get("quote") or "")
+        ]
+        skip_target = skip.get("target")
+        if skip_target:
+            exact = [
+                candidate for candidate in matches
+                if _target_key(candidate.get("target")) == _target_key(skip_target)
+            ]
+            if exact:
+                if _target_key(finding.get("target")) == _target_key(skip_target):
+                    return True
+                continue
+            context = skip_target.get("context") or {}
+            reanchored = [
+                candidate for candidate in matches
+                if candidate.get("target")
+                and candidate["target"].get("field") == skip_target.get("field")
+                and candidate["target"].get("context") == context
+            ]
+            if len(reanchored) == 1:
+                if _target_key(finding.get("target")) == _target_key(reanchored[0].get("target")):
+                    return True
+            continue
+        skip_version = skip.get("draftVersionId")
+        if skip_version is not None and version_id is not None and skip_version != version_id:
+            continue
+        # A legacy skip has no location. It can carry forward only when the current
+        # report contains one matching occurrence; duplicates require a new decision.
+        if len(matches) == 1 and _target_key(matches[0].get("target")) == _target_key(finding.get("target")):
+            return True
+    return False
 
 
 FORMATS = {
@@ -88,6 +147,15 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         lines = ["Viết: Mở bài.", *main, *seen, "Các mục phía sau đã lo, không viết trước:", *others]
         return tagged("du_lieu", "\n".join(lines))
     s = sections[index]
+    snapshot = doc.get("snapshot") or {}
+    frozen_sections = snapshot.get("sections") or []
+    frozen = frozen_sections[index] if index < len(frozen_sections) else None
+    sources = set((frozen or {}).get("evidenceIds") or []) if frozen is not None else set(s.get("sourceIds") or [])
+    evidence = snapshot.get("evidence", []) if frozen is not None else doc.get("evidence", [])
+    destinations = [
+        " — ".join(value for value in (target.get("title"), target.get("summary"), target.get("purpose")) if value)
+        for target in (frozen or {}).get("targets", [])
+    ]
     position = "đầu" if index == 0 else "cuối" if index == len(sections) - 1 else "giữa"
     lines = [
         f"Viết mục: {s['heading']}",
@@ -98,8 +166,10 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),
         "Phải nói:",
         *[f"- {idea}" for idea in s.get("mustCover") or []],
-        f"Từ khóa phụ bắt buộc có của mục: {'; '.join(s.get('secondary') or []) or '(không có)'}",
-        f"Cụm bắt buộc có, nguyên văn, mỗi cụm 1 đến 2 lần, đưa vào câu tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
+        f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
+        f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
+        *[f"Chứng cứ cho mục [{e['id']}]: {e['excerpt']}" for e in evidence if e["id"] in sources],
+        *[f"Trang đích gợi ý cho mục này: {destination}" for destination in destinations if destination],
         f"Độ dài: khoảng {s['targetWords']} từ",
         f"Thông tin còn thiếu (chỉ ghi [CẦN BỔ SUNG: <gì>] nếu buộc phải nhắc): {'; '.join(s.get('needsData') or []) or '(không có)'}",
         *seen,
@@ -122,17 +192,28 @@ class DraftService:
         article = views.require_article(self.store, article_id)
         version = current_outline(self.store, article)
         findings = (version["report"] or {"findings": []})["findings"]
-        if any(f["level"] == "H" and not skipped(f, article["skips"]) for f in findings):
+        if any(
+            f["level"] == "H"
+            and not skipped(f, article["skips"], article["outline_version_id"], findings)
+            for f in findings
+        ):
             raise ApiError(409, "OUTLINE_BLOCKED", "Dàn ý còn lỗi mức H, hãy sửa hoặc cho qua trước")
         self.store.update_article(article_id, status="writing", approved_version_id=None)
 
-    def _references(self, article: dict) -> tuple[list[dict], str, str]:
+    def _references(self, article: dict, doc: dict) -> tuple[list[dict], str, str]:
         """Tài liệu sản phẩm tham khảo, văn bản của chúng cho bộ rule, và dữ kiện mức 3."""
+        snapshot = doc.get("snapshot")
+        if snapshot is not None:
+            evidence = snapshot["evidence"]
+            catalog = [{"name": item["title"], "text": item["excerpt"]}
+                       for item in evidence if item["kind"] == "catalog"]
+            facts = "\n".join(item["excerpt"] for item in evidence if item["kind"] == "company")
+            return catalog, "\n".join(item["text"] for item in catalog), facts
         return reference(self.be, article, self.knowledge_dir)
 
     def _cached(self, article: dict, doc: dict) -> list[str]:
         """Phần giống nhau ở mọi lần gọi của một bài, để được cache."""
-        catalog, _, facts = self._references(article)
+        catalog, _, facts = self._references(article, doc)
         outline = doc["outline"]
         plan = [f"Người đọc: {outline.get('reader') or '(không nêu)'}",
                 f"Bài cần đạt: {outline.get('articleGoal') or '(không nêu)'}",
@@ -151,11 +232,12 @@ class DraftService:
         return article, doc, self._cached(article, doc)
 
     def check(self, article: dict, doc: dict, draft_doc: dict, judge: bool = False) -> dict:
-        _, catalog_text, facts = self._references(article)
+        _, catalog_text, facts = self._references(article, doc)
         keywords = doc["brief"].get("keywordSet") or {}
         # Asked means asked: without forcing, code findings keep the judge away and its findings cannot be compared.
         return self.be.check_article({
             "draft": draft_doc["draft"], "outline": doc["outline"],
+            "faq": draft_doc.get("faq", []),
             "facts": facts, "catalogText": catalog_text,
             "terms": [s.get("terms") or [] for s in doc["outline"]["sections"]],
             "longTail": [k["keyword"] for k in keywords.get("longTail", [])],
@@ -236,10 +318,18 @@ class DraftService:
             else:
                 s = sections[p.index]
                 blocks.append(f"[mục {p.index}] {s['heading']} (dự kiến {s['targetWords']} từ, đang {len(p.text.split())} từ)\n{p.text}")
+        evidence = {e["id"]: e["excerpt"] for e in doc.get("evidence", [])}
+        protected_by_section: dict[int, list[str]] = {}
+        for index, section in enumerate(sections):
+            protected_by_section[index] = list(section.get("secondary") or [])
+            for source_id in section.get("sourceIds") or []:
+                if source_id in evidence:
+                    protected_by_section[index].append(evidence[source_id])
+                    blocks.append(f"Chứng cứ mục {index} [{source_id}]: {evidence[source_id]}")
         data = tagged("du_lieu", "\n\n".join(blocks))
         edits = self.llm.json_call("refine", load_prompt("writer", task="refine"), cached, data, ReviewEdits, 2500).edits
-        keep = tuple(dict.fromkeys(k for s in doc["outline"]["sections"] for k in [*(s.get("secondary") or []), *(s.get("terms") or [])]))
-        return apply_edits(parts, edits, keep)
+        keep = tuple(filter(None, [doc["outline"].get("focusKeyword")]))
+        return apply_edits(parts, edits, keep, protected_by_section=protected_by_section)
 
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         parts: dict[int, Part] = {}
@@ -310,13 +400,19 @@ class DraftService:
             if self.refine:
                 yield event("status", {"message": "AI đang biên tập cả bài"})
                 try:
-                    ordered, applied = self._refine(article, doc, ordered, cached)
+                    candidate, applied = self._refine(article, doc, ordered, cached)
+                    if applied:
+                        revised = assemble(doc, candidate, faq)
+                        checked = self.check(article, doc, revised)
+                        if _new_blockers(report, checked):
+                            applied = []
+                            yield event("status", {"message": "Bản biên tập có lỗi mới, đã giữ bản trước."})
                 except (LlmError, BeError) as error:
                     applied = []
                     yield event("status", {"message": f"Không biên tập được, giữ bản AI viết: {error}"})
                 if applied:
-                    report = self.check(article, doc, assemble(doc, ordered, faq))
-                    self._save(article_id, assemble(doc, ordered, faq), report, "ai", f"AI biên tập: {len(applied)} chỗ", user)
+                    report = checked
+                    self._save(article_id, revised, report, "ai", f"AI biên tập: {len(applied)} chỗ", user)
                     yield event("refined", {"applied": len(applied), "edits": [
                         {"sectionIndex": e.section_index, "kind": e.kind, "reason": e.reason} for e in applied]})
             yield event("report", {"report": report})

@@ -4,6 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type SaveState = "saved" | "waiting" | "saving" | "failed";
 
+const activeFlushers = new Set<() => Promise<boolean>>();
+
+export async function flushPendingAutosaves() {
+  const results = await Promise.all([...activeFlushers].map((flush) => flush()));
+  return results.every(Boolean);
+}
+
 export function useAutosave<T>(save: (value: T) => Promise<void>, delay = 1500) {
   const [state, setState] = useState<SaveState>("saved");
   const pending = useRef<{ value: T; revision: number } | null>(null);
@@ -18,28 +25,34 @@ export function useAutosave<T>(save: (value: T) => Promise<void>, delay = 1500) 
   }, [save]);
 
   /** Saves now whatever is still waiting; false when it could not be saved. */
-  const flush = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    const next = pending.current;
-    if (!next) return chain.current;
-    pending.current = null;
-    chain.current = chain.current.then(async () => {
-      setState("saving");
-      try {
-        await saveRef.current(next.value);
-        saved.current = next.revision;
-        if (latest.current === next.revision) setState("saved");
-        return true;
-      } catch {
-        // A newer revision may already be queued even when pending is empty.
-        if (latest.current === next.revision) {
-          pending.current = next;
-          setState("failed");
-        }
-        return false;
+  const flush = useCallback(async () => {
+    for (;;) {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const next = pending.current;
+      if (next) {
+        pending.current = null;
+        chain.current = chain.current.then(async () => {
+          setState("saving");
+          try {
+            await saveRef.current(next.value);
+            saved.current = next.revision;
+            if (latest.current === next.revision) setState("saved");
+            return true;
+          } catch {
+            // A newer revision may already be queued even when pending is empty.
+            if (latest.current === next.revision) {
+              pending.current = next;
+              setState("failed");
+            }
+            return false;
+          }
+        });
       }
-    });
-    return chain.current;
+
+      if (!(await chain.current)) return false;
+      if (!pending.current && saved.current === latest.current) return true;
+    }
   }, []);
 
   const schedule = useCallback(
@@ -59,8 +72,10 @@ export function useAutosave<T>(save: (value: T) => Promise<void>, delay = 1500) 
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
+    activeFlushers.add(flush);
     return () => {
       window.removeEventListener("beforeunload", warn);
+      activeFlushers.delete(flush);
       void flush();
     };
   }, [flush]);

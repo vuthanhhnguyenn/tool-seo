@@ -33,7 +33,7 @@ const RATE_LIMIT_COOLDOWN_MS = 10_000;
 
 export type SuggestQueryOptions = {
   deadlineAt?: number;
-  serperBudget?: { remaining: number };
+  serperBudget?: { remaining: number; cacheHits?: number; retries?: number };
   separateSerper?: boolean;
 };
 
@@ -69,8 +69,8 @@ export class SuggestClient {
   ): Promise<SuggestAnswer> {
     const query = tidy(q);
     const [google, ddg] = await Promise.all([
-      this.one('google', query, options.deadlineAt),
-      this.one('ddg', query, options.deadlineAt),
+      this.one('google', query, options.deadlineAt, options.serperBudget),
+      this.one('ddg', query, options.deadlineAt, options.serperBudget),
     ]);
     // Serper autocomplete costs a credit, so it only stands in when Google itself did not answer.
     const serper =
@@ -85,18 +85,20 @@ export class SuggestClient {
   private async viaSerper(
     query: string,
     deadlineAt?: number,
-    budget?: { remaining: number },
+    budget?: SuggestQueryOptions['serperBudget'],
   ): Promise<string[] | null> {
     if (!this.serperKey.trim()) return null;
     const key = `suggest:serper:${query}`;
     const hit = await this.store?.read(key);
-    if (hit && this.now() - Date.parse(hit.fetchedAt) < FRESH_MS)
+    if (hit && this.now() - Date.parse(hit.fetchedAt) < FRESH_MS) {
+      if (budget) budget.cacheHits = (budget.cacheHits ?? 0) + 1;
       return hit.items;
-    if (this.isCoolingDown('serper') || (budget && budget.remaining <= 0))
+    }
+    if (this.isCoolingDown('serper') || !budget || budget.remaining <= 0)
       return null;
     const release = await this.acquire(deadlineAt);
     if (!release) return null;
-    if (budget && budget.remaining <= 0) {
+    if (!budget || budget.remaining <= 0) {
       release();
       return null;
     }
@@ -138,11 +140,14 @@ export class SuggestClient {
     source: SuggestSource,
     query: string,
     deadlineAt?: number,
+    budget?: SuggestQueryOptions['serperBudget'],
   ): Promise<string[] | null> {
     const key = `suggest:${source}:${query}`;
     const hit = await this.store?.read(key);
-    if (hit && this.now() - Date.parse(hit.fetchedAt) < FRESH_MS)
+    if (hit && this.now() - Date.parse(hit.fetchedAt) < FRESH_MS) {
+      if (budget) budget.cacheHits = (budget.cacheHits ?? 0) + 1;
       return hit.items;
+    }
     if (this.isCoolingDown(source)) return null;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       const release = await this.acquire(deadlineAt);
@@ -152,6 +157,7 @@ export class SuggestClient {
         return null;
       }
       try {
+        if (attempt && budget) budget.retries = (budget.retries ?? 0) + 1;
         const res = await this.fetchImpl(
           URLS[source] + encodeURIComponent(query),
           {

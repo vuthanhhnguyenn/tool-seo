@@ -6,6 +6,7 @@ import { AiCallService } from '../../core/llm/ai-call.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runWithFixes } from '../../core/rules/engine/fix-loop';
 import { aiValue, type KeywordRow, ResearchRepo } from './research.repo';
+import { normKey } from './keyword';
 import {
   differentSpec,
   type GroupInput,
@@ -63,6 +64,56 @@ type Plan = {
   reason: string;
   members: KeywordRow[];
 };
+
+const layerCounts = (text: string) =>
+  [...new Set([...normKey(text).matchAll(/\b(\d+)[\s-]*lop\b/g)].map((match) => Number(match[1])))];
+
+const comparisonWords = /\b(?:so sanh|khac nhau|vs|voi|va|hay|nen chon|nen mua|tot hon)\b/;
+
+/** Different layer counts need separate article topics unless one query compares them. */
+function separateLayerSpecs(plan: Plan[]): Plan[] {
+  return plan.flatMap((group) => {
+    const memberLayers = group.members.map((member) => ({
+      member,
+      layers: layerCounts(member.text),
+    }));
+    const layers = [...new Set(memberLayers.flatMap((item) => item.layers))];
+    if (layers.length < 2) return [group];
+
+    const comparesAll = memberLayers.some(({ member, layers: mentioned }) => {
+      const text = normKey(member.text);
+      return (
+        comparisonWords.test(text) &&
+        layers.every((layer) => mentioned.includes(layer))
+      );
+    });
+    if (comparesAll) return [group];
+    if (memberLayers.some((item) => item.layers.length > 1)) return [group];
+
+    const headLayer =
+      memberLayers.find((item) => item.member.id === group.headId)?.layers[0] ??
+      layers[0];
+    const byLayer = new Map<number, KeywordRow[]>();
+    for (const item of memberLayers) {
+      const layer = item.layers[0] ?? headLayer;
+      byLayer.set(layer, [...(byLayer.get(layer) ?? []), item.member]);
+    }
+    const baseName = group.name
+      .normalize('NFC')
+      .replace(/\d+\s*(?:lớp|lop)/giu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return [...byLayer.entries()].map(([layer, members]) => ({
+      ...group,
+      headId: members.some((member) => member.id === group.headId)
+        ? group.headId
+        : members[0].id,
+      name: `${baseName || group.name} ${layer} lớp`,
+      reason: `${group.reason} Quy cách ${layer} lớp được giữ riêng.`,
+      members,
+    }));
+  });
+}
 
 @Injectable()
 export class GroupService {
@@ -150,7 +201,8 @@ export class GroupService {
       for (const g of plan) for (const m of g.members) grouped.add(m.id);
       await clear();
       const unsure = new Set(output.unsure);
-      for (const g of plan) await this.addGroup(runId, g, g.members, unsure);
+      for (const g of separateLayerSpecs(plan))
+        await this.addGroup(runId, g, g.members, unsure);
       await this.place(
         runId,
         wanted.filter((k) => !grouped.has(k.id)),

@@ -83,13 +83,14 @@ const cases: [string, ArticleCheckInput, boolean][] = [
   ['WR-01', input({ extra: true }), true],
   ['WR-03', input({ text: body(6) }), false],
   ['WR-03', input({ text: body(20) }), true],
-  ['WR-18', input(), false],
+  ['WR-18', input({ text: 'Màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa nhé.',
+    competitor: 'Họ nói màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa.' }), false],
   [
     'WR-18',
     input({
-      text: 'Màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa nhé.',
+      text: 'Màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa qua nhiều điểm giao nhận.',
       competitor:
-        'Họ nói màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa.',
+        'Họ nói màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa qua nhiều điểm giao nhận.',
     }),
     true,
   ],
@@ -216,20 +217,19 @@ describe('structure rules', () => {
     expect(await findings('WR-63', sameSection)).toEqual([]);
   });
 
-  it('WR-64 flags a section under half its terms and always reports coverage', async () => {
+  it('WR-64 only reports sections below half coverage', async () => {
     const r = await findings('WR-64', {
       ...input({ text: 'Chỉ có sóng B được nhắc ở đây.' }),
       terms: [['sóng B', 'định lượng giấy', 'khổ 50 cm']],
     });
     expect(r.map((f) => f.message)).toEqual([
       'Mục "Thông số" thiếu hơn một nửa cụm liên quan: "định lượng giấy", "khổ 50 cm"',
-      'Đã có 1/3 cụm liên quan',
     ]);
     const covered = await findings('WR-64', {
       ...input({ text: 'Có sóng B, định lượng giấy và khổ 50 cm.' }),
       terms: [['sóng B', 'định lượng giấy', 'khổ 50 cm']],
     });
-    expect(covered.map((f) => f.message)).toEqual(['Đã có 3/3 cụm liên quan']);
+    expect(covered).toEqual([]);
   });
 
   it('WR-50 flags a term repeated 5 times across the article', async () => {
@@ -250,10 +250,10 @@ describe('intro answer capsule (WR-72)', () => {
     const base = input();
     return { ...base, draft: { ...base.draft, intro } };
   };
-  it('flags an opening paragraph outside 40-80 words and passes one inside', async () => {
+  it('flags an opening paragraph outside 25-90 words and passes one inside', async () => {
     expect(await findings('WR-72', withIntro(body(20)))).toHaveLength(1);
     expect(await findings('WR-72', withIntro(body(95)))).toHaveLength(1);
-    expect(await findings('WR-72', withIntro(body(60)))).toHaveLength(0);
+    expect(await findings('WR-72', withIntro(body(90)))).toHaveLength(0);
   });
   it('judges only the first paragraph and skips an empty intro', async () => {
     expect(

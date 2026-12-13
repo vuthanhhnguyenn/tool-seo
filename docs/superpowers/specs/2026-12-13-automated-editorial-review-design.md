@@ -1,12 +1,12 @@
 # Tạo nhiều bản và duyệt bài tại Hupuna
 
-Ngày 13/12/2026 · Đã chọn hướng C · Bản thiết kế chờ duyệt
+Ngày 13/12/2026 · Đã duyệt hướng C · [Làm UI/UX bài đơn trước theo kế hoạch điều phối](../plans/2026-12-13-00-dieu-phoi.md)
 
 ## Phạm vi quyết định
 
 Nhân viên marketing chọn chủ đề và các giọng muốn đọc trong một lần. Hệ thống tự chuẩn bị nội dung và đưa bản phù hợp lên trước. Nhân viên có thể so sánh, sửa, duyệt rồi xuất đúng một bản cho mỗi chủ đề. Giữ chế độ viết từng bài, sửa dàn ý, lịch sử, sửa bằng AI, kiểm tra SEO, FAQ, ảnh, liên kết và xuất HTML cho Rank Math. Không tự duyệt, không ghi WordPress, không xuất hàng loạt các bản gần trùng cho nhiều URL.
 
-Người dùng đã chọn C và yêu cầu tài liệu giao việc cho model chi phí thấp. Các ngưỡng, tên API, cách lưu và thứ tự bên dưới là đề xuất để duyệt. Không thay model viết trong sản phẩm chỉ vì dùng model rẻ để lập trình.
+Người dùng đã chọn C và yêu cầu tài liệu giao việc cho model chi phí thấp. Mã P dùng để tra cứu. Thứ tự thực hiện theo kế hoạch điều phối, bắt đầu với P7.1–P7.5 rồi dừng để kiểm tra giao diện. Không thay model viết trong sản phẩm chỉ vì dùng model rẻ để lập trình.
 
 ## Các hướng đã cân nhắc
 

@@ -1,6 +1,6 @@
 // Step 2: seeds and real search suggestions, then a few AI
 // additions that are checked against the suggestions.
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { AiCallService } from '../../core/llm/ai-call.service';
@@ -31,6 +31,7 @@ const answer = z.object({
 const cfg = loadRuleConfig();
 const MAX_SUGGESTIONS = 200;
 const MAX_ADDITIONS = 10;
+// Hard cap per run; the configured available budget defaults to zero.
 const MAX_SERPER_FALLBACK_CALLS = 10;
 const MAX_TOOL_SEEDS = 5;
 /** Keyword Tool returns hundreds per seed; each kept word is judged by the AI. */
@@ -104,6 +105,7 @@ export class CollectService {
     private readonly volumeStore: VolumeStore | null = null,
     private readonly suggest: Pick<SuggestClient, 'query'> | null = null,
     private readonly tool: Pick<KeywordToolClient, 'suggestions'> | null = null,
+    private readonly serperCreditBudget = 0,
   ) {}
 
   /** Google autocomplete ideas from Keyword Tool that still name a seed product. */
@@ -255,7 +257,8 @@ export class CollectService {
     deadlineAt: number,
     serperBudget: { remaining: number },
   ): Promise<{ seenIn: SuggestSource[]; serperSeen: boolean }> {
-    if (!this.suggest) return { seenIn: [], serperSeen: false };
+    if (!this.suggest || Date.now() >= deadlineAt)
+      return { seenIn: [], serperSeen: false };
     const answer = await this.suggest.query(text, {
       deadlineAt,
       serperBudget,
@@ -296,6 +299,7 @@ export class CollectService {
           throw new Error('Hết thời gian thu thập trước khi gọi AI');
         const out = await this.ai.call({
           task: 'kw-expand',
+          researchRunId: runId,
           tier: 'cluster',
           promptFile: 'keyword-research/kw-expand.md',
           vars: {
@@ -405,7 +409,8 @@ export class CollectService {
       Date.now() + AUTOCOMPLETE_DEADLINE_MS,
       collectionDeadlineAt,
     );
-    const serperBudget = { remaining: MAX_SERPER_FALLBACK_CALLS };
+    const credits = Math.min(this.serperCreditBudget, MAX_SERPER_FALLBACK_CALLS);
+    const serperBudget = { remaining: credits, cacheHits: 0, retries: 0 };
     const suggestedPromise = resolveByDeadline(
       this.fromSuggestions(
         runId,
@@ -475,9 +480,10 @@ export class CollectService {
     );
     await save(found.filter((k) => !have.has(normKey(k.text))));
     await this.repo.progress(runId, 35, 'Đang kiểm tra từ AI đề xuất');
+    const candidates = uniqueAutocompleteQueries(additions).slice(0, MAX_ADDITIONS);
     const checked = await resolveByDeadline(
       mapLimit(
-        uniqueAutocompleteQueries(additions).slice(0, MAX_ADDITIONS),
+        candidates,
         2,
         async (text) => ({
           text,
@@ -485,8 +491,10 @@ export class CollectService {
           ...(await this.seenIn(text, autocompleteDeadlineAt, serperBudget)),
         }),
       ),
-      collectionDeadlineAt,
-      [],
+      autocompleteDeadlineAt,
+      candidates.map((text) => ({
+        text, source: 'ai' as const, seenIn: [] as SuggestSource[], serperSeen: false,
+      })),
     );
     const known = new Set(
       (await this.repo.keywords(runId)).map((k) => normKey(k.text)),
@@ -538,6 +546,20 @@ export class CollectService {
       runId,
       `Thời gian: thu thập ${Math.floor((Date.now() - startedAt) / 1000)} giây`,
     );
+    Logger.log({
+      researchRunId: runId,
+      step: 'collect',
+      durationMs: Date.now() - startedAt,
+      cacheHits: serperBudget.cacheHits,
+      retries: serperBudget.retries,
+      serperCalls: credits - serperBudget.remaining,
+      // Billing and human relevance labels cannot be inferred from requests.
+      creditsCharged: null,
+      cost: null,
+      usefulKeywords: null,
+      suggestions: suggested.length,
+      awaitingReview: unseen.length,
+    }, CollectService.name);
     await this.repo.setStatus(runId, 'filtering');
   }
 }

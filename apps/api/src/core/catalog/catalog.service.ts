@@ -14,6 +14,13 @@ import { MONGO, MONGO_CLIENT } from '../db/mongo.module';
 import { matchLinkTargets, type LinkTarget } from './match-link-targets';
 import { matchPosts } from './match-posts';
 import {
+  allowedSiteHosts,
+  configuredTargets,
+  fetchSitemapTargets,
+  normalizeTargets,
+  type SitemapTargetSnapshot,
+} from './sitemap-targets';
+import {
   type CatalogProduct,
   descendants,
   fetchAll,
@@ -24,6 +31,7 @@ import {
 } from './woo';
 
 const COMPANY_KEY = 'company';
+const SITEMAP_KEY = 'catalog-sitemap-targets';
 
 export type SyncResult = { products: number; groups: number; posts: number };
 export type CatalogSummary = {
@@ -39,7 +47,14 @@ export type CatalogSummary = {
 type Snapshot = {
   groups: ProductGroup[];
   products: (CatalogProduct & { syncedAt: string })[];
-  posts: { title: string; url: string; type: 'post' | 'page' }[];
+  posts: {
+    id: number;
+    title: string;
+    url: string;
+    type: 'post' | 'page';
+    summary?: string;
+  }[];
+  sitemap: SitemapTargetSnapshot | null;
   company: CompanyInfo;
 };
 
@@ -52,6 +67,7 @@ export class CatalogService implements OnModuleInit {
     groups: [],
     products: [],
     posts: [],
+    sitemap: null,
     company: CompanyInfoSchema.parse({}),
   };
 
@@ -66,34 +82,62 @@ export class CatalogService implements OnModuleInit {
   }
 
   private async loadSnapshot(): Promise<void> {
-    const [groupDocs, productDocs, postDocs, companyDoc] = await Promise.all([
-      this.db
-        .collection<ProductGroupDoc>(CORE.productGroups)
-        .find()
-        .sort({ _id: 1 })
-        .toArray(),
-      this.db
-        .collection<ProductDoc>(CORE.products)
-        .find()
-        .sort({ _id: 1 })
-        .toArray(),
-      this.db
-        .collection<SitePostDoc>(CORE.sitePosts)
-        .find()
-        .sort({ _id: 1 })
-        .toArray(),
-      this.db.collection<SettingDoc>(CORE.settings).findOne({
-        _id: COMPANY_KEY,
-      }),
-    ]);
+    const [groupDocs, productDocs, postDocs, companyDoc, sitemapDoc] =
+      await Promise.all([
+        this.db
+          .collection<ProductGroupDoc>(CORE.productGroups)
+          .find()
+          .sort({ _id: 1 })
+          .toArray(),
+        this.db
+          .collection<ProductDoc>(CORE.products)
+          .find()
+          .sort({ _id: 1 })
+          .toArray(),
+        this.db
+          .collection<SitePostDoc>(CORE.sitePosts)
+          .find()
+          .sort({ _id: 1 })
+          .toArray(),
+        this.db.collection<SettingDoc>(CORE.settings).findOne({
+          _id: COMPANY_KEY,
+        }),
+        this.db.collection<SettingDoc>(CORE.settings).findOne({
+          _id: SITEMAP_KEY,
+        }),
+      ]);
+    const sitemapValue = sitemapDoc?.value as
+      Partial<SitemapTargetSnapshot> | undefined;
+    const rawSitemapUrls = Array.isArray(sitemapValue?.urls)
+      ? sitemapValue.urls
+      : null;
+    const sitemapUrls = normalizeTargets(
+      rawSitemapUrls?.filter(
+        (url): url is string => typeof url === 'string',
+      ) ?? [],
+      allowedSiteHosts(this.env.SITE_URL),
+    );
+    const sitemap =
+      sitemapValue &&
+      rawSitemapUrls &&
+      typeof sitemapValue.syncedAt === 'string' &&
+      (rawSitemapUrls.length === 0 || sitemapUrls.length > 0)
+        ? {
+            urls: sitemapUrls,
+            syncedAt: sitemapValue.syncedAt,
+          }
+        : null;
     this.snapshot = {
       groups: groupDocs.map((g) => fromDoc(g)),
       products: productDocs.map((p) => fromDoc(p)),
       posts: postDocs.map((p) => ({
+        id: p._id,
         title: p.title,
         url: p.url,
         type: p.type,
+        ...(p.summary ? { summary: p.summary } : {}),
       })),
+      sitemap,
       company: CompanyInfoSchema.parse(companyDoc?.value ?? {}),
     };
   }
@@ -129,6 +173,17 @@ export class CatalogService implements OnModuleInit {
       this.fetchImpl,
     );
 
+    const allowedHosts = allowedSiteHosts(base);
+    const configuredSitemap = configuredTargets(
+      this.env.CATALOG_SITEMAP_URLS,
+      allowedHosts,
+    );
+    const refreshedSitemap =
+      configuredSitemap ?? (await fetchSitemapTargets(base, this.fetchImpl));
+    const sitemapSnapshot = refreshedSitemap
+      ? { urls: refreshedSitemap, syncedAt: new Date().toISOString() }
+      : null;
+
     const syncedAt = new Date().toISOString();
     const session = this.client.startSession();
     try {
@@ -139,6 +194,7 @@ export class CatalogService implements OnModuleInit {
         );
         const productCol = this.db.collection<ProductDoc>(CORE.products);
         const postCol = this.db.collection<SitePostDoc>(CORE.sitePosts);
+        const settingsCol = this.db.collection<SettingDoc>(CORE.settings);
         await groupCol.deleteMany({}, opts);
         await productCol.deleteMany({}, opts);
         await postCol.deleteMany({}, opts);
@@ -161,6 +217,12 @@ export class CatalogService implements OnModuleInit {
               list.map((p) => ({ ...toDoc(p), type, syncedAt })),
               opts,
             );
+        if (sitemapSnapshot)
+          await settingsCol.updateOne(
+            { _id: SITEMAP_KEY },
+            { $set: { value: sitemapSnapshot } },
+            { upsert: true, ...opts },
+          );
       });
     } finally {
       await session.endSession();
@@ -211,7 +273,25 @@ export class CatalogService implements OnModuleInit {
 
   /** Pages and products an article may link to, best word match first. */
   linkTargets(terms: string[]): LinkTarget[] {
-    return matchLinkTargets(this.snapshot.posts, this.snapshot.products, terms);
+    const allowedHosts = allowedSiteHosts(this.env.SITE_URL);
+    const sitemapUrls = new Set(this.snapshot.sitemap?.urls ?? []);
+    const seen = new Set<string>();
+    return matchLinkTargets(
+      this.snapshot.posts,
+      this.snapshot.products,
+      terms,
+    ).flatMap((target) => {
+      const [url] = normalizeTargets([target.url], allowedHosts);
+      if (
+        !url ||
+        seen.has(url) ||
+        (this.snapshot.sitemap !== null && !sitemapUrls.has(url))
+      ) {
+        return [];
+      }
+      seen.add(url);
+      return [{ ...target, url }];
+    });
   }
 
   company(): CompanyInfo {

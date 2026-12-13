@@ -17,5 +17,11 @@ class Prompt:
 def load_prompt(name: str, directory: Path = PROMPT_DIR, task: str | None = None) -> Prompt:
     text = (directory / f"{name}.md").read_text(encoding="utf-8")
     instruction = (directory / f"task-{task}.md").read_text(encoding="utf-8").strip() if task else ""
-    version = hashlib.sha256((text + instruction).encode()).hexdigest()[:8]
+    rendered = f"{text}\n\n{instruction}" if instruction else text
+    version = prompt_version(rendered)
     return Prompt(task or name, text, version, instruction)
+
+
+def prompt_version(rendered: str) -> str:
+    """Return the full SHA-256 of the effective prompt instructions."""
+    return hashlib.sha256(rendered.encode("utf-8")).hexdigest()

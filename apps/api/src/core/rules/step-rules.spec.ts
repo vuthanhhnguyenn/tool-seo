@@ -105,10 +105,10 @@ describe('the v2 rule tiers (spec §7)', () => {
 
   const ARTICLE_LEVELS: [string, Level][] = [
     ['WR-01', 'H'],
-    ['WR-17', 'H'],
+    ['WR-17', 'W'],
     ['WR-18', 'H'],
     ['WR-24', 'H'],
-    ['WR-31', 'H'],
+    ['WR-31', 'W'],
     ['WR-60', 'H'],
     ['WR-61', 'H'],
     ['G-01', 'H'],
@@ -160,8 +160,8 @@ describe('the v2 rule tiers (spec §7)', () => {
   );
 
   const OUTLINE_LEVELS: [string, Level][] = [
-    ['OL-01', 'H'],
-    ['OL-03', 'H'],
+    ['OL-01', 'W'],
+    ['OL-03', 'W'],
     ['OL-10', 'W'],
     ['G-01', 'H'],
     ['G-07', 'H'],

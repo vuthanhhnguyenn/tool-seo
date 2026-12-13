@@ -179,16 +179,16 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
         })),
     ),
   ),
-  // Onpage checklist (CLAUDE.md): the keyword must open and close the article. Blocks at H.
-  rule('WR-17', 'H', (i, _c, text) => {
+  // Exact placement is editorial guidance. A natural close may use a synonym.
+  rule('WR-17', 'W', (i, _c, text) => {
     const out: { message: string }[] = [];
     if (
       !containsPhrase(words(text).slice(0, 100).join(' '), i.draft.focusKeyword)
     )
-      out.push({ message: 'Từ khóa chính không có trong 100 từ đầu' });
+      out.push({ message: 'Cân nhắc nêu từ khóa chính trong 100 từ đầu.' });
     const last = paragraphs(i.draft).at(-1) ?? '';
     if (!containsPhrase(last, i.draft.focusKeyword))
-      out.push({ message: 'Từ khóa chính không có trong đoạn cuối' });
+      out.push({ message: 'Có thể nhắc lại từ khóa chính ở đoạn cuối nếu phù hợp.' });
     return out;
   }),
   rule('WR-23', 'W', (i) => {
@@ -216,13 +216,13 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
     return out;
   }),
   phraseRule('WR-27', 'W', (c) => c.vagueAuthority, 'Viện dẫn mơ hồ'),
-  rule('WR-31', 'H', (_i, _c, text) => {
-    const m = /https?:\/\/|www\.|\b[\w-]+\.(?:vn|com|net|org)\b/i.exec(text);
+  rule('WR-31', 'W', (_i, _c, text) => {
+    const m = /(?<![@\w.-])(?:https?:\/\/|www\.|[\w.-]+\.(?:vn|com|net|org)\b)[^\s<>]*/i.exec(text);
     return m
       ? [
           {
-            quote: quoteAt(text, m.index),
-            message: 'Có link hoặc URL trong thân bài',
+            quote: m[0].replace(/[.,;:!?)]+$/, ''),
+            message: 'Cân nhắc gắn đường dẫn vào cụm từ mô tả nội dung trang đích.',
           },
         ]
       : [];

@@ -2,7 +2,8 @@
 
 import { type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { Problem } from "../../../_components/ui";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
@@ -13,11 +14,21 @@ import { ExportTab } from "./export-tab";
 import { OutlineEditor } from "./outline-editor";
 import { WritingOverview } from "./writing-overview";
 import { VersionsDrawer } from "./versions-drawer";
+import { flushPendingAutosaves } from "../_utils/use-autosave";
+import { sameSkip } from "../_utils/draft-stream";
+import { readingLayout } from "../_utils/layout";
+import "./reading.css";
 
 const hasDraftTab = (d: ArticleDetail) => ["writing", "draft", "approved"].includes(d.status);
 
 export function Editor({ articleId }: { articleId: number }) {
-  const [detail, setDetail] = useState<ArticleDetail | null>(null);
+  const router = useRouter();
+  const [article, setDetail] = useState<ArticleDetail | null>(null);
+  // Only anchored skips can follow the same passage into another draft.
+  const detail = article && {
+    ...article,
+    skips: article.skips.filter(s => s.target || s.draftVersionId == null || s.draftVersionId === article.draftVersionId),
+  };
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("outline");
   const [generation, setGeneration] = useState(0);
@@ -27,6 +38,51 @@ export function Editor({ articleId }: { articleId: number }) {
   const [progress, setProgress] = useState<WriteProgress | null>(null);
   const [history, setHistory] = useState(false);
   const [checksRequest, setChecksRequest] = useState(0);
+  const navigating = useRef(false);
+  const readingArea = useRef<HTMLDivElement>(null);
+  const [readingWidth, setReadingWidth] = useState(0);
+  const loaded = article !== null;
+
+  useEffect(() => {
+    const area = readingArea.current;
+    if (!loaded || !area) return;
+    const observer = new ResizeObserver(([entry]) => setReadingWidth(entry.contentRect.width));
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [loaded]);
+
+  useEffect(() => {
+    function guardNavigation(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!(event.target instanceof Element)) return;
+      const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!anchor || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
+
+      const destination = new URL(anchor.href, window.location.href);
+      const current = new URL(window.location.href);
+      if (destination.origin !== current.origin || (destination.pathname === current.pathname && destination.search === current.search)) return;
+
+      if (destination.pathname === current.pathname) return;
+      event.preventDefault();
+      if (navigating.current) return;
+      navigating.current = true;
+      void flushPendingAutosaves().then((ok) => {
+        if (ok) {
+          navigating.current = false;
+          router.push(`${destination.pathname}${destination.search}${destination.hash}`);
+          return;
+        }
+        setNotice("Chưa lưu được thay đổi. Hãy thử lưu lại trước khi rời bài.");
+        navigating.current = false;
+      }).catch(() => {
+        setNotice("Chưa xác nhận được thay đổi đã lưu. Hãy thử lại trước khi rời bài.");
+        navigating.current = false;
+      });
+    }
+
+    document.addEventListener("click", guardNavigation, true);
+    return () => document.removeEventListener("click", guardNavigation, true);
+  }, [router]);
 
   useEffect(() => {
     let active = true;
@@ -91,30 +147,56 @@ export function Editor({ articleId }: { articleId: number }) {
     );
 
   // Step bar: 0 outline, 1 write, 2 check (the checks sit beside the draft), 3 approve and export.
+  async function afterSave(action: () => void) {
+    if (!(await flushPendingAutosaves())) {
+      setNotice("Chưa lưu được thay đổi. Hãy thử lưu lại trước khi tiếp tục.");
+      return;
+    }
+    setNotice("");
+    action();
+  }
+
   const openStep = (index: number) => {
+    if (index === 3) {
+      void afterSave(() => { setTab("export"); window.scrollTo(0, 0); });
+      return;
+    }
+    if (index !== 2) window.scrollTo(0, 0);
     if (index === 0) setTab("outline");
-    else if (index === 3) setTab("export");
     else {
       setTab("draft");
       if (index === 2) setChecksRequest((n) => n + 1);
     }
   };
 
+  const findings = detail.draftReport?.findings ?? [];
+  const needsReview = findings.some((finding) => !detail.skips.some((skip) => sameSkip(finding, skip, findings)));
+  const { toc, rail } = readingLayout(readingWidth, needsReview);
+
   return (
-    <>
-      <ArticleHeader detail={detail} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => setHistory(true)} patch={patch} />
-      {tab === "export" && <WritingOverview detail={detail} openChecks={() => openStep(2)} />}
+    <div ref={readingArea} className="reading-editor" data-toc={toc} data-rail={rail}>
+      <ArticleHeader detail={detail} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => void afterSave(() => setHistory(true))} patch={patch} />
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"}>
-        <OutlineEditor key={generation} detail={detail} replace={replace} patch={patch} saved={saved} approved={approved} />
+        <OutlineEditor key={generation} detail={{ ...detail, skips: article!.skips.filter(s =>
+          !s.target && (s.draftVersionId == null || s.draftVersionId === detail.outlineVersionId)
+        ) }} replace={replace} patch={patch} saved={saved} approved={approved} />
       </div>
       {hasDraftTab(detail) && (
         <div hidden={tab !== "draft"}>
           <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} onProgress={setProgress} />
         </div>
       )}
-      {tab === "export" && <ExportTab detail={detail} patch={patch} openDraft={() => setTab("draft")} />}
+      {tab === "export" && (
+        <ExportTab
+          key={detail.draftVersionId}
+          detail={detail}
+          patch={patch}
+          openDraft={() => openStep(1)}
+          overview={<WritingOverview detail={detail} openChecks={() => openStep(2)} />}
+        />
+      )}
       {history && <VersionsDrawer articleId={detail.id} close={() => setHistory(false)} restored={replace} />}
-    </>
+    </div>
   );
 }

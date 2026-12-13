@@ -145,7 +145,7 @@ describe('SuggestClient Serper fallback', () => {
           : new Response(JSON.stringify(['q', ['x']])),
     );
     const c = new SuggestClient(null, fetchImpl as never, Date.now, 'k');
-    expect(await c.query('thùng carton')).toEqual({
+    expect(await c.query('thùng carton', { serperBudget: { remaining: 1 } })).toEqual({
       google: ['thùng carton 3 lớp'],
       ddg: ['x'],
     });

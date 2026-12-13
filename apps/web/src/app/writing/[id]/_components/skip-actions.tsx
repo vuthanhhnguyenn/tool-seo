@@ -1,9 +1,11 @@
 "use client"; // "Cho qua" on a rule finding of the outline or the article: any level, with a reason
 
+import { useState } from "react";
+import { sameSkip } from "../_utils/draft-stream";
 import { type ArticleDetail, type FindingDto } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { anything, jsonBody } from "@/lib/use-load";
+import { jsonBody } from "@/lib/use-load";
 import { button } from "../../../_components/ui";
 
 type Props = {
@@ -12,33 +14,38 @@ type Props = {
   patch: (part: Partial<ArticleDetail>) => void;
   fail: (message: string) => void;
   disabled?: boolean;
+  draftVersionId?: number | null;
 };
 
-export function SkipActions({ detail, finding, patch, fail, disabled }: Props) {
+export function SkipActions({ detail, finding, patch, fail, disabled, draftVersionId }: Props) {
   const base = `writing/articles/${detail.id}`;
-  const skipped = detail.skips.find((s) => s.ruleId === finding.ruleId && (s.quote ?? "") === (finding.quote ?? ""));
-
+  const skipped = detail.skips.find((s) => sameSkip(finding, s, (draftVersionId == null ? detail.outlineReport : detail.draftReport)?.findings));
+  const [reason, setReason] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const identity = { ruleId: finding.ruleId, quote: finding.quote ?? null, target: finding.target, expectedVersionId: draftVersionId ?? detail.outlineVersionId };
   async function skip() {
-    const reason = window.prompt("Vì sao cho qua lỗi này? (ít nhất 5 ký tự)")?.trim();
-    if (!reason) return;
-    if (reason.length < 5) return fail("Lý do cần ít nhất 5 ký tự");
+    if (!reason || reason.trim().length < 5 || busy) return;
+    setBusy(true);
     try {
-      const next = await callBe(ArticleDetailSchema, `${base}/skips`, jsonBody("POST", { ruleId: finding.ruleId, quote: finding.quote ?? null, reason }));
+      const next = await callBe(ArticleDetailSchema, `${base}/skips`, jsonBody("POST", { ...identity, reason: reason.trim() }));
+      setReason(null);
       patch({ skips: next.skips });
     } catch (cause) {
       fail(errorMessage(cause));
+    } finally {
+      setBusy(false);
     }
   }
 
   async function unskip() {
-    const query = new URLSearchParams({ ruleId: finding.ruleId });
-    if (finding.quote) query.set("quote", finding.quote);
+    setBusy(true);
     try {
-      await callBe(anything, `${base}/skips?${query}`, { method: "DELETE" });
-      const next = await callBe(ArticleDetailSchema, base);
+      const next = await callBe(ArticleDetailSchema, `${base}/skips`, jsonBody("DELETE", identity));
       patch({ skips: next.skips, status: next.status, approvedVersionId: next.approvedVersionId });
     } catch (cause) {
       fail(errorMessage(cause));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -46,13 +53,23 @@ export function SkipActions({ detail, finding, patch, fail, disabled }: Props) {
     return (
       <>
         <span className="badge">Đã cho qua: {skipped.reason}</span>
-        <button type="button" className="link" onClick={unskip}>
+        <button type="button" className="link" disabled={busy || disabled} onClick={unskip}>
           Hủy cho qua
         </button>
       </>
     );
+  if (reason !== null) return (
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <label className="w-full text-sm">
+        Lý do cho qua (ít nhất 5 ký tự)
+        <textarea autoFocus className="field" value={reason} rows={2} onChange={e => setReason(e.target.value)} />
+      </label>
+      <button type="button" className={button} disabled={disabled || busy || reason.trim().length < 5} onClick={skip}>Xác nhận</button>
+      <button type="button" className="link" disabled={busy} onClick={() => setReason(null)}>Hủy</button>
+    </div>
+  );
   return (
-    <button type="button" className={button} disabled={disabled} onClick={skip}>
+    <button type="button" className={button} disabled={disabled || busy} onClick={() => setReason("")}>
       Cho qua
     </button>
   );

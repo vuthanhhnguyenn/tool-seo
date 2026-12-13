@@ -19,6 +19,7 @@ from writer.models import Camel, ExportPackage, ImageIdea
 from writer.outline_service import blocking, current_outline, dump
 from writer.parts import INTRO
 from writer.prompts import load_prompt
+from writer.targeting import apply_skip_targets
 
 # What Rank Math and the WordPress editor need; nothing carries a class, style or id. Links come only from the links the user chose.
 TAGS = {"a", "h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "strong", "em"}
@@ -85,9 +86,16 @@ class ExportService(EditService):
             raise ApiError(409, "INCOMPLETE", "Còn mục chưa viết xong")
         # Chấm lại bằng code; AI chấm chỉ chạy khi người dùng bấm "Chấm kỹ (AI)".
         outline = current_outline(self.store, article)["content"]
-        report = self.check(article, outline, version["content"])
+        report = apply_skip_targets(
+            self.check(article, outline, version["content"]),
+            version["content"],
+            article["skips"],
+        )
         self.store.set_report(version["id"], report)
-        open_findings = [f for f in blocking(report) if not skipped(f, article["skips"])]
+        open_findings = [
+            f for f in blocking(report)
+            if not skipped(f, article["skips"], version["id"], report["findings"])
+        ]
         if open_findings:
             raise ApiError(409, "BLOCKED", f"Còn {len(open_findings)} lỗi cần sửa hoặc cho qua trước khi duyệt")
         self.store.update_article(article_id, status="approved", approved_version_id=version["id"])

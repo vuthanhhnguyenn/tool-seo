@@ -1,6 +1,6 @@
 "use client"; // the outline tab: brief, keyword set, generate, edit, ask the AI, check, approve
 
-import { OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { type FindingDto, OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
@@ -87,7 +87,11 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   }
 
   async function generate() {
-    if (doc && !window.confirm("Tạo lại dàn ý? Dàn ý hiện tại vẫn còn trong lịch sử phiên bản.")) return;
+    if (doc) {
+      const sectionCount = doc.outline.sections.length;
+      const warning = `Chưa xác định được số mục đã sửa tay. Tạo lại có thể thay thế toàn bộ ${sectionCount} mục H2/H3, ba tiêu đề, meta, slug và FAQ. Dàn ý hiện tại vẫn được lưu trong lịch sử. Bạn muốn tiếp tục?`;
+      if (!window.confirm(warning)) return;
+    }
     setError(null);
     try {
       if (!(await autosave.flush())) return;
@@ -136,6 +140,45 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
     document.getElementById("ai-prompt")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
+  const [issue, setIssue] = useState<FindingDto>();
+  function destinations(finding: FindingDto) {
+    if (!doc) return [];
+    if (finding.ruleId === "OL-03") return [{ id: "outline-meta", label: "Mô tả" }];
+    if (finding.ruleId === "OL-19") return [{ id: "outline-slug", label: "Đường dẫn" }];
+    if (finding.ruleId === "OL-01") {
+      return doc.outline.titles.flatMap((title, i) => (finding.quote == null ? i === doc.chosenTitle : title === finding.quote)
+        ? [{ id: `outline-title-${i}`, label: `Tiêu đề ${i + 1}` }] : []);
+    }
+    return doc.outline.sections.flatMap((section, i) => {
+      const secondary = finding.ruleId === "OL-15";
+      const matches = secondary
+        ? section.secondary.some(k => k.normalize().toLowerCase() === finding.quote?.normalize().toLowerCase())
+        : section.heading === finding.quote || finding.ruleId === "OL-23";
+      return matches ? [{ id: `outline-${secondary ? "secondary" : "heading"}-${i}`, label: `${i + 1}. ${section.heading}` }] : [];
+    });
+  }
+  function focusIssue(id: string) {
+    const input = document.getElementById(id);
+    if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return;
+    const details = input.closest("details");
+    if (details) details.open = true;
+    input.focus({ preventScroll: true });
+    input.select();
+    input.scrollIntoView({ block: "center" });
+  }
+  function goToIssue(finding: FindingDto) {
+    setIssue(finding);
+    const hits = destinations(finding);
+    if (hits.length === 1) focusIssue(hits[0].id);
+  }
+  const hits = issue ? destinations(issue) : [];
+  const choices = hits.length > 1 ? (
+    <div className="mt-2 grid gap-2">
+      <strong>{issue?.ruleId === "OL-23" ? "Chọn mục để bổ sung" : "Chọn vị trí cần xem"}</strong>
+      {hits.map(hit => <button type="button" key={hit.id} className="link text-left" onClick={() => focusIssue(hit.id)}>{hit.label}</button>)}
+    </div>
+  ) : !hits.length && <p role="status" className="mt-2">Không xác định được một vị trí cụ thể. Hãy xem lại yêu cầu trên và lưu dàn ý để cập nhật lỗi.</p>;
+
   const blocked = openBlocking(report, detail.skips).length > 0;
 
   return (
@@ -182,14 +225,11 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       </section>
 
       <fieldset disabled={stream.busy} className="flex flex-col gap-4">
-        <BriefCard detail={detail} doc={doc} patch={patch} facts={facts} setFacts={setFacts} />
         {doc && (
           <>
-            <KeywordCard doc={doc} change={change} />
-
+            <TitleMeta articleId={detail.id} doc={doc} change={change} before={autosave.flush} />
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div className="flex min-w-0 flex-col gap-4">
-                <TitleMeta articleId={detail.id} doc={doc} change={change} before={autosave.flush} />
                 {doc.outline.sections.map((section, i) => (
                   <OutlineSectionCard
                     key={i}
@@ -203,6 +243,9 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
                 <button type="button" className={`${button} self-start`} onClick={() => change(addSection(doc, doc.outline.sections.length - 1, 2))}>
                   Thêm mục cuối
                 </button>
+
+                <KeywordCard doc={doc} change={change} />
+                <BriefCard detail={detail} doc={doc} patch={patch} facts={facts} setFacts={setFacts} />
 
                 <section className="card flex flex-col gap-2">
                   <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>
@@ -222,7 +265,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
 
               <aside className="flex flex-col gap-4">
                 <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
-                <RulePanel report={report} judge={judge} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
+                <RulePanel report={report} judge={judge} skips={detail.skips} navigate={goToIssue} active={issue} choices={choices} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
               </aside>
             </div>
           </>

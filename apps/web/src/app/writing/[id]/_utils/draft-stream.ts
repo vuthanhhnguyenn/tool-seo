@@ -30,12 +30,23 @@ export function mergeUserEdits(saved: DraftDoc, edited: Record<number, string>):
   return { ...saved, draft, incomplete: saved.incomplete.filter((i) => !(i in edited) || !edited[i].trim()) };
 }
 
-const sameSkip = (finding: FindingDto, skip: Skip) => skip.ruleId === finding.ruleId && (skip.quote ?? "") === (finding.quote ?? "");
-const passed = (finding: FindingDto, skips: Skip[]) => skips.some((s) => sameSkip(finding, s));
+export function sameSkip(finding: FindingDto, skip: Skip, findings: FindingDto[] = [finding]) {
+  if (skip.ruleId !== finding.ruleId || (skip.quote ?? "") !== (finding.quote ?? "")) return false;
+  const a = finding.target, b = skip.target;
+  const matches = findings.filter(f => f.ruleId === finding.ruleId && (f.quote ?? "") === (finding.quote ?? ""));
+  if (!b) return matches.length === 1;
+  const exact = (t: FindingDto["target"]) => !!t && t.field === b.field && t.index === b.index &&
+    t.start === b.start && t.end === b.end && t.fingerprint === b.fingerprint;
+  if (matches.some(f => exact(f.target))) return exact(a);
+  const contextMatches = matches.filter(({ target }) => target && target.field === b.field &&
+    target.context.before === b.context.before && target.context.after === b.context.after);
+  return contextMatches.length === 1 && contextMatches[0] === finding;
+}
+const passed = (finding: FindingDto, skips: Skip[], report: RuleReportDto | null) => skips.some((s) => sameSkip(finding, s, report?.findings));
 
 /** Blocking findings still open: H and legacy B, minus the ones the user passed. */
 export function openBlocking(report: RuleReportDto | null, skips: Skip[]): FindingDto[] {
-  return (report?.findings ?? []).filter((f) => (f.level === "H" || f.level === "B") && !passed(f, skips));
+  return (report?.findings ?? []).filter((f) => (f.level === "H" || f.level === "B") && !passed(f, skips, report));
 }
 
 /** A finding about the title or the meta: the user fixes those by hand (spec §6.6). */
@@ -47,7 +58,7 @@ const ofTitleOrMeta = (finding: FindingDto, draft: DraftDoc["draft"] | null) => 
 
 /** N of "AI sửa lỗi chặn (N)": open H findings the AI may rewrite, without WR-24, title or meta. */
 export function aiFixCount(report: RuleReportDto | null, skips: Skip[], draft: DraftDoc["draft"] | null): number {
-  return (report?.findings ?? []).filter((f) => f.level === "H" && f.ruleId !== "WR-24" && !passed(f, skips) && !ofTitleOrMeta(f, draft)).length;
+  return (report?.findings ?? []).filter((f) => f.level === "H" && f.ruleId !== "WR-24" && !passed(f, skips, report) && !ofTitleOrMeta(f, draft)).length;
 }
 
 const MISSING = /\[CẦN BỔ SUNG[^\]]*\]/g;

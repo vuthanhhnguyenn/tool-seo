@@ -43,6 +43,7 @@ export type KeywordRow = {
   location: Editable<string | null>;
   dropReason: string | null;
   confidence: number | null;
+  relevance: number | null;
   reason: string | null;
   volume: number | null;
   serpState: SerpState;

@@ -16,6 +16,7 @@ const MAX_PARSE_RETRIES = 2;
 const DEFAULT_MAX_OUTPUT = 4000;
 
 export type AiCallOptions<T> = {
+  researchRunId?: number;
   task: string;
   tier: ModelTier;
   promptFile: string;
@@ -73,6 +74,9 @@ export class AiCallService {
         await this.db.collection<AiCallDoc>(CORE.aiCalls).insertOne({
           _id: await nextId(this.db, CORE.aiCalls),
           task: o.task,
+          ...(o.researchRunId !== undefined
+            ? { researchRunId: o.researchRunId, parseRetry: attempt }
+            : {}),
           model,
           promptVersion,
           ruleSetVersion: o.ruleSetVersion ?? null,

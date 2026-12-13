@@ -23,6 +23,25 @@ def ids(result):
     return [p.target_id for p, _ in result]
 
 
+def test_budget_includes_existing_links():
+    existing = [
+        DraftLink(section_index=index + 2, anchor="đã chọn", url=f"https://x.vn/{index}", kind=kind)
+        for index, kind in enumerate(["internal"] * 4 + ["external"] * 2)
+    ]
+    out = check_picks([
+        pick(0, "Hộp carton 5 lớp", "post:0"),
+        pick(1, "ba số đo", "post:1"),
+        pick(1, "Báo giá theo kích thước", "ext:0"),
+    ], PARTS, TARGETS, existing)
+    assert ids(out) == ["post:0"]
+
+
+def test_repeated_anchor_is_not_automatically_placed():
+    out = check_picks([pick(0, "hộp carton", "post:0")],
+                      {0: "Chọn hộp carton. Dùng hộp carton."}, TARGETS)
+    assert out == []
+
+
 def test_keeps_a_valid_pick_and_returns_its_target():
     out = check_picks([pick(0, "Hộp carton 5 lớp", "post:0")], PARTS, TARGETS)
     assert [(p.anchor, t.url) for p, t in out] == [("Hộp carton 5 lớp", "https://x.vn/5-lop/")]

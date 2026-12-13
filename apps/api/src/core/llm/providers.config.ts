@@ -24,6 +24,10 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
       },
       rpm: 30,
       thinkingHeadroom: 3000,
+      ...(env.OPENCODE_9ROUTER_EFFORT && {
+        extraBody: { reasoning_effort: env.OPENCODE_9ROUTER_EFFORT },
+        schemaInSystem: true,
+      }),
       // Left on, these models spend the whole output limit thinking and answer nothing.
       modelBody: {
         'deepseek-v4.1-flash': { thinking: { type: 'disabled' } },

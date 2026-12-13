@@ -103,6 +103,13 @@ describe("KeywordSchema location", () => {
     expect(parsed.location.aiReason).toBe("Có 'tại Hà Nội'");
   });
 
+  it("reads legacy rows without relevance and validates the new 1–5 range", () => {
+    expect(KeywordSchema.parse(keyword({ location: { ai: null, edited: null, editedBy: null, editedAt: null } })).relevance).toBeUndefined();
+    const location = { ai: null, edited: null, editedBy: null, editedAt: null };
+    expect(KeywordSchema.safeParse(keyword({ location, relevance: 4 })).success).toBe(true);
+    expect(KeywordSchema.safeParse(keyword({ location, relevance: 6 })).success).toBe(false);
+  });
+
   it("reads a row the AI has not reached yet (aiReason null) without failing", () => {
     const untouched = { ai: "keep", aiReason: null, edited: null, editedBy: null, editedAt: null };
     const parsed = KeywordSchema.parse(

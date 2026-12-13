@@ -36,6 +36,7 @@ const answer = z.object({
       dropReason: DropReasonSchema.nullable(),
       groupId: z.number().nullable(),
       confidence: z.number(),
+      relevance: z.number().int().min(1).max(5),
       /** Only when the AI cannot tell whether the word is about a product the company sells. */
       unsure: z.boolean().default(false),
       /** The right way to write a misspelt or unmarked keyword; empty when it is fine. */
@@ -256,7 +257,7 @@ export class FilterService {
         await this.hold(runId, [k], 'kết quả không đạt rule');
         continue;
       }
-      const unsure = !run.auto && v.unsure;
+      const unsure = v.unsure;
       // A seed was typed by the user, so only the user may drop it.
       const droppedSeed = k.source === 'seed' && !v.keep;
       // Invented by the AI and typed by nobody: only the user may keep it.
@@ -268,6 +269,7 @@ export class FilterService {
         groupId: aiValue(v.groupId, v.reason),
         dropReason: v.dropReason,
         confidence: v.confidence,
+        relevance: v.relevance,
         reason: v.reason,
         suggestion: v.keep ? 'keep' : 'drop',
       });

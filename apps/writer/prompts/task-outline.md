@@ -1,4 +1,6 @@
-Lập dàn ý cho bài theo dữ liệu trên: đủ reader, articleGoal, entities, mọi mục và FAQ.
+Lập dàn ý cho bài theo dữ liệu trên: reader, articleGoal, entities, sections và FAQ. Được lập dàn ý khi thiếu nguồn hoặc không có fact phù hợp; không bù bằng dữ kiện tự suy ra.
+
+Giữ nguyên văn mọi heading người dùng đã sửa hoặc đánh dấu bắt buộc giữ (G-07). Chỉ đưa cam kết, chính sách hay thông tin riêng Hupuna khi <thong_tin_hupuna> hỗ trợ (G-01); bỏ tên và lời quảng cáo của đối thủ khỏi dàn ý (G-09). Mỗi `sourceIds` chỉ gồm ID trong snapshot chứng cứ được phép và hỗ trợ đúng mục; không có chứng cứ phù hợp thì dùng `sourceIds: []`. Rule engine của Nest vẫn là bước kiểm tra độc lập.
 
 Trước khi trả, tự soát và sửa nếu sai:
 1. Mỗi ý trong <y_bat_buoc> có thật (không phải tên đối thủ, chữ menu) đều nằm trong covers của một mục.
@@ -11,3 +13,6 @@ Trước khi trả, tự soát và sửa nếu sai:
 8. Mục đầu mà heading hỏi "X là gì" thì mustCover đầu tiên phải là định nghĩa X (là gì, làm từ gì, dùng để làm gì), không bắt đầu bằng cách chọn hay đặt hàng. Mọi mustCover của một mục phải trả lời đúng heading của mục đó; ý lệch heading thì chuyển sang mục khác hoặc bỏ.
 9. Thông số trong tài liệu kiến thức gắn với đối tượng nào thì chỉ gán cho đối tượng đó (ví dụ khổ, độ dày của tấm nguyên liệu không thành quy cách của sản phẩm làm từ nó); không tự suy ra thông số hay dòng sản phẩm tài liệu không nêu.
 10. Bài nhiều ý định: mỗi mục có `intent` thuộc các ý định đã cho, ý định nào cũng có mục, đúng bố cục (chia khối thì các mục cùng intent liền nhau, khối đầu là ý định chính). Bài một ý định thì không có trường `intent`.
+11. Mỗi mục gắn `sourceIds` bằng danh sách ID chứng cứ xuất hiện rõ trong <snapshot_chung_cu_duoc_phep> (hoặc snapshot evidence tương đương được cấp rõ ràng), và chỉ khi đoạn trích hỗ trợ nội dung mục. Chỉ dùng ID có sẵn; không dùng URL/insight đối thủ làm chứng cứ. Không có chứng cứ phù hợp thì dùng `sourceIds: []`. Không tự tạo thêm record hay URL.
+12. Dữ kiện mâu thuẫn: không chọn một con số. Giữ hai phát biểu riêng với nguồn phù hợp hoặc bỏ chi tiết đó khỏi dàn ý và ghi nhu cầu kiểm tra trong needsData.
+13. Mục cũ có `sourceIds` thiếu được xem như danh sách rỗng; không tự đoán ID. Khi facts thiếu hoặc yếu, vẫn lập cấu trúc đáp ứng nhu cầu người đọc nhưng không khẳng định chi tiết chưa được chứng minh.

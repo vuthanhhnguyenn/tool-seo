@@ -196,6 +196,7 @@ export class ResearchService {
         groupId: aiValue<number | null>(null),
         dropReason: null,
         confidence: null,
+        relevance: null,
         reason: null,
       });
   }

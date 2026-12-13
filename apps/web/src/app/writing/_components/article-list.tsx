@@ -2,180 +2,158 @@
 
 import { ArticleStatusSchema } from "@seo/shared";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { anything, useLoad } from "@/lib/use-load";
+import { anything } from "@/lib/use-load";
 import { button, Card, field, Problem } from "../../_components/ui";
-
 import { StatusBadge } from "../../_components/status";
 import { statusInfo } from "../../_utils/status.util";
 import { ARTICLE_TYPES, ArticleDetailSchema, WritingSummarySchema } from "../_utils/article-contract";
+import { ArticleWait } from "./article-wait";
 
-const ArticleListSchema = { parse(raw: unknown) {
-  if (!Array.isArray(raw)) throw new Error("Danh sách bài không hợp lệ");
-  return raw.map((item) => WritingSummarySchema.parse(item));
-} };
+const ArticleListSchema = WritingSummarySchema.array();
+type Articles = ReturnType<typeof ArticleListSchema.parse>;
 
 export function ArticleList() {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(timer);
   }, [query]);
-  const [status, setStatus] = useState<string>("");
+
+  const [status, setStatus] = useState("");
   const params = new URLSearchParams();
   if (debouncedQuery) params.set("q", debouncedQuery);
   if (status) params.set("status", status);
-  const qs = params.toString();
-  const path = qs ? `writing/articles?${qs}` : "writing/articles";
+  const filters = params.toString();
+  const path = filters ? "writing/articles?" + filters : "writing/articles";
+  const [revision, setRevision] = useState(0);
+  const request = JSON.stringify([path, revision]);
+  const [result, setResult] = useState<{ request: string; data: Articles | null; error: string | null } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void callBe(ArticleListSchema, path).then((data) => {
+      if (active) setResult({ request, data, error: null });
+    }).catch((cause) => {
+      if (active) setResult((current) => ({ request, data: current?.data ?? null, error: errorMessage(cause) }));
+    });
+    return () => { active = false; };
+  }, [path, request]);
+
+  const articles = result?.data;
+  const loading = query.trim() !== debouncedQuery || result?.request !== request;
+  const loadError = loading ? null : result?.error;
+  const reload = () => setRevision((current) => current + 1);
+  const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
+  const [busy, setBusy] = useState<{ id: number; step: string } | null>(null);
+  const actionLock = useRef(false);
+
+  async function mutateArticle(id: number, action: "duplicate" | "delete") {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setBusy({ id, step: action === "duplicate" ? "Đang nhân bản bài viết" : "Đang xóa bài viết" });
+    setActionError(null);
+    try {
+      const articlePath = "writing/articles/" + id;
+      if (action === "duplicate") {
+        await callBe(ArticleDetailSchema, articlePath + "/duplicate", { method: "POST" });
+      } else {
+        await callBe(anything, articlePath, { method: "DELETE" });
+      }
+      reload();
+    } catch (cause) {
+      setActionError({ id, message: errorMessage(cause) });
+    } finally {
+      actionLock.current = false;
+      setBusy(null);
+    }
+  }
 
   return (
     <Card title="Danh sách bài viết">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Tìm theo từ khóa hoặc tiêu đề…"
           aria-label="Tìm bài viết"
-          className={`${field} min-w-60 flex-1`}
+          className={field}
         />
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
           aria-label="Lọc theo trạng thái"
-          className={`${field} field-auto`}
+          className={field}
         >
           <option value="">Tất cả trạng thái</option>
           {ArticleStatusSchema.options.map((key) => (
-            <option key={key} value={key}>
-              {statusInfo("article", key).label}
-            </option>
+            <option key={key} value={key}>{statusInfo("article", key).label}</option>
           ))}
         </select>
       </div>
 
-      {query.trim() !== debouncedQuery ? (
-        <p role="status" className="hint">Đang cập nhật kết quả…</p>
-      ) : (
-        <ArticleResults key={path} path={path} filtered={Boolean(qs)} clearFilters={() => {
-          setQuery("");
-          setDebouncedQuery("");
-          setStatus("");
-        }} />
+      {loading && <ArticleWait step={articles ? "Đang cập nhật danh sách" : "Đang tải danh sách bài viết"} />}
+      {loadError && <Problem message={articles?.length ? loadError + " Đang hiển thị kết quả trước đó." : loadError} retry={reload} />}
+      {actionError && !articles?.some((item) => item.id === actionError.id) && <Problem message={actionError.message} />}
+
+      {!articles && loading && (
+        <div aria-hidden="true" className="grid gap-2">
+          {[1, 2, 3].map((row) => <div key={row} className="skeleton h-16 w-full motion-reduce:animate-none" />)}
+        </div>
+      )}
+      {!loading && !loadError && articles?.length === 0 && (
+        <div className="hint flex flex-wrap items-center gap-2">
+          {filters ? "Không tìm thấy bài viết phù hợp." : "Chưa có bài viết nào."}
+          {filters && (
+            <button type="button" className={button} onClick={() => {
+              setQuery("");
+              setDebouncedQuery("");
+              setStatus("");
+            }}>Xóa bộ lọc</button>
+          )}
+        </div>
+      )}
+      {articles && articles.length > 0 && (
+        <ul className="divide-y divide-line">
+          {articles.map((item) => {
+            const pageType = ARTICLE_TYPES.find(({ value }) => value === item.pageType)?.label;
+            return (
+              <li key={item.id} className="grid min-w-0 gap-2 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                <div className="min-w-0 space-y-1">
+                  <Link href={"/writing/" + item.id} className="link block font-semibold [overflow-wrap:anywhere]">
+                    {item.title ?? item.focusKeyword}
+                  </Link>
+                  {item.title && item.title !== item.focusKeyword && (
+                    <p className="text-sm text-muted [overflow-wrap:anywhere]">{item.focusKeyword}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                    <StatusBadge {...statusInfo("article", item.status)} />
+                    {pageType && <span>{pageType}</span>}
+                    <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString("vi-VN")}</time>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" disabled={busy !== null} className={button} onClick={() => void mutateArticle(item.id, "duplicate")}>
+                    Nhân bản
+                  </button>
+                  <button type="button" disabled={busy !== null} className={button + " text-danger"} onClick={() => {
+                    if (!actionLock.current && window.confirm('Xóa bài viết "' + item.focusKeyword + '"? Thao tác này không thể hoàn tác.')) {
+                      void mutateArticle(item.id, "delete");
+                    }
+                  }}>
+                    Xóa
+                  </button>
+                </div>
+                {busy?.id === item.id && <div className="lg:col-span-2"><ArticleWait step={busy.step} /></div>}
+                {actionError?.id === item.id && <div className="lg:col-span-2"><Problem message={actionError.message} /></div>}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </Card>
-  );
-}
-
-function ArticleResults({ path, filtered, clearFilters }: {
-  path: string;
-  filtered: boolean;
-  clearFilters: () => void;
-}) {
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
-
-  const articles = useLoad(ArticleListSchema, path);
-
-  async function duplicateArticle(id: number) {
-    setBusyId(id);
-    setActionError(null);
-    try {
-      await callBe(ArticleDetailSchema, `writing/articles/${id}/duplicate`, { method: "POST" });
-      articles.reload();
-    } catch (cause) {
-      setActionError(errorMessage(cause));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function deleteArticle(id: number, keyword: string) {
-    if (!window.confirm(`Xóa bài viết "${keyword}"? Thao tác này không thể hoàn tác.`)) return;
-    setBusyId(id);
-    setActionError(null);
-    try {
-      await callBe(anything, `writing/articles/${id}`, { method: "DELETE" });
-      articles.reload();
-    } catch (cause) {
-      setActionError(errorMessage(cause));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  return (
-    <>
-      {articles.error && <Problem message={articles.error} retry={articles.reload} />}
-      {actionError && <Problem message={actionError} />}
-
-      {!articles.data && !articles.error ? (
-        <div role="status" aria-label="Đang tải" className="flex flex-col gap-2">
-          <div className="skeleton h-4 w-48" />
-          <div className="skeleton h-4 w-72" />
-          <div className="skeleton h-4 w-60" />
-        </div>
-      ) : !articles.data ? null : articles.data.length === 0 ? (
-        <div className="hint flex flex-wrap items-center gap-2">
-          {filtered ? "Không tìm thấy bài viết phù hợp." : "Chưa có bài viết nào."}
-          {filtered && <button type="button" className={button} onClick={clearFilters}>Xóa bộ lọc</button>}
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Từ khóa chính</th>
-                <th>Tiêu đề</th>
-                <th>Kiểu bài</th>
-                <th>Trạng thái</th>
-                <th>Cập nhật</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(articles.data ?? []).map((item) => (
-                <tr key={item.id}>
-                  <td className="font-medium">{item.focusKeyword}</td>
-                  <td>{item.title ?? <span className="text-muted">Chưa có tiêu đề</span>}</td>
-                  <td>{ARTICLE_TYPES.find(({ value }) => value === item.pageType)?.label ?? "Chưa rõ" }</td>
-                  <td>
-                    <StatusBadge {...statusInfo("article", item.status)} />
-                  </td>
-                  <td className="whitespace-nowrap text-xs text-muted">
-                    {new Date(item.updatedAt).toLocaleString("vi-VN")}
-                  </td>
-                  <td>
-                    <div className="flex flex-wrap gap-1.5">
-                      <Link href={`/writing/${item.id}`} className={button}>
-                        Mở
-                      </Link>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => duplicateArticle(item.id)}
-                        className={button}
-                      >
-                        Nhân bản
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => deleteArticle(item.id, item.focusKeyword)}
-                        className={`${button} text-danger`}
-                      >
-                        Xóa
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
   );
 }

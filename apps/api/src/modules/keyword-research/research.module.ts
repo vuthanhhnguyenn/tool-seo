@@ -13,6 +13,7 @@ import { CatalogService } from '../../core/catalog/catalog.service';
 import { AiCallService } from '../../core/llm/ai-call.service';
 import { ensureIndexes } from '../../core/db/indexes';
 import { MONGO } from '../../core/db/mongo.module';
+import { ENV, type Env } from '../../core/config/env';
 import { KEYWORD_INDEXES } from './db/collections';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
@@ -45,6 +46,7 @@ import { ResearchService } from './research.service';
         VOLUME_STORE,
         SuggestClient,
         KEYWORD_TOOL,
+        ENV,
       ],
       useFactory: (
         r: ResearchRepo,
@@ -53,7 +55,17 @@ import { ResearchService } from './research.service';
         store: VolumeStore,
         suggest: SuggestClient,
         tool: KeywordToolClient | null,
-      ) => new CollectService(r, catalog, ai, store, suggest, tool),
+        env: Env,
+      ) =>
+        new CollectService(
+          r,
+          catalog,
+          ai,
+          store,
+          suggest,
+          tool,
+          env.SERPER_AUTOCOMPLETE_CREDIT_BUDGET,
+        ),
     },
     GroupService,
     MapService,

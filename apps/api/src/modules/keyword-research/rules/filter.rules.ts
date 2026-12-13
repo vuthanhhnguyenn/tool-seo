@@ -10,6 +10,7 @@ export type Verdict = {
   dropReason: string | null;
   groupId: number | null;
   confidence: number;
+  relevance: number;
   unsure?: boolean;
   spelling?: string;
   reason: string;
@@ -87,6 +88,11 @@ export const filterRules: Rule<FilterInput>[] = [
     v.confidence >= 0 && v.confidence <= 1
       ? null
       : 'Độ chắc chắn phải từ 0 đến 1',
+  ),
+  each('G-06', (v) =>
+    Number.isInteger(v.relevance) && v.relevance >= 1 && v.relevance <= 5
+      ? null
+      : 'Mức liên quan phải là số nguyên từ 1 đến 5',
   ),
   rule('G-14', (i) => {
     const seen = new Set<number>();

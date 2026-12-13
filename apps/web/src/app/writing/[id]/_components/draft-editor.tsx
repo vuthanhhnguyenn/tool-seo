@@ -10,48 +10,51 @@ import {
   type RuleReportDto,
 } from "@seo/shared";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
+import { trackWait } from "../../_utils/article-form";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
-import { useStream } from "@/lib/use-stream";
+import { postStream, useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
-import { aiFixCount, applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "../_utils/draft-stream";
+import { applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, sameSkip, type StreamState } from "../_utils/draft-stream";
 import { keywordUsage } from "../_utils/keyword-usage";
 import { isStale, textsOf } from "../_utils/links";
-import { countByPart } from "../_utils/overview";
+import { draftFields, findingField, focusLocation, locate, nextHit, type Location } from "../_utils/finding-location";
 import { seoCheck } from "../_utils/seo-check";
 import { draftStats, writeProgress, type WriteProgress } from "../_utils/steps";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
-import { ACTION_SLOT } from "./article-header";
+import { replacementFor } from "../_utils/selection";
+import { ACTION_SLOT, SAVE_SLOT } from "./article-header";
 import { Counter, LIMITS } from "./counter";
 import { DraftSection, type Highlight } from "./draft-section";
 import { GooglePreview } from "./google-preview";
 import { Ideas } from "./ideas";
 import { LinkPanel } from "./link-panel";
-import { RulePanel } from "./rule-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SectionNav, type NavId, type NavItem } from "./section-nav";
 import { ScorePanel } from "./score-panel";
-import { SeoPanel } from "./seo-panel";
 import { SidePanel } from "../../../research/[id]/_components/side-panel";
 import { SkipActions } from "./skip-actions";
-import { addProposal, dropProposal, type FixProposal, type FixProposals } from "../_utils/proposals";
+import { addProposal, dropProposal, mergeFix, paragraphRange, type Span, type FixProposal, type FixProposals } from "../_utils/proposals";
 
 type Claims = DraftDoc["draft"]["claims"];
-type Proposal = Preview & { index: number; claims: Claims };
+type Proposal = Preview & { index: number; claims: Claims; before: string; versionId: number };
+
+function Elapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => trackWait(Date.now(), setSeconds), []);
+  return <span aria-live="off" className="tabular-nums">{seconds}s</span>;
+}
 type Skips = ArticleDetail["skips"];
 
-/** From this width the score column sits beside the article (Tailwind xl). */
-const WIDE = "(min-width: 1280px)";
 const partId = (id: NavId) => `part-${id}`;
 
-const sameSkip = (finding: FindingDto, skip: { ruleId: string; quote: string | null }) => skip.ruleId === finding.ruleId && (skip.quote ?? "") === (finding.quote ?? "");
 const addClaims = (claims: Claims, more: Claims) => [...claims, ...more.filter((m) => !claims.some((c) => c.sentence === m.sentence && c.sourceId === m.sourceId))];
 
 /** Findings the AI cannot rewrite (no quote to work with), still open for the user to fix by hand. */
 const manualCount = (report: RuleReportDto | null, skips: Skips) =>
-  report ? report.findings.filter((f) => (f.level === "H" || f.level === "B") && !f.quote && !skips.some((s) => sameSkip(f, s))).length : 0;
+  report ? report.findings.filter((f) => (f.level === "H" || f.level === "B") && !f.quote && !skips.some((s) => sameSkip(f, s, report?.findings))).length : 0;
 
 /** Replaces one part of the document and keeps its claims. */
 function withText(doc: DraftDoc, index: number, text: string, claims?: Claims): DraftDoc {
@@ -91,7 +94,7 @@ type Props = {
 export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRequest, onProgress }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.draft);
-  const [report, setReport] = useState(detail.draftReport);
+  const [liveReport, setLiveReport] = useState<RuleReportDto | null>(null);
   const [live, setLive] = useState<StreamState>({});
   /** Parts the user edited while the AI was writing; merged over the AI save on done. */
   const [edited, setEdited] = useState<Record<number, string>>({});
@@ -102,14 +105,36 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
   /** The block last jumped to from the list on the left (the whole article stays on the page). */
   const [selected, setSelected] = useState<NavId>("head");
   const [checksOpen, setChecksOpen] = useState(false);
-  // A new request from the step bar opens the panel (state adjusted while rendering, not in an effect).
-  const [seenRequest, setSeenRequest] = useState(checksRequest);
-  if (checksRequest !== seenRequest) {
-    setSeenRequest(checksRequest);
-    // On wide screens the checks already sit in the right column.
-    if (!window.matchMedia(WIDE).matches) setChecksOpen(true);
-  }
+  const panel = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [currentFinding, setCurrentFinding] = useState<FindingDto>();
+  const [cursor, setCursor] = useState(0);
+  const [showChoices, setShowChoices] = useState(false);
+  const [hitIndex, setHitIndex] = useState(0);
+  const [returnPoint, setReturnPoint] = useState<{ y: number; focus: HTMLElement | null; part: NavId } | null>(null);
+  const lastRequest = useRef(checksRequest);
+  const hasDraft = doc !== null;
+  useEffect(() => {
+    if (!checksRequest || checksRequest === lastRequest.current || !panel.current) return;
+    lastRequest.current = checksRequest;
+    const el = panel.current;
+    if (!el.getClientRects().length) {
+      const frame = requestAnimationFrame(() => setChecksOpen(true));
+      return () => { cancelAnimationFrame(frame); lastRequest.current = 0; };
+    }
+    const group = el.querySelector("details");
+    if (group && !group.open) group.open = true;
+    el.scrollTop = 0;
+    el.scrollIntoView({ block: "nearest" });
+    el.focus({ preventScroll: true });
+  }, [checksRequest, drafting, hasDraft]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const version = useRef(detail.draftVersionId);
+  const editId = useRef(0);
+  const [editError, setEditError] = useState<{ index: number; message: string; conflict?: boolean } | null>(null);
+  const [locationError, setLocationError] = useState(false);
+  const [undo, setUndo] = useState<{ index: number; before: DraftDoc; after: DraftDoc } | null>(null);
+  useEffect(() => { version.current = detail.draftVersionId; }, [detail.draftVersionId]);
   const [fixes, setFixes] = useState<FixProposals>({});
   const [message, setMessage] = useState("");
   const [fixMessage, setFixMessage] = useState("");
@@ -117,7 +142,17 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
   const [error, setError] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
   const stream = useStream();
+  const report = stream.busy && liveReport ? liveReport : detail.draftReport;
   const fixStream = useStream();
+  const requests = useRef(new Map<string, AbortController>());
+  const [pending, setPending] = useState<string[]>([]);
+  const [issues, setIssues] = useState<Record<string, string>>({});
+  const anyFix = fixStream.busy || pending.length > 0;
+  const cancelRequests = useCallback(() => {
+    for (const request of requests.current.values()) request.abort();
+    requests.current.clear();
+  }, []);
+  useEffect(() => cancelRequests, [cancelRequests]);
   const docRef = useRef<DraftDoc | null>(detail.draft);
   const reportRef = useRef<RuleReportDto | null>(detail.draftReport);
   const editedRef = useRef<Record<number, string>>({});
@@ -126,7 +161,8 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     async (next: DraftDoc) => {
       try {
         const got = await callBe(OutlineSavedSchema, `${base}/draft`, jsonBody("PUT", next));
-        setReport(got.report);
+
+        version.current = got.versionId;
         saved(next, got.report, got.versionId);
         setError(null);
       } catch (cause) {
@@ -139,13 +175,14 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
   const autosave = useAutosave(save);
   const stop = stream.abort;
   const stopFixes = fixStream.abort;
-  useEffect(() => stop, [stop]);
+  useEffect(() => () => { editId.current++; stop(); }, [stop]);
   useEffect(() => stopFixes, [stopFixes]);
   useEffect(() => {
     reportRef.current = report;
   }, [report]);
 
   function change(next: DraftDoc) {
+    setUndo(null);
     docRef.current = next;
     setDoc(next);
     autosave.schedule(next);
@@ -163,8 +200,52 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     setEdited(editedRef.current);
   }
 
-  /** One streamed proposal run: draft/fix (one finding or all blocking ones) or draft/review (the whole article). */
+  // A single fix only proposes text. Different paragraphs can stream independently.
+  async function fixOne(finding: FindingDto, index: number, span: Span, key: string) {
+    const running = requests.current;
+    if (running.has(key) || autosave.state !== "saved" || stream.busy || fixStream.busy) return;
+    const controller = new AbortController();
+    running.set(key, controller);
+    setPending([...running.keys()]);
+    setIssues(old => ({ ...old, [key]: "" }));
+    const before = textAt(index);
+    let message = "AI chưa tạo được đề xuất. Hãy thử lại.";
+    let received = false;
+    try {
+      await postStream(`${base}/draft/fix`, {
+        ruleId: finding.ruleId, quote: finding.quote, target: finding.target, expectedVersionId: detail.draftVersionId,
+      }, controller.signal, (name, data) => {
+        if (controller.signal.aborted) return;
+        const p = data as Partial<FixProposal> & { sectionIndex?: number; message?: string };
+        if (name === "error") message = p.message || message;
+        if (name !== "proposal" || p.sectionIndex !== index || typeof p.text !== "string") return;
+        if (textAt(index) !== before) {
+          message = "Mục đã thay đổi. Hãy kiểm tra lại.";
+          return;
+        }
+        const item = { before, text: p.text, claims: p.claims ?? [], findings: p.findings ?? [] };
+        if (!mergeFix(undefined, item, span)) {
+          message = "Đề xuất thay đổi cả phần ngoài đoạn lỗi. Hãy thử lại.";
+          return;
+        }
+        received = true;
+        setFixes(all => {
+          const merged = mergeFix(all[index], item, span);
+          return merged ? addProposal(all, index, merged, textAt(index)) : all;
+        });
+      });
+    } finally {
+      if (running.get(key) === controller) {
+        running.delete(key);
+        setPending([...running.keys()]);
+        if (!received && !controller.signal.aborted) setIssues(old => ({ ...old, [key]: message }));
+      }
+    }
+  }
+
+  /** Whole-article actions remain exclusive. */
   async function runFixStream(path: string, body: unknown, kind: "fix" | "review" | "drop") {
+    if (requests.current.size) return;
     setFixError(null);
     setManual(0);
     if (!(await autosave.flush())) return;
@@ -207,9 +288,14 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
 
   /** Runs one streamed writing job, merges the user's edits over the AI save, then reloads the article. */
   async function write(path: string, body: unknown) {
+    editId.current++;
+    setEditError(null);
     setError(null);
     setProposal(null);
     fixStream.abort();
+    cancelRequests();
+    setPending([]);
+    setIssues({});
     setFixes({});
     setManual(0);
     setFixError(null);
@@ -233,6 +319,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     let failure = "";
     let note = "";
     let applied = 0;
+    setLiveReport(null);
     await stream.run(`${base}/${path}`, body, (name, data) => {
       const p = data as { message?: string; index?: number; text?: string; complete?: boolean; report?: unknown; detail?: unknown; applied?: number; cluster?: number; clusters?: number };
       if (name === "status") {
@@ -247,7 +334,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
       if (name === "section_start" || name === "delta" || name === "section_end") setLive((l) => applyEvent(l, { name, index: p.index, text: p.text, complete: p.complete }));
       if (name === "report") {
         const r = RuleReportSchema.safeParse(p.report);
-        if (r.success) setReport(r.data);
+        if (r.success) setLiveReport(r.data);
         else setError("Dữ liệu chấm bài từ máy chủ không hợp lệ. Hãy bấm chấm lại.");
       }
       if (name === "error") failure = p.message ?? "AI lỗi, hãy thử lại";
@@ -312,19 +399,55 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     return () => clearTimeout(timer);
   }, [autoStart]);
 
-  async function aiEdit(index: number, selection: string, action: EditAction, instruction: string | null) {
+  function cancelEdit() {
+    editId.current++;
+    stream.abort();
+    setProposal(null);
+    setEditError(null);
+  }
+
+  async function aiEdit(index: number, selection: string, action: EditAction, instruction: string | null, span?: Span) {
+    const id = ++editId.current;
+    const before = textAt(index);
+    const textareaValue = before.replace(/\r\n?/g, "\n");
+    const fail = (message: string, conflict = false) => {
+      if (id !== editId.current) return;
+      setProposal(null);
+      setEditError({ index, message, conflict });
+    };
+    const stale = "Nội dung đã đổi. Hãy chọn lại đoạn cần sửa.";
+    if (span ? !selection || textareaValue.slice(span.start, span.end) !== selection : selection !== "") return fail(stale, true);
     setError(null);
-    if (!(await autosave.flush())) return;
-    setProposal({ index, text: "", claims: [], done: false });
-    await stream.run(`${base}/draft/ai-edit`, { sectionIndex: index, selection: selection || null, action, instruction }, (name, data) => {
-      const p = data as { text?: string; claims?: Claims; message?: string };
+    setEditError(null);
+    if (!(await autosave.flush())) return fail("Chưa lưu được bài. Hãy thử lưu lại.");
+    const versionId = version.current;
+    if (versionId == null || before !== textAt(index)) return fail(stale, true);
+    let range;
+    if (span) {
+      if (!globalThis.crypto?.subtle) return fail("Hãy mở trang qua HTTPS để sửa đoạn đã chọn.");
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(textareaValue));
+      const textHash = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+      range = { ...span, versionId, textHash };
+    }
+    if (id !== editId.current) return;
+    if (version.current !== versionId || before !== textAt(index)) return fail(stale, true);
+    setProposal({ index, before, versionId, text: "", claims: [], done: false });
+    let finished = false;
+    await stream.run(`${base}/draft/ai-edit`, { sectionIndex: index, selection: span ? selection : null, range, action, instruction }, (name, data) => {
+      if (id !== editId.current || finished) return;
+      const p = data as { text?: string; claims?: Claims; message?: string; status?: number; code?: string };
       if (name === "delta") setProposal((old) => old && { ...old, text: old.text + (p.text ?? "") });
-      if (name === "proposal") setProposal({ index, text: p.text ?? "", claims: p.claims ?? [], done: true });
-      if (name === "error") {
-        setProposal(null);
-        setError(p.message ?? "AI lỗi, hãy thử lại");
+      if (name === "error" || name === "proposal") {
+        finished = true;
+        if (name === "error" || !p.text?.trim()) return fail(p.message || "Chưa có đề xuất. Hãy thử lại.", p.status === 409 || p.code === "STALE_SELECTION");
+        if (span && replacementFor(textareaValue, p.text.replace(/\r\n?/g, "\n"), span) === null) {
+          return fail("Đề xuất ảnh hưởng đến phần ngoài vùng chọn. Hãy thử lại.");
+        }
+        if (version.current !== versionId || textAt(index) !== before) return fail(stale, true);
+        setProposal({ index, before, versionId, text: p.text, claims: p.claims ?? [], done: true });
       }
     });
+    if (!finished) fail("Kết nối bị ngắt. Hãy thử lại.");
   }
 
   function setText(index: number, text: string, claims?: Claims) {
@@ -335,7 +458,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
 
   function acceptFix(index: number) {
     const fix = fixes[index];
-    if (!fix) return;
+    if (!fix || fix.before !== textAt(index)) return;
     setText(index, fix.text, fix.claims);
   }
 
@@ -355,31 +478,163 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     const current = docRef.current;
     if (!current) return;
     const got = await callBe(OutlineSavedSchema, `${base}/draft/links`, jsonBody("PUT", { links }));
+    if (current !== docRef.current) throw new Error("Nội dung vừa thay đổi. Hãy kiểm tra lại liên kết.");
     const texts = textsOf(current);
     const next = { ...current, links: links.filter((l) => !isStale(l, texts)) };
     docRef.current = next;
     setDoc(next);
-    setReport(got.report);
+
     saved(next, got.report, got.versionId);
   }
 
-  async function judge() {
+  async function checkDraft(useJudge: boolean) {
     if (!(await autosave.flush())) throw new Error("Chưa lưu được bài, hãy thử lại");
-    const next = await callBe(RuleReportSchema, `${base}/draft/check`, jsonBody("POST", { useJudge: true }));
-    setReport(next);
+    const judgedDoc = docRef.current;
+    const next = await callBe(RuleReportSchema, `${base}/draft/check`, jsonBody("POST", { useJudge }));
+    if (judgedDoc !== docRef.current) throw new Error("Bài đã thay đổi trong lúc chấm. Hãy chấm lại bản mới.");
+
     patch({ draftReport: next });
   }
 
+  const fields = doc ? draftFields(doc) : [];
+  const positions = new Map((report?.findings ?? []).map(f => [f, locate(fields, f)] as const));
+  const blockers = openBlocking(report, detail.skips).sort((a, b) => {
+    const rank = (f: FindingDto) => {
+      const hit = positions.get(f)?.[0];
+      return hit ? fields.findIndex(x => x.name === hit.name && x.index === hit.index) + hit.start / (hit.text.length + 1) : Infinity;
+    };
+    return rank(a) - rank(b);
+  });
+  const active = currentFinding && report?.findings.includes(currentFinding)
+    ? currentFinding : blockers[Math.min(cursor, blockers.length - 1)];
+  function goTo(hit: Location, trigger?: HTMLButtonElement) {
+    if (!returnPoint) setReturnPoint({
+      y: window.scrollY, part: selected,
+      focus: trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+    });
+    setChecksOpen(false);
+    setSelected(hit.part);
+    if (hit.part === "head") setExpanded(true);
+    requestAnimationFrame(() => {
+      const found = focusLocation(hit);
+      setLocationError(!found);
+      if (!found && !panel.current?.getClientRects().length) setChecksOpen(true);
+      const row = panel.current?.querySelector<HTMLElement>("[data-active]");
+      if (row && panel.current) {
+        const rect = row.getBoundingClientRect(), bounds = panel.current.getBoundingClientRect();
+        if (rect.top < bounds.top || rect.bottom > bounds.bottom) panel.current.scrollTop += rect.top - bounds.top - 8;
+      }
+    });
+  }
+  function navigate(f: FindingDto, trigger?: HTMLButtonElement) {
+    setLocationError(false);
+    setHitIndex(0);
+    setCurrentFinding(f);
+    setCursor(Math.max(0, blockers.indexOf(f)));
+    const hits = positions.get(f) ?? [];
+    setShowChoices(hits.length !== 1);
+    if (hits.length === 1) goTo(hits[0], trigger);
+    else if (!panel.current?.getClientRects().length) setChecksOpen(true);
+    else requestAnimationFrame(() => panel.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }));
+  }
+  const at = active ? blockers.indexOf(active) : -1;
+  const choices = active && showChoices && currentFinding === active ? positions.get(active) : null;
+  function chooseHit(i: number) {
+    if (!choices?.[i]) return;
+    setHitIndex(i);
+    goTo(choices[i]);
+  }
+  const navigation = <div className="flex min-w-0 flex-col gap-1">
+    {choices && choices.length > 1 ? (
+      <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+        <button type="button" className="btn btn-sm" onClick={() => chooseHit(nextHit(choices.length, hitIndex, -1))}>← Trước</button>
+        <span>Vị trí {hitIndex + 1}/{choices.length}</span>
+        <button type="button" className="btn btn-sm" onClick={() => chooseHit(nextHit(choices.length, hitIndex, 1))}>Sau →</button>
+      </div>
+    ) : blockers.length > 0 ? (
+    <div className="flex items-center justify-between gap-2 text-sm">
+      <button type="button" className="btn btn-sm" disabled={at <= 0} onClick={() => navigate(blockers[at - 1])}>← Trước</button>
+      <span className="tabular-nums">{at < 0 ? `${blockers.length} lỗi chặn` : `${at + 1} / ${blockers.length}`}</span>
+      <button type="button" className="btn btn-sm" disabled={at >= blockers.length - 1} onClick={() => navigate(blockers[at + 1])}>Sau →</button>
+    </div>
+    ) : report && !returnPoint && <p role="status" className="text-sm text-emerald-700">Không còn lỗi chặn.</p>}
+    {returnPoint && <button type="button" className="link self-start text-sm" onClick={() => {
+      setSelected(returnPoint.part);
+      setChecksOpen(false);
+      setCurrentFinding(undefined);
+      setReturnPoint(null);
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: returnPoint.y, behavior: "instant" });
+        const trigger = returnPoint.focus?.isConnected && returnPoint.focus.getClientRects().length
+          ? returnPoint.focus : document.querySelector<HTMLElement>("[data-review-trigger]");
+        trigger?.focus({ preventScroll: true });
+      });
+    }}>↩ Quay lại chỗ đọc</button>}
+  </div>;
+  const controls = {
+    navigate, active, positions, navigation: (
+      <>
+        {navigation}
+        {active && (locationError || choices?.length === 0) && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{findingField(fields, active)?.label ?? "Bài viết"} · Chưa xác định được vị trí.</span>
+            <button type="button" className="btn btn-sm" onClick={() => void checkDraft(false).then(() => {
+              setLocationError(false);
+              setCurrentFinding(undefined);
+            }).catch(cause => setError(errorMessage(cause)))}>Kiểm tra lại</button>
+          </div>
+        )}
+        {autosave.state === "failed" && <p role="alert" className="text-sm text-danger">Chưa lưu được. Hãy thử lưu lại trước khi xử lý lỗi.</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        {fixError && <p role="alert" className="text-sm text-danger">{fixError}</p>}
+      </>
+    ),
+    choices: choices && (choices.length ? (
+      <div className="mt-2 grid gap-2">
+        <strong>Chọn vị trí cần xem</strong>
+        {choices.map((hit, i) => (
+          <button key={i} type="button" className="link text-left" onClick={() => chooseHit(i)}>
+            {i + 1}. {hit.label} · …{hit.text.slice(Math.max(0, hit.start - 24), hit.end + 24)}…
+          </button>
+        ))}
+      </div>
+    ) : <p role="status" className="mt-2 text-muted">{active?.quote ? "Đoạn này đã thay đổi. Hãy lưu để cập nhật lỗi." : "Lỗi áp dụng cho cả bài. Xem yêu cầu ở trên và chỉnh các mục liên quan."}</p>),
+  };
+
   function actions(finding: FindingDto) {
-    const skipped = detail.skips.some((s) => sameSkip(finding, s));
+    const hits = positions.get(finding) ?? [];
+    const hit = hits[0];
+    const index = hit?.name === "intro" ? INTRO : hit?.index;
+    const precise = finding.target || finding.ruleId === "WR-23" || finding.ruleId === "WR-68";
+    const span = hit && precise ? paragraphRange(hit.text, hit.start, hit.end) : { start: 0, end: hit?.text.length ?? 0 };
+    const key = `${index}:${span.start}:${span.end}`;
+    const running = pending.includes(key);
+    const existing = index == null ? undefined : fixes[index];
+    const proposed = existing && (!existing.edits || existing.edits.some(e => e.start < span.end && e.end > span.start));
+    const overlaps = pending.some(id => {
+      const [part, start, end] = id.split(":").map(Number);
+      return part === index && start < span.end && end > span.start;
+    });
+    const locked = autosave.state !== "saved" || stream.busy || fixStream.busy || (!!finding.quote && (hits.length !== 1 || hits[0].approximate === true));
+    const skipped = detail.skips.some((s) => sameSkip(finding, s, report?.findings));
     return (
       <>
-        {!skipped && finding.quote && (
-          <button type="button" className={button} disabled={stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: finding.ruleId, quote: finding.quote ?? null }, "fix")}>
-            AI sửa
-          </button>
+        {!skipped && finding.quote && hits.length === 1 && !hits[0].approximate && ["section", "intro"].includes(hits[0].name) && finding.ruleId !== "WR-24" && (
+          <>
+            {running ? (
+              <button type="button" className={button} onClick={() => requests.current.get(key)?.abort()}>
+                <span className="spinner" aria-hidden="true" /> Đang sửa · Dừng
+              </button>
+            ) : (
+              <button type="button" className={button} disabled={locked || overlaps || proposed || index == null}
+                onClick={() => { if (index != null) void fixOne(finding, index, span, key); }}>
+                {proposed ? "Đã có đề xuất" : overlaps ? "Đang sửa mục này" : "AI sửa"}
+              </button>
+            )}
+            {issues[key] && !running && <span role="alert" className="text-sm text-danger">{issues[key]}</span>}
+          </>
         )}
-        <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} disabled={stream.busy} />
+        <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} disabled={locked} draftVersionId={detail.draftVersionId} />
       </>
     );
   }
@@ -388,7 +643,10 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
   const planned = detail.outline?.outline.sections.map((s) => ({ heading: s.heading, level: s.level, text: "" }));
   const sections: { heading: string; level: 2 | 3; text: string }[] = (drafting && whole ? planned : doc?.draft.sections) ?? planned ?? [];
   const fixCount = Object.keys(fixes).length;
-  const fixN = aiFixCount(report, detail.skips, doc?.draft ?? null);
+  const fixN = blockers.filter(f => {
+    const hits = positions.get(f) ?? [];
+    return f.ruleId !== "WR-24" && f.quote && hits.length === 1 && !hits[0].approximate && ["intro", "section"].includes(hits[0].name);
+  }).length;
   const missing = missingCount(doc);
   const liveParts = Object.values(live);
   const doneParts = liveParts.filter((p) => p.state !== "writing").length;
@@ -409,18 +667,19 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     setSelected(id);
     document.getElementById(partId(id))?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  const blockerCount = openBlocking(report, detail.skips).length;
+
   const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean).length;
   const navItems: NavItem[] = (() => {
     if (!doc) return [];
-    const texts: Record<number, string> = { [INTRO]: doc.draft.intro, ...Object.fromEntries(doc.draft.sections.map((x, i) => [i, x.text])) };
-    const found = countByPart(report, texts);
-    const of = (i: number) => ({ blockers: found[i]?.blockers ?? 0, advice: found[i]?.advice ?? 0 });
+    const of = (id: NavId) => {
+      const found = [...positions].filter(([f, hits]) => hits.length === 1 && hits[0].part === id && !detail.skips.some(s => sameSkip(f, s, report?.findings)));
+      return { blockers: found.filter(([f]) => f.level !== "W").length, advice: found.filter(([f]) => f.level === "W").length };
+    };
     return [
-      { id: "head" as const, label: "Tiêu đề và meta", blockers: 0, advice: 0 },
+      { id: "head" as const, label: "Tiêu đề và meta", ...of("head") },
       { id: INTRO, label: "Sapo (mở bài)", words: wordsIn(doc.draft.intro), ...of(INTRO) },
       ...doc.draft.sections.map((x, i) => ({ id: i, label: x.heading, words: wordsIn(x.text), indent: x.level === 3, ...of(i) })),
-      { id: "faq" as const, label: `Câu hỏi thường gặp (${doc.faq.length})`, blockers: 0, advice: 0 },
+      { id: "faq" as const, label: `Câu hỏi thường gặp (${doc.faq.length})`, ...of("faq") },
     ];
   })();
 
@@ -431,8 +690,8 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
   }
 
   /** Findings that quote this text, minus those the user let pass and the two kinds already drawn as marks. */
-  function findingsFor(text: string): FindingDto[] {
-    return (report?.findings ?? []).filter((f) => f.quote && f.ruleId !== "WR-62" && f.ruleId !== "WR-24" && text.includes(f.quote) && !detail.skips.some((s) => sameSkip(f, s)));
+  function findingsFor(text: string, index: number): FindingDto[] {
+    return (report?.findings ?? []).filter((f) => f.quote && f.ruleId !== "WR-62" && f.ruleId !== "WR-24" && text.includes(f.quote) && positions.get(f)?.length === 1 && positions.get(f)?.[0].part === index && !detail.skips.some((s) => sameSkip(f, s, report?.findings)));
   }
 
   function fillMissing(index: number, quote: string) {
@@ -451,27 +710,40 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
         key={index}
         title={section ? section.heading : "Sapo (mở bài)"}
         badge={section ? `H${section.level}` : "Sapo"}
-        text={text}
+        text={text.replace(/\r\n?/g, "\n")}
         incomplete={doc?.incomplete.includes(index) ?? false}
         live={livePart}
         busy={stream.busy || !doc}
-        preview={proposal?.index === index ? proposal : null}
+        preview={proposal?.index === index ? {
+          ...proposal, before: proposal.before.replace(/\r\n?/g, "\n"), text: proposal.text.replace(/\r\n?/g, "\n"),
+        } : null}
         fix={fixes[index] ?? null}
+        fixing={pending.some(id => id.startsWith(`${index}:`))}
         acceptFix={() => acceptFix(index)}
         discardFix={() => setFixes((all) => dropProposal(all, index))}
         change={(t) => (drafting ? editLive(index, t) : setText(index, t))}
         rewrite={() => window.confirm("Viết lại mục này? Bản hiện tại vẫn còn trong lịch sử.") && write(`draft/sections/${index}/regenerate`, {})}
-        edit={(selection, action, instruction) => aiEdit(index, selection, action, instruction)}
+        edit={(selection, action, instruction, span) => aiEdit(index, selection, action, instruction, span)}
+        editError={editError?.index === index ? editError.message : null}
+        selectionConflict={editError?.index === index && editError.conflict}
+        undo={undo?.index === index && undo.after === doc ? () => {
+          if (docRef.current === undo.after) change(undo.before);
+        } : undefined}
         accept={() => {
-          if (proposal) setText(index, proposal.text, proposal.claims);
+          if (doc && proposal?.done && proposal.index === index && proposal.before === textAt(index) && version.current === proposal.versionId && doc === docRef.current) {
+            const after = withText(doc, index, proposal.text, proposal.claims);
+            setFixes(all => dropProposal(all, index));
+            change(after);
+            setUndo({ index, before: doc, after });
+          } else setEditError({ index, message: "Mục này đã thay đổi. Hãy yêu cầu AI sửa lại." });
           setProposal(null);
         }}
-        discard={() => setProposal(null)}
+        discard={cancelEdit}
         highlights={drafting ? undefined : highlightsFor(text)}
-        findings={drafting ? undefined : findingsFor(text)}
+        findings={drafting ? undefined : findingsFor(text, index)}
         findingActions={actions}
         fill={(quote) => fillMissing(index, quote)}
-        drop={stream.busy || fixStream.busy ? undefined : (quote) => runFixStream(`${base}/draft/drop-missing`, { quote }, "drop")}
+        drop={stream.busy || anyFix ? undefined : (quote) => runFixStream(`${base}/draft/drop-missing`, { quote }, "drop")}
         extra={
           index === INTRO && doc && !drafting ? (
             <Ideas articleId={detail.id} field="sapo" before={autosave.flush} use={(o: IdeaOption) => setText(INTRO, o.text, o.claims)} />
@@ -487,28 +759,48 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
     () => document.getElementById(ACTION_SLOT),
     () => null,
   );
+  const saveSlot = useSyncExternalStore(
+    () => () => {},
+    () => document.getElementById(SAVE_SLOT),
+    () => null,
+  );
+  const statusText = pending.length ? `Đang sửa ${pending.length} đoạn` : stream.busy || anyFix ? "AI đang chạy" : doc ? SAVE_LABEL[autosave.state] : "";
+
+  const scorePanel = doc && (
+    <ScorePanel controls={controls} items={seoItems} report={report} skips={detail.skips}
+      words={draftStats(doc)?.words ?? 0}
+      plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
+      keywords={keywords} jump={(id) => { setChecksOpen(false); requestAnimationFrame(() => jump(id)); }}
+      sections={sections.length} judge={() => checkDraft(true)} actions={actions} />
+  );
 
   const head = (part: Partial<DraftDoc["draft"]>) => doc && change({ ...doc, draft: { ...doc.draft, ...part } });
   const faq = (next: DraftDoc["faq"]) => doc && change({ ...doc, faq: next });
 
   return (
     <div className="flex flex-col gap-4">
+      {saveSlot && statusText && createPortal(
+        <span role="status" title={statusText} data-save-state={stream.busy || anyFix ? "saving" : autosave.state}>
+          <span>{statusText}</span>
+          {(stream.busy || anyFix) && <Elapsed />}
+        </span>, saveSlot,
+      )}
+      {autosave.state === "failed" && (
+        <button type="button" className="btn self-start" onClick={() => void autosave.flush()}>Thử lưu lại</button>
+      )}
+      {!doc && !stream.busy && (
+        <button type="button" className={`${primary} self-start`} onClick={() => write("draft/generate", {})}>Viết bài</button>
+      )}
       {slot &&
         createPortal(
           <>
-            {!doc && (
-              <button type="button" className={`${primary} whitespace-nowrap`} disabled={stream.busy} onClick={() => write("draft/generate", {})}>
-                {stream.busy && <span className="spinner" aria-hidden="true" />}
-                Viết bài
-              </button>
-            )}
-            {doc && (
-              <button type="button" className={`${fixN > 0 ? primary : button} whitespace-nowrap`} disabled={fixN === 0 || stream.busy || fixStream.busy} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null }, "fix")}>
+            {doc && fixN > 0 && (
+              <button type="button" className={`${primary} bulk-fix whitespace-nowrap`} disabled={autosave.state !== "saved" || stream.busy || anyFix} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null, expectedVersionId: detail.draftVersionId }, "fix")}>
                 AI sửa lỗi chặn ({fixN})
               </button>
             )}
             {stream.busy && (
-              <button type="button" className={`${button} whitespace-nowrap`} onClick={stream.abort}>
+              <button type="button" className={`${button} whitespace-nowrap`} onClick={proposal ? cancelEdit : stream.abort}>
                 Dừng
               </button>
             )}
@@ -518,7 +810,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                 <div>
                   <button
                     type="button"
-                    disabled={stream.busy || fixStream.busy}
+                    disabled={stream.busy || anyFix}
                     onClick={(e) => {
                       e.currentTarget.closest("details")?.removeAttribute("open");
                       runFixStream(`${base}/draft/review`, {}, "review");
@@ -527,17 +819,10 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                     <span className="font-medium">Rà lại cả bài</span>
                     <span className="text-muted">AI đọc cả bài và đề xuất sửa</span>
                   </button>
-                  <button
-                    type="button"
-                    className="xl:hidden"
-                    onClick={(e) => {
-                      e.currentTarget.closest("details")?.removeAttribute("open");
-                      setChecksOpen(true);
-                    }}
-                  >
-                    <span className="font-medium">Kiểm tra SEO{blockerCount > 0 ? ` (${blockerCount} lỗi chặn)` : ""}</span>
-                    <span className="text-muted">Điểm, checklist và quy tắc</span>
-                  </button>
+                  {fixN > 0 && <button type="button" disabled={autosave.state !== "saved" || stream.busy || anyFix}
+                    onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null, expectedVersionId: detail.draftVersionId }, "fix"); }}>
+                    AI sửa {fixN} lỗi chặn
+                  </button>}
                   <button
                     type="button"
                     disabled={stream.busy}
@@ -552,7 +837,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                   {missing > 0 && (
                     <button
                       type="button"
-                      disabled={stream.busy || fixStream.busy}
+                      disabled={stream.busy || anyFix}
                       onClick={(e) => {
                         e.currentTarget.closest("details")?.removeAttribute("open");
                         runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop");
@@ -565,12 +850,6 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                 </div>
               </details>
             )}
-            <span role="status" className="min-w-16 text-right text-sm whitespace-nowrap text-muted">
-              {stream.busy ? message : fixStream.busy ? fixMessage : doc ? SAVE_LABEL[autosave.state] : ""}
-              {autosave.state === "failed" && (
-                <button type="button" className="btn" onClick={() => void autosave.flush()}>Thử lưu lại</button>
-              )}
-            </span>
           </>,
           slot,
         )}
@@ -590,11 +869,11 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
           </div>
         )}
         {fixCount >= 2 && (
-          <button type="button" className={`${primary} self-start`} onClick={acceptAllFixes}>
+          <button type="button" className={`${primary} self-start`} disabled={pending.length > 0} onClick={acceptAllFixes}>
             Nhận tất cả ({fixCount})
           </button>
         )}
-        {!fixStream.busy && manual > 0 && <p className="text-sm text-muted">{manual} lỗi cần sửa tay, xem bảng quy tắc.</p>}
+        {!anyFix && manual > 0 && <p className="text-sm text-muted">{manual} lỗi cần sửa tay, xem bảng quy tắc.</p>}
         {drafting && (
           <TaskLoading
             label={message || "AI đang viết bài…"}
@@ -606,13 +885,19 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
         {fixError && <Problem message={fixError} />}
       </section>
 
+      {workspace && returnPoint && !checksOpen && (
+        <div className="draft-mobile-jumps">
+          <button type="button" className="link text-sm" onClick={() => setChecksOpen(true)}>Kiểm tra</button>
+          {navigation}
+        </div>
+      )}
       <div className={workspace ? "draft-workspace items-start gap-4" : "flex flex-col gap-4"}>
         {workspace && <SectionNav items={navItems} selected={selected} select={jump} />}
         <div className="flex min-w-0 flex-col gap-4">
           <article className="draft-article card mx-auto flex w-full max-w-[84ch] flex-col gap-8 px-4 py-5 sm:px-6 md:py-8">
           {doc && !drafting && (
             <div id={partId("head")} className="scroll-mt-48">
-              <GooglePreview title={doc.draft.title} meta={doc.draft.meta} slug={doc.draft.slug}>
+              <GooglePreview expanded={expanded} onExpand={setExpanded} title={doc.draft.title} meta={doc.draft.meta} slug={doc.draft.slug}>
               <section className="flex flex-col gap-3">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="flex items-center justify-between gap-2">
@@ -622,7 +907,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                   <input
                     type="text"
                     className={`${field} text-base font-semibold`}
-                    value={doc.draft.title}
+                    data-jump="title" value={doc.draft.title}
                     onChange={(e) => head({ title: e.target.value })}
                   />
                 </label>
@@ -632,12 +917,12 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                     <span className="font-semibold">Meta description</span>
                     <Counter text={doc.draft.meta} range={LIMITS.meta} />
                   </span>
-                  <textarea rows={3} className={field} value={doc.draft.meta} onChange={(e) => head({ meta: e.target.value })} />
+                  <textarea rows={3} className={field} data-jump="meta" value={doc.draft.meta} onChange={(e) => head({ meta: e.target.value })} />
                 </label>
                 <Ideas articleId={detail.id} field="meta" before={autosave.flush} use={(o) => head({ meta: o.text })} />
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-semibold">Đường dẫn (slug)</span>
-                  <input type="text" className={field} value={doc.draft.slug} onChange={(e) => head({ slug: e.target.value })} />
+                  <input type="text" className={field} data-jump="slug" value={doc.draft.slug} onChange={(e) => head({ slug: e.target.value })} />
                 </label>
               </section>
 
@@ -653,7 +938,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                   <input
                     type="text"
                     className={`${field} text-base font-semibold`}
-                    value={doc.draft.h1 ?? ""}
+                    data-jump="h1" value={doc.draft.h1 ?? ""}
                     placeholder={doc.draft.title || "Nhập tiêu đề H1 hiển thị đầu bài viết..."}
                     onChange={(e) => head({ h1: e.target.value })}
                   />
@@ -707,14 +992,14 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
                     type="text"
                     aria-label={`Câu hỏi ${i + 1}`}
                     className={`${field} font-medium`}
-                    value={item.question}
+                    data-jump="faqQuestion" data-row={i} value={item.question}
                     onChange={(e) => faq(doc.faq.map((f, n) => (n === i ? { ...f, question: e.target.value } : f)))}
                   />
                   <textarea
                     rows={3}
                     aria-label={`Trả lời ${i + 1}`}
                     className={`${field} [field-sizing:content]`}
-                    value={item.answer}
+                    data-jump="faqAnswer" data-row={i} value={item.answer}
                     onChange={(e) => faq(doc.faq.map((f, n) => (n === i ? { ...f, answer: e.target.value } : f)))}
                   />
                   <button type="button" className="link self-end" onClick={() => faq(doc.faq.toSpliced(i, 1))}>
@@ -728,29 +1013,17 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
             </section>
           )}
           </article>
-          {doc && !drafting && <LinkPanel base={base} doc={doc} flush={autosave.flush} busy={stream.busy || fixStream.busy} saveLinks={saveLinks} />}
+          {doc && !drafting && <LinkPanel base={base} doc={doc} flush={autosave.flush} busy={stream.busy || anyFix} saveLinks={saveLinks} />}
         </div>
         {workspace && doc && (
-          <div className="draft-score-panel">
-            <ScorePanel
-              items={seoItems}
-              report={report}
-              skips={detail.skips}
-              words={draftStats(doc)?.words ?? 0}
-              plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
-              keywords={keywords}
-              jump={jump}
-              sections={sections.length}
-              judge={judge}
-              actions={actions}
-            />
+          <div ref={panel} tabIndex={-1} className="draft-score-panel">
+            {!checksOpen && scorePanel}
           </div>
         )}
       </div>
-      {checksOpen && doc && (
+      {checksOpen && doc && !drafting && (
         <SidePanel title="Kiểm tra SEO" close={() => setChecksOpen(false)}>
-          <SeoPanel items={seoItems} go={(t) => { setChecksOpen(false); jump(t); }} sections={sections.length} />
-          <RulePanel report={report} judge={judge} actions={actions} skips={detail.skips} />
+          {scorePanel}
         </SidePanel>
       )}
     </div>

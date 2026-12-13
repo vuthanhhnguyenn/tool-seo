@@ -3,11 +3,58 @@ import { IntentSchema } from "./handoff.schema";
 
 export const LevelSchema = z.enum(["H", "B", "W"]);
 
+export const FindingTargetFieldSchema = z.enum([
+  "title",
+  "h1",
+  "meta",
+  "slug",
+  "intro",
+  "heading",
+  "section",
+  "faqQuestion",
+  "faqAnswer",
+]);
+
+export const FindingTargetSchema = z
+  .object({
+    field: FindingTargetFieldSchema,
+    index: z.number().int().nonnegative().optional(),
+    start: z.number().int().nonnegative(),
+    end: z.number().int().positive(),
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    context: z.object({ before: z.string().max(64), after: z.string().max(64) }),
+  })
+  .superRefine((target, ctx) => {
+    const indexed = ["heading", "section", "faqQuestion", "faqAnswer"].includes(
+      target.field,
+    );
+    if (indexed && target.index === undefined)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["index"],
+        message: "Trường này cần chỉ số mục",
+      });
+    if (!indexed && target.index !== undefined)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["index"],
+        message: "Trường này không nhận chỉ số mục",
+      });
+    if (target.end <= target.start)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["end"],
+        message: "Khoảng target phải có độ dài dương",
+      });
+  });
+export type FindingTarget = z.infer<typeof FindingTargetSchema>;
+
 export const FindingSchema = z.object({
   ruleId: z.string(),
   level: LevelSchema,
   quote: z.string().optional(),
   message: z.string(),
+  target: FindingTargetSchema.optional(),
 });
 export type FindingDto = z.infer<typeof FindingSchema>;
 
@@ -190,6 +237,8 @@ export const ArticleCheckRequestSchema = z.object({
   competitorTexts: z.array(z.string()).default([]),
   /** Links picked for the article; the link rules read only those whose anchor is still in its section. */
   links: z.array(DraftLinkSchema).default([]),
+  /** FAQ content is checked and targeted alongside the article draft. */
+  faq: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
   useJudge: z.boolean().default(false),
   /** Run the judge even when code rules already block (approval needs its answer). */
   forceJudge: z.boolean().default(false),

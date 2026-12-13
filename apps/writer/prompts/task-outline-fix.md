@@ -1,1 +1,3 @@
-Sửa dàn ý trên cho hết các lỗi trong <loi>; giữ nguyên phần không bị nêu, kể cả các mục không liên quan đến lỗi. Sửa đúng chỗ lỗi, không thêm mục mới nếu lỗi không đòi hỏi.
+Sửa dàn ý trên cho hết các lỗi trong <loi>; giữ nguyên phần không bị nêu, kể cả heading người dùng đã sửa, intent, phạm vi ý và `sourceIds` của mục không liên quan. Sửa đúng chỗ lỗi, không thêm mục mới nếu lỗi không đòi hỏi.
+
+Chỉ giữ `sourceIds` có trong <snapshot_chung_cu_duoc_phep> (hoặc snapshot evidence tương đương được cấp rõ ràng) và còn hỗ trợ nội dung mục sau khi sửa. Không tạo ID, URL, excerpt hay fact mới; URL/insight đối thủ không phải chứng cứ. Nếu bỏ hoặc đổi ý khiến nguồn không còn hỗ trợ, bỏ ID đó. Dàn ý cũ không có `sourceIds` được xem là `[]`. Không tự chọn một giá trị khi nguồn mâu thuẫn.

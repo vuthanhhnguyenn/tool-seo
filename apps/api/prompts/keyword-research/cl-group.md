@@ -13,6 +13,7 @@ Trả:
 Cách gom:
 - Câu hỏi quyết định: một bài viết có trả lời được cả hai từ không? Được thì chung cụm.
 - Gộp các từ cùng loại hàng và cùng ý định, dù khác chữ, khác thứ tự, khác ứng dụng, khác màu hay khác quy cách phổ biến. Quy cách và ứng dụng thường là các mục trong một bài, không phải bài riêng.
-- Tách khi khác loại hàng (ví dụ màng co khác màng quấn), hoặc khác ý định (hỏi kiến thức khác hỏi giá hoặc tìm chỗ mua).
-- Một từ đứng một mình chỉ khi thật sự không hợp với cụm nào. Hạn chế cụm một từ.
+- Tách khi khác loại hàng (ví dụ màng co khác màng quấn), hoặc khác ý định mua hàng và tìm hiểu kiến thức. Ví dụ "cách đo hộp carton" và "mua hộp carton" là hai nhu cầu khác nhau.
+- Không ép từ đơn lẻ vào cụm gần giống chỉ để giảm số cụm. Giữ riêng và đánh dấu unsure khi chưa chắc bài nào trả lời đúng nhu cầu.
+- "headId" phải là từ có volume thật lớn nhất trong cụm. Nếu mọi từ đều thiếu volume, chọn từ đại diện bao quát nhất; không đoán volume.
 - Mỗi id đầu vào nằm đúng một cụm. Không thêm id mới, không bỏ id nào.

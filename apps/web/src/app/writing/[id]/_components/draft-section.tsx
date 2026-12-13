@@ -1,13 +1,14 @@
 "use client"; // one part of the article: the sapo or a section, editable as soon as it finishes
 
 import type { FindingDto } from "@seo/shared";
-import { useState } from "react";
+import { useRef, useState, type SyntheticEvent } from "react";
 import { button, field, primary } from "../../../_components/ui";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
 import type { LivePart } from "../_utils/draft-stream";
 import { markSegments, type InlineMark, type MarkKind } from "../_utils/inline-marks";
 import type { FixProposal } from "../_utils/proposals";
+import { isComposing, readSelection, type SelectionSpan } from "../_utils/selection";
 import { DiffView } from "./diff-view";
 import { SelectionMenu, type EditAction, type Preview } from "./selection-menu";
 
@@ -27,11 +28,15 @@ type Props = {
   preview: Preview | null;
   /** A rewrite that fixes rule findings, waiting for the user to accept or discard. */
   fix?: FixProposal | null;
+  fixing?: boolean;
   acceptFix?: () => void;
   discardFix?: () => void;
   change: (text: string) => void;
   rewrite: () => void;
-  edit: (selection: string, action: EditAction, instruction: string | null) => void;
+  edit: (selection: string, action: EditAction, instruction: string | null, span?: SelectionSpan) => void | Promise<void>;
+  undo?: () => void;
+  editError?: string | null;
+  selectionConflict?: boolean;
   accept: () => void;
   discard: () => void;
   highlights?: Highlight[];
@@ -110,15 +115,95 @@ function Marks({ marks, fill, drop }: { marks: Highlight[]; fill: (quote: string
   );
 }
 
+type EditTarget = { before: string; selection: string; span?: SelectionSpan };
+type EditRequest = { target: EditTarget; action: EditAction; instruction: string | null };
+
 export function DraftSection(props: Props) {
   const { title, badge, text, incomplete, live, busy, preview, fix, highlights } = props;
-  const [selection, setSelection] = useState("");
-  const [asked, setAsked] = useState("");
-  const [menu, setMenu] = useState(false);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const wholeButton = useRef<HTMLButtonElement>(null);
+  const instructionInput = useRef<HTMLInputElement>(null);
+  const ignoredSelection = useRef<SelectionSpan | null>(null);
+  const selecting = useRef(false);
+  const inFlight = useRef<symbol | null>(null);
+  const [target, setTarget] = useState<EditTarget | null>(null);
+  const [request, setRequest] = useState<EditRequest | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [custom, setCustom] = useState("");
   const streaming = live?.state === "writing";
   const unfinished = live ? live.state === "incomplete" : incomplete;
-  // A selection that was edited away no longer counts.
-  const selected = selection && text.includes(selection) ? selection : "";
+  const active = !live && target?.before === text ? target : null;
+  const activeRequest = request?.target === active ? request : null;
+  const activePreview = activeRequest && (preview?.before === undefined || preview.before === active?.before) ? preview : null;
+  const needsSelection = Boolean(activeRequest && props.selectionConflict && active?.span);
+  const editError = failure ?? (activeRequest || !props.selectionConflict ? props.editError : null);
+
+  function resetMenu() {
+    inFlight.current = null;
+    setPending(false);
+    setRequest(null);
+    setTarget(null);
+    setFailure(null);
+  }
+
+  function close(restoreFocus: boolean) {
+    const hasEdit = Boolean(inFlight.current || (request && preview));
+    resetMenu();
+    if (hasEdit) props.discard();
+    if (!restoreFocus) return;
+    if (active?.span) focusTextarea(true);
+    else wholeButton.current?.focus({ preventScroll: true });
+  }
+
+  function focusTextarea(restoreSelection: boolean) {
+    const input = textarea.current;
+    if (!input) return;
+    const scrollTop = input.scrollTop;
+    const scrollLeft = input.scrollLeft;
+    const span = restoreSelection && active?.span;
+    ignoredSelection.current = span || { start: input.selectionStart, end: input.selectionEnd };
+    input.focus({ preventScroll: true });
+    if (span) input.setSelectionRange(span.start, span.end);
+    input.scrollTop = scrollTop;
+    input.scrollLeft = scrollLeft;
+  }
+
+  function capture(event: SyntheticEvent<HTMLTextAreaElement>) {
+    if (!selecting.current || busy || inFlight.current || activePreview) return;
+    const { value, selectionStart, selectionEnd } = event.currentTarget;
+    const ignored = ignoredSelection.current;
+    if (ignored?.start === selectionStart && ignored.end === selectionEnd) return;
+    ignoredSelection.current = null;
+    const selected = readSelection(value, selectionStart, selectionEnd);
+    if (!selected) {
+      if (target?.span && !needsSelection) close(false);
+      return;
+    }
+    if (active?.span?.start === selected.span.start && active.span.end === selected.span.end && !needsSelection) return;
+    setFailure(null);
+    setTarget({ before: value, selection: selected.text, span: selected.span });
+  }
+
+  async function ask(action: EditAction, instruction: string | null) {
+    if (!active || busy || inFlight.current || needsSelection || textarea.current?.value !== active.before) return;
+    const token = Symbol();
+    inFlight.current = token;
+    setPending(true);
+    setFailure(null);
+    setRequest({ target: active, action, instruction });
+    try {
+      await props.edit(active.selection, action, instruction, active.span);
+    } catch (error) {
+      if (inFlight.current === token) setFailure(error instanceof Error ? error.message : "AI lỗi, hãy thử lại.");
+    } finally {
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setPending(false);
+      }
+    }
+  }
+
   const marks: InlineMark[] = [
     ...(highlights ?? []).map((h) => ({ quote: h.quote, kind: h.kind })),
     ...(props.findings ?? []).filter((f) => f.quote).map((f) => ({ quote: f.quote as string, kind: (f.level === "W" ? "advice" : "block") as MarkKind })),
@@ -128,10 +213,18 @@ export function DraftSection(props: Props) {
   const level = badge === "H3" ? "h3" : badge === "H2" ? "h2" : null;
   const Heading = level;
   return (
-    <section className="group relative flex flex-col gap-2">
+    <section
+      className="group relative flex flex-col gap-2"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !active || isComposing(e.nativeEvent)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close(true);
+      }}
+    >
       {Heading ? (
         <header className="flex flex-wrap items-center gap-2 pr-0">
-          <Heading className={`min-w-0 flex-1 font-semibold break-words ${level === "h2" ? "text-2xl" : "text-xl"}`}>{title}</Heading>
+          <Heading data-jump="heading" tabIndex={-1} className={`min-w-0 flex-1 font-semibold break-words ${level === "h2" ? "text-2xl" : "text-xl"}`}>{title}</Heading>
           {streaming && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
           {unfinished && <span className="badge badge-danger">Chưa xong, hãy viết lại</span>}
         </header>
@@ -142,13 +235,32 @@ export function DraftSection(props: Props) {
           {unfinished && <span className="badge badge-danger ml-2">Chưa xong, hãy viết lại</span>}
         </p>
       )}
-      <div className={`absolute right-0 -top-3 z-10 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs shadow-sm transition-opacity pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 ${menu ? "opacity-100" : "opacity-0"}`}>
+      <div className={`absolute right-0 -top-3 z-10 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs shadow-sm transition-opacity pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 ${active || props.undo ? "opacity-100" : "opacity-0"}`}>
         <button type="button" className="link whitespace-nowrap disabled:opacity-50" disabled={busy} onClick={props.rewrite}>
           Viết lại mục
         </button>
-        <button type="button" className="link whitespace-nowrap disabled:opacity-50" aria-pressed={menu} disabled={busy && !preview} onClick={() => setMenu((m) => !m)}>
-          Nhờ AI sửa
+        <button
+          ref={wholeButton}
+          type="button"
+          className="link whitespace-nowrap disabled:opacity-50"
+          aria-haspopup="dialog"
+          aria-pressed={Boolean(active && !active.span)}
+          disabled={Boolean(live || busy || pending)}
+          onClick={() => {
+            if (active && !active.span) close(true);
+            else {
+              if (request) close(false);
+              setTarget({ before: text, selection: "" });
+            }
+          }}
+        >
+          Sửa cả mục
         </button>
+        {props.undo && (
+          <button type="button" className="link whitespace-nowrap disabled:opacity-50" disabled={busy || pending} onClick={props.undo}>
+            Hoàn tác
+          </button>
+        )}
         <span className="tabular-nums whitespace-nowrap text-muted">{words} từ</span>
       </div>
       {props.extra}
@@ -161,12 +273,31 @@ export function DraftSection(props: Props) {
         <div className="relative">
           <MarkedText text={text} marks={marks} />
           <textarea
+            ref={textarea}
+            data-jump={Heading ? "section" : "intro"}
             aria-label={`Nội dung: ${title}`}
             className={`${field} ${TEXT_BOX} relative block w-full border-transparent bg-transparent hover:border-line focus:border-accent [field-sizing:content]`}
             rows={Math.max(3, Math.ceil(text.length / 90) + 1)}
             value={text}
-            onChange={(e) => props.change(e.target.value)}
-            onSelect={(e) => setSelection(e.currentTarget.value.slice(e.currentTarget.selectionStart, e.currentTarget.selectionEnd).trim())}
+            onChange={(e) => {
+              if (target) close(false);
+              props.change(e.target.value);
+            }}
+            onPointerDown={() => {
+              selecting.current = true;
+              ignoredSelection.current = null;
+            }}
+            onBlur={() => { selecting.current = false; }}
+            onKeyDown={(e) => {
+              if (e.key === "Tab" && !e.shiftKey && active && instructionInput.current) {
+                e.preventDefault();
+                instructionInput.current.focus({ preventScroll: true });
+              } else if (e.shiftKey || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a")) {
+                selecting.current = true;
+                ignoredSelection.current = null;
+              }
+            }}
+            onSelect={capture}
           />
         </div>
       )}
@@ -192,7 +323,7 @@ export function DraftSection(props: Props) {
           </ul>
           <DiffView before={fix.before} after={fix.text} />
           <div className="flex gap-2">
-            <button type="button" className={primary} onClick={props.acceptFix}>
+            <button type="button" className={primary} disabled={props.fixing} onClick={props.acceptFix}>
               Nhận
             </button>
             <button type="button" className={button} onClick={props.discardFix}>
@@ -201,18 +332,33 @@ export function DraftSection(props: Props) {
           </div>
         </div>
       )}
-      {(menu || selected || preview) && !live && (
+      {!active && props.editError && <p role="alert" className="text-sm text-danger">{props.editError}</p>}
+      {active && (
         <SelectionMenu
-          selection={selected}
-          preview={preview}
-          before={asked || text}
+          selection={active.selection}
+          span={active.span}
+          textarea={textarea}
+          wholeButton={wholeButton}
+          instructionInput={instructionInput}
+          preview={activePreview}
+          before={active.before}
           busy={busy}
-          ask={(action, instruction) => {
-            setAsked(text);
-            props.edit(selected, action, instruction);
+          pending={pending}
+          editError={editError}
+          needsSelection={needsSelection}
+          custom={custom}
+          changeCustom={setCustom}
+          ask={ask}
+          accept={() => {
+            if (busy || pending || !activePreview?.done || textarea.current?.value !== active.before) return;
+            resetMenu();
+            setCustom("");
+            props.accept();
+            focusTextarea(false);
           }}
-          accept={props.accept}
-          discard={props.discard}
+          discard={() => close(true)}
+          dismissIdle={() => close(false)}
+          retry={activeRequest ? () => void ask(activeRequest.action, activeRequest.instruction) : undefined}
         />
       )}
     </section>

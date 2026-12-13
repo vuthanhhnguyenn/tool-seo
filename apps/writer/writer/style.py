@@ -7,7 +7,7 @@ from writer.models import WritingStyle
 from writer.prompts import PROMPT_DIR
 
 DEFAULT = WritingStyle().model_dump(by_alias=True)
-WORDS_TOLERANCE = 0.15
+WORDS_TOLERANCE = 0.25
 
 
 @lru_cache(maxsize=1)
@@ -37,8 +37,8 @@ def shape_findings(outline: dict, style: dict) -> list[dict]:
     sections = outline["sections"]
     found = []
 
-    def add(rule_id: str, message: str) -> None:
-        found.append({"ruleId": rule_id, "level": "B", "message": message})
+    def add(rule_id: str, message: str, level: str = "B") -> None:
+        found.append({"ruleId": rule_id, "level": level, "message": message})
 
     h2 = sum(s["level"] == 2 for s in sections)
     if style["h2Count"] and h2 != style["h2Count"]:
@@ -47,5 +47,5 @@ def shape_findings(outline: dict, style: dict) -> list[dict]:
         add("ST-02", "Người dùng tắt H3 nhưng dàn ý còn H3")
     total, wanted = sum(s["targetWords"] for s in sections), style["targetWords"]
     if abs(total - wanted) > wanted * WORDS_TOLERANCE:
-        add("ST-03", f"Tổng targetWords là {total} từ, cần khoảng {wanted} (±15%)")
+        add("ST-03", f"Các mục dự kiến có {total} từ. Bạn đã chọn khoảng {wanted} từ.", "W")
     return found

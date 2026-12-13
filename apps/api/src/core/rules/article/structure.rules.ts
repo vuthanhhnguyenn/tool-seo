@@ -48,11 +48,12 @@ const rule = (
 
 const norm = (s: string) => nfc(s).trim().toLowerCase().replace(/\s+/g, ' ');
 const short = (s: string) => s.trim().split(/\s+/).slice(0, 20).join(' ');
-const SHINGLE = 8;
-const ANSWER_MIN = 25;
+// Short shared phrases often describe the same product size or packing method.
+const SHINGLE = 16;
+const ANSWER_MIN = 10;
 const ANSWER_MAX = 90;
-const CAPSULE_MIN = 40;
-const CAPSULE_MAX = 80;
+const CAPSULE_MIN = 25;
+const CAPSULE_MAX = 90;
 const VAGUE_MIN_WORDS = 60;
 const VAGUE_OPENERS = [
   'nó',
@@ -63,12 +64,17 @@ const VAGUE_OPENERS = [
   'những điều này',
 ];
 
-function shingles(text: string): Set<string> {
-  const w = words(text).map((x) => x.toLowerCase());
-  const out = new Set<string>();
-  for (let i = 0; i + SHINGLE <= w.length; i++)
-    out.add(w.slice(i, i + SHINGLE).join(' '));
-  return out;
+function* shingles(text: string) {
+  const tokens = [...text.matchAll(/\S+/gu)].filter(m => /[\p{L}\p{N}]/u.test(m[0]));
+  const normalized = tokens.map(m => words(m[0])[0].toLowerCase());
+  for (let i = 0; i + SHINGLE <= tokens.length; i++) {
+    const last = tokens[i + SHINGLE - 1];
+    yield {
+      key: normalized.slice(i, i + SHINGLE).join(' '),
+      start: tokens[i].index,
+      end: last.index + last[0].length,
+    };
+  }
 }
 
 /** Deaccented word trigrams of a sentence, for the near-duplicate check (WR-63). */
@@ -115,19 +121,22 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
     });
   }),
   rule('WR-18', 'H', ({ draft, competitorTexts }) => {
-    const theirs = new Set(competitorTexts.flatMap((t) => [...shingles(t)]));
+    const theirs = new Set<string>();
+    for (const text of competitorTexts)
+      for (const sh of shingles(text)) theirs.add(sh.key);
+    if (!theirs.size) return [];
     for (const s of [{ text: draft.intro }, ...draft.sections])
       for (const sh of shingles(s.text))
-        if (theirs.has(sh))
+        if (theirs.has(sh.key))
           return [
-            { quote: sh, message: 'Trùng 8 từ liên tiếp với bài đối thủ' },
+            { quote: s.text.slice(sh.start, sh.end), message: 'Trùng ít nhất 16 từ liên tiếp với bài đối thủ. Hãy kiểm tra đoạn này.' },
           ];
     return [];
   }),
   rule('WR-24', 'H', ({ draft }) =>
     [draft.intro, ...draft.sections.map((s) => s.text)]
-      .filter((t) => t.includes('[CẦN BỔ SUNG'))
-      .map((t) => ({ quote: short(t), message: 'Còn chỗ [CẦN BỔ SUNG]' })),
+      .flatMap((t) => [...t.matchAll(/\[CẦN BỔ SUNG[^\]\n]*(?:\]|$)/gm)])
+      .map((m) => ({ quote: m[0], message: 'Còn thông tin cần bổ sung trước khi duyệt.' })),
   ),
   rule('WR-32', 'W', ({ draft }) =>
     draft.sections.flatMap((s) => {
@@ -187,7 +196,7 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
         : [];
     }),
   ),
-  // WR-72: the opening paragraph answers the search at once, in 40-80 words (answer capsule).
+  // WR-72 checks the first paragraph only, even for multi-paragraph intros.
   rule('WR-72', 'W', ({ draft }) => {
     const first =
       draft.intro
@@ -243,7 +252,6 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
   ),
   rule('WR-64', 'W', ({ draft, terms }) => {
     const out: Out[] = [];
-    const assigned: string[] = [];
     draft.sections.forEach((s, i) => {
       const own = (terms[i] ?? []).filter((t) => t.trim());
       if (own.length === 0) return;
@@ -255,13 +263,7 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
             .map((m) => `"${m}"`)
             .join(', ')}`,
         });
-      assigned.push(...own);
     });
-    if (assigned.length === 0) return out;
-    const text = fullText(draft);
-    const covered = new Set(assigned.filter((t) => containsPhrase(text, t)))
-      .size;
-    out.push({ message: `Đã có ${covered}/${assigned.length} cụm liên quan` });
     return out;
   }),
   rule('WR-50', 'W', ({ draft, terms, longTail }) => {

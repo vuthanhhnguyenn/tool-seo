@@ -26,6 +26,22 @@ describe("writing contract", () => {
     expect(DraftAiEditSchema.safeParse({ sectionIndex: -1, selection: null, action: "shorter", instruction: null }).success).toBe(true);
   });
 
+  it("round-trips an exact selection and accepts legacy requests", () => {
+    const legacy = { sectionIndex: -1, selection: " áo ", action: "natural", instruction: null };
+    const range = { versionId: 3, start: 5, end: 9, textHash: "a".repeat(64) };
+    expect(DraftAiEditSchema.parse(legacy)).toEqual(legacy);
+    expect(DraftAiEditSchema.parse({ ...legacy, range })).toEqual({ ...legacy, range });
+    for (const invalid of [
+      { ...legacy, selection: "" },
+      { ...legacy, selection: null, range },
+      { ...legacy, range: null },
+      { ...legacy, range: { ...range, textHash: "invalid" } },
+      { ...legacy, range: { ...range, end: range.start } },
+    ]) {
+      expect(DraftAiEditSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
   it("defaults the optional inputs of a new article", () => {
     expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 })).toMatchObject({ intent: "commercial", pageType: "blog", researchMode: false, secondaryKeywords: [] });
     expect(ArticleCreateSchema.safeParse({ focusKeyword: "a", groupId: 1, pageType: "research" }).success).toBe(false);

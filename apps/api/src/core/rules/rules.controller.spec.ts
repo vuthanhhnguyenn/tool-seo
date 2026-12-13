@@ -142,14 +142,14 @@ describe('RulesController.checkOutline', () => {
     );
   });
 
-  it('blocks at H when a title misses the onpage checklist', async () => {
+  it('reports title suggestions without blocking the outline', async () => {
     const r = await controller.checkOutline({
       outline: { ...outline(), titles: ['Chọn màng PE', 'b', 'c'] },
       brief: brief(),
     });
-    expect(r.passed).toBe(false);
+    expect(r.passed).toBe(true);
     expect(
-      r.findings.some((f) => f.ruleId === 'OL-01' && f.level === 'H'),
+      r.findings.some((f) => f.ruleId === 'OL-01' && f.level === 'W'),
     ).toBe(true);
   });
 

@@ -45,6 +45,12 @@ CREATE TABLE IF NOT EXISTS versions (
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS topic_snapshots (
+  snapshot_id TEXT PRIMARY KEY,
+  digest TEXT NOT NULL,
+  content_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ai_calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   task TEXT NOT NULL,
@@ -181,16 +187,23 @@ class Store:
             db.execute("DELETE FROM articles WHERE id = ?", (article_id,))
 
     def add_version(self, article_id: int, kind: str, content: dict, report: dict | None, author: str, note: str, user: str) -> int:
+        frozen_content = json.loads(json.dumps(content, ensure_ascii=False))
         with self._db() as db:
-            return db.execute(
+            cursor = db.execute(
                 "INSERT INTO versions (article_id, kind, content_json, report_json, author, note, created_by, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    article_id, kind, json.dumps(content, ensure_ascii=False),
+                    article_id, kind, json.dumps(frozen_content, ensure_ascii=False),
                     None if report is None else json.dumps(report, ensure_ascii=False),
                     author, note, user, now(),
                 ),
-            ).lastrowid
+            )
+            version_id = cursor.lastrowid
+            snapshot = frozen_content.get("snapshot")
+            if kind == "outline" and isinstance(snapshot, dict) and snapshot.get("outlineVersionId") is None:
+                snapshot["outlineVersionId"] = version_id
+                db.execute("UPDATE versions SET content_json = ? WHERE id = ?", (json.dumps(frozen_content, ensure_ascii=False), version_id))
+            return version_id
 
     def get_version(self, version_id: int) -> dict | None:
         with self._db() as db:
@@ -202,6 +215,26 @@ class Store:
         report = data.pop("report_json")
         data["report"] = None if report is None else json.loads(report)
         return data
+
+    def save_topic_snapshot(self, snapshot: dict) -> dict:
+        snapshot_id, digest = snapshot["snapshotId"], snapshot["digest"]
+        content = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        with self._db() as db:
+            row = db.execute("SELECT digest, content_json FROM topic_snapshots WHERE snapshot_id = ?", (snapshot_id,)).fetchone()
+            if row:
+                if row["digest"] != digest:
+                    raise ValueError("Snapshot ID đã thuộc nội dung khác")
+                return json.loads(row["content_json"])
+            db.execute(
+                "INSERT INTO topic_snapshots (snapshot_id, digest, content_json, created_at) VALUES (?, ?, ?, ?)",
+                (snapshot_id, digest, content, now()),
+            )
+        return json.loads(content)
+
+    def get_topic_snapshot(self, snapshot_id: str) -> dict | None:
+        with self._db() as db:
+            row = db.execute("SELECT content_json FROM topic_snapshots WHERE snapshot_id = ?", (snapshot_id,)).fetchone()
+        return json.loads(row["content_json"]) if row else None
 
     def set_report(self, version_id: int, report: dict) -> None:
         with self._db() as db:

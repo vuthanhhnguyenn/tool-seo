@@ -69,7 +69,8 @@ def check_picks(
     for l in existing or []:
         per_section[l.section_index] = per_section.get(l.section_index, 0) + 1
         take(l.section_index, l.anchor)
-    internal = external = 0
+    internal = sum(link.kind == "internal" for link in existing or [])
+    external = sum(link.kind == "external" for link in existing or [])
     kept: list[tuple[LinkPick, Target]] = []
     for p in picks:
         target = by_id.get(p.target_id)
@@ -77,7 +78,9 @@ def check_picks(
         if target is None or text is None or target.url in used_urls:
             continue
         pos = text.find(p.anchor)
-        if pos < 0 or not MIN_WORDS <= len(p.anchor.split()) <= MAX_WORDS or _bare(p.anchor) in _FORBIDDEN:
+        if pos < 0 or text.find(p.anchor, pos + 1) >= 0:
+            continue
+        if not MIN_WORDS <= len(p.anchor.split()) <= MAX_WORDS or _bare(p.anchor) in _FORBIDDEN:
             continue
         if p.section_index == INTRO and pos < _first_sentence_end(text):
             continue

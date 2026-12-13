@@ -7,6 +7,7 @@ import {
 import type { z } from 'zod';
 import { fullText } from './article/article.type';
 import type { ArticleCheckInput } from './article/structure.rules';
+import { attachFindingTargets } from './article/finding-target';
 import { loadRuleConfig } from './config/rule-config';
 import { runRules } from './engine/runner';
 import type { Finding, RuleReport } from './engine/types';
@@ -93,7 +94,8 @@ export class RulesController {
       );
     const judged =
       judging && !findings.some((f) => f.message.startsWith('CHECK_ERROR'));
-    return { ...report(version, findings), judged };
+    const located = attachFindingTargets(findings, req.draft, req.faq);
+    return { ...report(version, located), judged };
   }
 
   @Post('check-outline')

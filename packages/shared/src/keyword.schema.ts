@@ -133,6 +133,8 @@ export const KeywordSchema = z.object({
   location: editable(z.string().nullable()),
   dropReason: z.string().nullable(),
   confidence: z.number().nullable(),
+  /** AI's relevance rating, absent on rows written before this field existed. */
+  relevance: z.number().int().min(1).max(5).nullable().optional(),
   reason: z.string().nullable(),
   volume: z.number().nullable(),
   serpState: SerpStateSchema,

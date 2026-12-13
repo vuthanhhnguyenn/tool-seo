@@ -195,7 +195,7 @@ describe('CollectService with search suggestions', () => {
     ]);
   });
 
-  it('also asks the question forms people type', async () => {
+  it('asks the supported question forms within the autocomplete cap', async () => {
     const { repo } = await memoryRepo();
     const call = jest.fn().mockResolvedValue({ variants: [] });
     const query = jest.fn(() => Promise.resolve({ google: [], ddg: [] }));
@@ -209,13 +209,14 @@ describe('CollectService with search suggestions', () => {
     const run = await repo.createRun(['thùng carton'], 36, false, 'dev');
     await service.collect(run);
     const asked = query.mock.calls.map((c) => (c as unknown as string[])[0]);
-    expect(asked).toEqual(
-      expect.arrayContaining([
-        'thùng carton là gì',
-        'thùng carton loại nào',
-        'thùng carton có tốt không',
-      ]),
-    );
+    expect(asked).toEqual([
+      'thùng carton',
+      'thùng carton giá',
+      'thùng carton mua',
+      'thùng carton loại',
+      'thùng carton là gì',
+      'thùng carton loại nào',
+    ]);
   });
 
   it('starts AI and suggestions together and gives AI only the seeds', async () => {
@@ -338,6 +339,118 @@ describe('CollectService with Keyword Tool ideas', () => {
     );
     expect(words).toHaveLength(1);
     expect(notes).toContain('limit reached');
+  });
+
+  it('finishes a seed run when suggestions miss the 15s and 25s deadlines without Serper credits', async () => {
+    const run: {
+      id: number;
+      seeds: string[];
+      groupId: number;
+      status: string;
+      budget: number;
+      auto: boolean;
+      newProduct: boolean;
+      notes: string[];
+      error: string | null;
+      startedBy: string;
+      createdAt: string;
+      progress: number;
+      progressLabel: string | null;
+    } = {
+      id: 1,
+      seeds: ['thùng carton'],
+      groupId: 36,
+      status: 'collecting',
+      budget: 30,
+      auto: false,
+      newProduct: false,
+      notes: [],
+      error: null,
+      startedBy: 'dev',
+      createdAt: '2026-12-13T00:00:00.000Z',
+      progress: 0,
+      progressLabel: null,
+    };
+    type TimerKeyword = {
+      id: number;
+      text: string;
+      source: 'seed' | 'suggest';
+      status: { ai: string; edited: null; editedBy: null; editedAt: null };
+      [key: string]: unknown;
+    };
+    const keywords: TimerKeyword[] = [];
+    let nextId = 1;
+    const repo = {
+      run: async () => run,
+      progress: async (_id: number, progress: number, progressLabel: string) => {
+        run.progress = progress;
+        run.progressLabel = progressLabel;
+      },
+      note: async (_id: number, ...notes: string[]) => { run.notes.push(...notes); },
+      setStatus: async (_id: number, status: string) => { run.status = status; },
+      keywords: async () => keywords,
+      addKeywords: async (
+        runId: number,
+        items: { text: string; source: 'seed' | 'suggest'; seenIn?: ('google' | 'ddg')[] }[],
+        status = 'new',
+      ) => {
+        for (const item of items) keywords.push({
+          id: nextId++, runId, text: item.text, source: item.source,
+          status: { ai: status, edited: null, editedBy: null, editedAt: null },
+          groupId: { ai: null, edited: null, editedBy: null, editedAt: null },
+          clusterId: { ai: null, edited: null, editedBy: null, editedAt: null },
+          location: { ai: null, edited: null, editedBy: null, editedAt: null },
+          dropReason: null, confidence: null, relevance: null, reason: null,
+          volume: null, serpState: 'none', seenIn: item.seenIn ?? [],
+          doubtful: false, suggestion: null,
+        });
+      },
+      updateKeyword: async (id: number, patch: Record<string, unknown>) => {
+        const keyword = keywords.find((item) => item.id === id);
+        if (keyword) Object.assign(keyword, patch);
+      },
+    } as never;
+    const call = jest.fn().mockResolvedValue({ variants: [] });
+    const serperBudgets: number[] = [];
+    const query = jest.fn((
+      _text: string,
+      options: { serperBudget: { remaining: number } },
+    ) => {
+      serperBudgets.push(options.serperBudget.remaining);
+      return new Promise<never>(() => {});
+    });
+    const toolSuggestions = jest.fn(() => new Promise<never>(() => {}));
+    const service = new CollectService(
+      repo,
+      fakeCatalog(),
+      { call } as never,
+      null,
+      { query } as never,
+      { suggestions: toolSuggestions } as never,
+    );
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      let settled = false;
+      const pending = service.collect(run.id).finally(() => { settled = true; });
+      for (let i = 0; i < 50 && query.mock.calls.length === 0; i++) {
+        await Promise.resolve();
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      expect(query).toHaveBeenCalled();
+      expect(toolSuggestions).toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(24_999);
+      expect(settled).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await pending;
+
+      expect(run.status).toBe('filtering');
+      expect(keywords.map((keyword) => keyword.text)).toContain('thùng carton');
+      expect(serperBudgets.length).toBeGreaterThan(0);
+      expect(serperBudgets.every((remaining) => remaining === 0)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

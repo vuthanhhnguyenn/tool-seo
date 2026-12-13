@@ -1,4 +1,6 @@
 import { OpenAiCompatProvider } from './openai-compat.provider';
+import { loadEnv } from '../config/env';
+import { providersFromEnv } from './providers.config';
 import type { LlmRequest, ProviderConfig } from './llm.type';
 
 const KEY = 'gsk_secret_key_value_123456';
@@ -49,6 +51,23 @@ const sleep = async (ms: number) => {
 beforeEach(() => (sleeps.length = 0));
 
 describe('OpenAiCompatProvider', () => {
+  it('includes the schema in 9Router instructions and sends the configured effort', async () => {
+    const [router] = providersFromEnv(
+      loadEnv({
+        API_KEY: 'k'.repeat(32),
+        MONGODB_URI: 'mongodb://test',
+        OPENCODE_API_KEY: KEY,
+        OPENCODE_MODEL_TEXT: 'tool-seo-gpt',
+        OPENCODE_9ROUTER_EFFORT: 'low',
+      }),
+    );
+    const f = fakeFetch([ok('{}')]);
+    await new OpenAiCompatProvider(router, f.impl, sleep).generate(req);
+    const body = JSON.parse(String(f.calls[0].init.body));
+    expect(body.reasoning_effort).toBe('low');
+    expect(body.messages[0].content).toContain(JSON.stringify(req.jsonSchema));
+  });
+
   it('sends Bearer key in header and strict json_schema', async () => {
     const f = fakeFetch([ok('{"a":1}')]);
     const r = await new OpenAiCompatProvider(cfg, f.impl, sleep).generate(req);
