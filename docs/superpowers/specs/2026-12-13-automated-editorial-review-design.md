@@ -134,12 +134,67 @@ Mỗi bản lần lượt chờ, viết, kiểm tra, sẵn sàng hoặc cần xe
 
 Một agent GPT-6 Luna xhigh độc lập phải dùng trình duyệt trên bản chạy được, có dữ liệu thử tách biệt. Ghi kích thước, số lần bấm và cuộn, ảnh trước/sau, kết quả thực tế và cách tái hiện. Yêu cầu không cuộn để tìm ô AI sau bôi đen, một lần bấm vào lỗi định vị được và không cần tìm lại H2 khi đổi bản. Nếu thiếu môi trường phải ghi chưa thử. Nhân viên marketing chấm ẩn từng cặp về đúng ý, mức tự nhiên, khác biệt giọng và phút sửa. So thời gian duyệt với bản cũ trên cùng đầu vào. Không công bố tăng chất lượng từ đánh giá tự động. Giữ tắt tính năng mới khi có lỗi xuất nhầm, mất sửa tay, sai dữ kiện nghiêm trọng, vượt trần hoặc không thao tác được.
 
+## P9 · Liên kết trong bài và cơ hội được trích dẫn
+
+Bổ sung theo yêu cầu mới, áp dụng xuyên suốt P2, P3, P4, P5 và P7. Xem [hướng dẫn liên kết của Google](https://developers.google.com/search/docs/crawling-indexing/links-crawlable) và [chính sách chống thao túng liên kết](https://developers.google.com/search/docs/essentials/spam-policies#link-spam). Số lượng và giới hạn sau là lựa chọn của sản phẩm.
+
+| Loại | Hướng liên kết | Hupuna thực hiện |
+|---|---|---|
+| Nội bộ đi | Bài đang viết → bài, danh mục hoặc sản phẩm Hupuna | Tự chọn đích phù hợp từ dữ liệu đã xác minh, cho phép gỡ |
+| Nội bộ đến | Bài cũ của Hupuna → bài đang viết | Đề xuất bài cũ, đoạn có thể chèn và câu dẫn để nhân viên tự cập nhật khi có URL thật |
+| Ngoài | Bài đang viết → nguồn ngoài được cho phép | Dẫn nguồn ngay cạnh nội dung có căn cứ, chỉ dùng URL đã duyệt |
+| Backlink | Trang của đơn vị khác → bài trên Hupuna | Chuẩn bị nội dung đáng trích dẫn, theo dõi các trang thực sự liên kết về. Không chèn một URL ra ngoài rồi tính là backlink |
+
+### P9a · Nguồn trang đích
+
+Hiện CatalogService.linkTargets dùng snapshot bài và sản phẩm. Writer lấy /catalog/link-targets cùng EXTERNAL_LINKS. Có bộ đọc sitemap trong module đối thủ, chưa xác minh sitemap Hupuna đã nối với catalog. Kiểm tra trực tiếp robots.txt và sitemap_index.xml ngày 13/12 trả 403 trong phiên khảo sát. Không suy ra website không có sitemap.
+
+Ưu tiên bản sitemap Hupuna đã có của người dùng. Tìm nguồn lưu trước khi thêm luồng nhập. Nếu chưa có nguồn máy đọc được, hỗ trợ nhập bản XML hoặc danh sách URL trong cấu hình nội bộ. Nest chuẩn hóa URL và đối chiếu tiêu đề, loại trang, canonical, trạng thái và nội dung thực từ catalog hoặc dữ liệu đã đọc. Không dùng slug làm bằng chứng. Không nhập URL đối thủ vào kho nội bộ. Chỉ nhận host Hupuna đã cấu hình, không theo chuyển hướng ra host khác. Loại tự trỏ, 404, trang bị loại khỏi chỉ mục đã biết, trang đăng nhập và URL trùng sau chuẩn hóa. Lỗi đồng bộ giữ bản tốt cuối có ghi ngày, dùng catalog khi thiếu sitemap. Không tải lại sitemap cho từng mục hay từng giọng.
+
+Với link ngoài, chỉ nhận đích trong EXTERNAL_LINKS đã duyệt. Muốn viết “theo nguồn X” cần đoạn chứng cứ thực sự hỗ trợ câu đó. Có URL không đồng nghĩa có chứng cứ. Kiểm tra lại đích khi lưu hoặc xuất, kể cả link gửi trực tiếp từ client. Nếu mất hiệu lực, yêu cầu xem lại thay đổi trước xuất, không tự thay URL.
+
+### P9b · Chọn trước khi viết, kiểm lại sau khi viết
+
+1. Tại P2, xếp trang theo nhu cầu tiếp theo của người đọc, ý định và nội dung mục. Ưu tiên trang giải quyết đúng câu hỏi, chỉ dùng trang sản phẩm khi người đọc đang chọn mua hoặc xem quy cách. Chốt danh sách cho nhóm gồm sectionId, targetId, loại, tiêu đề, tóm tắt đã kiểm tra, mục đích đọc và evidenceId nếu trích nguồn. Không đưa cả sitemap vào prompt. Không có đích phù hợp thì để rỗng.
+2. P3 truyền mục đích và đích được phép vào task-section, dùng cùng dữ kiện cho mọi giọng. AI viết văn bản thuần. Sau khi biên tập xong, task-links chọn chính xác cụm có trong bản cuối và trả ID. Ưu tiên khớp duy nhất bằng code trước khi cần gọi model. Tính lượt gọi bổ sung vào P6. Nếu phần link không chạy được, giữ bản thảo và cho phép thử lại độc lập.
+3. P4 lưu DraftDoc.links riêng từng phiên bản. Bản tự động gắn sẵn đề xuất nội bộ đã xác minh, nhân viên có thể gỡ trước khi duyệt. Với nguồn ngoài cần xác nhận từng link, có thể bỏ qua hết. Bài thủ công giữ thao tác gợi ý, nhận hoặc bỏ. Không thêm lại link đã bị người dùng gỡ khi tự lưu. Dùng lại liên kết đã chọn nếu còn đúng, không thay anchor thủ công.
+4. P5 và export dùng cùng cách giải vị trí. Lưu sectionId, quote, khoảng UTF-16 và phiên bản văn bản, kiểm tra chồng lấn. Nếu anchor có nhiều lần mà thiếu vị trí thì cần chọn lại. Sau khi sửa, chỉ tự định vị lại nếu duy nhất và đúng ngữ cảnh. Bản cũ chỉ có chuỗi vẫn đọc được. Chỉ ghép thẻ a khi xuất bằng links.py và export_service.py, giữ lọc HTML. Sửa link sau duyệt phải duyệt lại.
+5. Giữ tối đa 5 link nội bộ, 2 ngoài và 2 mỗi mục, tính cả link đã có. Không ép đủ số. Giữ WR-69/70/71 ở mức W. Cấm đặt ở câu mở đầu tiên, heading, bảng hoặc placeholder. Kiểm tra anchor 2–8 từ, mô tả đúng đích, không chung chung, không lặp URL và không làm mất nghĩa khi đọc dưới dạng chữ thường.
+
+Khi triển khai, ánh xạ sectionIndex trong LinkPicks sang sectionId theo đúng bản đã gửi cho AI, bỏ kết quả đến muộn nếu bản đã đổi. Bộ đếm internal và external trong check_picks hiện bắt đầu từ 0. Kiểm thử ở cả lúc gợi ý và lúc lưu với bài đã có 4 link nội bộ và 2 link ngoài hợp lệ. Lượt tiếp theo chỉ được thêm tối đa 1 link nội bộ và không thêm link ngoài. Giữ nguyên các link cũ khi đọc bài vượt giới hạn, ngừng gợi ý thêm cho loại đã đầy.
+
+### P9c · Bản sửa prompt đề xuất cho P3
+
+Ghép đoạn sau vào writer.md và task-section.md. Thay câu cấm link chung chung bằng yêu cầu phân biệt chữ hiển thị và mã liên kết.
+
+> Viết văn bản thuần. Không chèn URL, HTML, Markdown liên kết hoặc mã trang đích. Với mỗi trang được giao cho mục này, xác định người đọc đang cần giải quyết việc gì tiếp theo. Nếu trang đích giúp làm việc đó, viết một câu có ích ngay cả khi chưa gắn link. Dùng cụm danh từ hoặc hành động cụ thể mô tả đúng trang đích. Đặt cụm đó trong mạch giải thích, không thêm một câu quảng cáo riêng. Nếu câu đã đủ ý hoặc đích không khớp, bỏ qua. Không dùng “xem thêm”, “tại đây”, không tự thêm khẳng định thương mại hoặc viện dẫn nguồn chưa được kiểm chứng.
+
+Ví dụ minh họa với trang hướng dẫn đo kích thước thùng, cụm có thể gắn link là “cách đo kích thước thùng carton”.
+
+- Tư vấn — “Nếu định lót thêm xốp, bạn nên kiểm tra cách đo kích thước thùng carton để tính cả phần đệm.”
+- Chuyên gia — “Khi đối chiếu quy cách, cần thống nhất cách đo kích thước thùng carton để tránh nhầm số đo bên trong với số đo bên ngoài.”
+- Nguồn ngoài — Đặt tên tài liệu hoặc thuật ngữ được giải thích ngay sau nhận định mà nguồn hỗ trợ. Không tạo số hiệu tiêu chuẩn, không ngụ ý sản phẩm Hupuna đã được chứng nhận.
+
+Bổ sung task-links.md sau biên tập
+
+> Chỉ chọn cụm xuất hiện nguyên văn trong mục cuối cùng, đúng trang đích được phép và đúng ý câu. Kiểm tra câu trước và câu sau. Không sửa câu ở bước này. Nếu không có cụm tự nhiên hoặc không xác định được vị trí, bỏ đề xuất. Trả JSON theo LinkPicks với sectionIndex, anchor, targetId và reason. Nêu việc người đọc có thể làm tiếp theo. Cho phép danh sách rỗng.
+
+### P9d · Backlink và nghiệm thu
+
+Thẻ “Liên kết” trong bảng kiểm tra có số link đang dùng và cần xem. Bấm một dòng để nhảy đến câu, xem đích, gỡ hoặc đổi. Tách “Cơ hội được trích dẫn” khỏi lỗi duyệt. Gợi ý tài sản hữu ích theo nội dung thật như bảng so sánh có nguồn, hướng dẫn đo hoặc bảng kiểm đóng hàng. Chuẩn bị đoạn giới thiệu ngắn và đề xuất bài cũ có nội dung liên quan. Không gửi thư, đăng ngoài, mua link hay tạo hàng loạt bài gần trùng. Bài chưa có URL công khai chỉ có thể lưu cơ hội.
+
+Sau khi người dùng cung cấp URL bài đã đăng, cho nhập trang nguồn bên ngoài và đích Hupuna. Ghi rõ trạng thái dự kiến, chưa xác minh, có liên kết hoặc không còn thấy. Chỉ tính backlink khi đọc được trang ngoài hợp lệ và tìm thấy href về đúng đích sau chuẩn hóa, lưu ngày kiểm tra, anchor và rel nếu có. Nếu không đọc được thì giữ chưa xác minh. Không coi sitemap là danh sách backlink. Chỉ kiểm tra URL công khai bằng bộ đọc an toàn hiện có, chặn đích mạng nội bộ và chuyển hướng không hợp lệ. Không cần dịch vụ SEO trả phí.
+
+P8 bổ sung ca sitemap lỗi nhưng vẫn viết được, hai giọng có câu dẫn khác nhau cùng đích, link ngoài không được phép, hai anchor giống nhau, sửa câu làm mất anchor, gỡ rồi lưu lại, URL tự trỏ, xuất đúng HTML và phân biệt link đi với backlink thật. Chưa có backlink không trừ điểm và không chặn duyệt.
+
+Thứ tự bàn giao P9a trước khi đóng hợp đồng P2, P9b–c cùng P3–P5, giao diện P9d cùng P7, kiểm thử cùng P8. Phần theo dõi backlink có thể triển khai sau mà không cản luồng duyệt bài.
+
 ## Ranh giới giao việc cho model chi phí thấp
 
 Mốc khảo sát là HEAD `2a07e1c` cộng cây làm việc ngày 13/12/2026. Phải giữ các thay đổi cục bộ có sẵn, gồm schema, rule đã nới, prompt, nghiên cứu, lưu tự động, định vị lỗi và quản lý phiên bản. Trước khi chia nhánh, ghi lại HEAD và trạng thái cả file mới, đối chiếu các chức năng trên với bản thực tế. Nếu chỉ có HEAD cũ thì chưa đủ nền cho các nhiệm vụ phụ thuộc. Không tự reset, xóa file, gộp thay đổi người khác vào commit hoặc chia cho các model làm từ những mốc khác nhau.
 
-Dùng một tài liệu điều phối và tám tài liệu chi tiết sau duyệt. P1 và phần sửa đoạn độc lập của P7 có thể đi trước. P2 chốt cấu trúc chung cho P3 và P4. P5 cần P3 và P4. P6 dựa trên P4 và P5. Phần danh sách, so sánh và duyệt của P7 dùng hợp đồng P4–P6 đã chốt, có thể dựng bằng dữ liệu giả trước khi nối thật. P8 giữ ca hồi quy từng phần và nghiệm thu cuối. Bản thử đầu tiên phải chạy trọn một chủ đề hai giọng trước khi mở nhiều chủ đề.
+Dùng một tài liệu điều phối và chín tài liệu chi tiết sau duyệt. P1 và phần sửa đoạn độc lập của P7 có thể đi trước. P9a chốt dữ liệu trang đích trước khi P2 chốt cấu trúc chung cho P3 và P4. P5 cần P3 và P4. P6 dựa trên P4 và P5. Phần danh sách, so sánh và duyệt của P7 dùng hợp đồng P4–P6 đã chốt, có thể dựng bằng dữ liệu giả trước khi nối thật. P8 giữ ca hồi quy từng phần và nghiệm thu cuối. Bản thử đầu tiên phải chạy trọn một chủ đề hai giọng trước khi mở nhiều chủ đề.
 
-Mỗi nhiệm vụ có một đầu ra kiểm được, danh sách file được phép đổi, đầu vào/đầu ra mẫu, việc tiên quyết, điều cấm, lệnh kiểm tra dự kiến và mẫu bàn giao. Chỉ một người sửa mỗi file chung trong cùng đợt, đặc biệt models.py, writing.schema.ts, draft_service.py và globals.css. Tách thay đổi schema, lưu trữ, API và UI. Đóng băng hợp đồng trước khi phân việc. Model nhận việc phải báo chênh lệch khi đọc code thực tế, không tự đổi hợp đồng, tự cài thư viện hay gọi dịch vụ tính phí. Không giao cả tám phần cho một phiên.
+Mỗi nhiệm vụ có một đầu ra kiểm được, danh sách file được phép đổi, đầu vào/đầu ra mẫu, việc tiên quyết, điều cấm, lệnh kiểm tra dự kiến và mẫu bàn giao. Chỉ một người sửa mỗi file chung trong cùng đợt, đặc biệt models.py, writing.schema.ts, draft_service.py và globals.css. Tách thay đổi schema, lưu trữ, API và UI. Đóng băng hợp đồng trước khi phân việc. Model nhận việc phải báo chênh lệch khi đọc code thực tế, không tự đổi hợp đồng, tự cài thư viện hay gọi dịch vụ tính phí. Không giao cả chín phần cho một phiên.
 
 Người triển khai tự chọn tên helper, chi tiết bố cục theo kích thước thực và cách tổ chức fixture theo quy ước repo. Trước khi chia việc phải chốt mốc mã nguồn chứa thay đổi nền vì cây làm việc đang có sửa đổi chưa commit. Tắt chế độ tự động phải giữ được dữ liệu, đọc lại các bản đã tạo và dùng tiếp luồng bài đơn. Không hạ schema bằng cách xóa lịch sử.
