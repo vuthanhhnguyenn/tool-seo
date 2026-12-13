@@ -63,11 +63,13 @@ def test_snapshot_content_is_copied_and_voice_time_and_outline_version_do_not_ch
     assert first["sourceSnapshot"]["title"] == "Bài cũ"
 
 
-def test_store_persists_a_snapshot_with_its_outline_version_id(tmp_path):
+def test_store_persists_a_snapshot_with_its_outline_version_id():
+    import mongomock
+
     from writer.research_service import build_topic_snapshot, validate_topic_snapshot
     from writer.store import Store
 
-    store = Store(str(tmp_path / "snapshot.db"))
+    store = Store(mongomock.MongoClient().db)
     article_id = store.create_article({"focus_keyword": "thùng carton", "group_id": 36}, "u@x")
     doc = {
         "outline": outline("Chọn thùng carton") | {"focusKeyword": "thùng carton"},

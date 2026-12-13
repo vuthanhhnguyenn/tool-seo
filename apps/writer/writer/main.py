@@ -22,7 +22,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     settings = settings or Settings()
     app = FastAPI(title="SEO writer")
     app.state.settings = settings
-    app.state.store = store or Store(settings.database_path)
+    app.state.store = store or Store.connect(settings.mongodb_uri, settings.mongodb_db)
     app.state.be = be or make_be_client(settings)
     app.state.llm = llm or make_llm(settings, app.state.store)
     app.state.assistant = AssistantService(app.state.store, settings)

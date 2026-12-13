@@ -37,7 +37,9 @@ class Settings(BaseSettings):
     writer_cluster: int = 2
     # Whether the editing pass runs after drafting.
     writer_refine: bool = True
-    database_path: str = "./data/writer.db"
+    # Same values as MONGODB_URI and MONGODB_DB of apps/api.
+    mongodb_uri: str = ""
+    mongodb_db: str = "seo"
     # Cleaned product documents, one markdown file each (see writer/knowledge.py).
     knowledge_dir: str = "./data/knowledge"
     research_max_tokens: int = 6000
