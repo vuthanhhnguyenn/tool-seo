@@ -135,11 +135,6 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
     setReport(await callBe(RuleReportSchema, `${base}/outline/check`, jsonBody("POST", { useJudge: true })));
   }
 
-  function rewrite(index: number) {
-    setTarget(index);
-    document.getElementById("ai-prompt")?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-
   const [issue, setIssue] = useState<FindingDto>();
   function destinations(finding: FindingDto) {
     if (!doc) return [];
@@ -237,7 +232,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
                     index={i}
                     findings={(report?.findings ?? []).filter((f) => f.quote === section.heading)}
                     change={change}
-                    rewrite={rewrite}
+                    prompt={<AiPrompt articleId={detail.id} doc={doc} target={i} before={autosave.flush} accept={change} />}
                   />
                 ))}
                 <button type="button" className={`${button} self-start`} onClick={() => change(addSection(doc, doc.outline.sections.length - 1, 2))}>

@@ -26,6 +26,7 @@ import { draftStats, writeProgress, type WriteProgress } from "../_utils/steps";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { replacementFor } from "../_utils/selection";
 import { ACTION_SLOT, SAVE_SLOT } from "./article-header";
+import { CompareSection } from "./variant-compare";
 import { Counter, LIMITS } from "./counter";
 import { DraftSection, type Highlight } from "./draft-section";
 import { GooglePreview } from "./google-preview";
@@ -80,6 +81,11 @@ function clearPendingReview(articleId: number, versionId: number | null) {
 
 type Props = {
   detail: ArticleDetail;
+  comparison?: {
+    sectionIds: readonly (string | undefined)[];
+    peerLabel?: string;
+    peerSections: readonly { sectionId: string; heading: string; text: string }[];
+  };
   /** Start writing as soon as the tab opens (right after the outline was approved). */
   autoStart: boolean;
   replace: (next: ArticleDetail, notice?: string) => void;
@@ -91,7 +97,7 @@ type Props = {
   onProgress: (progress: WriteProgress | null) => void;
 };
 
-export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRequest, onProgress }: Props) {
+export function DraftEditor({ detail, comparison, autoStart, replace, saved, patch, checksRequest, onProgress }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.draft);
   const [liveReport, setLiveReport] = useState<RuleReportDto | null>(null);
@@ -894,7 +900,7 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
       <div className={workspace ? "draft-workspace items-start gap-4" : "flex flex-col gap-4"}>
         {workspace && <SectionNav items={navItems} selected={selected} select={jump} />}
         <div className="flex min-w-0 flex-col gap-4">
-          <article className="draft-article card mx-auto flex w-full max-w-[84ch] flex-col gap-8 px-4 py-5 sm:px-6 md:py-8">
+          <article className={`draft-article card mx-auto flex w-full ${comparison?.peerLabel ? "max-w-none" : "max-w-[84ch]"} flex-col gap-8 px-4 py-5 sm:px-6 md:py-8`}>
           {doc && !drafting && (
             <div id={partId("head")} className="scroll-mt-48">
               <GooglePreview expanded={expanded} onExpand={setExpanded} title={doc.draft.title} meta={doc.draft.meta} slug={doc.draft.slug}>
@@ -977,8 +983,12 @@ export function DraftEditor({ detail, autoStart, replace, saved, patch, checksRe
               {part(INTRO)}
             </div>
             {sections.map((_, i) => (
-              <div key={i} id={partId(i)} className="scroll-mt-48">
-                {part(i)}
+              <div key={i} id={partId(i)} data-writing-section-id={comparison?.sectionIds[i]} className="scroll-mt-48">
+                {comparison ? (
+                  <CompareSection sectionId={comparison.sectionIds[i] ?? ""} peerLabel={comparison.peerLabel} peerSections={comparison.peerSections}>
+                    {part(i)}
+                  </CompareSection>
+                ) : part(i)}
               </div>
             ))}
           </fieldset>

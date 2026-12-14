@@ -1,6 +1,6 @@
 "use client"; // sticky article actions and workflow navigation
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { field, Problem, Spinner } from "../../../_components/ui";
 import { callBe, errorMessage } from "@/lib/be-client";
@@ -20,6 +20,8 @@ export const SAVE_SLOT = "article-bar-save";
 
 type Props = {
   detail: ArticleDetail;
+  comparison?: ReactNode;
+  mockDraft?: boolean;
   tab: Tab;
   notice: string;
   /** Set while the AI writes the whole article. */
@@ -29,7 +31,7 @@ type Props = {
   patch: (part: Partial<ArticleDetail>) => void;
 };
 
-export function ArticleHeader({ detail, tab, notice, progress, openStep, openHistory, patch }: Props) {
+export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, progress, openStep, openHistory, patch }: Props) {
   const blockers = openBlocking(detail.draftReport, detail.skips).length;
   const stats = draftStats(detail.draft);
   const steps = articleSteps({
@@ -59,6 +61,9 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
         <div className="reading-bar-inner">
           <Link href="/writing" aria-label="Về danh sách bài viết" className="reading-back">←</Link>
           <h1 className="reading-title" title={title}>{title}</h1>
+          {(mockDraft || detail.mode === "mock" || detail.draft?.generationMode === "mock") && (
+            <span className="badge badge-orange shrink-0" title="Bản nháp dùng dữ liệu giả">Giả lập</span>
+          )}
           <div id={SAVE_SLOT} className="reading-save-slot" hidden={tab !== "draft"} />
           {detail.draft && tab !== "export" && (
             <button type="button" onClick={() => openStep(3)} className="btn btn-sm btn-primary whitespace-nowrap">
@@ -109,6 +114,7 @@ export function ArticleHeader({ detail, tab, notice, progress, openStep, openHis
             </div>
           </details>
         </div>
+        {comparison && <div className="border-t border-line px-3 py-2">{comparison}</div>}
       </header>
       <section className="reading-workflow">
         <ol className="steps" aria-label="Các bước viết bài">

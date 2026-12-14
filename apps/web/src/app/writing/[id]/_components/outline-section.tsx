@@ -4,7 +4,7 @@ import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
 
 import type { FindingDto, OutlineDoc } from "@seo/shared";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { button, field } from "../../../_components/ui";
 import { deaccent } from "../_utils/keyword-set";
 import { splitAngleLabel } from "../../_utils/article-contract";
@@ -41,10 +41,12 @@ type Props = {
   /** Rule findings about this section: their quote is the heading. */
   findings: FindingDto[];
   change: (next: OutlineDoc) => void;
-  rewrite: (index: number) => void;
+  /** The box that asks the AI to rewrite this section. */
+  prompt: ReactNode;
 };
 
-export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Props) {
+export function OutlineSectionCard({ doc, index, findings, change, prompt }: Props) {
+  const [asking, setAsking] = useState(false);
   const section = doc.outline.sections[index] as SectionWithSources;
   const last = doc.outline.sections.length - 1;
   const patch = (part: Partial<Section>) => change(updateSection(doc, index, part));
@@ -120,9 +122,52 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
         </button>
       </header>
 
+      <details className="rounded-lg border border-line px-3 py-2">
+        <summary className="cursor-pointer text-sm font-medium">
+          Liên kết{!!section.linkTargets?.length && ` (${section.linkTargets.length})`}
+        </summary>
+        <div className="mt-2 grid gap-2">
+          {!!section.linkTargets?.length && (
+            <ul className="grid gap-2">
+              {section.linkTargets.map(target => (
+                <li key={target.targetId} className="flex flex-wrap items-start justify-between gap-2 text-sm">
+                  <div className="min-w-0">
+                    <span className="badge">{target.kind === "external" ? "Liên kết ngoài" : "Liên kết nội bộ"}</span>
+                    <p className="break-words font-medium">{target.title}</p>
+                    <p className="break-all text-xs text-muted">{target.url}</p>
+                    {target.purpose && <p className="text-muted">{target.purpose}</p>}
+                  </div>
+                  <button type="button" className={button} onClick={() => patch({
+                    linkTargets: section.linkTargets?.filter(item => item.targetId !== target.targetId),
+                  })}>Bỏ liên kết</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {(section.linkTargets?.length ?? 0) < 2 && (
+            <AddLink add={(title, url, kind, purpose) => patch({
+              linkTargets: [...(section.linkTargets ?? []), { targetId: `manual:${url}`, title, url, kind, purpose }],
+            })} />
+          )}
+        </div>
+      </details>
+
       <details>
         <summary className="cursor-pointer text-sm font-medium">Chi tiết và chỉnh sửa mục</summary>
         <div className="mt-3 flex flex-col gap-3">
+          <div className="flex items-center justify-end gap-1.5 text-xs text-muted">
+            <span>Độ dài</span>
+            <input
+              type="number"
+              aria-label="Độ dài (từ)"
+              min={1}
+              step={50}
+              className={`${field} w-20 !px-2 !py-1 !text-xs`}
+              value={section.targetWords}
+              onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
+            />
+            <span>từ</span>
+          </div>
           <header className="flex flex-wrap items-center gap-2">
             <button type="button" className="badge badge-blue cursor-pointer" disabled={index === 0} title="Đổi H2 / H3" onClick={() => change(setLevel(doc, index, section.level === 2 ? 3 : 2))}>
               Đổi H{section.level} / H{section.level === 2 ? 3 : 2}
@@ -172,19 +217,6 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
             remove={(text) => change(removeNeedsData(doc, index, text))}
           />
 
-          <label className="flex items-center gap-2 text-sm">
-            <span className="font-medium">Độ dài</span>
-            <input
-              type="number"
-              min={1}
-              step={50}
-              className={`${field} w-24`}
-              value={section.targetWords}
-              onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
-            />
-            <span className="text-muted">từ</span>
-          </label>
-
           {evidence && (
             <section className="grid gap-2 rounded-lg border border-line p-3">
               <h3 className="font-medium">Căn cứ cho mục này</h3>
@@ -203,9 +235,12 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
                         <span className="grid min-w-0 gap-1">
                           <span className="font-medium">{item.title} <span className="badge">{item.kind}</span></span>
                           {item.url && <span className="break-all text-xs text-muted">{item.url}</span>}
-                          <span className="whitespace-pre-wrap text-muted">{item.excerpt}</span>
                         </span>
                       </label>
+                      <details className="mt-1 pl-6">
+                        <summary className="link cursor-pointer text-xs">Xem nội dung</summary>
+                        <p className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap text-muted">{item.excerpt}</p>
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -225,7 +260,7 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
           )}
 
           <footer className="flex flex-wrap gap-2">
-            <button type="button" className={button} onClick={() => rewrite(index)}>
+            <button type="button" className={button} aria-expanded={asking} onClick={() => setAsking(!asking)}>
               AI viết lại mục này
             </button>
             <button type="button" className={button} onClick={() => change(addSection(doc, index, section.level))}>
@@ -238,9 +273,57 @@ export function OutlineSectionCard({ doc, index, findings, change, rewrite }: Pr
               Xóa mục
             </button>
           </footer>
+          {asking && prompt}
         </div>
       </details>
     </section>
+  );
+}
+
+function AddLink({ add }: { add: (title: string, url: string, kind: "page" | "external", purpose?: string) => void }) {
+  const [kind, setKind] = useState<"page" | "external">("page");
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const [purpose, setPurpose] = useState("");
+  const [error, setError] = useState("");
+
+  function submit() {
+    const address = url.trim();
+    let destination: URL;
+    try {
+      destination = new URL(address);
+    } catch {
+      return setError("Dán địa chỉ đầy đủ, bắt đầu bằng https:// hoặc http://.");
+    }
+    if (!["https:", "http:"].includes(destination.protocol) || destination.username || destination.password) {
+      return setError("Dùng địa chỉ trang web công khai.");
+    }
+    const internal = destination.hostname.replace(/^www\./, "") === "hupuna.com";
+    if (internal !== (kind === "page")) return setError("Chọn loại liên kết phù hợp với địa chỉ đã nhập.");
+    if (!title.trim()) return setError("Nhập tên trang");
+    add(title.trim(), address, kind, purpose.trim() || undefined);
+    setUrl("");
+    setTitle("");
+    setPurpose("");
+    setError("");
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <select aria-label="Loại liên kết" className={field} value={kind} onChange={(e) => {
+        setKind(e.target.value === "external" ? "external" : "page");
+        setError("");
+      }}>
+        <option value="page">Nội bộ</option>
+        <option value="external">Bên ngoài</option>
+      </select>
+      <input type="url" aria-label="Địa chỉ liên kết" className={`${field} min-w-0 flex-1`} placeholder={kind === "page" ? "https://hupuna.com/…" : "https://…"} value={url} onChange={(e) => setUrl(e.target.value)} />
+      <input type="text" aria-label="Tên trang liên kết" className={`${field} min-w-0`} placeholder="Tên trang" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <input type="text" aria-label="Mục đích dẫn link" className={`${field} min-w-0 flex-1`} placeholder="Dẫn người đọc đến đâu? (tùy chọn)" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+      <button type="button" className={button} onClick={submit}>Thêm liên kết</button>
+      {kind === "external" && <p className="w-full text-xs text-muted">Nguồn bên ngoài cần nằm trong danh sách cho phép.</p>}
+      {error && <p role="alert" className="w-full text-danger">{error}</p>}
+    </div>
   );
 }
 

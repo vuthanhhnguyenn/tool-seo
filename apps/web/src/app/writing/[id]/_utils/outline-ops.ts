@@ -102,18 +102,21 @@ export const removeFaq = (doc: OutlineDoc, index: number): OutlineDoc => withOut
 export const updateFaq = (doc: OutlineDoc, index: number, text: string): OutlineDoc =>
   withOutline(doc, { faq: doc.outline.faq.map((q, i) => (i === index ? text : q)) });
 
+export function sectionText(s: OutlineDoc["outline"]["sections"][number]): string {
+  return [
+    `H${s.level}: ${s.heading}`,
+    `Mục này nói gì: ${s.angle ?? s.goal ?? ""}`,
+    `Phải nói: ${s.mustCover.join("; ") || "(không)"}`,
+    `Từ khóa phụ: ${s.secondary.join("; ") || "(không)"}`,
+    `Cụm nên có: ${s.terms.join("; ") || "(không)"}`,
+    `Cần bổ sung: ${s.needsData.join("; ") || "(không)"} · ${s.targetWords} từ`,
+    `Liên kết: ${s.linkTargets?.map((t) => t.title).join("; ") || "(không)"}`,
+  ].join("\n");
+}
+
 /** The outline as plain lines, for showing what an AI proposal changes. */
 export function outlineText(doc: OutlineDoc): string {
   const o = doc.outline;
-  const sections = o.sections.map((s) =>
-    [
-      `H${s.level}: ${s.heading}`,
-      `Mục này nói gì: ${s.angle ?? s.goal ?? ""}`,
-      `Phải nói: ${s.mustCover.join("; ") || "(không)"}`,
-      `Từ khóa phụ: ${s.secondary.join("; ") || "(không)"}`,
-      `Cụm nên có: ${s.terms.join("; ") || "(không)"}`,
-      `Cần bổ sung: ${s.needsData.join("; ") || "(không)"} · ${s.targetWords} từ`,
-    ].join("\n"),
-  );
+  const sections = o.sections.map(sectionText);
   return [...o.titles.map((t, i) => `Tiêu đề ${i + 1}: ${t}`), `Meta: ${o.meta}`, `Slug: ${o.slug}`, ...sections, ...o.faq.map((q) => `Hỏi: ${q}`)].join("\n");
 }

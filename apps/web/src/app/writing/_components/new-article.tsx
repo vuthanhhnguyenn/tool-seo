@@ -297,6 +297,13 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
           {busy ? "Đang tạo…" : "Tạo bài"}
         </button>
       </div>
+      <div className="grid gap-1 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={style.addLinks} onChange={(e) => onStyleChange({ ...style, addLinks: e.target.checked })} />
+          <span>Gợi ý liên kết trong dàn ý</span>
+        </label>
+        <p className="text-xs text-muted">Sau khi tạo dàn ý, mở mục Liên kết ở từng H2 hoặc H3 để chọn trang sẽ dẫn tới trước khi AI viết.</p>
+      </div>
       {busy && <ArticleWait step="Đang tạo bài" />}
       {error && <Problem message={error} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">

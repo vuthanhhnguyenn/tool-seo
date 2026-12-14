@@ -1,6 +1,13 @@
 // Browser side: talks only to this app's /api/be proxy and validates what comes back.
 import { ErrorResponseSchema } from "@seo/shared";
 
+export class BeHttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "BeHttpError";
+  }
+}
+
 export async function callBe<T>(schema: { parse(data: unknown): T }, path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const attempts = method === "GET" ? 3 : 1;
@@ -39,7 +46,8 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
           typeof data.detail === "string"
             ? data.detail
             : null;
-        throw new Error(
+        throw new BeHttpError(
+          response.status,
           error.success
             ? error.data.message
             : nestErrorMessage ?? detailErrorMessage ?? `BE trả về lỗi ${response.status}`,

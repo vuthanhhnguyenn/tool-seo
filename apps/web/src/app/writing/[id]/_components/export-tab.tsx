@@ -1,10 +1,11 @@
 "use client"; // a person approves one version, then copies it into WordPress and Rank Math
 
+import { approveWritingArticle, type WritingGroup } from "../../_utils/group-contract";
+import { flushPendingAutosaves } from "../_utils/use-autosave";
 import { ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody } from "@/lib/use-load";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
 
@@ -14,14 +15,22 @@ type Props = {
   patch: (part: Partial<ArticleDetail>) => void;
   openDraft: () => void;
   overview?: ReactNode;
+  group?: WritingGroup;
+  groupRequired?: boolean;
+  onGroupConflict?: (cause: unknown) => Promise<void>;
+  onGroupApproved?: () => Promise<void>;
 };
 
-export function ExportTab({ detail, patch, openDraft, overview }: Props) {
+export function ExportTab({ detail, patch, openDraft, overview, group, groupRequired, onGroupConflict, onGroupApproved }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [pack, setPack] = useState<ExportPackage | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const approved = detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
+  const approvalLock = useRef(false);
+  const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
+  const approved = group ? groupSelected && group.approvedArticleId === detail.id && group.approvedVersionId !== null
+    && group.approvedVersionId === detail.draftVersionId
+    : !groupRequired && detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
@@ -55,16 +64,36 @@ export function ExportTab({ detail, patch, openDraft, overview }: Props) {
   }
 
   async function approve() {
+    if (approvalLock.current || busy || !groupSelected) return;
+    approvalLock.current = true;
     setBusy("approve");
     setError(null);
     try {
-      await callBe(ArticleDetailSchema, `${base}/approve`, jsonBody("POST", { draftVersionId: detail.draftVersionId }));
+      if (group && !(await flushPendingAutosaves())) {
+        setError("Chưa lưu được bài. Hãy thử lưu lại.");
+        return;
+      }
+      const updated = await approveWritingArticle(detail.id, detail.draftVersionId, group?.revision);
+      if (group) {
+        patch({ status: updated.status, approvedVersionId: updated.approvedVersionId, draftReport: updated.draftReport, images: updated.images });
+        await onGroupApproved?.();
+      } else {
+        await reread();
+      }
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (group) {
+        try { await onGroupConflict?.(cause); }
+        catch (resolved) { setError(errorMessage(resolved)); return; }
+        setError(errorMessage(cause));
+      } else {
+        // A refusal can come with a fresh report.
+        setError(errorMessage(cause));
+        await reread().catch(() => undefined);
+      }
+    } finally {
+      approvalLock.current = false;
+      setBusy("");
     }
-    // A refusal may come with a fresh AI report: show it either way.
-    await reread().catch((cause) => setError(errorMessage(cause)));
-    setBusy("");
   }
 
   async function images() {
@@ -100,7 +129,7 @@ export function ExportTab({ detail, patch, openDraft, overview }: Props) {
             <button
               type="button"
               className={primary}
-              disabled={busy !== "" || incomplete > 0 || open.length > 0}
+              disabled={!groupSelected || busy !== "" || incomplete > 0 || open.length > 0}
               title={open.length > 0 ? `Còn ${open.length} lỗi chặn chưa xử lý` : undefined}
               onClick={approve}
             >
@@ -111,6 +140,7 @@ export function ExportTab({ detail, patch, openDraft, overview }: Props) {
             </button>
           </div>
         )}
+        {!groupSelected && <p className="hint">{group ? "Chọn bản này trước khi duyệt." : "Chưa xác nhận được trạng thái nhóm."}</p>}
         {!approved && open.length > 0 && <p className="hint">Sửa hoặc cho qua lỗi ở tab Bài viết trước khi duyệt.</p>}
         {overview && (
           <details className="border-t border-line pt-2 text-sm">
