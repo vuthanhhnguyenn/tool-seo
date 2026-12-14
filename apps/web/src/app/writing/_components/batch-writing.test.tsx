@@ -33,7 +33,7 @@ describe("batch writing", () => {
     expect(html).not.toContain("Live (tính phí)");
   });
 
-  it("lets a live-only team select an existing article and keeps mock gated", () => {
+  it("lets a live-only team enter direct keywords without selecting an existing article", () => {
     useLoad.mockImplementation((schema, path) => ({
       data: schema.parse(path === "writing-batches/capabilities"
         ? { mode: "mock", canRun: false, live: { canRun: true } }
@@ -45,11 +45,11 @@ describe("batch writing", () => {
     }));
     expect(renderToStaticMarkup(<BatchEntry />)).toContain('href="/writing/batches"');
     const html = renderToStaticMarkup(<BatchAccess />);
-    expect(html).toContain("dùng lại dàn ý đã duyệt");
-    expect(html).toContain("Dàn ý carton (#12)");
-    expect(html).not.toContain("Dàn ý chưa duyệt");
+    expect(html).toContain("Hệ thống sẽ chuẩn bị dàn ý");
+    expect(html).toContain("Từ khóa chính, mỗi dòng một từ khóa");
+    expect(html).not.toContain("Chọn bài viết");
     expect(html).toMatch(/<button[^>]+disabled=""[^>]*>Xem dự toán<\/button>/);
-    expect(html).not.toContain("Từ khóa chính, mỗi dòng một chủ đề");
+    expect(html).not.toContain("Dàn ý carton (#12)");
     expect(html).not.toContain("Mock (chạy thử)");
     expect(html).not.toContain("Xác nhận chi phí và chạy Live");
   });
@@ -74,6 +74,16 @@ describe("batch writing", () => {
     expect(html).toContain("Xem dự toán");
     expect(html).toContain("Tạo lượt viết thử (mock)");
     expect(html).not.toContain("Xác nhận chạy");
+  });
+
+  it("keeps Live cost estimate confirmation and explains batch outline preparation", () => {
+    const html = renderToStaticMarkup(
+      <BatchComposer mode="live" clusters={[]} onPreview={vi.fn()} onStart={vi.fn()} />,
+    );
+    expect(html).toContain("Hệ thống sẽ chuẩn bị dàn ý");
+    expect(html).toContain("Live có thể phát sinh chi phí");
+    expect(html).toContain("Xem dự toán");
+    expect(html).not.toContain("Xác nhận chi phí và chạy Live");
   });
 
   it("keeps the ready variant directly accessible beside a failed variant", () => {

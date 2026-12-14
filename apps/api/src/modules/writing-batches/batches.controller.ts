@@ -41,26 +41,27 @@ export class BatchesController {
   }
 
   @Get()
-  list() {
-    return this.batches.list();
+  list(@Req() req: RequestWithUser) {
+    return this.batches.list(this.owner(req));
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.batches.get(id, true);
+  get(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.batches.get(id, this.owner(req), true);
   }
 
   @Post(':id/cancel')
-  cancel(@Param('id') id: string) {
-    return this.batches.cancel(id);
+  cancel(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.batches.cancel(id, this.owner(req));
   }
 
   @Post(':id/retry')
   retry(
     @Param('id') id: string,
     @Body() body: unknown,
+    @Req() req: RequestWithUser,
   ) {
-    return this.batches.retry(id, body);
+    return this.batches.retry(id, this.owner(req), body);
   }
 
   private owner(req: RequestWithUser): string {

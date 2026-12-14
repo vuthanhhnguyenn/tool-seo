@@ -40,11 +40,6 @@ export const WritingBatchSelectionSchema = z.object({
     if (new Set(snapshotIds).size !== snapshotIds.length) {
       ctx.addIssue({ code: "custom", path: ["topics"], message: "Snapshot không được dùng lặp lại" });
     }
-    selection.topics.forEach((topic, index) => {
-      if (!topic.snapshotId) {
-        ctx.addIssue({ code: "custom", path: ["topics", index, "snapshotId"], message: "Live cần snapshot đã lưu" });
-      }
-    });
   }
 });
 

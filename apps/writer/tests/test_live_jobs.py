@@ -83,14 +83,17 @@ def live_body(group, article_id, section_id, job_id, expected_version_id=None):
     }
 
 
-def response(text, *, stop_reason="end_turn", model="test-model", usage=None):
-    return {
+def response(text, *, stop_reason="end_turn", model="test-model", usage=None, tool_input=None):
+    result = {
         "text": text, "stopReason": stop_reason, "model": model,
         "usage": usage or {
             "inputTokens": 123, "outputTokens": 45, "cacheReadTokens": 12, "cacheWriteTokens": 3,
         },
         "durationMs": 87,
     }
+    if tool_input is not None:
+        result["toolInput"] = tool_input
+    return result
 
 
 def test_live_health_snapshot_and_two_section_commits_are_fenced_and_reviewable(tmp_path):
@@ -281,6 +284,249 @@ def test_live_stage_rejects_an_existing_mock_draft(tmp_path):
     assert rejected.status_code == 422
     assert rejected.json()["code"] == "JOB_NOT_DISPATCHED"
     assert llm.calls == []
+
+
+def _commit_job(client, group, article_id, section_id, job_id, version_id, headers=HEADERS):
+    body = live_body(group, article_id, section_id, job_id, version_id)
+    staged = client.post("/internal/writing/jobs", json=body, headers=headers)
+    assert staged.status_code == 202, staged.text
+    committed = client.post(
+        f"/internal/writing/jobs/{job_id}/commit",
+        json={"attempt": 1, "leaseToken": body["leaseToken"], "outputId": staged.json()["outputId"]},
+        headers=headers,
+    )
+    assert committed.status_code == 200, committed.text
+    return committed.json()
+
+
+def test_live_faq_is_one_call_and_replays_persisted_payload_and_usage(tmp_path):
+    client, store, _be, llm, group, article_id = make_live_client(
+        tmp_path, [response("Mở đầu."), response("Nội dung mục."),
+                   response("", stop_reason="tool_use", tool_input={"answers": ["Câu trả lời"]})],
+    )
+    outline_version = store.get_version(store.get_article(article_id)["outline_version_id"])
+    outline_version["content"]["outline"]["faq"] = ["Câu hỏi giữ nguyên?"]
+    store.versions.replace_one({"_id": outline_version["id"]}, outline_version)
+    first = _commit_job(client, group, article_id, "intro", "faq-intro", None)
+    second = _commit_job(client, group, article_id, group["snapshot"]["sections"][0]["sectionId"],
+                         "faq-section", first["versionId"])
+    body = live_body(group, article_id, "faq", "faq-once", second["versionId"])
+    staged = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
+    assert staged.status_code == 202, staged.text
+    saved = store.articles.database["writer_internal_job_outputs"].find_one({"job_id": "faq-once"})
+    replay = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
+    assert replay.json() == staged.json()
+    assert saved["output"] == {"faq": [{"question": "Câu hỏi giữ nguyên?", "answer": "Câu trả lời"}]}
+    assert saved["usage"] == staged.json()["usage"]
+    assert "Câu hỏi giữ nguyên?" in llm.calls[-1]["messages"][0]["content"]
+    assert len(llm.calls) == 3
+
+
+def test_live_special_task_rejects_wrong_effective_model_before_dispatch(tmp_path):
+    client, _store, _be, llm, group, article_id = make_live_client(tmp_path, [response("unused")])
+    actual_model_for = llm.model_for
+    llm.model_for = lambda task: "different-model" if task == "faq" else actual_model_for(task)
+    body = live_body(group, article_id, "faq", "faq-wrong-model")
+    rejected = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
+    assert rejected.status_code == 422
+    assert rejected.json()["code"] == "JOB_NOT_DISPATCHED"
+    assert llm.calls == []
+
+
+def test_live_refine_skips_blocked_draft_without_dispatching_provider(tmp_path):
+    client, store, _be, llm, group, article_id = make_live_client(
+        tmp_path, [response("Mở đầu."), response("Nội dung mục.")],
+    )
+    intro = _commit_job(client, group, article_id, "intro", "blocked-refine-intro", None)
+    section_id = group["snapshot"]["sections"][0]["sectionId"]
+    section = _commit_job(client, group, article_id, section_id, "blocked-refine-section", intro["versionId"])
+    version = store.get_version(section["versionId"])
+    version["report"] = {"passed": False, "findings": [{"level": "H", "ruleId": "WR-68"}]}
+    store.versions.replace_one({"_id": version["id"]}, version)
+
+    body = live_body(group, article_id, "refine", "blocked-refine", section["versionId"])
+    blocked = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
+    assert blocked.status_code == 422
+    assert blocked.json()["code"] == "JOB_NOT_DISPATCHED"
+    assert len(llm.calls) == 2
+
+
+def test_live_refine_keeps_previous_version_if_candidate_adds_blocker(tmp_path, monkeypatch):
+    from writer.draft_service import DraftService
+
+    client, store, _be, llm, group, article_id = make_live_client(
+        tmp_path, [response("Mở đầu."), response("Nội dung cũ."), response(
+            "", stop_reason="tool_use", tool_input={"edits": [{
+                "sectionIndex": 0, "quote": "Nội dung cũ.", "replacement": "Nội dung mới.",
+                "reason": "gọn hơn", "kind": "dai_dong",
+            }]},
+        )],
+    )
+    intro = _commit_job(client, group, article_id, "intro", "unsafe-refine-intro", None)
+    section_id = group["snapshot"]["sections"][0]["sectionId"]
+    section = _commit_job(client, group, article_id, section_id, "unsafe-refine-section", intro["versionId"])
+    previous = store.get_version(section["versionId"])
+    monkeypatch.setattr(DraftService, "check", lambda *args, **kwargs: {
+        "passed": False, "findings": [{"level": "H", "ruleId": "WR-68", "quote": "Nội dung mới."}],
+    })
+
+    body = live_body(group, article_id, "refine", "unsafe-refine", section["versionId"])
+    staged = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
+    assert staged.status_code == 202, staged.text
+    committed = client.post(
+        f"/internal/writing/jobs/{body['jobId']}/commit",
+        json={"attempt": 1, "leaseToken": body["leaseToken"], "outputId": staged.json()["outputId"]},
+        headers=HEADERS,
+    )
+    assert committed.status_code == 200, committed.text
+    assert committed.json()["versionId"] == section["versionId"]
+    assert "lỗi chặn mới" in committed.json()["reason"]
+    assert store.get_article(article_id)["draft_version_id"] == section["versionId"]
+    assert store.get_version(previous["id"])["content"]["draft"]["sections"][0]["text"] == "Nội dung cũ."
+
+
+def test_retry_after_article_save_repairs_variant_checkpoint(tmp_path):
+    client, store, _be, _llm, group, article_id = make_live_client(tmp_path, [])
+    groups = client.app.state.group_repository
+    article = store.get_article(article_id)
+    content = {"draft": {"sections": []}, "snapshot": group["snapshot"]}
+    version_id = store.add_version(
+        article_id, "draft", content, {"passed": True, "findings": []}, "ai", "P6", "tester",
+        job_output_id="saved-before-variant-state",
+    )
+    store.articles.update_one(
+        {"_id": article_id},
+        {"$set": {"draft_version_id": version_id, "status": "draft"},
+         "$addToSet": {"p6_output_ids": "saved-before-variant-state"}},
+    )
+    groups.variants.update_one({"article_id": article_id}, {"$set": {"status": "writing", "checkpoint": None}})
+    checkpoint = {"mode": "live", "completedSectionIds": ["intro"], "totalSections": 3}
+
+    assert groups.commit_variant_draft(
+        article_id, version_id, content, {"passed": True, "findings": []}, "tester",
+        job_output_id="saved-before-variant-state", variant_status="ready", checkpoint=checkpoint,
+    ) == version_id
+    variant = groups.variants.find_one({"article_id": article_id})
+    assert variant["status"] == "ready"
+    assert variant["checkpoint"] == checkpoint
+
+
+def test_retry_after_cas_race_repairs_variant_checkpoint(tmp_path, monkeypatch):
+    client, store, _be, _llm, group, article_id = make_live_client(tmp_path, [])
+    groups = client.app.state.group_repository
+    content = {"draft": {"sections": []}, "snapshot": group["snapshot"]}
+    base_version = store.add_version(article_id, "draft", content, None, "human", "base", "tester")
+    output_id = "cas-race-output"
+    output_version = store.add_version(
+        article_id, "draft", content, {"passed": True, "findings": []}, "ai", "P6", "tester",
+        job_output_id=output_id,
+    )
+    store.articles.update_one({"_id": article_id}, {"$set": {"draft_version_id": base_version}})
+    groups.variants.update_one({"article_id": article_id}, {"$set": {"status": "writing", "checkpoint": None}})
+    checkpoint = {"mode": "live", "completedSectionIds": ["intro"], "totalSections": 3}
+    articles = store.articles
+    original_update_one = articles.update_one
+    raced = False
+
+    class RacingCollection:
+        def __getattr__(self, name):
+            return getattr(articles, name)
+
+        def update_one(self, query, update, *args, **kwargs):
+            nonlocal raced
+            if not raced and query == {"_id": article_id, "draft_version_id": base_version}:
+                raced = True
+                original_update_one(
+                    {"_id": article_id},
+                    {"$set": {"draft_version_id": output_version}, "$addToSet": {"p6_output_ids": output_id}},
+                )
+            return original_update_one(query, update, *args, **kwargs)
+
+    monkeypatch.setattr(store, "articles", RacingCollection())
+    assert groups.commit_variant_draft(
+        article_id, base_version, content, {"passed": True, "findings": []}, "tester",
+        job_output_id=output_id, variant_status="ready", checkpoint=checkpoint,
+    ) == output_version
+    variant = groups.variants.find_one({"article_id": article_id})
+    assert raced
+    assert variant["status"] == "ready"
+    assert variant["checkpoint"] == checkpoint
+
+
+def test_replaying_old_output_does_not_replace_newer_manual_variant_state(tmp_path):
+    client, store, _be, _llm, group, article_id = make_live_client(tmp_path, [])
+    groups = client.app.state.group_repository
+    content = {"draft": {"sections": []}, "snapshot": group["snapshot"]}
+    output_id = "old-output"
+    output_version = store.add_version(
+        article_id, "draft", content, None, "ai", "P6", "tester", job_output_id=output_id,
+    )
+    store.articles.update_one(
+        {"_id": article_id},
+        {"$set": {"draft_version_id": output_version}, "$addToSet": {"p6_output_ids": output_id}},
+    )
+    manual_version = store.add_version(article_id, "draft", content, None, "human", "Edit tay", "tester")
+    store.articles.update_one({"_id": article_id}, {"$set": {"draft_version_id": manual_version}})
+    groups.variants.update_one({"article_id": article_id}, {"$set": {"status": "editing", "checkpoint": {"manual": True}}})
+
+    assert groups.commit_variant_draft(
+        article_id, output_version, content, None, "tester", job_output_id=output_id,
+        variant_status="ready", checkpoint={"mode": "live"},
+    ) == output_version
+    variant = groups.variants.find_one({"article_id": article_id})
+    assert store.get_article(article_id)["draft_version_id"] == manual_version
+    assert variant["status"] == "editing"
+    assert variant["checkpoint"] == {"manual": True}
+
+
+def test_live_refine_applies_safe_edits_preserves_links_and_cas_rejects_stale_manual_edit(tmp_path):
+    client, store, _be, llm, group, article_id = make_live_client(
+        tmp_path, [response("Mở đầu."), response("Nội dung cũ. Giá 10 mm."),
+                   response("", stop_reason="tool_use", tool_input={"edits": [{
+                       "sectionIndex": 0, "quote": "Nội dung cũ.", "replacement": "Nội dung mới.",
+                       "reason": "gọn hơn", "kind": "dai_dong",
+                   }]})],
+    )
+    intro = _commit_job(client, group, article_id, "intro", "refine-intro", None)
+    section_id = group["snapshot"]["sections"][0]["sectionId"]
+    written = _commit_job(client, group, article_id, section_id, "refine-section", intro["versionId"])
+    article = store.get_article(article_id)
+    version = store.get_version(written["versionId"])
+    version["content"]["links"] = [{"url": "https://hupuna.com/page", "anchor": "liên quan"}]
+    store.versions.replace_one({"_id": version["id"]}, version)
+    body = live_body(group, article_id, "refine", "refine-safe", written["versionId"])
+    staged = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
+    assert staged.status_code == 202, staged.text
+    committed = client.post(
+        f"/internal/writing/jobs/{body['jobId']}/commit",
+        json={"attempt": 1, "leaseToken": body["leaseToken"], "outputId": staged.json()["outputId"]},
+        headers=HEADERS,
+    )
+    assert committed.status_code == 200, committed.text
+    final = store.get_version(committed.json()["versionId"])["content"]
+    assert final["draft"]["sections"][0]["text"].startswith("Nội dung mới.")
+    assert "10 mm" in final["draft"]["sections"][0]["text"]
+    assert final["links"] == version["content"]["links"]
+    assert final["snapshot"]["snapshotId"] == group["snapshotId"]
+    assert len(llm.calls) == 3
+
+    stale = live_body(group, article_id, "refine", "refine-stale", committed.json()["versionId"])
+    llm.responses.append(response('{"edits":[]}'))
+    stale_stage = client.post("/internal/writing/jobs", json=stale, headers=HEADERS)
+    assert stale_stage.status_code == 202
+    latest = store.get_version(committed.json()["versionId"])
+    latest["content"]["draft"]["intro"] = "Sửa tay sau khi stage."
+    manual_version = store.add_version(article_id, "draft", latest["content"], None, "human", "manual", "tester")
+    store.update_article(article_id, draft_version_id=manual_version)
+    rejected = client.post(
+        f"/internal/writing/jobs/{stale['jobId']}/commit",
+        json={"attempt": 1, "leaseToken": stale["leaseToken"], "outputId": stale_stage.json()["outputId"]},
+        headers=HEADERS,
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["code"] == "STALE_VERSION"
+    assert store.get_version(manual_version)["content"]["draft"]["intro"] == "Sửa tay sau khi stage."
+    assert len(llm.calls) == 4
 
 
 def test_llm_live_adapter_uses_one_request_and_exact_output_cap():

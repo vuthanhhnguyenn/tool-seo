@@ -26,6 +26,13 @@ it('returns only explicit preflight rejections as unsent', async () => {
   expect(fetcher.mock.calls).toHaveLength(1);
 });
 
+it('does not retry a rate-limited stage request', async () => {
+  const body = { code: 'RATE_LIMITED' };
+  const fetcher = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(body, { status: 429 }));
+  await expect(requestLiveStage(writer, 'internal-key', payload, 10_000)).resolves.toEqual({ status: 429, body });
+  expect(fetcher.mock.calls.map((call) => call[1]?.method)).toEqual(['POST', 'GET']);
+});
+
 it('keeps the ambiguous result when the original attempt is still unknown', async () => {
   const body = { code: 'JOB_USAGE_UNKNOWN' };
   const fetcher = jest.spyOn(globalThis, 'fetch')

@@ -108,6 +108,10 @@ class Llm:
             block.text for block in (getattr(answer, "content", None) or [])
             if getattr(block, "type", None) == "text" and isinstance(getattr(block, "text", None), str)
         )
+        tool_input = next((
+            getattr(block, "input", None) for block in (getattr(answer, "content", None) or [])
+            if getattr(block, "type", None) == "tool_use" and isinstance(getattr(block, "input", None), dict)
+        ), None)
         raw_usage = getattr(answer, "usage", None)
         usage = {
             "inputTokens": getattr(raw_usage, "input_tokens", None),
@@ -117,6 +121,7 @@ class Llm:
         }
         return {
             "text": text,
+            "toolInput": tool_input,
             "model": getattr(answer, "model", None),
             "stopReason": getattr(answer, "stop_reason", None),
             "usage": usage,

@@ -3,16 +3,19 @@
 import hashlib
 import hmac
 import json
+import re
 from uuid import uuid4
 
 from pymongo.errors import DuplicateKeyError
 
 from writer.errors import ApiError
 from writer.group_repository import GroupRepository
-from writer.parts import INTRO, Part, assemble, heading_of, make_part, other_headings, parts_of
+from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
 from writer.research_service import validate_topic_snapshot
 from writer.store import now
+from writer.refine import apply_edits
+from writer.models import ReviewEdits
 
 
 MOCK_USAGE = {"mode": "mock", "inputTokens": 0, "outputTokens": 0, "cost": 0, "currency": "USD"}
@@ -50,9 +53,12 @@ class WritingJobService:
         try:
             section_model = self.llm.model_for("section")
             intro_model = self.llm.model_for("intro")
+            faq_model = self.llm.model_for("faq")
+            refine_model = self.llm.model_for("refine")
+            outline_model = self.llm.model_for("outline")
         except Exception:
             return result
-        if not section_model or section_model != intro_model:
+        if not section_model or len({section_model, intro_model, faq_model, refine_model, outline_model}) != 1:
             return result
         return result | {"liveReady": True, "liveModel": section_model,
                          "liveProvider": self.settings.writing_batch_provider_id}
@@ -213,7 +219,8 @@ class WritingJobService:
         if grant["provider"] != settings.writing_batch_provider_id:
             raise self._not_dispatched("Provider trong grant không khớp Writer Settings")
 
-        task = "intro" if body["sectionId"] == "intro" else "section"
+        special = body["sectionId"] in ("faq", "refine")
+        task = body["sectionId"] if special else ("intro" if body["sectionId"] == "intro" else "section")
         if not self.llm or not callable(getattr(self.llm, "live_request", None)) \
                 or not callable(getattr(self.llm, "live_call", None)):
             raise self._not_dispatched("Adapter Writer không hỗ trợ live batch")
@@ -227,7 +234,7 @@ class WritingJobService:
                 body["snapshotId"], body.get("articleId"), body.get("expectedVersionId"), live=True,
             )
             snapshot = validate_topic_snapshot(raw_snapshot)
-            index, _heading = self._section(snapshot, body["sectionId"])
+            index = None if special else self._section(snapshot, body["sectionId"])[0]
             outline_version = self.store.get_version(article.get("outline_version_id"))
             if not outline_version:
                 raise ApiError(409, "OUTLINE_NOT_FOUND", "Bản viết chưa có dàn ý đã lưu")
@@ -243,9 +250,13 @@ class WritingJobService:
                 if current_snapshot and current_snapshot.get("snapshotId") != snapshot["snapshotId"]:
                     raise ApiError(409, "SNAPSHOT_MISMATCH", "Bản thảo đã đổi nguồn")
             finished = parts_of(current["content"]) if current else []
+            finished = finished if current else []
             written = [
                 (heading_of(doc, part.index), part.text)
                 for part in finished if part.complete and part.text and part.index < index
+            ] if index is not None else [
+                (heading_of(doc, part.index), part.text)
+                for part in finished if part.complete and part.text
             ]
 
             from writer.draft_service import DraftService, section_packet
@@ -253,15 +264,58 @@ class WritingJobService:
             drafts = DraftService(self.store, self.be, self.llm, knowledge_dir=settings.knowledge_dir)
             cached = drafts._cached(article, doc)
             prompt = load_prompt("writer", task=task)
+            protected_by_section = {}
+            evidence = {item["id"]: item["excerpt"] for item in doc.get("evidence", [])
+                        if item.get("id") and item.get("excerpt")}
+            for section_index, section in enumerate(doc.get("outline", {}).get("sections") or []):
+                protected_by_section[section_index] = list(section.get("secondary") or [])
+                for source_id in section.get("sourceIds") or []:
+                    if source_id in evidence:
+                        protected_by_section[section_index].append(evidence[source_id])
+            if task == "faq":
+                questions = list(doc.get("outline", {}).get("faq") or [])
+                if not questions:
+                    raise self._not_dispatched("Dàn ý không có câu hỏi FAQ")
+                from writer.context import tagged
+                packet = tagged("du_lieu", "Câu hỏi cần giữ nguyên:\n" + "\n".join(questions)
+                                + "\n\n" + "\n\n".join(f"## {h}\n{text}" for h, text in written))
+            elif task == "refine":
+                if not current or not all(p.complete for p in parts_of(current["content"])):
+                    raise self._not_dispatched("Không thể chạy live trên bản nháp hoặc snapshot mock")
+                report = current.get("report")
+                if not isinstance(report, dict) or not isinstance(report.get("findings"), list):
+                    raise self._not_dispatched("Chưa có báo cáo rule để xác nhận bản nháp an toàn cho refine")
+                if any(isinstance(item, dict) and item.get("level") in ("H", "B")
+                       for item in report["findings"]):
+                    raise ApiError(422, "JOB_REFINE_BLOCKED", "Bản nháp còn lỗi chặn; bỏ qua refine tự động")
+                blocks = [f"[má»¥c {p.index}] {heading_of(doc, p.index)}\n{p.text}"
+                          for p in parts_of(current["content"]) if p.complete]
+                packet = "\n\n".join(blocks)
+            else:
+                packet = section_packet(doc, index, written)
             request, prompt_version = self.llm.live_request(
-                task, prompt, cached, section_packet(doc, index, written), grant["outputTokenLimit"],
+                task, prompt, cached, packet, grant["outputTokenLimit"],
             )
+            if special:
+                from writer.draft_service import FaqAnswers
+                from writer.llm import TOOL
+                schema = FaqAnswers if task == "faq" else ReviewEdits
+                request["tools"] = [{"name": TOOL, "description": "Gửi kết quả",
+                                     "input_schema": schema.model_json_schema(by_alias=True)}]
+                request["tool_choice"] = {"type": "any" if settings.writer_force_tool else "auto"}
+                prompt_version = hashlib.sha256(
+                    (prompt_version + json.dumps(request["tools"], sort_keys=True, ensure_ascii=False)
+                     + json.dumps(request["tool_choice"], sort_keys=True)).encode("utf-8")
+                ).hexdigest()
             if request.get("model") != grant["model"] or request.get("max_tokens") != grant["outputTokenLimit"]:
                 raise self._not_dispatched("Adapter không giữ model hoặc output token limit trong grant")
             if self._input_token_upper_bound(request) > grant["inputTokenLimit"]:
                 raise self._not_dispatched("Prompt vượt input token limit trong grant")
             return {
-                "article": article, "snapshot": snapshot, "index": index,
+                "article": article, "snapshot": snapshot, "index": index, "task": task,
+                "questions": list(doc.get("outline", {}).get("faq") or []),
+                "current": current,
+                "protectedBySection": protected_by_section,
                 "doc": doc, "grant": grant, "request": request, "promptVersion": prompt_version,
             }
         except ApiError as error:
@@ -338,10 +392,42 @@ class WritingJobService:
             usage["durationMs"] = duration
 
         raw_text = response.get("text") if isinstance(response.get("text"), str) else ""
-        complete = response.get("stopReason") in ("end_turn", "stop_sequence")
-        part = make_part(prepared["index"], raw_text, complete,
-                         other_headings(prepared["doc"], prepared["index"]))
-        if not raw_text.strip() or not part.text:
+        tool_input = response.get("toolInput")
+        complete = response.get("stopReason") in ("end_turn", "stop_sequence") or (
+            response.get("stopReason") == "tool_use" and isinstance(tool_input, dict)
+        )
+        task = prepared.get("task", "section")
+        output = None
+        if task == "faq" and complete:
+            try:
+                from writer.draft_service import FaqAnswers
+                parsed = (FaqAnswers.model_validate(tool_input, strict=True) if isinstance(tool_input, dict)
+                          else FaqAnswers.model_validate_json(raw_text, strict=True))
+                output = {"faq": [{"question": q, "answer": clean_text(parsed.answers[i]) if i < len(parsed.answers) else ""}
+                                  for i, q in enumerate(prepared["questions"])]}
+                if len(parsed.answers) != len(prepared["questions"]):
+                    output = None
+            except Exception:
+                output = None
+        elif task == "refine" and complete:
+            try:
+                parsed = (ReviewEdits.model_validate(tool_input, strict=True) if isinstance(tool_input, dict)
+                          else ReviewEdits.model_validate_json(raw_text, strict=True))
+                edits = parsed.edits
+                original = parts_of(prepared["current"]["content"])
+                keyword = tuple(filter(None, [prepared["doc"]["outline"].get("focusKeyword")]))
+                revised, applied = apply_edits(original, edits, keyword,
+                                               protected_by_section=prepared["protectedBySection"])
+                output = {"parts": [{"index": p.index, "text": p.text, "complete": p.complete} for p in revised],
+                          "applied": len(applied)}
+            except Exception:
+                output = None
+        else:
+            part = make_part(prepared["index"], raw_text, complete,
+                             other_headings(prepared["doc"], prepared["index"]))
+            if part.text:
+                output = {"sectionId": body["sectionId"], "text": part.text}
+        if (not raw_text.strip() and not isinstance(tool_input, dict)) or output is None:
             reason = "empty_output"
         elif not complete:
             reason = "truncated_output"
@@ -357,7 +443,7 @@ class WritingJobService:
             return self._rejected_response(saved)
 
         self.outputs.update_one({"_id": output_id, "status": "running"}, {"$set": {
-            "status": "staged", "output": {"sectionId": body["sectionId"], "text": part.text},
+            "status": "staged", "output": output,
             "usage": usage, "finished_at": now(),
         }})
         saved = self.outputs.find_one({"_id": output_id})
@@ -409,6 +495,53 @@ class WritingJobService:
             content["generationMode"] = "mock"
         return content
 
+    def _special_content(self, article: dict, snapshot: dict, row: dict) -> dict:
+        version = self.store.get_version(article.get("draft_version_id"))
+        if not version:
+            raise ApiError(409, "NO_DRAFT", "FAQ/refine cần bản nháp hiện tại")
+        content = dict(version["content"])
+        if row["section_id"] == "faq":
+            content["faq"] = row["output"]["faq"]
+        elif row["section_id"] == "refine":
+            parts = [Part(item["index"], item["text"], item["complete"])
+                     for item in row["output"]["parts"]]
+            doc = self._outline_doc(article, snapshot)
+            rebuilt = assemble(doc, parts, content.get("faq", []), content.get("draft"), content.get("links", []))
+            content = rebuilt
+        else:
+            raise ApiError(409, "SECTION_NOT_FOUND", "Tác vụ đặc biệt không hợp lệ")
+        content["snapshot"] = snapshot
+        return content
+
+    def _completion_state(self, article_id: int, snapshot: dict, row: dict, mode: str, report: dict | None):
+        completed = {
+            item["section_id"] for item in self.outputs.find(
+                {"article_id": article_id, "status": "committed"}, {"section_id": 1},
+            )
+        }
+        completed.add(row["section_id"])
+        required = {section["sectionId"] for section in snapshot.get("sections") or []}
+        if mode == "live":
+            required.add("intro")
+        article_complete = required.issubset(completed)
+        checkpoint = {
+            "mode": mode,
+            "completedSectionIds": sorted(required.intersection(completed) | {row["section_id"]}),
+            "totalSections": 1 if mode == "mock" else len(required) + int(bool(snapshot.get("faq"))) + 1,
+        }
+        has_blockers = not isinstance(report, dict) or any(
+            isinstance(item, dict) and (item.get("level") in ("H", "B")
+                                        or str(item.get("message", "")).startswith("CHECK_ERROR"))
+            for item in report.get("findings", [])
+        )
+        if mode == "mock" and article_complete:
+            variant_status = "mock"
+        elif mode == "live" and article_complete:
+            variant_status = "needs_review" if has_blockers else "ready"
+        else:
+            variant_status = "writing"
+        return article_complete, checkpoint, variant_status, has_blockers
+
     def read_attempt(self, job_id: str, attempt: int, lease_token: str) -> dict:
         row = self.outputs.find_one({"job_id": job_id, "attempt": attempt})
         if not row:
@@ -443,10 +576,28 @@ class WritingJobService:
 
         article = self.store.get_article(row["article_id"])
         if article and body["outputId"] in article.get("p6_output_ids", []):
+            version = self.store.versions.find_one({"job_output_id": body["outputId"]})
+            if not version:
+                raise self._usage_unknown()
+            version_id = version["_id"]
+            report = version.get("report")
+            snapshot = self.store.get_topic_snapshot(row["snapshot_id"])
+            if not snapshot:
+                raise self._usage_unknown()
+            article_complete, checkpoint, variant_status, has_blockers = self._completion_state(
+                article["id"], snapshot, row, mode, report,
+            )
+            if article.get("draft_version_id") == version_id:
+                group = self.groups.group_for_article(article["id"])
+                if not group or group.get("approved_article_id") != article["id"]:
+                    self.groups.update_variant_state(article["id"], variant_status, checkpoint=checkpoint)
             result = {
                 "status": "committed", "outputId": body["outputId"], "articleId": article["id"],
-                "versionId": article.get("draft_version_id"), "mode": mode, "usage": usage,
+                "versionId": version_id, "mode": mode, "usage": usage,
+                "needsReview": article_complete and mode == "live" and has_blockers,
             }
+            if result["needsReview"]:
+                result["reason"] = "Bản nháp còn lỗi chặn; bỏ qua refine tự động."
             self.outputs.update_one(
                 {"_id": body["outputId"], "status": {"$ne": "committed"}},
                 {"$set": {"status": "committed", "result": result, "committed_at": now()}},
@@ -459,7 +610,8 @@ class WritingJobService:
         if body["outputId"] in article.get("p6_output_ids", []):
             version_id = article.get("draft_version_id")
         else:
-            content = self._draft_content(article, snapshot, row["section_index"], row["output"], mode)
+            content = (self._special_content(article, snapshot, row) if row["section_id"] in ("faq", "refine")
+                       else self._draft_content(article, snapshot, row["section_index"], row["output"], mode))
             completed = {
                 item["section_id"] for item in self.outputs.find(
                     {"article_id": article["id"], "status": "committed"}, {"section_id": 1},
@@ -469,9 +621,10 @@ class WritingJobService:
             required = {section["sectionId"] for section in snapshot.get("sections") or []}
             if mode == "live":
                 required.add("intro")
-            ready = required.issubset(completed)
+            article_complete = required.issubset(completed)
+            ready = article_complete
             report = None
-            if ready and mode == "live":
+            if article_complete and mode == "live":
                 from writer.draft_service import DraftService
 
                 doc = self._outline_doc(article, snapshot)
@@ -480,25 +633,41 @@ class WritingJobService:
                 variant_status = "ready" if report.get("passed") else "needs_review"
             else:
                 variant_status = ("mock" if mode == "mock" else "writing") if ready else "writing"
-            checkpoint = {
-                "mode": mode,
-                "completedSectionIds": sorted(required.intersection(completed)),
-                "totalSections": len(required),
-            }
-            version_id = self.groups.commit_variant_draft(
-                article["id"], row.get("expected_version_id"), content, report, user,
-                job_output_id=body["outputId"],
-                note=(f"Mock P6.3 · {row['section_id']} · không gọi model" if mode == "mock"
-                      else f"Live P6 · {row['section_id']}"),
-                variant_status=variant_status,
-                checkpoint=checkpoint,
+            article_complete, checkpoint, variant_status, has_blockers = self._completion_state(
+                article["id"], snapshot, row, mode, report,
             )
-            if version_id is None:
-                raise ApiError(409, "STALE_VERSION", "Bản viết đã đổi sau khi output được stage")
+            previous = self.store.get_version(article.get("draft_version_id"))
+            skip_reason = None
+            if row["section_id"] == "refine" and article_complete:
+                if int(row["output"].get("applied", 0)) == 0:
+                    skip_reason = "Không có chỉnh sửa an toàn; giữ nguyên bản nháp hiện tại."
+                elif previous:
+                    from writer.draft_service import _new_blockers
+                    if _new_blockers(previous.get("report") or {}, report or {}):
+                        skip_reason = "Refine tạo lỗi chặn mới; giữ nguyên bản nháp trước đó."
+            if skip_reason:
+                version_id = article.get("draft_version_id")
+                _, checkpoint, previous_status, _ = self._completion_state(
+                    article["id"], snapshot, row, mode, previous.get("report") if previous else None,
+                )
+                self.groups.update_variant_state(article["id"], previous_status, checkpoint=checkpoint)
+            else:
+                version_id = self.groups.commit_variant_draft(
+                    article["id"], row.get("expected_version_id"), content, report, user,
+                    job_output_id=body["outputId"],
+                    note=(f"Mock P6.3 · {row['section_id']} · không gọi model" if mode == "mock"
+                          else f"Live P6 · {row['section_id']}"),
+                    variant_status=variant_status,
+                    checkpoint=checkpoint,
+                )
+                if version_id is None:
+                    raise ApiError(409, "STALE_VERSION", "Bản viết đã đổi sau khi output được stage")
 
         result = {
             "status": "committed", "outputId": body["outputId"], "articleId": article["id"],
             "versionId": version_id, "mode": mode, "usage": usage,
+            "needsReview": article_complete and mode == "live" and has_blockers,
+            **({"reason": skip_reason} if skip_reason else {}),
         }
         self.outputs.update_one(
             {"_id": body["outputId"], "status": {"$ne": "committed"}},

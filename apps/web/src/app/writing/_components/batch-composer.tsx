@@ -4,13 +4,11 @@ import { WritingBatchSelectionSchema, type WritingBatchPreview, type WritingBatc
 import { useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "@/lib/be-client";
 import { button, Card, field, primary, Problem } from "../../_components/ui";
-import { canConfirmBatch, loadBatchOutline } from "../_utils/batch-api";
-import { BatchOutlinePicker } from "./batch-outline-picker";
+import { canConfirmBatch } from "../_utils/batch-api";
 import { TONES } from "./style-fields";
 
 type Voice = WritingBatchTone;
 type Cluster = { id: number; keyword: string };
-type FrozenOutline = Awaited<ReturnType<typeof loadBatchOutline>>;
 
 type Props = {
   clusters: readonly Cluster[];
@@ -25,7 +23,6 @@ type Props = {
 export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoice = "tu_van", clusterPicker, onPreview, onStart }: Props) {
   const [input, setInput] = useState("");
   const [chosen, setChosen] = useState<Cluster[]>([]);
-  const [outlines, setOutlines] = useState<FrozenOutline[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [voices, setVoices] = useState<Voice[]>([initialVoice]);
   const [preview, setPreview] = useState<{ selection: WritingBatchSelection; estimate: WritingBatchPreview } | null>(null);
@@ -37,7 +34,7 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
   const keywords = [...new Set(input.split("\n").map((line) => line.trim()).filter(Boolean))];
   const live = mode === "live";
   const topics: { key: string; keyword: string; clusterId?: number; snapshotId?: string }[] = live
-    ? outlines.map((outline) => ({ key: outline.snapshotId, ...outline }))
+    ? keywords.map((keyword) => ({ key: "keyword:" + keyword, keyword }))
     : [
       ...keywords.map((keyword) => ({ key: "keyword:" + keyword, keyword })),
       ...chosen.map(({ id, keyword }) => ({ key: "cluster:" + id, keyword, clusterId: id })),
@@ -72,23 +69,11 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
     }
   }
 
-  function addOutline(articleId: number) {
-    if (outlines.length >= 2) return;
-    void run("outline", async () => {
-      const outline = await loadBatchOutline(articleId);
-      if (outlines.some(({ snapshotId }) => snapshotId === outline.snapshotId)) {
-        throw new Error("Dàn ý này đã được chọn.");
-      }
-      setOutlines([...outlines, outline]);
-      setPreview(null);
-    });
-  }
-
   function requestPreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selection.success) {
       setError(live
-        ? "Chọn 1–2 dàn ý khác nhau và 1–2 giọng văn."
+        ? "Nhập 1–2 từ khóa khác nhau (mỗi dòng một từ khóa) và chọn 1–2 giọng văn."
         : "Nhập 1–2 chủ đề khác nhau, từ khóa tối đa 200 ký tự và chọn 1–2 giọng văn.");
       return;
     }
@@ -105,15 +90,14 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
       <form onSubmit={requestPreview} className="grid min-w-0 gap-4">
         <fieldset disabled={pending !== null || started} className="grid min-w-0 gap-4">
           {modePicker}
-          {live ? <BatchOutlinePicker full={outlines.length >= 2} loading={pending === "outline"} onSelect={addOutline} /> : (
-            <>
-              <label className="grid gap-1">
-                <span className="font-medium">Từ khóa chính, mỗi dòng một chủ đề</span>
-                <textarea className={field} value={input} rows={3} onChange={(e) => update(() => setInput(e.target.value))} />
-              </label>
-              {clusterPicker}
-            </>
-          )}
+          {live && <p className="hint">Hệ thống sẽ chuẩn bị dàn ý cho từng từ khóa trong lượt viết. Live có thể phát sinh chi phí, hãy xem dự toán và xác nhận trước khi chạy.</p>}
+          <>
+            <label className="grid gap-1">
+              <span className="font-medium">{live ? "Từ khóa chính, mỗi dòng một từ khóa (tối đa 2)" : "Từ khóa chính, mỗi dòng một chủ đề"}</span>
+              <textarea className={field} value={input} rows={3} onChange={(e) => update(() => setInput(e.target.value))} />
+            </label>
+            {!live && clusterPicker}
+          </>
           {!live && availableClusters.length > 0 && (
             <label className="grid gap-1">
               <span className="font-medium">Thêm từ cụm từ khóa</span>
@@ -128,22 +112,16 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
           )}
           {topics.length > 0 && (
             <ul className="divide-y divide-line">
-              {topics.map(({ key, keyword, clusterId, snapshotId }) => (
+              {topics.map(({ key, keyword, clusterId }) => (
                 <li key={key} className="flex flex-wrap items-start justify-between gap-2 py-2">
-                  {live ? <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{keyword}</span> : (
-                    <details className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                      <summary className="cursor-pointer font-medium">{keyword}</summary>
-                      <label className="mt-2 grid gap-1 text-sm">
-                        Ghi chú cho chủ đề này
-                        <textarea className={field} rows={2} maxLength={2000} value={notes[key] ?? ""}
-                          onChange={(e) => update(() => setNotes({ ...notes, [key]: e.target.value }))} />
-                      </label>
-                    </details>
-                  )}
-                  {snapshotId && (
-                    <button type="button" className={button} aria-label={`Bỏ dàn ý ${keyword}`}
-                      onClick={() => update(() => setOutlines(outlines.filter((outline) => outline.snapshotId !== snapshotId)))}>Bỏ dàn ý</button>
-                  )}
+                  <details className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <summary className="cursor-pointer font-medium">{keyword}</summary>
+                    <label className="mt-2 grid gap-1 text-sm">
+                      Ghi chú cho chủ đề này
+                      <textarea className={field} rows={2} maxLength={2000} value={notes[key] ?? ""}
+                        onChange={(e) => update(() => setNotes({ ...notes, [key]: e.target.value }))} />
+                    </label>
+                  </details>
                   {clusterId !== undefined && (
                     <button type="button" className={button} aria-label={`Bỏ cụm ${keyword}`}
                       onClick={() => update(() => setChosen(chosen.filter(({ id }) => id !== clusterId)))}>Bỏ cụm</button>

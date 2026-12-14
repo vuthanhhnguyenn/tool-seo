@@ -52,7 +52,7 @@ describe("writing batch contract", () => {
     }).success).toBe(false);
   });
 
-  it("requires persisted snapshots for live selection and accepts a bounded USD confirmation", () => {
+  it("accepts direct live keywords with optional compatible snapshots and bounded USD confirmation", () => {
     const snapshotId = `snap_${"a".repeat(32)}`;
     const live = {
       mode: "live",
@@ -60,7 +60,15 @@ describe("writing batch contract", () => {
       voices: ["tu_van"],
     };
     expect(WritingBatchSelectionSchema.safeParse(live).success).toBe(true);
-    expect(WritingBatchSelectionSchema.safeParse({ ...live, topics: [{ keyword: "hộp carton" }] }).success).toBe(false);
+    expect(WritingBatchSelectionSchema.safeParse({
+      ...live,
+      topics: [{ keyword: "hộp carton" }, { keyword: "màng PE" }],
+      voices: ["tu_van", "chuyen_gia"],
+    }).success).toBe(true);
+    expect(WritingBatchSelectionSchema.safeParse({
+      ...live,
+      voices: ["tu_van", "chuyen_gia", "than_thien"],
+    }).success).toBe(false);
     expect(WritingBatchSelectionSchema.safeParse({
       ...live,
       topics: [live.topics[0], { keyword: "hộp carton", clusterId: 9, snapshotId }],

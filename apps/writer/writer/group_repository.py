@@ -282,11 +282,15 @@ class GroupRepository:
         article = self.store.articles.find_one({"_id": article_id})
         if not group_id or not article:
             return None
+        version = self.store.versions.find_one({"job_output_id": job_output_id}) if job_output_id else None
         if job_output_id and job_output_id in article.get("p6_output_ids", []):
-            return article.get("draft_version_id")
+            if version and article.get("draft_version_id") == version["_id"]:
+                self.variants.update_one({"group_id": group_id, "article_id": article_id}, {"$set": {
+                    "status": variant_status, "checkpoint": checkpoint, "error": None,
+                }})
+            return version["_id"] if version else None
         if article.get("draft_version_id") != expected_draft_version_id:
             return None
-        version = self.store.versions.find_one({"job_output_id": job_output_id}) if job_output_id else None
         if version:
             version_id = version["_id"]
         else:
@@ -310,7 +314,11 @@ class GroupRepository:
         if result.modified_count != 1:
             article = self.store.articles.find_one({"_id": article_id})
             if job_output_id and article and job_output_id in article.get("p6_output_ids", []):
-                return article.get("draft_version_id")
+                if version and article.get("draft_version_id") == version_id:
+                    self.variants.update_one({"group_id": group_id, "article_id": article_id}, {"$set": {
+                        "status": variant_status, "checkpoint": checkpoint, "error": None,
+                    }})
+                return version_id
             if not version:
                 self.store.versions.delete_one({"_id": version_id})
             return None

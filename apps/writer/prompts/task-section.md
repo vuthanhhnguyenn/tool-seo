@@ -7,6 +7,7 @@ Viết mục được giao ở trên.
 - Mục có dòng "Mục khác biệt": viết kỹ nhất bằng góc riêng (cách tính, tình huống thực tế, danh sách kiểm), không diễn đạt lại bài đối thủ.
 - Mục có số hoặc thông số trong "Phải nói" thì dùng đúng số đó; không đổi, không thêm số khác.
 - Mục kết thúc khi đã trả lời xong angle và các ý được giao; không tóm tắt lại cả mục.
+- Riêng mục cuối bài ("Vị trí trong bài: cuối"): thêm một đoạn ngắn giúp người đọc quyết định, nêu trường hợp nào chọn gì, có từ khóa chính đặt tự nhiên.
 - Có dòng "Ý định của mục này" thì viết theo ý định đó, không theo cả bài: transactional (mua hàng) mà mục nói về sản phẩm thì viết theo đặc điểm, ưu điểm, lợi ích cho người mua; commercial (so sánh, chọn) thì so theo tiêu chí có số hoặc ngưỡng, nói rõ khi nào hợp loại nào, không chào hàng và không mời mua; informational (tìm hiểu) thì giải thích, không quảng cáo.
 - Không có dòng đó: bài có ý định mua hàng mà mục nói về sản phẩm thì viết theo đặc điểm, ưu điểm, lợi ích cho người mua. Bài tìm hiểu thì không quảng cáo ở mục giữa.
 - Không tự thêm lời mời báo giá; chỉ đưa lời mời nếu được yêu cầu và có kênh liên hệ trong <thong_tin_hupuna>.

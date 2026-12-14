@@ -64,6 +64,12 @@ describe('writing batches', () => {
   let liveReady: boolean;
   let liveStageRequests: Record<string, unknown>[];
   let liveCommitRequests: Record<string, unknown>[];
+  let liveCommitNeedsReview: boolean;
+  let topicPrepareRequests: Record<string, unknown>[];
+  let topicPrepareMode: 'prepared' | 'needs_review' = 'prepared';
+  let dropTopicPrepareResponse = false;
+  const topicPrepareResults = new Map<string, Record<string, unknown>>();
+  const topicPrepareReads: string[] = [];
 
   beforeEach(async () => {
     mongo = await testMongo();
@@ -82,6 +88,12 @@ describe('writing batches', () => {
     liveReady = false;
     liveStageRequests = [];
     liveCommitRequests = [];
+    liveCommitNeedsReview = false;
+    topicPrepareRequests = [];
+    topicPrepareMode = 'prepared';
+    dropTopicPrepareResponse = false;
+    topicPrepareResults.clear();
+    topicPrepareReads.length = 0;
     const groupIds = new Map<string, string>();
     const articleIds = new Map<string, number>();
     let nextArticleId = 40;
@@ -96,6 +108,27 @@ describe('writing batches', () => {
           }));
           return;
         }
+        if (req.method === 'POST' && req.url === '/internal/writing/batches/topics/prepare') {
+          const value = JSON.parse(body) as Record<string, unknown>;
+          topicPrepareRequests.push(value);
+          const result = topicPrepareMode === 'prepared'
+            ? { status: 'prepared', outputId: `prep_out_${topicPrepareRequests.length}`, snapshot: buildMockTopicSnapshot(String(value.keyword)), usage: { model: 'writer-model', inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, promptVersion: 'outline-v1' } }
+            : { status: 'needs_review', outputId: `prep_out_${topicPrepareRequests.length}`, usage: { model: 'writer-model', inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0, promptVersion: 'outline-v1' }, reason: 'BLOCKING_RULES' };
+          topicPrepareResults.set(`${value.jobId}:${value.attempt}`, result);
+          if (dropTopicPrepareResponse) { res.destroy(); return; }
+          res.writeHead(202, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(result));
+          return;
+        }
+        const prepAttempt = req.url?.match(/^\/internal\/writing\/batches\/topics\/attempts\/([^/]+)\/(\d+)$/);
+        if (req.method === 'GET' && prepAttempt) {
+          const key = `${decodeURIComponent(prepAttempt[1])}:${prepAttempt[2]}`;
+          topicPrepareReads.push(key);
+          const result = topicPrepareResults.get(key);
+          res.writeHead(result ? 200 : 404, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(result ?? {}));
+          return;
+        }
         const snapshotPath = req.url?.match(/^\/internal\/writing\/jobs\/snapshots\/(snap_[a-f0-9]{32})$/);
         if (req.method === 'GET' && snapshotPath) {
           res.writeHead(liveSnapshot?.snapshotId === snapshotPath[1] ? 200 : 404, { 'content-type': 'application/json' });
@@ -104,7 +137,10 @@ describe('writing batches', () => {
         }
         if (req.method === 'POST' && req.url === '/writing/groups') {
           const value = JSON.parse(body) as { batchId: string; snapshot?: unknown; snapshotId?: string };
-          const snapshot = value.snapshot ?? (value.snapshotId === liveSnapshot?.snapshotId ? liveSnapshot : undefined);
+          const preparedSnapshot = [...topicPrepareResults.values()]
+            .map((result) => result.snapshot as TopicSnapshot | undefined)
+            .find((item) => item?.snapshotId === value.snapshotId);
+          const snapshot = value.snapshot ?? (value.snapshotId === liveSnapshot?.snapshotId ? liveSnapshot : preparedSnapshot);
           const parsed = TopicSnapshotSchema.safeParse(snapshot);
           if (!parsed.success) {
             res.writeHead(422);
@@ -137,6 +173,7 @@ describe('writing batches', () => {
           res.end(JSON.stringify({
             status: 'committed', outputId: value.outputId, articleId: 41, versionId: 70 + liveCommitRequests.length,
             mode: 'live', usage: { model: 'writer-model', inputTokens: 100, outputTokens: 50 },
+            ...(liveCommitNeedsReview ? { needsReview: true, reason: 'Bản nháp còn lỗi chặn; bỏ qua refine tự động.' } : {}),
           }));
           return;
         }
@@ -208,7 +245,7 @@ describe('writing batches', () => {
 
     const first = await service.create('local@seo-tool', input);
     const replay = await service.create('local@seo-tool', input);
-    const batch = await service.get(first.batchId);
+    const batch = await service.get(first.batchId, 'local@seo-tool');
 
     expect(first.status).toBe('queued');
     expect(replay.batchId).toBe(first.batchId);
@@ -252,14 +289,14 @@ describe('writing batches', () => {
       { $set: { status: 'failed', reason: 'mock transport failure' } },
     );
 
-    const retried = await service.retry(created.batchId, { articleIds: [work!.articleId] });
+    const retried = await service.retry(created.batchId, 'local@seo-tool', { articleIds: [work!.articleId] });
     expect(retried.groups[0].articles.find((article) => article.articleId === work!.articleId))
       .toMatchObject({ status: 'queued', canRetry: false });
     expect(queueRows.size).toBe(3);
 
-    const cancelled = await service.cancel(created.batchId);
+    const cancelled = await service.cancel(created.batchId, 'local@seo-tool');
     expect(cancelled.status).toBe('cancelled');
-    await expect(service.retry(created.batchId, { articleIds: [work!.articleId] }))
+    await expect(service.retry(created.batchId, 'local@seo-tool', { articleIds: [work!.articleId] }))
       .rejects.toMatchObject({ status: 409 });
   });
 
@@ -272,10 +309,10 @@ describe('writing batches', () => {
 
     expect(await service.capabilities()).toMatchObject({ mode: 'mock', canRun: false });
     expect((await service.preview(selection)).canRun).toBe(false);
-    expect((await service.get(created.batchId)).batchId).toBe(created.batchId);
-    expect((await service.list()).batches.map(({ batchId }) => batchId)).toContain(created.batchId);
-    expect((await service.cancel(created.batchId)).status).toBe('cancelled');
-    await expect(service.retry(created.batchId, { articleIds: [41] })).rejects.toMatchObject({ status: 503 });
+    expect((await service.get(created.batchId, 'writer-a@team.test')).batchId).toBe(created.batchId);
+    expect((await service.list('writer-a@team.test')).batches.map(({ batchId }) => batchId)).toContain(created.batchId);
+    expect((await service.cancel(created.batchId, 'writer-a@team.test')).status).toBe('cancelled');
+    await expect(service.retry(created.batchId, 'writer-a@team.test', { articleIds: [41] })).rejects.toMatchObject({ status: 503 });
 
     const disabledInput = await createInput('00000000-0000-4000-8000-000000000005');
     await expect(service.create('local@seo-tool', disabledInput)).rejects.toMatchObject({ status: 503 });
@@ -294,7 +331,7 @@ describe('writing batches', () => {
     const batch = await mongo.db.collection('writing_batches').findOne({ requestId });
     expect(batch?.status).toBe('preparing');
 
-    const cancelled = await service.cancel(String(batch!._id));
+    const cancelled = await service.cancel(String(batch!._id), 'local@seo-tool');
     releaseVariants();
     const [firstResult, replayResult] = await Promise.all([first, replay]);
 
@@ -307,6 +344,19 @@ describe('writing batches', () => {
     expect(work).toHaveLength(2);
     expect(work.every(({ status }) => status === 'cancelled')).toBe(true);
     expect(queueRows.size).toBe(0);
+  });
+
+  it('does not expose or mutate another owner batch', async () => {
+    const created = await service.create(
+      'owner-a@team.test', await createInput('00000000-0000-4000-8000-000000000099'),
+    );
+
+    expect((await service.list('owner-b@team.test')).batches).toEqual([]);
+    await expect(service.get(created.batchId, 'owner-b@team.test')).rejects.toMatchObject({ status: 404 });
+    await expect(service.cancel(created.batchId, 'owner-b@team.test')).rejects.toMatchObject({ status: 404 });
+    await expect(service.retry(created.batchId, 'owner-b@team.test', { articleIds: [41] }))
+      .rejects.toMatchObject({ status: 404 });
+    expect((await service.get(created.batchId, 'owner-a@team.test')).batchId).toBe(created.batchId);
   });
 
   it('bounds Redis readiness and does not accumulate pending connection checks', async () => {
@@ -402,14 +452,14 @@ describe('writing batches', () => {
     };
     const preview = await service.preview(liveSelection);
     expect(preview).toMatchObject({ mode: 'live', priceStatus: 'known', currency: 'USD', canRun: true });
-    expect(preview.estimatedCost).toBe(0.0195);
-    expect(preview.costCap).toBe(0.0195);
+    expect(preview.estimatedCost).toBe(0.026);
+    expect(preview.costCap).toBe(0.026);
     const created = await service.create('local@seo-tool', {
       ...liveSelection,
       requestId: '00000000-0000-4000-8000-000000000101',
       confirmation: { estimateVersion: preview.estimateVersion, costCap: preview.costCap },
     });
-    expect(created).toMatchObject({ mode: 'live', budget: { currency: 'USD', costCap: 0.0195 } });
+    expect(created).toMatchObject({ mode: 'live', budget: { currency: 'USD', costCap: 0.026 } });
 
     const works = await mongo.db.collection('writing_batch_jobs')
       .find({ batchId: created.batchId }).sort({ sectionOrder: 1 }).toArray();
@@ -417,6 +467,7 @@ describe('writing batches', () => {
       ['intro', 'queued'],
       [liveSnapshot.sections[0].sectionId, 'waiting'],
       [liveSnapshot.sections[1].sectionId, 'waiting'],
+      ['refine', 'waiting'],
     ]);
     const expectedVersions: (number | null)[] = [];
     for (let index = 0; index < works.length; index += 1) {
@@ -428,23 +479,44 @@ describe('writing batches', () => {
       await service.processQueueJob({ workId: String(work!._id), attempt: 1, phase: 'commit' });
     }
 
-    expect(expectedVersions).toEqual([null, 71, 72]);
-    expect(liveStageRequests).toHaveLength(3);
+    expect(expectedVersions).toEqual([null, 71, 72, 73]);
+    expect(liveStageRequests).toHaveLength(4);
     expect(liveStageRequests.map(({ sectionId }) => sectionId)).toEqual([
-      'intro', liveSnapshot.sections[0].sectionId, liveSnapshot.sections[1].sectionId,
+      'intro', liveSnapshot.sections[0].sectionId, liveSnapshot.sections[1].sectionId, 'refine',
     ]);
     expect(liveStageRequests.map(({ callId }) => callId).every((callId) => typeof callId === 'string')).toBe(true);
     expect(liveStageRequests[0]).toMatchObject({
       mode: 'live',
       grant: { provider: 'hupuna-gateway', model: 'writer-model', inputTokenLimit: 1000, outputTokenLimit: 500 },
     });
-    expect(new Set(liveStageRequests.map(({ callId }) => callId)).size).toBe(3);
-    expect(budget.reserve).toHaveBeenCalledTimes(3);
-    expect(budget.settle).toHaveBeenCalledTimes(3);
-    expect(settlements.reduce((sum, item) => sum + item.cost, 0)).toBe(0.0018);
-    expect((await service.get(created.batchId)).status).toBe('completed');
-    expect((await service.get(created.batchId)).budget).toMatchObject({ actualCost: 0.0018, unresolvedCalls: 0 });
+    expect(new Set(liveStageRequests.map(({ callId }) => callId)).size).toBe(4);
+    expect(budget.reserve).toHaveBeenCalledTimes(4);
+    expect(budget.settle).toHaveBeenCalledTimes(4);
+    expect(settlements.reduce((sum, item) => sum + item.cost, 0)).toBe(0.0024);
+    expect((await service.get(created.batchId, 'local@seo-tool')).status).toBe('completed');
+    expect((await service.get(created.batchId, 'local@seo-tool')).budget).toMatchObject({ actualCost: 0.0024, unresolvedCalls: 0 });
     expect(unexpectedPaths).toEqual([]);
+
+    liveCommitNeedsReview = true;
+    const secondPreview = await service.preview(liveSelection);
+    const second = await service.create('local@seo-tool', {
+      ...liveSelection,
+      requestId: '00000000-0000-4000-8000-000000000102',
+      confirmation: { estimateVersion: secondPreview.estimateVersion, costCap: secondPreview.costCap },
+    });
+    const secondWorks = await mongo.db.collection('writing_batch_jobs')
+      .find({ batchId: second.batchId }).sort({ sectionOrder: 1 }).toArray();
+    for (const work of secondWorks.slice(0, -1)) {
+      await service.processQueueJob({ workId: String(work._id), attempt: 1, phase: 'stage' });
+      await service.processQueueJob({ workId: String(work._id), attempt: 1, phase: 'commit' });
+    }
+    const skippedRefine = await mongo.db.collection('writing_batch_jobs')
+      .findOne({ _id: secondWorks[secondWorks.length - 1]!._id });
+    expect(skippedRefine).toMatchObject({ status: 'failed', retryDisabled: true, reason: expect.stringContaining('lỗi chặn') });
+    expect(liveStageRequests.slice(4).map(({ sectionId }) => sectionId)).toEqual([
+      'intro', liveSnapshot.sections[0].sectionId, liveSnapshot.sections[1].sectionId,
+    ]);
+    expect((await service.get(second.batchId, 'local@seo-tool')).status).toBe('partial');
   });
 
   it('keeps live preview unrunnable when pricing is missing and mock remains the default', async () => {
@@ -461,6 +533,90 @@ describe('writing batches', () => {
 
     const mock = await service.preview({ topics: [{ keyword: 'hộp carton' }] });
     expect(mock).toMatchObject({ mode: 'mock', priceStatus: 'disabled', estimatedCost: 0, costCap: 0 });
+  });
+
+  it('prepares direct keyword topics through the durable queue, budgets worst case, and recovers an ambiguous response by GET only', async () => {
+    liveReady = true;
+    liveSnapshot = buildMockTopicSnapshot('existing outline');
+    serviceEnv.WRITING_BATCH_LIVE_ENABLED = true;
+    serviceEnv.WRITING_BATCH_PRICING_JSON = JSON.stringify({
+      provider: 'hupuna-gateway', model: 'writer-model', currency: 'USD', effectiveDate: '2026-01-01',
+      inputTokenLimit: 1000, outputTokenLimit: 500, maxBatchCost: 1,
+      usdPerMillion: { input: 2, output: 8, cacheRead: 0.2, cacheWrite: 2.5 },
+    });
+    const charges: number[] = [];
+    const budget = {
+      configureBatch: jest.fn(async () => true),
+      reserve: jest.fn(async () => ({ status: 'reserved' as const })),
+      settle: jest.fn(async (_id: string, cost: number) => { charges.push(cost); return true; }),
+      release: jest.fn(async () => true), markUncertain: jest.fn(async () => true),
+      summary: jest.fn(async () => ({ costCap: 1, reservedCost: 0, actualCost: charges.reduce((a, b) => a + b, 0), unresolvedCalls: 0, currency: 'USD' as const })),
+    };
+    service = new BatchesService(mongo.db as Db, { status: 'ready' } as unknown as Redis, serviceEnv, {
+      add: jest.fn(async (name: string, data: unknown, options: { jobId: string }) => {
+        const result = { name, data }; queueRows.set(options.jobId, result); return result;
+      }), getJob: jest.fn(async () => undefined),
+    } as unknown as Queue, budget);
+    await service.onModuleInit();
+
+    const input = { mode: 'live' as const, topics: [
+      { keyword: 'existing outline', snapshotId: liveSnapshot.snapshotId, notes: '' },
+      { keyword: 'hộp carton', notes: 'Bao bì vận chuyển' },
+    ], voices: ['tu_van' as const] };
+    const preview = await service.preview(input);
+    expect(preview.estimatedCost).toBe(0.0975);
+    const created = await service.create('local@seo-tool', {
+      ...input, requestId: '00000000-0000-4000-8000-000000000303',
+      confirmation: { estimateVersion: preview.estimateVersion, costCap: preview.costCap },
+    });
+    expect(created.status).toBe('preparing');
+    expect(await mongo.db.collection('writing_batch_jobs').countDocuments({ batchId: created.batchId })).toBe(0);
+    const prep = await mongo.db.collection('writing_batch_preparations').findOne({ batchId: created.batchId });
+    expect(prep).toBeTruthy();
+    dropTopicPrepareResponse = true;
+    await service.processQueueJob({ workId: String(prep!._id), attempt: 1, phase: 'stage' });
+    expect(topicPrepareRequests).toHaveLength(1);
+    expect(topicPrepareReads).toEqual([`${prep!._id}:1`]);
+    expect(await mongo.db.collection('writing_batch_preparations').findOne({ _id: prep!._id })).toMatchObject({ status: 'prepared' });
+    expect(await mongo.db.collection('writing_batch_jobs').countDocuments({ batchId: created.batchId })).toBeGreaterThan(0);
+    expect((await mongo.db.collection<{ _id: string; groups: unknown[] }>('writing_batches').findOne({ _id: created.batchId }))?.groups).toHaveLength(2);
+    expect(charges).toHaveLength(1);
+    expect(unexpectedPaths).toEqual([]);
+
+    topicPrepareMode = 'needs_review';
+    const reviewInput = { ...input, topics: [{ keyword: 'màng PE công nghiệp', notes: '' }], requestId: '00000000-0000-4000-8000-000000000304' };
+    const reviewPreview = await service.preview(reviewInput);
+    const reviewBatch = await service.create('local@seo-tool', {
+      ...reviewInput, confirmation: { estimateVersion: reviewPreview.estimateVersion, costCap: reviewPreview.costCap },
+    });
+    const reviewPrep = await mongo.db.collection('writing_batch_preparations').findOne({ batchId: reviewBatch.batchId });
+    await service.processQueueJob({ workId: String(reviewPrep!._id), attempt: 1, phase: 'stage' });
+    expect(await service.get(reviewBatch.batchId, 'local@seo-tool')).toMatchObject({ status: 'failed', reason: 'BLOCKING_RULES', groups: [] });
+    expect(await mongo.db.collection('writing_batch_jobs').countDocuments({ batchId: reviewBatch.batchId })).toBe(0);
+
+    topicPrepareMode = 'prepared';
+    const cancelInput = { ...input, topics: [{ keyword: 'băng keo giấy', notes: '' }], requestId: '00000000-0000-4000-8000-000000000305' };
+    const cancelPreview = await service.preview(cancelInput);
+    const cancelBatch = await service.create('local@seo-tool', {
+      ...cancelInput, confirmation: { estimateVersion: cancelPreview.estimateVersion, costCap: cancelPreview.costCap },
+    });
+    const cancelPrep = await mongo.db.collection('writing_batch_preparations').findOne({ batchId: cancelBatch.batchId });
+    await service.cancel(cancelBatch.batchId, 'local@seo-tool');
+    const postCount = topicPrepareRequests.length;
+    await service.processQueueJob({ workId: String(cancelPrep!._id), attempt: 1, phase: 'stage' });
+    expect(topicPrepareRequests).toHaveLength(postCount);
+    expect(await service.get(cancelBatch.batchId, 'local@seo-tool')).toMatchObject({ status: 'cancelled', groups: [] });
+
+    const source = await mongo.db.collection<{ _id: string; priceVersion: string }>('writing_batches').findOne({ _id: created.batchId });
+    await mongo.db.collection<{ _id: string; [key: string]: unknown }>('writing_batches').insertOne({
+      _id: 'wb_crash_before_prep_insert', owner: 'local@seo-tool', requestId: 'crash-prep', requestHash: 'crash-prep',
+      selection: { mode: 'live', topics: [{ keyword: 'túi PE', notes: '' }], voices: ['tu_van'] }, mode: 'live',
+      priceVersion: source!.priceVersion, estimatedCost: 0.078, costCap: 0.078, status: 'preparing', groups: [],
+      cancelRequested: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    });
+    await service['recover']();
+    expect(await mongo.db.collection('writing_batch_preparations').findOne({ batchId: 'wb_crash_before_prep_insert' }))
+      .toMatchObject({ status: 'queued', keyword: 'túi PE' });
   });
 
   it('reads and completes pre-mode mock records using the legacy one-work-item shape', async () => {
@@ -498,13 +654,13 @@ describe('writing batches', () => {
       updatedAt: new Date().toISOString(),
     });
 
-    expect(await service.get(batchId)).toMatchObject({
+    expect(await service.get(batchId, 'local@seo-tool')).toMatchObject({
       mode: 'mock',
       groups: [{ articles: [{ articleId: 91, totalSections: 1, completedSections: 0, status: 'queued' }] }],
     });
     await service.processQueueJob({ workId, attempt: 1, phase: 'stage' });
     await service.processQueueJob({ workId, attempt: 1, phase: 'commit' });
-    expect(await service.get(batchId)).toMatchObject({
+    expect(await service.get(batchId, 'local@seo-tool')).toMatchObject({
       mode: 'mock', status: 'completed',
       groups: [{ articles: [{ articleId: 91, totalSections: 1, completedSections: 1, status: 'ready' }] }],
     });
