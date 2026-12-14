@@ -151,13 +151,23 @@ const STOP_TOKENS = new Set([
 
 /** Common Vietnamese deaccented homograph compounds that collide with packaging terms in accent-less URL slugs. */
 const HOP_HOMOGRAPH_RE =
-  /\b(?:ket|phu|tong|phoi|truong|hon|tap|thich|tuong|dung|tich|quy|giao|lien|sanh|xung)\s+hop\b|\bhop\s+(?:tac|dong|ly|le|tuoi|menh|phong\s+thuy|mau|nhau|nhat|thuc|phap|chuan|gu|dang|mat|vai|da|quan)\b/g;
+  /\b(?:ket|phu|tong|phoi|truong|hon|tap|thich|tuong|dung|tich|quy|giao|lien|sanh|xung|to|phuc|bat|khong)\s+hop\b|\bhop\s+(?:tac|dong|ly|le|tuoi|menh|phong\s+thuy|mau|nhau|nhat|thuc|phap|chuan|gu|dang|mat|vai|da|quan|kim|chat|thanh|thoi|xuong|am)\b/g;
 
 const GIAY_HOMOGRAPH_RE =
   /\b(?:doi|di|mang|mua|phoi|giat|buoc|day|de|lot|tu|ke|hop)\s+giay\s+(?:the\s+thao|sneaker|da|cao\s+got|tay|luoi|boot|bot|chay\s+bo|bong\s+da|nam|nu|dep|vai|bup\s+be|sandal)\b|\bgiay\s+(?:the\s+thao|sneaker|cao\s+got|tay|luoi|boot|bot|chay\s+bo|bong\s+da|nam|nu|dep|bup\s+be|sandal|oxford|loafer|slip\s+on|chinh\s+hang|real|rep)\b|\b(?:vai|mot|hai|ba|5|10|30|60)\s+giay\b/g;
 
 const DO_HOMOGRAPH_RE =
   /\b(?:bi|dau|mau|den|tao|son|hoa|ca\s+chua|thit|ruou|vang|la|da|mat|moi|go|nhiet|toc|chieu|muc|cap|cuong|nong|kinh|can|so|duong|huyet)\s+do\b|\bdo\s+(?:tuoi|tham|dam|nhat|am|cung|ben|day|rong|cao|dai|sau|chinh\s+xac|huyet\s+ap|nhiet|chieu\s+cao|can\s+nang)\b/g;
+
+const XE_HOMOGRAPH_RE =
+  /\bxe\s+(?:canh\s+sat|cuu\s+hoa|cuu\s+thuong|cuu\s+ho|bon|nang|may|o\s+to|oto|tai|dap|dien|hoi|cong\s+trinh|do\s+choi|mo\s+hinh|dau\s+keo|cau|lu|ui|xuc|rac|bus|buyt|khach|ba\s+gac|day|lan|scooter|tang|dua|ben|tron|ky\s+su|keo|cho|container|ban\s+tai|suv|sedan|boc\s+thep)\b|\b(?:do\s+choi|mo\s+hinh|banh|lai|rua|sua|phu\s+tung|dau|guong|den)\s+xe\b/g;
+
+const MO_HOMOGRAPH_RE =
+  /\bmo\s+(?:hinh|phong|ta|to|cua|duoc\s+(?:hai|2|4|bon)\s+cua|bung|noi\s+tang)\b|\b(?:giam|tan|hut|dot|lam|kinh|decal)\s+mo\b/g;
+
+/** Clear non-packaging toy/vehicle e-commerce slugs on multi-category sites (e.g. v1688.vn) unless requested in the seed keyword. */
+const OFF_TOPIC_ECOMMERCE_SLUG_RE =
+  /\b(?:do\s+choi|be\s+trai|be\s+gai|chay\s+cot|mo\s+hinh\s+cong\s+truong|xe\s+canh\s+sat|xe\s+cuu\s+hoa|xe\s+tang|xe\s+cong\s+trinh|xe\s+bon\s+tron|xe\s+nang\s+hang|xe\s+may\s+(?:dao|khoan|dong\s+coc)|bup\s+be|lego)\b/;
 
 function sanitizeSlugHomographs(
   slugNormalized: string,
@@ -180,6 +190,15 @@ function sanitizeSlugHomographs(
   ) {
     cleaned = cleaned.replace(DO_HOMOGRAPH_RE, ' ');
   }
+  if (/\bxé\b/.test(accentedSeed) && !/\bxe\b/.test(accentedSeed)) {
+    cleaned = cleaned.replace(XE_HOMOGRAPH_RE, ' ');
+  }
+  if (
+    /\bmở\b/.test(accentedSeed) &&
+    !/\b(?:mô|mỡ|mờ)\b/.test(accentedSeed)
+  ) {
+    cleaned = cleaned.replace(MO_HOMOGRAPH_RE, ' ');
+  }
   return cleaned.replace(/\s+/g, ' ').trim();
 }
 
@@ -189,6 +208,38 @@ const SYNONYM_FAMILIES: string[][] = [
   ['keo', 'dinh'],
   ['pe', 'chit', 'boc'],
   ['xop', 'bong'],
+];
+
+/** Feature-level phrase synonym families so "hộp xé mở nhanh" also finds "/hop-carton-day-keo-..." and "/hop-giay-duong-xe-rang-cua-..." sub-pages. */
+const FEATURE_PHRASE_SYNONYMS: readonly {
+  triggers: readonly string[];
+  phrases: readonly string[];
+}[] = [
+  {
+    triggers: ['xe mo', 'xe', 'day keo', 'rang cua', 'tear strip'],
+    phrases: [
+      'xe mo',
+      'day keo',
+      'rang cua',
+      'duong xe',
+      'de xe',
+      'tear strip',
+      'khong can bang keo',
+      'khong can dao',
+    ],
+  },
+  {
+    triggers: ['tru tron', 'ong tron'],
+    phrases: ['tru tron', 'hinh tru', 'ong tron', 'ong giay'],
+  },
+  {
+    triggers: ['nap gai', 'nap cai'],
+    phrases: ['nap gai', 'nap cai', 'nap gap'],
+  },
+  {
+    triggers: ['chong soc'],
+    phrases: ['chong soc', 'xop hoi', 'xop no', 'bong khi', 'tui khi'],
+  },
 ];
 
 export type RawSitemapEntry = {
@@ -509,6 +560,15 @@ export function filterAndScoreSubpages(
       }
     }
   }
+  const paddedKwPhrase = ` ${kwPhrase} `;
+  const featureAliases: string[] = [];
+  for (const fam of FEATURE_PHRASE_SYNONYMS) {
+    if (fam.triggers.some((tr) => paddedKwPhrase.includes(` ${tr} `))) {
+      for (const ph of fam.phrases) {
+        if (!featureAliases.includes(ph)) featureAliases.push(ph);
+      }
+    }
+  }
 
   const nowMs = Date.now();
   const seen = new Set<string>();
@@ -532,7 +592,17 @@ export function filterAndScoreSubpages(
     const combinedText = entry.anchorText
       ? `${slugText} ${entry.anchorText}`
       : slugText;
+    const slugWordCount = tokenizeNormalized(slugText).length;
     const rawSlugNormalized = tokenizeNormalized(combinedText).join(' ');
+    // Skip obvious non-packaging toy/vehicle e-commerce slugs on multi-category sites
+    // unless the user's focus keyword itself asks for those terms.
+    if (
+      matchTokens.length > 0 &&
+      OFF_TOPIC_ECOMMERCE_SLUG_RE.test(rawSlugNormalized) &&
+      !OFF_TOPIC_ECOMMERCE_SLUG_RE.test(kwPhrase)
+    ) {
+      continue;
+    }
     const slugNormalized = matchTokens.length > 0
       ? sanitizeSlugHomographs(rawSlugNormalized, focusKeyword)
       : rawSlugNormalized;
@@ -566,20 +636,28 @@ export function filterAndScoreSubpages(
       const hasHeadBigram = headBigrams.some((bg) =>
         paddedSlug.includes(` ${bg} `),
       );
+      const hasFeatureAlias = featureAliases.some((ph) =>
+        paddedSlug.includes(` ${ph} `),
+      );
       const hasAnyBigram =
         hasHeadBigram ||
+        hasFeatureAlias ||
         allBigrams.some((bg) => paddedSlug.includes(` ${bg} `));
 
       // Require both tokens on 2-word queries (e.g. "hộp carton" / "thùng carton")
       if (matchTokens.length === 2 && matchedCount < 2) continue;
 
-      // On 3+ word queries (e.g. "hộp giấy đựng đồ ăn"), require the head product noun
-      // PLUS either a contiguous bigram or >= 60% core token overlap to prevent unrelated articles
+      // On 3+ word queries (e.g. "hộp giấy đựng đồ ăn", "hộp xé mở nhanh"), require the head
+      // product noun PLUS either a contiguous bigram, a packaging feature synonym phrase,
+      // full core-token match, or >= 60% overlap on compact slugs.
       if (matchTokens.length >= 3) {
         if (!headMatched) continue;
-        if (matchedCount < 2) continue;
+        if (!hasFeatureAlias && matchedCount < 2) continue;
         const minOverlap = Math.ceil(matchTokens.length * 0.6);
-        if (!hasAnyBigram && matchedCount < minOverlap) continue;
+        if (!hasAnyBigram) {
+          if (slugWordCount > 10 && matchedCount < matchTokens.length) continue;
+          if (matchedCount < minOverlap) continue;
+        }
       }
 
       if (kwPhrase && paddedSlug.includes(` ${kwPhrase} `)) {
@@ -604,7 +682,6 @@ export function filterAndScoreSubpages(
     else score += 8;
 
     // Ideal topic slug length (3..12 words)
-    const slugWordCount = tokenizeNormalized(slugText).length;
     if (slugWordCount >= 3 && slugWordCount <= 12) score += 8;
 
     // Recency bonus from <lastmod>
