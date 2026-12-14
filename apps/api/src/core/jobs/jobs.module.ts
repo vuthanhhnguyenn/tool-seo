@@ -6,7 +6,13 @@ import { REDIS, RedisModule } from '../redis/redis.module';
 import { DemoProcessor } from './demo.processor';
 import { JobsController } from './jobs.controller';
 import { JobsService } from './jobs.service';
-import { JOB_QUEUES, QUEUE_NAMES, type JobQueues } from './queues';
+import {
+  JOB_QUEUES,
+  QUEUE_NAMES,
+  WRITING_BATCH_QUEUE,
+  WRITING_QUEUE,
+  type JobQueues,
+} from './queues';
 
 @Module({
   imports: [
@@ -16,6 +22,7 @@ import { JOB_QUEUES, QUEUE_NAMES, type JobQueues } from './queues';
       useFactory: (redis: Redis) => ({ connection: redis }),
     }),
     ...QUEUE_NAMES.map((name) => BullModule.registerQueue({ name })),
+    BullModule.registerQueue({ name: WRITING_QUEUE }),
   ],
   controllers: [JobsController],
   providers: [
@@ -29,6 +36,12 @@ import { JOB_QUEUES, QUEUE_NAMES, type JobQueues } from './queues';
           QUEUE_NAMES.map((name, index) => [name, queues[index]]),
         ) as unknown as JobQueues,
     },
+    {
+      provide: WRITING_BATCH_QUEUE,
+      inject: [getQueueToken(WRITING_QUEUE)],
+      useFactory: (queue: Queue) => queue,
+    },
   ],
+  exports: [WRITING_BATCH_QUEUE],
 })
 export class JobsModule {}

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Query } from '@nestjs/common';
 import {
   ArticleCheckRequestSchema,
   OutlineCheckRequestSchema,
@@ -9,7 +9,7 @@ import { fullText } from './article/article.type';
 import type { ArticleCheckInput } from './article/structure.rules';
 import { attachFindingTargets } from './article/finding-target';
 import { loadRuleConfig } from './config/rule-config';
-import { runRules } from './engine/runner';
+import { effectiveRuleSet, runRules } from './engine/runner';
 import type { Finding, RuleReport } from './engine/types';
 import { ARTICLE_JUDGE_IDS } from './judge/judge';
 import { JudgeService } from './judge/judge.service';
@@ -65,6 +65,20 @@ function forRules(outline: z.infer<typeof OutlineSchema>): RulesOutline {
 @Controller('rules')
 export class RulesController {
   constructor(private readonly judges: JudgeService) {}
+
+  @Get('writing-config')
+  writingConfig(@Query('phase') phase: string) {
+    if (phase !== 'article' && phase !== 'outline') {
+      throw new BadRequestException('phase phải là article hoặc outline');
+    }
+    const config = phase === 'outline'
+      ? effectiveRuleSet(outlineStepRules, cfg)
+      : effectiveRuleSet(articleRules, cfg);
+    return {
+      ruleSetVersion: config.version,
+      rules: config.entries.map(({ rule, level, enabled }) => ({ id: rule.id, level, enabled })),
+    };
+  }
 
   @Post('check')
   async check(@Body() body: unknown): Promise<RuleReport> {

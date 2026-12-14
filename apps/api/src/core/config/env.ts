@@ -28,6 +28,15 @@ const envSchema = z
     CATALOG_SITEMAP_URLS: z.string().default(''),
     // Python service for stage C (outline and article writing).
     WRITER_URL: z.string().default('http://127.0.0.1:4100'),
+    WRITING_BATCH_MOCK_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    WRITING_BATCH_LIVE_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    WRITING_BATCH_PRICING_JSON: z.string().default(''),
     GEEKFLARE_API_KEY: z.string().default(''),
     // Other SERP providers, tried before Geekflare. Empty key = skipped.
     SERPER_API_KEY: z.string().default(''),

@@ -13,8 +13,10 @@ describe('loadEnv', () => {
       MONGODB_DB: 'seo',
       REDIS_URL: 'redis://localhost:6379',
       SITE_URL: 'https://hupuna.com',
+      CATALOG_SITEMAP_URLS: '',
       GEEKFLARE_API_KEY: '',
       SERPER_API_KEY: '',
+      SERPER_AUTOCOMPLETE_CREDIT_BUDGET: 0,
       BRIGHTDATA_API_KEY: '',
       BRIGHTDATA_ZONE: '',
       DATAFORSEO_LOGIN: '',
@@ -32,6 +34,9 @@ describe('loadEnv', () => {
       CLAUDE_MODEL_CLUSTER: 'claude-sonnet-5-5',
       CLAUDE_MODEL_JUDGE: 'claude-sonnet-5-5',
       WRITER_URL: 'http://127.0.0.1:4100',
+      WRITING_BATCH_MOCK_ENABLED: false,
+      WRITING_BATCH_LIVE_ENABLED: false,
+      WRITING_BATCH_PRICING_JSON: '',
       GEMINI_API_KEY: '',
       GEMINI_MODEL_WRITE: 'gemini-2.5-flash',
       GEMINI_MODEL_LITE: 'gemini-2.5-flash',
@@ -42,6 +47,15 @@ describe('loadEnv', () => {
       OPENROUTER_MODEL_WRITE: 'nvidia/nemotron-3.5-super-vl:free',
       OPENROUTER_MODEL_LITE: 'nvidia/nemotron-3.5-super-vl:free',
     });
+  });
+
+  it('keeps mock batch execution disabled unless explicitly enabled', () => {
+    expect(loadEnv({ API_KEY: key, MONGODB_URI: 'mongodb://test' }).WRITING_BATCH_MOCK_ENABLED).toBe(false);
+    expect(loadEnv({
+      API_KEY: key,
+      MONGODB_URI: 'mongodb://test',
+      WRITING_BATCH_MOCK_ENABLED: 'true',
+    }).WRITING_BATCH_MOCK_ENABLED).toBe(true);
   });
 
   it('throws naming API_KEY when missing', () => {
