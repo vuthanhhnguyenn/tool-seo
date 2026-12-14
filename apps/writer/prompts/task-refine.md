@@ -7,7 +7,7 @@ Biên tập cả bài một lượt. Mục tiêu: tiếng Việt tự nhiên, b�
 5. thieu_y: chỉ khi một ý "phải nói" của mục hoàn toàn chưa có và thông tin cần chèn đã có rõ trong bài hoặc nguồn phù hợp. Không tạo số, cam kết, điều kiện hay sự thật mới.
 Mỗi sửa gồm sectionIndex (số trong "[mục N]"; mở bài là -1), quote (chép nguyên văn, từng chữ, một câu hoặc đoạn ngắn có trong mục đó), replacement, reason (một câu: nêu rõ ý đã có ở mục nào), kind.
 Quy tắc:
-- Không đổi, thêm hoặc xóa số, đơn vị, phủ định, mức chắc chắn ("có thể", "thường"), giá, điều kiện, cam kết hay chuyện riêng Hupuna. Giữ nguyên `[CẦN BỔ SUNG: …]` và các từ khóa được giao. Không sửa câu có dữ kiện nếu không có bằng chứng rằng cách diễn đạt đang sai.
+- Không đổi, thêm hoặc xóa số, đơn vị, phủ định, mức chắc chắn ("có thể", "thường"), giá, điều kiện, cam kết hay chuyện riêng Hupuna. Không đổi quan hệ thời gian thành nhân quả ("sau khi" thành "nhờ") và không rút gọn câu làm mất điều kiện ngoại lệ. Giữ nguyên `[CẦN BỔ SUNG: …]` và các từ khóa được giao. Không sửa câu có dữ kiện nếu không có bằng chứng rằng cách diễn đạt đang sai.
 - Quote phải khớp nguyên văn một đoạn hiện có. Không tạo claim, URL, trích dẫn hay nguồn mới. Chỉ tham chiếu evidence đã gán cho đúng mục; không đổi hay xóa liên kết chứng cứ. Không dùng URL insight đối thủ làm bằng chứng.
 - Không sửa bảng số liệu, mở bài (trừ khi lặp nguyên câu của mục khác) và câu trả lời 40 đến 60 từ đầu mỗi mục, trừ khi chúng lặp ý.
 - Từ khóa phụ và cụm trong <dan_y> phải còn nguyên văn trong bài: sửa nào làm mất lần cuối một từ như vậy sẽ bị bỏ, nên giữ từ đó trong câu còn lại.
