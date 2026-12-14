@@ -1,4 +1,5 @@
 import {
+  buildFreeSuggestQueries,
   extractKeywordCandidates,
   normalizeCandidateKey,
 } from './candidate-extractor';
@@ -306,5 +307,205 @@ describe('candidate-extractor', () => {
     expect(keys.has('hop carton nap doi 3 lop')).toBe(true);
     expect(keys.has('thung carton dong hang 3 lop')).toBe(true);
     expect(keys.has('kich thuoc hop carton nap doi pho bien')).toBe(true);
+  });
+
+  it('filters conflicting box subtypes, own domain, social platforms, SKU/ALL-CAPS brands, and FAQ/boilerplate headings for "Hộp xé mở nhanh"', () => {
+    const result = extractKeywordCandidates({
+      seedKeyword: 'Hộp xé mở nhanh',
+      related: [
+        '0 mở',
+        '1 hộp xôi bao calo',
+        '1 hộp xôi xéo bao nhiêu calo',
+        '2 hộp',
+        '7 bước nhận xe mới',
+        'bể hộp số xe máy',
+        'hợp đồng mua bán xe mới nhất',
+        'mở hộp bphone 3',
+        'mở hộp xe mô hình',
+        'xế hộp 7 chỗ',
+        'hộp carton xé mở',
+        'hộp carton dây kéo giá sỉ',
+        'hộp giấy đường xé răng cưa',
+      ],
+      pages: [
+        {
+          id: 805,
+          url: 'https://hupuna.com/hop-xe-mo-nhanh/',
+          domain: 'hupuna.com',
+          title: 'Hộp xé mở nhanh (Tear-strip Packaging) - Hupuna Group',
+          snippet: null,
+          h1: null,
+          position: 1,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [],
+        },
+        {
+          id: 806,
+          url: 'https://tiktok.com/@shop/video/1',
+          domain: 'tiktok.com',
+          title: 'Mẹo Mở Hộp Hàng Online Cực Nhanh Bằng Tay | TikTok',
+          snippet: null,
+          h1: null,
+          position: 2,
+          crawlError: null,
+          kind: 'news_blog',
+          intent: 'informational',
+          sections: [],
+        },
+        {
+          id: 807,
+          url: 'https://v1688.vn/san-pham/hop-carton-xe-mo-day-keo/',
+          domain: 'v1688.vn',
+          title: 'Hộp Carton Xé Mở Dây Kéo | V1688.vn',
+          snippet: null,
+          h1: 'Hộp Carton Xé Mở Dây Kéo',
+          position: 3,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            { tag: 'h2', text: 'Mô tả' },
+            { tag: 'h3', text: 'Đóng hộp nhanh, mở hộp cũng nhanh' },
+            { tag: 'h3', text: 'Mở hộp bằng một đường xé, không cần dao kéo' },
+            { tag: 'h2', text: 'Hộp carton dây kéo xé mở tiện lợi' },
+          ],
+        },
+        {
+          id: 825,
+          url: 'https://v1688.vn/san-pham/hop-carton-day-keo-in-mau/',
+          domain: 'v1688.vn',
+          title: 'Hộp Carton Dây Kéo In Màu | V1688.vn',
+          snippet: null,
+          h1: 'Hộp Carton Dây Kéo In Màu',
+          position: null,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [],
+        },
+        {
+          id: 811,
+          url: 'https://vuabaobigiay.vn/hop-giay-cung-nap-mo-hs123',
+          domain: 'vuabaobigiay.vn',
+          title: 'Hộp Giấy Cứng Nắp Mở HS123 Cao Cấp RECOLOR',
+          snippet: null,
+          h1: 'Hộp cứng cao cấp nắp mở HC0043 RECOLOR',
+          position: 5,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            { tag: 'h3', text: '1 Thông tin chi tiết hộp âm dương nắp rời' },
+          ],
+        },
+        {
+          id: 812,
+          url: 'https://baobiquocthinh.vn/hop-giay-co-duong-xe-rang-cua',
+          domain: 'baobiquocthinh.vn',
+          title: 'Mẫu hộp giấy có đường xé răng cưa trưng bày sản phẩm bán lẻ',
+          snippet: null,
+          h1: 'Mẫu hộp giấy có đường xé răng cưa',
+          position: 6,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [
+            {
+              tag: 'h2',
+              text: 'Chất liệu giấy dùng để in hộp giấy có đường xé răng cưa',
+            },
+          ],
+        },
+        {
+          id: 813,
+          url: 'https://innguyenphong.com/hop-giay-nap-roi',
+          domain: 'innguyenphong.com',
+          title: 'Hộp giấy nắp rời: Bao bì tinh tế chinh phục khách hàng',
+          snippet: null,
+          h1: 'Hộp giấy nắp rời',
+          position: 7,
+          crawlError: null,
+          kind: 'news_blog',
+          intent: 'informational',
+          sections: [
+            { tag: 'h2', text: 'Hộp Carton Nắp Rời' },
+            { tag: 'h3', text: 'Các Dạng Phổ Biến Của Hộp Carton Nắp Rời' },
+            { tag: 'h3', text: 'Có thể tùy chỉnh thiết kế hộp không' },
+            { tag: 'h3', text: 'Mẫu hộp có sẵn không' },
+            { tag: 'h3', text: 'Phân Biệt với Hộp Carton Thông Thường' },
+          ],
+        },
+        {
+          id: 821,
+          url: 'https://baobithanhtam.vn/hop-am-duong-nap-roi',
+          domain: 'baobithanhtam.vn',
+          title: 'Hộp Âm Dương Nắp Rời - Nâng Tầm Trải Nghiệm Mở Hộp',
+          snippet: null,
+          h1: null,
+          position: 10,
+          crawlError: null,
+          kind: 'product',
+          intent: 'transactional',
+          sections: [],
+        },
+      ],
+    });
+
+    const keys = new Set(result.map((c) => c.normalizedKey));
+
+    // On-topic tear-strip / zipper-box keywords (including 11-14 word strong-qualifier long-tails) are preserved
+    expect(keys.has('hop xe mo nhanh')).toBe(true);
+    expect(keys.has('hop carton xe mo day keo')).toBe(true);
+    expect(keys.has('hop carton day keo in mau')).toBe(true);
+    expect(keys.has('hop carton day keo xe mo tien loi')).toBe(true);
+    expect(keys.has('mau hop giay co duong xe rang cua')).toBe(true);
+    expect(
+      keys.has('mau hop giay co duong xe rang cua trung bay san pham ban le'),
+    ).toBe(true);
+    expect(
+      keys.has('chat lieu giay dung de in hop giay co duong xe rang cua'),
+    ).toBe(true);
+
+    // Free suggest query expansion builds clean synonym seeds for niche packaging terms
+    const suggestQueries = buildFreeSuggestQueries('Hộp xé mở nhanh');
+    expect(suggestQueries).toEqual(
+      expect.arrayContaining([
+        'Hộp xé mở nhanh',
+        'hộp carton xé mở',
+        'hộp carton dây kéo',
+      ]),
+    );
+
+    // Off-topic subtypes, own domain, social, SKU/brand, boilerplate, commas, and FAQ headings are rejected
+    expect(keys.has('hop xe mo nhanh tear strip packaging')).toBe(false);
+    expect(keys.has('meo mo hop hang online cuc nhanh bang tay')).toBe(false);
+    expect(keys.has('mo ta')).toBe(false);
+    expect(keys.has('dong hop nhanh mo hop cung nhanh')).toBe(false);
+    expect(keys.has('hop giay cung nap mo hs123 cao cap recolor')).toBe(false);
+    expect(keys.has('hop cung cao cap nap mo hc0043 recolor')).toBe(false);
+    expect(keys.has('hop carton nap roi')).toBe(false);
+    expect(keys.has('cac dang pho bien cua hop carton nap roi')).toBe(false);
+    expect(keys.has('hop am duong nap roi')).toBe(false);
+    expect(keys.has('nang tam trai nghiem mo hop')).toBe(false);
+    expect(keys.has('co the tuy chinh thiet ke hop khong')).toBe(false);
+    expect(keys.has('mau hop co san khong')).toBe(false);
+    expect(keys.has('phan biet voi hop carton thong thuong')).toBe(false);
+
+    // Noisy/homograph related suggestions are filtered out while real on-topic suggest queries stay
+    expect(keys.has('0 mo')).toBe(false);
+    expect(keys.has('1 hop xoi bao calo')).toBe(false);
+    expect(keys.has('1 hop xoi xeo bao nhieu calo')).toBe(false);
+    expect(keys.has('2 hop')).toBe(false);
+    expect(keys.has('7 buoc nhan xe moi')).toBe(false);
+    expect(keys.has('be hop so xe may')).toBe(false);
+    expect(keys.has('hop dong mua ban xe moi nhat')).toBe(false);
+    expect(keys.has('mo hop bphone 3')).toBe(false);
+    expect(keys.has('mo hop xe mo hinh')).toBe(false);
+    expect(keys.has('xe hop 7 cho')).toBe(false);
+    expect(keys.has('hop carton xe mo')).toBe(true);
+    expect(keys.has('hop carton day keo gia si')).toBe(true);
+    expect(keys.has('hop giay duong xe rang cua')).toBe(true);
   });
 });

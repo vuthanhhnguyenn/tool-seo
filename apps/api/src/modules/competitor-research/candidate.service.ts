@@ -17,8 +17,10 @@ import { CatalogService } from '../../core/catalog/catalog.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import type { KeywordToolClient } from '../../core/search/keywordtool.client';
 import { KEYWORD_TOOL, VOLUME_STORE } from '../../core/search/search.module';
+import { SuggestClient } from '../../core/search/suggest.client';
 import type { VolumeStore } from '../../core/search/volume';
 import {
+  buildFreeSuggestQueries,
   cleanCandidatePhrase,
   extractKeywordCandidates,
   normalizeCandidateKey,
@@ -55,6 +57,9 @@ export class CandidateService {
     private readonly catalog: Partial<
       Pick<CatalogService, 'posts' | 'linkTargets'>
     > | null = null,
+    @Optional()
+    @Inject(SuggestClient)
+    private readonly suggestClient: Pick<SuggestClient, 'query'> | null = null,
   ) {}
 
   private computeHupunaCoverage(keyword: string): HupunaCoverage | null {
@@ -196,6 +201,83 @@ export class CandidateService {
     return { runId, enriched };
   }
 
+  /**
+   * Thu thập gợi ý tìm kiếm thực tế 100% miễn phí (Google Suggest + DuckDuckGo + KeywordTool MCP,
+   * tắt Serper trả phí bằng serperBudget=0) để bổ sung từ khóa đuôi dài khi đối thủ có ít trang.
+   */
+  private async fetchFreeRelatedSuggestions(
+    seedKeyword: string,
+    extraPhrases: string[],
+  ): Promise<{
+    related: string[];
+    volumes: Map<string, { volume: number; fetchedAt: string }>;
+  }> {
+    const relatedSet = new Map<string, string>();
+    const volumes = new Map<string, { volume: number; fetchedAt: string }>();
+    const cleanSeed = seedKeyword.trim();
+    if (!cleanSeed) return { related: [], volumes };
+
+    const addSuggestion = (text: string) => {
+      const trimmed = text.trim();
+      const norm = normalizeCandidateKey(trimmed);
+      if (!norm || relatedSet.has(norm)) return;
+      relatedSet.set(norm, trimmed);
+    };
+
+    const queries = buildFreeSuggestQueries(cleanSeed, extraPhrases);
+    const deadlineAt = Date.now() + 4500;
+    const now = new Date().toISOString();
+
+    const tasks: Promise<void>[] = [];
+
+    if (this.suggestClient) {
+      for (const q of queries) {
+        tasks.push(
+          this.suggestClient
+            .query(q, { deadlineAt, serperBudget: { remaining: 0 } })
+            .then((ans) => {
+              for (const item of ans.google ?? []) addSuggestion(item);
+              for (const item of ans.ddg ?? []) addSuggestion(item);
+            })
+            .catch(() => {
+              // Bỏ qua nếu Google/DDG Suggest tạm giới hạn
+            }),
+        );
+      }
+    }
+
+    if (this.keywordTool) {
+      tasks.push(
+        this.keywordTool
+          .suggestions(cleanSeed)
+          .then(async (ideas) => {
+            for (const idea of ideas) {
+              addSuggestion(idea.text);
+              if (typeof idea.volume === 'number' && idea.volume > 0) {
+                const norm = normalizeCandidateKey(idea.text);
+                if (norm) {
+                  volumes.set(norm, {
+                    volume: Math.round(idea.volume),
+                    fetchedAt: now,
+                  });
+                }
+                await this.volumeStore?.write(idea.text.toLowerCase(), {
+                  volume: Math.round(idea.volume),
+                  fetchedAt: now,
+                });
+              }
+            }
+          })
+          .catch(() => {
+            // Không làm gián đoạn trích xuất nếu KeywordTool lỗi
+          }),
+      );
+    }
+
+    await Promise.all(tasks);
+    return { related: [...relatedSet.values()], volumes };
+  }
+
   /** Extracts sourced candidates from pages + classifications + domain keywords, preserving user edits. */
   async extractForRun(runId: number): Promise<number> {
     const run = await this.repo.run(runId);
@@ -226,14 +308,29 @@ export class CandidateService {
       }
     })();
 
+    const topicSeed =
+      run.researchMode === 'domain'
+        ? (run.secondaryKeywords[0] ?? '')
+        : run.focusKeyword;
+
+    const crawledTitles = pages
+      .filter((p) => Boolean(p.fetchedAt) && Boolean(p.title))
+      .map((p) => p.title as string)
+      .slice(0, 6);
+
+    const { related: freeRelated, volumes: suggestVolumes } = topicSeed
+      ? await this.fetchFreeRelatedSuggestions(topicSeed, crawledTitles)
+      : {
+          related: [],
+          volumes: new Map<string, { volume: number; fetchedAt: string }>(),
+        };
+
     const extracted = extractKeywordCandidates({
-      seedKeyword:
-        run.researchMode === 'domain'
-          ? (run.secondaryKeywords[0] ?? '')
-          : run.focusKeyword,
+      seedKeyword: topicSeed,
       secondaryKeywords:
         run.researchMode === 'domain' ? [] : run.secondaryKeywords,
       competitorBrands,
+      related: freeRelated,
       pages: pages.map((p) => {
         const cls = classifications.get(p.id);
         return {
@@ -266,12 +363,29 @@ export class CandidateService {
       (await this.repo.candidates(runId)).map((c) => [c.normalizedKey, c]),
     );
 
-    const freeVolumes = await this.fetchFreeVolumesMap(
-      run.researchMode === 'domain'
-        ? (run.secondaryKeywords[0] ?? run.focusKeyword)
-        : run.focusKeyword,
-      extracted.map((e) => e.keyword),
-    );
+    const freeVolumes = new Map(suggestVolumes);
+    if (this.volumeStore) {
+      for (const item of extracted) {
+        if (freeVolumes.has(item.normalizedKey)) continue;
+        try {
+          const cached =
+            (await this.volumeStore.read(item.keyword.toLowerCase())) ??
+            (await this.volumeStore.read(item.normalizedKey));
+          if (
+            cached &&
+            typeof cached.volume === 'number' &&
+            cached.volume > 0
+          ) {
+            freeVolumes.set(item.normalizedKey, {
+              volume: Math.round(cached.volume),
+              fetchedAt: cached.fetchedAt,
+            });
+          }
+        } catch {
+          // Bỏ qua lỗi đọc lẻ
+        }
+      }
+    }
 
     for (const item of extracted) {
       const prev = existingByKey.get(item.normalizedKey);
