@@ -333,8 +333,10 @@ class Skip(Camel):
 
 
 class ImageIdea(Camel):
+    omit_when_none = ("filename",)
     shot: str
     alt: str
+    filename: str | None = None
 
 
 class SimilarTitle(Camel):

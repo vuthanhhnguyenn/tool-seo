@@ -186,6 +186,8 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
     },
     true,
   ],
+  ['WR-73', 'Trên thực tế, màng PE thường có thể khá bền.', true],
+  ['WR-73', filler, false],
   ['G-09', 'Hàng của Acme kém hơn.', true],
   ['G-09', filler, false],
   ['G-16', 'Gọi 0912 345 678 để đặt.', true],
@@ -490,5 +492,48 @@ describe('link rules (W): WR-69 few internal links, WR-70 repeated URL, WR-71 em
       cfg,
     );
     expect(b.findings).toEqual(a.findings);
+  });
+
+  it('WR-73 warns on layered hedging in one sentence without false positives on single hedge', async () => {
+    const wr73 = surfaceRules.filter((x) => x.id === 'WR-73');
+    const layered = await runRules(
+      wr73,
+      inputFrom('Trên thực tế, màng PE thường có thể khá bền khi quấn pallet.'),
+      cfg,
+    );
+    expect(layered.findings.map((f) => [f.ruleId, f.level])).toEqual([
+      ['WR-73', 'W'],
+    ]);
+
+    const clean = await runRules(
+      wr73,
+      inputFrom('Màng PE có thể chịu lực kéo tốt khi quấn hàng nặng.'),
+      cfg,
+    );
+    expect(clean.findings).toEqual([]);
+  });
+
+  it('catches newly added superlatives, structures and banned phrases', async () => {
+    const wr14 = surfaceRules.filter((x) => x.id === 'WR-14');
+    const wr35 = surfaceRules.filter((x) => x.id === 'WR-35');
+    const wr08 = surfaceRules.filter((x) => x.id === 'WR-08');
+
+    expect(
+      (await runRules(wr14, inputFrom('Đây là xưởng in uy tín nhất.'), cfg))
+        .findings,
+    ).toHaveLength(1);
+    expect(
+      (await runRules(wr35, inputFrom('Hộp mang trong mình vẻ tinh tế.'), cfg))
+        .findings,
+    ).toHaveLength(1);
+    expect(
+      (
+        await runRules(
+          wr08,
+          inputFrom('Hộp giấy là một trong những lựa chọn phổ biến.'),
+          cfg,
+        )
+      ).findings,
+    ).toHaveLength(1);
   });
 });

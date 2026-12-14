@@ -188,7 +188,11 @@ export const SkipRequestSchema = SkipSchema.omit({ draftVersionId: true }).exten
 });
 export type SkipRequest = z.infer<typeof SkipRequestSchema>;
 
-export const ImageIdeaSchema = z.object({ shot: z.string(), alt: z.string() });
+export const ImageIdeaSchema = z.object({
+  shot: z.string(),
+  alt: z.string(),
+  filename: z.string().optional(),
+});
 export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() });
 
 export const ArticleSummarySchema = z.object({

@@ -596,6 +596,11 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Gợi ý xem lại đoạn mở đầu dưới 25 hoặc trên 90 từ.',
   },
+  'WR-73': {
+    title: 'Không rào đón chồng lớp trong một câu',
+    description:
+      'Chỉ cảnh báo: một câu chứa nhiều cụm rào đón liền nhau ("có thể nói rằng", "trên thực tế", "có thể", "thường", "khá", "tương đối").',
+  },
   // Edit & Export
   'EX-05': {
     title: 'HTML xuất bản sạch & hợp lệ',

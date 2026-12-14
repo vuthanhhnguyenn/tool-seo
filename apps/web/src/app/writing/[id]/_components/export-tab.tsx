@@ -166,8 +166,18 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
               <span className="flex-1">
                 {image.shot}
                 <span className="block text-muted">Alt: {image.alt}</span>
+                {image.filename && (
+                  <span className="block font-mono text-xs text-muted">
+                    Tên file: {image.filename}
+                  </span>
+                )}
               </span>
-              <Copy text={image.alt} label="Copy alt" />
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <Copy text={image.alt} label="Copy alt" />
+                {image.filename && (
+                  <Copy text={image.filename} label="Copy tên file" />
+                )}
+              </div>
             </li>
           ))}
         </ul>

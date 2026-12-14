@@ -83,6 +83,30 @@ const phraseRule = (
 
 const PICTO = /[\p{Extended_Pictographic}✅✔✓★☆➤➜→⇒•◆■]/u;
 const SELF = ['chúng tôi', 'chúng mình', 'quý khách', 'các bạn'];
+const FILLER_HEDGES = ['có thể nói rằng', 'trên thực tế', 'khá'];
+const SOFT_HEDGES = ['có thể', 'thường', 'tương đối'];
+
+function countLayeredHedges(sentence: string): number {
+  let working = sentence;
+  let fillerHits = 0;
+  for (const h of FILLER_HEDGES) {
+    const matches = findPhrase(working, h);
+    if (matches.length > 0) {
+      fillerHits += matches.length;
+      // Avoid double-counting "có thể" inside "có thể nói rằng"
+      if (h === 'có thể nói rằng') {
+        working = nfc(working).replace(/có thể nói rằng/giu, ' ');
+      }
+    }
+  }
+  let softHits = 0;
+  for (const h of SOFT_HEDGES) {
+    softHits += findPhrase(working, h).length;
+  }
+  const total = fillerHits + softHits;
+  if (total >= 3 || (fillerHits >= 1 && total >= 2)) return total;
+  return 0;
+}
 
 function sentenceStarts(text: string): string[] {
   return sentences(text).map((s) => s.toLowerCase());
@@ -313,6 +337,19 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
         quote: l.anchor,
         message: `Anchor "${l.anchor}" không nói trang đích là gì, đổi thành tên trang hoặc chủ đề`,
       })),
+  ),
+  rule('WR-73', 'W', (_i, _c, text) =>
+    sentences(text).flatMap((s) => {
+      const count = countLayeredHedges(s);
+      return count > 0
+        ? [
+            {
+              quote: short(s),
+              message: `Câu rào đón chồng lớp (${count} cụm), nên giữ tối đa một mức chắc chắn`,
+            },
+          ]
+        : [];
+    }),
   ),
   rule('G-09', 'H', (_i, cfg, text) =>
     cfg.competitors.flatMap((n) =>
