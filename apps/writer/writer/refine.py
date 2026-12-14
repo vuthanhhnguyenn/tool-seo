@@ -40,15 +40,18 @@ def _same_placeholders(quote: str, replacement: str) -> bool:
 
 
 def _preserves_measurements(quote: str, replacement: str) -> bool:
-    return _measurements(quote) == _measurements(replacement) and Counter(
-        value.casefold() for value in _UNIT.findall(quote)
-    ) == Counter(value.casefold() for value in _UNIT.findall(replacement))
+    return _measurements(quote) == _measurements(replacement)
 
 
 def is_safe(edit: ReviewEdit, article_text: str, protected: tuple[str, ...] = ()) -> bool:
     """Accept only exact-quote edits that preserve factual tokens and protected spans."""
     if not edit.quote.strip() or not edit.replacement.strip() or edit.quote not in article_text:
         return False
+    if edit.kind == "lap_y" and not _PLACEHOLDER.search(edit.quote):
+        sentences = re.split(r"(?<=[.!?])\s+", edit.quote.strip())
+        unique = list(dict.fromkeys(sentences))
+        if len(unique) < len(sentences) and " ".join(unique) == edit.replacement.strip():
+            return all(value.casefold() in edit.replacement.casefold() for value in protected)
     if not _preserves_measurements(edit.quote, edit.replacement):
         return False
     if not _has_same_negation(edit.quote, edit.replacement) or not _same_promises(edit.quote, edit.replacement):
@@ -75,9 +78,18 @@ def apply_edits(
             value for value in (protected_by_section or {}).get(edit.section_index, [])
             if value.casefold() in edit.quote.casefold()
         )
-        if not is_safe(edit, text, protected):
+        repeated_elsewhere = (
+            edit.kind == "lap_y" and not edit.replacement.strip() and not _PLACEHOLDER.search(edit.quote)
+            and any(
+                edit.quote.strip() in re.split(r"(?<=[.!?])\s+", other.strip())
+                for index, other in texts.items() if index != edit.section_index
+            )
+        )
+        if not repeated_elsewhere and not is_safe(edit, text, protected):
             continue
         changed = re.sub(r"\n{3,}", "\n\n", text.replace(edit.quote, edit.replacement.strip(), 1)).strip()
+        if not changed:
+            continue
         # Sửa không được làm mất từ khóa được giao: từ còn trong bài trước sửa thì phải còn sau sửa.
         protected_values = [*keep, *(protected_by_section or {}).get(edit.section_index, [])]
         if any(k.casefold() in text.casefold() and k.casefold() not in changed.casefold() for k in protected_values):

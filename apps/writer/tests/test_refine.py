@@ -53,13 +53,13 @@ def test_removing_a_placeholder_is_rejected():
     assert applied == []
 
 
-def test_thieu_y_inserts_after_the_quote():
+def test_automatic_refine_does_not_insert_new_ideas():
     parts = [Part(0, "Màng PE dày 20 micron. Giá tham khảo.", True)]
     parts, applied = apply_edits(
         parts, [edit(0, "Màng PE dày 20 micron.", "Cụ thể, màng dày 20 micron.", kind="thieu_y")]
     )
-    assert parts[0].text == "Màng PE dày 20 micron. Cụ thể, màng dày 20 micron. Giá tham khảo."
-    assert len(applied) == 1
+    assert parts[0].text == "Màng PE dày 20 micron. Giá tham khảo."
+    assert applied == []
 
 
 def test_edits_apply_in_order_and_later_edits_see_earlier_ones():
@@ -74,7 +74,7 @@ def test_edit_that_drops_the_last_keyword_is_skipped():
     from writer.models import ReviewEdit
     from writer.draft_service import Part
     parts = [Part(index=0, text="Màng PE quấn pallet giữ hàng. Câu thừa.", complete=True)]
-    cut = ReviewEdit(sectionIndex=0, quote="Màng PE quấn pallet giữ hàng.", replacement="", reason="x", kind="dai_dong")
+    cut = ReviewEdit(sectionIndex=0, quote="Màng PE quấn pallet giữ hàng.", replacement="Màng PE giữ hàng.", reason="x", kind="dai_dong")
     done, applied = apply_edits(parts, [cut], keep=("màng pe quấn pallet",))
     assert applied == [] and done[0].text.startswith("Màng PE quấn pallet")
     done, applied = apply_edits(parts, [cut])

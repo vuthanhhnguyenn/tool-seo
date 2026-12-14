@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # The editing pass over the finished draft (refine).
     model_editing: str = "claude-haiku-5-5"
     model_light: str = "claude-haiku-5-5"
+    writing_batch_live_enabled: bool = False
+    writing_batch_provider_id: str = ""
     # Outside links the user allows, as JSON [{"title": "...", "url": "..."}]; empty means none are suggested.
     external_links: str = "[]"
     writer_effort: str = "low"

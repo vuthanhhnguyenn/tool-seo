@@ -1,6 +1,7 @@
 """Bước 10 (đặc tả §6.3): dàn ý bằng một lần gọi AI, chấm bằng rule code, FAQ lọc theo PAA, sửa lỗi khi bấm nút."""
 
 import json
+import re
 from collections.abc import Iterator
 from urllib.parse import urlsplit
 
@@ -13,7 +14,7 @@ from writer.keywords import SEMANTIC_LIMIT, deaccent
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import Outline, OutlineDoc, OutlineSection
 from writer.knowledge import fold
-from writer.prompts import load_prompt
+from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
 from writer.site_products import match_products
@@ -120,6 +121,7 @@ class OutlineService:
         frozen_evidence = context_evidence(context_article, catalog, facts, evidence)
         # render_reference đã tự khử thẻ trong dữ liệu; bọc bằng tagged() sẽ làm hỏng thẻ <san_pham>.
         cached = [f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>", tagged("thong_tin_hupuna", facts)]
+        cached.extend(writing_rule_packet(self.be, "outline"))
         return brief, facts, catalog_text, cached, competitor_insights, frozen_evidence
 
     def _question(self, article: dict, brief: dict, competitor_insights: CompetitorOutlineHandoff | None = None) -> str:
@@ -217,6 +219,7 @@ class OutlineService:
                 if key:
                     prior_by_heading.setdefault(key, section.get("sourceIds") or [])
         for section in data.get("sections", []):
+            section.pop("linkTargets", None)
             source_ids = section.get("sourceIds") or []
             if not source_ids:
                 key = " ".join(section.get("heading", "").casefold().split())
@@ -285,7 +288,33 @@ class OutlineService:
         except ValueError:
             return False
 
-    def _snapshot_targets(self, outline: Outline, evidence: list[dict], focus: str, secondary: list[str]) -> dict[int, list[dict]]:
+    def _addable(self, target: dict) -> bool:
+        """A link added after the outline was made: a page of our site, or an allowed outside link."""
+        url = target.get("url")
+        if not self._valid_target_url(url):
+            return False
+        if target.get("kind") == "external":
+            try:
+                allowed = json.loads(getattr(self._settings, "external_links", "[]"))
+                return any(item.get("url") == url for item in allowed)
+            except (ValueError, TypeError, AttributeError):
+                return False
+        site = urlsplit(getattr(self._settings, "site_url", "")).hostname or ""
+        return urlsplit(url).hostname.removeprefix("www.") == site.removeprefix("www.")
+
+    def _add_section_links(self, article: dict, section: dict, others: list[dict], evidence: list[dict]) -> None:
+        """The user asked the AI for links: give this section pages no other section already has."""
+        scoped = self._snapshot_targets(
+            Outline.model_construct(sections=[OutlineSection.model_validate(section)]), evidence,
+            article["focus_keyword"], article.get("secondary", []), article.get("source_url"),
+        )
+        current = section.get("linkTargets") or []
+        used = {target["url"] for item in [*others, section] for target in item.get("linkTargets") or []}
+        found = [target for target in scoped.get(0, []) if target["url"] not in used]
+        section["linkTargets"] = (current + found)[:2]
+
+    def _snapshot_targets(self, outline: Outline, evidence: list[dict], focus: str,
+                          secondary: list[str], source_url: str | None = None) -> dict[int, list[dict]]:
         terms = list(dict.fromkeys(
             value.strip()
             for section in outline.sections
@@ -299,17 +328,24 @@ class OutlineService:
             raw_targets = []
         targets = []
         allowed_evidence = {item["id"] for item in evidence}
+        source = urlsplit(source_url) if self._valid_target_url(source_url) else None
 
         def add(raw: dict, fallback: bool = False) -> None:
             kind = raw.get("kind")
             raw_id = raw.get("id", raw.get("targetId"))
-            if kind not in ("post", "page", "product") or raw_id is None:
+            if kind not in ("post", "page", "product", "external") or raw_id is None:
                 return
             target_id = str(raw_id)
             if ":" not in target_id:
                 target_id = f"{kind}:{target_id}"
             title, url = str(raw.get("title", raw.get("name", ""))).strip(), raw.get("url")
             if not title or not self._valid_target_url(url):
+                return
+            candidate = urlsplit(url)
+            if source and (
+                candidate.hostname == source.hostname
+                and candidate.path.rstrip("/") == source.path.rstrip("/")
+            ):
                 return
             target = {"targetId": target_id, "title": title, "url": url, "kind": kind}
             summary = raw.get("summary") or (raw.get("description") if fallback else None)
@@ -334,21 +370,74 @@ class OutlineService:
                 products = []
             for item in match_products(products, terms, limit=20):
                 add(item | {"kind": "product"}, fallback=True)
+        try:
+            external = json.loads(getattr(self._settings, "external_links", "[]"))
+        except (ValueError, TypeError):
+            external = []
+        for index, target in enumerate(external if isinstance(external, list) else []):
+            if isinstance(target, dict):
+                add({
+                    "kind": "external", "id": f"ext:{index}",
+                    "title": target.get("title") or "", "url": target.get("url"),
+                })
 
         scoped: dict[int, list[dict]] = {}
+        used_urls: set[str] = set()
+        counts = {"internal": 0, "external": 0}
+        caps = {"internal": 5, "external": 2}
         for index, section in enumerate(outline.sections):
-            section_text = fold(" ".join([section.heading, *section.must_cover, *section.terms]))
+            section_text = fold(" ".join([section.heading, section.angle, *section.must_cover, *section.terms]))
             section_tokens = {word for word in section_text.split() if len(word) >= 3}
+            layers = set(re.findall(r"\b(\d+)\s+lop\b", section_text))
             matches = []
             for target in targets:
-                target_text = fold(" ".join(filter(None, [target["title"], target.get("summary", ""), target.get("purpose", "")])) )
-                target_tokens = {word for word in target_text.split() if len(word) >= 3}
-                phrase_match = bool(target_text and (target_text in section_text or section_text in target_text))
-                if phrase_match or len(section_tokens & target_tokens) >= 2:
-                    matches.append(target)
-            if matches:
-                scoped[index] = matches[:5]
+                title = fold(target["title"])
+                title_layers = set(re.findall(r"\b(\d+)\s+lop\b", title))
+                if layers and title_layers and layers.isdisjoint(title_layers):
+                    continue
+                overlap = len(section_tokens & {word for word in title.split() if len(word) >= 3})
+                exact = bool(title and title in section_text)
+                if exact or overlap >= 2:
+                    matches.append(((exact, overlap), target))
+            selected = []
+            picked: set[str] = set()
+            for _, target in sorted(matches, key=lambda item: item[0], reverse=True):
+                group = "external" if target["kind"] == "external" else "internal"
+                if target["url"] in used_urls or group in picked or counts[group] >= caps[group]:
+                    continue
+                purpose = ("đọc tài liệu tham khảo" if group == "external" else
+                           "xem quy cách sản phẩm" if target["kind"] == "product" else "đọc thêm hướng dẫn")
+                selected.append({"purpose": purpose, **target})
+                counts[group] += 1
+                picked.add(group)
+                used_urls.add(target["url"])
+            if selected:
+                scoped[index] = selected
         return scoped
+
+    def _plan_outline_links(self, article: dict, doc: dict, previous_outline: dict | None = None,
+                            *, add_new: bool = True) -> dict[int, list[dict]]:
+        """Choose the destinations before the draft exists; explicit removals survive another outline pass."""
+        sections = doc["outline"]["sections"]
+        previous = {
+            fold(section["heading"]): section["linkTargets"]
+            for section in (previous_outline or {}).get("sections", [])
+            if "linkTargets" in section
+        }
+        for section in sections:
+            if "linkTargets" not in section and fold(section["heading"]) in previous:
+                section["linkTargets"] = previous[fold(section["heading"])]
+        candidates = {}
+        add_new = add_new and style_of(article["style"]).get("addLinks", True)
+        if add_new and any("linkTargets" not in section for section in sections):
+            candidates = self._snapshot_targets(
+                Outline.model_validate(doc["outline"]), doc.get("evidence", []),
+                article["focus_keyword"], article.get("secondary", []),
+                article.get("source_url"),
+            )
+        for index, section in enumerate(sections):
+            section.setdefault("linkTargets", candidates.get(index, []))
+        return {index: section["linkTargets"] for index, section in enumerate(sections)}
 
     def prepare_topic(self, topic: dict) -> dict:
         """Freeze one voice-neutral topic snapshot; callers reuse the returned snapshot for each voice."""
@@ -509,7 +598,7 @@ class OutlineService:
         if reasons:
             return {"status": "needs_review", "snapshotId": None, "snapshot": None, "reasons": reasons, "report": report}
 
-        targets = self._snapshot_targets(outline, evidence, article["focus_keyword"], article.get("secondary", []))
+        targets = self._plan_outline_links(article, doc)
         try:
             snapshot = build_topic_snapshot(article, doc, evidence, targets, selected_version_id)
         except (TypeError, ValueError):
@@ -574,6 +663,7 @@ class OutlineService:
             drop_faq_sections(answer)
             fill_semantic(brief, answer)
             doc = self._doc(article, answer, brief, evidence=evidence)
+            self._plan_outline_links(article, doc, previous["content"]["outline"] if previous else None)
             yield event("status", {"message": "Đang chấm rule"})
             report = self._check(article, doc, facts, catalog_text)
             self._save(article, doc, report, "ai", "AI lập dàn ý", user)
@@ -608,6 +698,7 @@ class OutlineService:
             drop_faq_sections(answer)
             fill_semantic(brief, answer)
             fixed = self._doc(article, answer, brief, doc["chosenTitle"], evidence, doc["outline"])
+            self._plan_outline_links(article, fixed, doc["outline"])
             yield event("status", {"message": "Đang chấm rule"})
             report = self._check(article, fixed, facts, catalog_text)
             self._save(article, fixed, report, "ai", "AI sửa lỗi dàn ý", user)
@@ -631,11 +722,19 @@ class OutlineService:
             if not candidate or allowed_evidence.get(candidate[0]["id"]) != candidate[0]:
                 raise ApiError(422, "UNKNOWN_EVIDENCE", "Dàn ý chứa chứng cứ không thuộc snapshot đã đọc")
         allowed_ids = set(allowed_evidence)
+        previous_sections = previous["content"]["outline"]["sections"] if previous else []
+        allowed_targets = {
+            target["targetId"]: target for section in previous_sections
+            for target in section.get("linkTargets", [])
+        }
         for section in incoming["outline"]["sections"]:
             source_ids = section.get("sourceIds") or []
             if not isinstance(source_ids, list) or any(not isinstance(value, str) or value not in allowed_ids for value in source_ids):
                 raise ApiError(422, "UNKNOWN_EVIDENCE", "Mục dàn ý tham chiếu chứng cứ không thuộc snapshot")
             section["sourceIds"] = list(dict.fromkeys(source_ids))
+            if any(allowed_targets.get(target["targetId"]) != target and not self._addable(target)
+                   for target in section.get("linkTargets", [])):
+                raise ApiError(422, "UNKNOWN_LINK_TARGET", "Trang đích không thuộc dàn ý đã lưu")
         incoming["evidence"] = previous_evidence
         headings = [s["heading"] for s in incoming["outline"]["sections"]]
         locked = self._locked(article)
@@ -673,13 +772,19 @@ class OutlineService:
             answer = self.llm.json_call("outline-edit", prompt, cached, "\n".join(parts), Outline, MAX_TOKENS)
             drop_faq_sections(answer)
             proposal = self._doc(article, answer, brief, doc["chosenTitle"], evidence, doc["outline"])
+            self._plan_outline_links(article, proposal, doc["outline"], add_new=False)
         else:
             answer = self.llm.json_call("outline-edit-section", prompt, cached, "\n".join(parts), OutlineSection, 1500)
             edited_section = dump(answer)
+            edited_section.pop("linkTargets", None)
+            if "linkTargets" in sections[index]:
+                edited_section["linkTargets"] = sections[index]["linkTargets"]
             edited_section["sourceIds"] = [
                 value for value in sections[index].get("sourceIds", [])
                 if value in {item["id"] for item in evidence}
             ]
+            if re.search(r"liên kết|\blink\b", instruction, re.IGNORECASE):
+                self._add_section_links(article, edited_section, sections[:index] + sections[index + 1:], evidence)
             changed = sections[:index] + [edited_section] + sections[index + 1:]
             proposal = {"outline": doc["outline"] | {"sections": changed}, "chosenTitle": doc["chosenTitle"], "brief": brief, "evidence": evidence}
         return {"proposal": proposal, "report": self._check(article, proposal, facts, catalog_text)}

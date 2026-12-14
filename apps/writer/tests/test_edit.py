@@ -24,6 +24,18 @@ def written(client, llm, store, be, parts=None, final=None):
     return article
 
 
+def legacy_link_outline(store, article):
+    current = store.get_article(article)
+    version = store.get_version(current["outline_version_id"])
+    content = version["content"]
+    for section in content["outline"]["sections"]:
+        section.pop("linkTargets", None)
+    outline_version = store.add_version(
+        article, "outline", content, version["report"], "user", "Legacy outline fixture", "test",
+    )
+    store.update_article(article, outline_version_id=outline_version)
+
+
 def read(client, article):
     return client.get(f"/writing/articles/{article}", headers=HEADERS).json()
 
@@ -448,6 +460,7 @@ def put_links(client, article, links):
 
 def test_choosing_links_saves_a_version_and_drops_dead_anchors(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     versions = len(store.list_versions(article))
     saved = put_links(client, article, [LINK, DEAD])
     after = read(client, article)
@@ -458,6 +471,7 @@ def test_choosing_links_saves_a_version_and_drops_dead_anchors(client, llm, stor
 
 def test_saving_text_keeps_the_links_and_ignores_links_from_the_client(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     put_links(client, article, [LINK])
     doc = read(client, article)["draft"]
     doc["links"] = [DEAD]
@@ -476,6 +490,7 @@ def test_a_draft_saved_without_links_still_saves(client, llm, store, be):
 
 def test_rewriting_one_section_keeps_the_links(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     put_links(client, article, [LINK])
     llm.streams = [["Mục hai viết lại."]]
     events(post(client, article, "draft/sections/1/regenerate"))
@@ -485,6 +500,7 @@ def test_rewriting_one_section_keeps_the_links(client, llm, store, be):
 
 def test_changing_links_needs_a_new_approval(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     store.update_article(article, approved_version_id=1, status="approved")
     put_links(client, article, [LINK])
     after = read(client, article)

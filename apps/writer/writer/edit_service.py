@@ -12,7 +12,7 @@ from writer.context import tagged
 from writer.draft_service import DraftService, current_draft, same_finding, section_packet, skipped
 from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
-from writer.links import LinkPicks, Target, check_picks, live_links
+from writer.links import LinkPicks, Target, check_picks, deterministic_picks, live_links, position_for_anchor
 from writer.models import DraftAiEdit, DraftDoc, DraftLink, ReviewEdits
 from writer.outline_service import current_outline, dump, findings_text, fixable
 from writer.parts import INTRO, Part, heading_of, make_part, other_headings, parts_of
@@ -68,9 +68,67 @@ def _external_targets(raw: str) -> list[Target]:
     """Outside links the user allowed in EXTERNAL_LINKS; a broken list means none."""
     try:
         items = json.loads(raw or "[]")
-        return [Target(id=f"ext:{i}", title=str(t["title"]), url=str(t["url"]), kind="external") for i, t in enumerate(items)]
+        return [
+            Target(id=f"ext:{i}", title=t["title"], url=t["url"], kind="external")
+            for i, t in enumerate(items)
+            if isinstance(t, dict) and isinstance(t.get("title"), str) and t["title"].strip()
+            and isinstance(t.get("url"), str) and t["url"].startswith(("http://", "https://"))
+        ] if isinstance(items, list) else []
     except (ValueError, TypeError, KeyError):
         return []
+
+
+def _planned_targets(outline: dict, external_links: str) -> dict[int, list[Target]] | None:
+    """None means a legacy outline; a present empty list is an explicit no-link decision."""
+    sections = outline.get("outline", {}).get("sections", [])
+    if not any(isinstance(section, dict) and "linkTargets" in section for section in sections):
+        return None
+    external_by_url = {target.url: target for target in _external_targets(external_links)}
+    by_section: dict[int, list[Target]] = {}
+    for index, section in enumerate(sections):
+        by_section[index] = []
+        raw_targets = section.get("linkTargets")
+        for raw in raw_targets if isinstance(raw_targets, list) else []:
+            if not isinstance(raw, dict):
+                continue
+            target_id = raw.get("targetId", raw.get("id"))
+            url, kind = raw.get("url"), raw.get("kind")
+            title = raw.get("title")
+            if not isinstance(target_id, str) or not isinstance(url, str):
+                continue
+            if kind == "external":
+                allowed = external_by_url.get(url)
+                if allowed is None:
+                    continue
+                title = allowed.title
+            if not isinstance(title, str) or not title.strip():
+                continue
+            try:
+                by_section[index].append(Target(
+                    id=target_id,
+                    title=title,
+                    url=url,
+                    kind=kind,
+                    summary=raw.get("summary"),
+                    purpose=raw.get("purpose"),
+                    evidence_id=raw.get("evidenceId"),
+                ))
+            except ValueError:
+                continue
+    return by_section
+
+
+def _section_ids(outline: dict) -> dict[int, str]:
+    sections = outline.get("outline", {}).get("sections", [])
+    frozen = (outline.get("snapshot") or {}).get("sections", [])
+    result = {}
+    for index, section in enumerate(sections):
+        section_id = section.get("sectionId")
+        if not section_id and index < len(frozen):
+            section_id = frozen[index].get("sectionId")
+        if isinstance(section_id, str) and section_id:
+            result[index] = section_id
+    return result
 
 
 class EditService(DraftService):
@@ -93,44 +151,218 @@ class EditService(DraftService):
         version = self._save(article_id, incoming, report, "user", "Người sửa bài", user)
         return {"versionId": version, "report": report}
 
-    def set_links(self, article_id: int, links: list[DraftLink], user: str) -> dict:
-        """Saves the chosen links beside the text; a link whose anchor is gone from its section is not kept."""
+    def set_links(self, article_id: int, links: list[DraftLink], user: str, external_links: str = "[]") -> dict:
+        """Saves chosen links; new links must still match their target and text version."""
         article = views.require_article(self.store, article_id)
         outline = current_outline(self.store, article)["content"]
-        content = current_draft(self.store, article)["content"]
+        draft_version = current_draft(self.store, article)
+        content = draft_version["content"]
         draft = content["draft"]
         texts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
-        kept = live_links(texts, [dump(l) for l in links])
+        section_ids = _section_ids(outline)
+        planned = _planned_targets(outline, external_links)
+        allowed_external = {target.url for target in _external_targets(external_links)}
+        old_links = content.get("links", [])
+        validated = []
+
+        def same_section(left: dict, right: dict) -> bool:
+            if left.get("sectionId") and right.get("sectionId"):
+                return left["sectionId"] == right["sectionId"]
+            return left.get("sectionIndex") == right.get("sectionIndex")
+
+        for model in links:
+            raw = dump(model)
+            previous = next((old for old in old_links
+                             if same_section(old, raw)
+                             and all(old.get(key) == raw.get(key) for key in ("anchor", "url", "kind"))), None)
+            if previous is not None:
+                if previous.get("kind") == "external" and previous.get("url") not in allowed_external:
+                    raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn trong danh sách được phép. Hãy bỏ hoặc chọn lại link.")
+                validated.append(previous)
+                continue
+
+            if raw["kind"] == "external" and raw["url"] not in allowed_external:
+                raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn trong danh sách được phép. Hãy bỏ hoặc chọn lại link.")
+            if not re.match(r"^(https?://|/(?!/))", raw["url"], re.IGNORECASE):
+                raise ApiError(409, "LINK_TARGET_STALE", "URL của link không hợp lệ. Hãy chọn lại đích.")
+            if raw.get("versionId") is not None and raw["versionId"] != draft_version["id"]:
+                raise ApiError(409, "LINKS_STALE", "Bài đã đổi sau khi tạo gợi ý. Hãy tìm gợi ý mới.")
+
+            if planned is not None:
+                index = raw["sectionIndex"]
+                section_id = section_ids.get(index)
+                if raw.get("sectionId") and section_id and raw["sectionId"] != section_id:
+                    raise ApiError(409, "LINK_TARGET_STALE", "Mục của link đã thay đổi. Hãy tìm gợi ý mới.")
+                candidates = planned.get(index, [])
+                target_id = raw.get("targetId")
+                target = next((item for item in candidates if target_id and item.id == target_id
+                               and item.url == raw["url"]
+                               and (item.kind == "external") == (raw["kind"] == "external")), None)
+                if target is None and not target_id:
+                    matches = [item for item in candidates if item.url == raw["url"]
+                               and (item.kind == "external") == (raw["kind"] == "external")]
+                    target = matches[0] if len(matches) == 1 else None
+                if target is None:
+                    raise ApiError(409, "LINK_TARGET_STALE", "Đích này không được gán cho mục đang chọn.")
+                raw["targetId"], raw["title"] = target.id, target.title
+                if section_id:
+                    raw["sectionId"] = section_id
+
+            if raw.get("start") is not None:
+                position = position_for_anchor(texts.get(raw["sectionIndex"], ""), raw["anchor"])
+                if (position is None or position["start"] != raw["start"] or position["end"] != raw["end"]
+                        or (raw.get("quote") and raw["quote"] != position["quote"])):
+                    raise ApiError(409, "LINKS_STALE", "Vị trí link đã đổi. Hãy tìm gợi ý mới.")
+            validated.append(raw)
+
+        kept = live_links(texts, validated, section_ids)
         incoming = {**content, "links": kept}
         report = self.check(article, outline, incoming)
         version = self._save(article_id, incoming, report, "user", f"Chọn link: {len(kept)}", user)
         return {"versionId": version, "report": report}
 
     def suggest_links(self, article_id: int, external_links: str = "[]") -> dict:
-        """Suggests links for the written article; nothing is saved. The AI only chooses among pages the code supplies."""
+        """Suggests section-assigned links; deterministic title matches come first, and nothing is saved."""
         try:
             article = views.require_article(self.store, article_id)
-            outline = current_outline(self.store, article)["content"]
-            content = current_draft(self.store, article)["content"]
+            outline_version = current_outline(self.store, article)
+            outline = outline_version["content"]
+            draft_version = current_draft(self.store, article)
+            content = draft_version["content"]
             draft = content["draft"]
             parts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
+            section_ids = _section_ids(outline)
             existing = [DraftLink.model_validate(l) for l in content.get("links", [])]
-            targets = [Target.model_validate(t) for t in self.be.link_targets([article["focus_keyword"], *article["secondary"]])]
-            targets += _external_targets(external_links)
+            existing = [DraftLink.model_validate(link) for link in live_links(
+                parts, [dump(link) for link in existing], section_ids,
+            )]
+            targets_by_section = _planned_targets(outline, external_links)
+            if targets_by_section is None:
+                targets = [Target.model_validate(target) for target in self.be.link_targets(
+                    [article["focus_keyword"], *article["secondary"]],
+                )]
+                targets += _external_targets(external_links)
+            else:
+                targets = list({(target.id, target.url): target for section in targets_by_section.values()
+                                for target in section}.values())
             if not targets:
                 return {"suggestions": [], "note": "Không có trang để link"}
-            body = "\n\n".join(
-                f"[mục {i}] {'Mở bài' if i == INTRO else draft['sections'][i]['heading']}\n{text}" for i, text in parts.items() if text)
-            pages = "\n".join(f"{t.id} | {t.kind} | {t.title}" for t in targets)
-            chosen = "\n".join(f"mục {l.section_index}: {l.anchor}" for l in existing) or "(chưa có)"
-            question = "\n".join([tagged("du_lieu", f"Bài cần gắn link:\n{body}"), tagged("trang_dich", pages), tagged("link_da_co", chosen)])
-            got = self.llm.json_call("links", load_prompt("writer", task="links"), self._cached(article, outline), question, LinkPicks, 1500)
-            kept = check_picks(got.links, parts, targets, existing)
-            suggestions = [
-                {"sectionIndex": p.section_index, "anchor": p.anchor, "url": t.url, "title": t.title,
-                 "kind": "external" if t.kind == "external" else "internal", "reason": p.reason}
-                for p, t in kept
-            ]
+
+            eligible_by_section = (
+                {index: targets for index in parts} if targets_by_section is None else targets_by_section
+            )
+            deterministic = check_picks(
+                deterministic_picks(parts, eligible_by_section), parts, targets, existing,
+                targets_by_section=targets_by_section,
+            )
+            selected_urls = {target.url for _, target in deterministic}
+            selected_links = []
+            for pick, target in deterministic:
+                position = position_for_anchor(parts[pick.section_index], pick.anchor)
+                if position is None:
+                    continue
+                selected_links.append(DraftLink(
+                    section_index=pick.section_index,
+                    section_id=section_ids.get(pick.section_index),
+                    target_id=target.id,
+                    title=target.title,
+                    anchor=pick.anchor,
+                    quote=position["quote"],
+                    start=position["start"],
+                    end=position["end"],
+                    version_id=draft_version["id"],
+                    url=target.url,
+                    kind="external" if target.kind == "external" else "internal",
+                ))
+
+            if targets_by_section is None:
+                remaining_targets = [target for target in targets if target.url not in selected_urls]
+                remaining_by_section = None
+            else:
+                remaining_by_section = {
+                    index: [target for target in section if target.url not in selected_urls]
+                    for index, section in targets_by_section.items()
+                }
+                remaining_targets = list({(target.id, target.url): target for section in remaining_by_section.values()
+                                          for target in section}.values())
+
+            base_links = [*existing, *selected_links]
+            counts = {
+                "internal": sum(link.kind == "internal" for link in base_links),
+                "external": sum(link.kind == "external" for link in base_links),
+            }
+            per_section = {}
+            for link in base_links:
+                per_section[link.section_index] = per_section.get(link.section_index, 0) + 1
+            candidates_by_section = (
+                {index: remaining_targets for index in parts}
+                if remaining_by_section is None else remaining_by_section
+            )
+            can_call_ai = any(
+                per_section.get(index, 0) < 2
+                and ((target.kind == "external" and counts["external"] < 2)
+                     or (target.kind != "external" and counts["internal"] < 5))
+                for index, section in candidates_by_section.items()
+                for target in section
+            )
+
+            ai_pairs = []
+            if can_call_ai:
+                body = "\n\n".join(
+                    f"[mục {i}] {'Mở bài' if i == INTRO else draft['sections'][i]['heading']}\n{text}"
+                    for i, text in parts.items() if text
+                )
+                if targets_by_section is None:
+                    pages = "\n".join(
+                        " | ".join(value for value in (target.id, target.kind, target.title, target.purpose or "") if value)
+                        for target in remaining_targets
+                    )
+                else:
+                    pages = "\n".join(
+                        f"[mục {index}] " + " | ".join(
+                            value for value in (target.id, target.kind, target.title, target.purpose or "") if value
+                        )
+                        for index, section in remaining_by_section.items() for target in section
+                    )
+                chosen = "\n".join(f"mục {link.section_index}: {link.anchor}" for link in base_links) or "(chưa có)"
+                question = "\n".join([
+                    tagged("du_lieu", f"Bài cần gắn link:\n{body}"),
+                    tagged("trang_dich", pages),
+                    tagged("link_da_co", chosen),
+                ])
+                got = self.llm.json_call(
+                    "links", load_prompt("writer", task="links"), self._cached(article, outline),
+                    question, LinkPicks, 1500,
+                )
+                ai_pairs = check_picks(
+                    got.links, parts, remaining_targets, base_links,
+                    targets_by_section=remaining_by_section,
+                )
+
+                latest = views.require_article(self.store, article_id)
+                if (latest["draft_version_id"] != draft_version["id"]
+                        or latest["outline_version_id"] != outline_version["id"]):
+                    return {"suggestions": [], "note": "Bài đã thay đổi trong lúc tìm link. Hãy thử lại."}
+
+            suggestions = []
+            for pick, target in [*deterministic, *ai_pairs]:
+                position = position_for_anchor(parts[pick.section_index], pick.anchor)
+                if position is None:
+                    continue
+                suggestion = {
+                    "sectionIndex": pick.section_index,
+                    "targetId": target.id,
+                    "anchor": pick.anchor,
+                    **position,
+                    "versionId": draft_version["id"],
+                    "url": target.url,
+                    "title": target.title,
+                    "kind": "external" if target.kind == "external" else "internal",
+                    "reason": pick.reason,
+                }
+                if section_ids.get(pick.section_index):
+                    suggestion["sectionId"] = section_ids[pick.section_index]
+                suggestions.append(suggestion)
             return {"suggestions": suggestions, "note": "" if suggestions else "AI không thấy chỗ hợp lý để link"}
         except (LlmError, BeError) as error:
             raise ApiError(502, "LINKS_FAILED", str(error)) from None

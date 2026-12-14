@@ -36,6 +36,38 @@ def test_budget_includes_existing_links():
     assert ids(out) == ["post:0"]
 
 
+def test_pick_must_use_a_target_assigned_to_its_section():
+    out = check_picks(
+        [pick(0, "Hộp carton 5 lớp", "post:0")],
+        PARTS,
+        TARGETS,
+        targets_by_section={0: [], 1: [TARGETS[1]]},
+    )
+    assert out == []
+
+
+def test_utf16_anchor_range_and_exact_repeated_occurrence():
+    text = "😀 Hộp carton 5 lớp. Hộp carton 5 lớp."
+    second = text.rfind("Hộp carton 5 lớp")
+    link = {
+        "sectionIndex": 0,
+        "anchor": "Hộp carton 5 lớp",
+        "url": "https://x.vn/5-lop/",
+        "kind": "internal",
+        "start": len(text[:second].encode("utf-16-le")) // 2,
+        "end": len(text[:second + len("Hộp carton 5 lớp")].encode("utf-16-le")) // 2,
+        "quote": "Hộp carton 5 lớp.",
+    }
+    kept = live_links({0: text}, [link])
+    assert len(kept) == 1 and kept[0]["start"] == link["start"]
+    assert apply_links(text, kept) == "😀 Hộp carton 5 lớp. [Hộp carton 5 lớp](https://x.vn/5-lop/)."
+
+
+def test_legacy_repeated_anchor_without_a_position_is_not_exported():
+    link = {"sectionIndex": 0, "anchor": "Hộp carton", "url": "https://x.vn/a/", "kind": "internal"}
+    assert live_links({0: "Hộp carton. Dùng Hộp carton."}, [link]) == []
+
+
 def test_repeated_anchor_is_not_automatically_placed():
     out = check_picks([pick(0, "hộp carton", "post:0")],
                       {0: "Chọn hộp carton. Dùng hộp carton."}, TARGETS)

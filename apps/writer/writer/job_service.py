@@ -1,0 +1,507 @@
+"""Private, durable P6.3 section outputs. Mock mode never calls an LLM or another service."""
+
+import hashlib
+import hmac
+import json
+from uuid import uuid4
+
+from pymongo.errors import DuplicateKeyError
+
+from writer.errors import ApiError
+from writer.group_repository import GroupRepository
+from writer.parts import INTRO, Part, assemble, heading_of, make_part, other_headings, parts_of
+from writer.prompts import load_prompt
+from writer.research_service import validate_topic_snapshot
+from writer.store import now
+
+
+MOCK_USAGE = {"mode": "mock", "inputTokens": 0, "outputTokens": 0, "cost": 0, "currency": "USD"}
+
+
+def _digest(value: dict) -> str:
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _token_hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+class WritingJobService:
+    def __init__(self, store, groups: GroupRepository, settings=None, be=None, llm=None):
+        self.store, self.groups = store, groups
+        self.settings, self.be, self.llm = settings, be, llm
+        self.outputs = store.articles.database["writer_internal_job_outputs"]
+
+    def ensure_indexes(self) -> None:
+        self.outputs.create_index([("job_id", 1), ("attempt", 1)], unique=True)
+        self.outputs.create_index([("article_id", 1), ("status", 1)])
+
+    def health(self) -> dict:
+        result = {"mode": "mock", "ready": True}
+        if not self.settings or not self.settings.writing_batch_live_enabled:
+            return result
+        if not self.settings.opencode_api_key.strip() or not self.settings.writing_batch_provider_id.strip():
+            return result
+        if (not callable(getattr(self.llm, "live_request", None))
+                or not callable(getattr(self.llm, "live_call", None))
+                or not callable(getattr(self.llm, "model_for", None))):
+            return result
+        try:
+            section_model = self.llm.model_for("section")
+            intro_model = self.llm.model_for("intro")
+        except Exception:
+            return result
+        if not section_model or section_model != intro_model:
+            return result
+        return result | {"liveReady": True, "liveModel": section_model,
+                         "liveProvider": self.settings.writing_batch_provider_id}
+
+    def live_snapshot(self, snapshot_id: str) -> dict:
+        raw = self.store.get_live_topic_snapshot(snapshot_id)
+        if raw is None:
+            raise ApiError(404, "SNAPSHOT_NOT_FOUND", "Không có snapshot đã đóng băng từ dàn ý được duyệt")
+        try:
+            return validate_topic_snapshot(raw)
+        except (ValueError, TypeError) as error:
+            raise ApiError(409, "INVALID_SNAPSHOT", str(error)) from None
+
+    def _article(self, snapshot_id: str, article_id: int | None, expected_version_id: int | None,
+                 *, live: bool = False):
+        if article_id is None:
+            group_ids = [row["_id"] for row in self.groups.groups.find({"snapshot_id": snapshot_id}, {"_id": 1})]
+            variants = list(self.groups.variants.find({"group_id": {"$in": group_ids}}, {"article_id": 1}))
+            ids = [row["article_id"] for row in variants]
+            candidates = list(self.store.articles.find({"_id": {"$in": ids}}))
+            candidates = [row for row in candidates if row.get("draft_version_id") == expected_version_id]
+            if len(candidates) != 1:
+                raise ApiError(409, "ARTICLE_REQUIRED", "Cần articleId khi snapshot có nhiều bản viết")
+            article_id = candidates[0]["_id"]
+
+        article = self.store.get_article(article_id)
+        group = self.groups.group_for_article(article_id)
+        snapshot = (self.store.get_live_topic_snapshot(snapshot_id) if live
+                    else self.store.get_topic_snapshot(snapshot_id))
+        if not article or not group or group.get("snapshot_id") != snapshot_id or not snapshot:
+            raise ApiError(404, "JOB_TARGET_NOT_FOUND", "Không có bản viết thuộc snapshot này")
+        if article.get("draft_version_id") != expected_version_id:
+            raise ApiError(409, "STALE_VERSION", "Bản viết đã đổi, hãy xếp lại mục với phiên bản mới")
+        if article.get("status") == "approved" or group.get("approved_article_id") == article_id:
+            raise ApiError(409, "ARTICLE_APPROVED", "Bài đã duyệt; không thể ghi kết quả batch")
+        return article, group, snapshot
+
+    @staticmethod
+    def _section(snapshot: dict, section_id: str) -> tuple[int, str]:
+        if section_id == "intro":
+            return INTRO, "Mở bài"
+        for index, section in enumerate(snapshot.get("sections") or []):
+            if section.get("sectionId") == section_id:
+                return index, section["heading"]
+        raise ApiError(409, "SECTION_NOT_FOUND", "sectionId không có trong snapshot")
+
+    @staticmethod
+    def _stage_response(row: dict) -> dict:
+        usage = row.get("usage")
+        if row.get("mode", "mock") == "live":
+            if not isinstance(usage, dict):
+                raise WritingJobService._usage_unknown()
+        else:
+            usage = usage or MOCK_USAGE
+        return {"status": "staged", "outputId": row["_id"], "mode": row.get("mode", "mock"),
+                "usage": dict(usage)}
+
+    @staticmethod
+    def _rejected_response(row: dict) -> dict:
+        return {"status": "rejected", "outputId": row["_id"], "mode": "live",
+                "usage": dict(row["usage"]), "reason": row["reason"]}
+
+    @staticmethod
+    def _usage_unknown() -> ApiError:
+        return ApiError(409, "JOB_USAGE_UNKNOWN", "Kết quả provider chưa được xác nhận; không gửi lại job này")
+
+    @staticmethod
+    def _not_dispatched(message: str) -> ApiError:
+        return ApiError(422, "JOB_NOT_DISPATCHED", message)
+
+    def _replay(self, row: dict, payload_hash: str) -> dict:
+        if row["payload_hash"] != payload_hash:
+            raise ApiError(409, "JOB_PAYLOAD_CONFLICT", "jobId/attempt đã dùng cho payload khác")
+        if row.get("status") in ("running", "unknown"):
+            raise self._usage_unknown()
+        if row.get("status") == "rejected":
+            return self._rejected_response(row)
+        if row.get("status") in ("staged", "committed") or row.get("mode", "mock") == "mock":
+            return self._stage_response(row)
+        raise self._usage_unknown()
+
+    def stage(self, body: dict) -> dict:
+        payload_hash = _digest(body)
+        key = {"job_id": body["jobId"], "attempt": body["attempt"]}
+        existing = self.outputs.find_one(key)
+        if existing:
+            return self._replay(existing, payload_hash)
+        if body.get("mode") == "live":
+            return self._stage_live(body, payload_hash, key)
+        return self._stage_mock(body, payload_hash, key)
+
+    def _stage_mock(self, body: dict, payload_hash: str, key: dict) -> dict:
+        article, _group, snapshot = self._article(
+            body["snapshotId"], body.get("articleId"), body.get("expectedVersionId"),
+        )
+        index, heading = self._section(snapshot, body["sectionId"])
+
+        output_id = "out_" + uuid4().hex
+        row = {
+            "_id": output_id,
+            **key,
+            "payload_hash": payload_hash,
+            "lease_token_hash": _token_hash(body["leaseToken"]),
+            "snapshot_id": body["snapshotId"],
+            "article_id": article["id"],
+            "expected_version_id": body.get("expectedVersionId"),
+            "section_id": body["sectionId"],
+            "section_index": index,
+            "output": {
+                "sectionId": body["sectionId"],
+                "text": f"[MOCK P6.3] Nội dung thử nghiệm cho mục “{heading}”. Chưa có nội dung tạo bằng AI.",
+            },
+            "mode": "mock",
+            "usage": dict(MOCK_USAGE),
+            "status": "staged",
+            "created_at": now(),
+        }
+        try:
+            self.outputs.insert_one(row)
+        except DuplicateKeyError:
+            existing = self.outputs.find_one(key)
+            if not existing:
+                raise self._usage_unknown() from None
+            return self._replay(existing, payload_hash)
+        return self._stage_response(row)
+
+    @staticmethod
+    def _grant(raw: object) -> dict:
+        if not isinstance(raw, dict):
+            raise WritingJobService._not_dispatched("Live job cần grant của Nest")
+        if set(raw) != {"provider", "model", "inputTokenLimit", "outputTokenLimit"}:
+            raise WritingJobService._not_dispatched("Grant live có các trường không hợp lệ")
+        provider, model = raw.get("provider"), raw.get("model")
+        input_limit, output_limit = raw.get("inputTokenLimit"), raw.get("outputTokenLimit")
+        if not isinstance(provider, str) or not provider.strip() or not isinstance(model, str) or not model.strip():
+            raise WritingJobService._not_dispatched("Grant cần provider và model")
+        if any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
+               for value in (input_limit, output_limit)):
+            raise WritingJobService._not_dispatched("Giới hạn token trong grant phải là số nguyên dương")
+        return {"provider": provider, "model": model,
+                "inputTokenLimit": input_limit, "outputTokenLimit": output_limit}
+
+    @staticmethod
+    def _input_token_upper_bound(request: dict) -> int:
+        payload = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        messages = request.get("messages") or []
+        system = request.get("system") or []
+        # The UTF-8 payload bounds text tokens; this covers provider framing and message delimiters.
+        return len(payload) + 256 + 128 * len(messages) + 64 * len(system)
+
+    def _prepare_live(self, body: dict) -> dict:
+        grant = self._grant(body.get("grant"))
+        settings = self.settings
+        if not settings or not settings.writing_batch_live_enabled:
+            raise self._not_dispatched("Live batch đang tắt trong Writer Settings")
+        if not settings.opencode_api_key.strip() or not settings.writing_batch_provider_id.strip():
+            raise self._not_dispatched("Writer chưa cấu hình credentials và provider cho live batch")
+        if grant["provider"] != settings.writing_batch_provider_id:
+            raise self._not_dispatched("Provider trong grant không khớp Writer Settings")
+
+        task = "intro" if body["sectionId"] == "intro" else "section"
+        if not self.llm or not callable(getattr(self.llm, "live_request", None)) \
+                or not callable(getattr(self.llm, "live_call", None)):
+            raise self._not_dispatched("Adapter Writer không hỗ trợ live batch")
+        try:
+            configured_model = self.llm.model_for(task)
+            if self.llm.model_for("intro") != self.llm.model_for("section"):
+                raise self._not_dispatched("Intro và section chưa dùng chung một model live")
+            if configured_model != grant["model"]:
+                raise self._not_dispatched("Model trong grant không khớp model của tác vụ Writer")
+            article, _group, raw_snapshot = self._article(
+                body["snapshotId"], body.get("articleId"), body.get("expectedVersionId"), live=True,
+            )
+            snapshot = validate_topic_snapshot(raw_snapshot)
+            index, _heading = self._section(snapshot, body["sectionId"])
+            outline_version = self.store.get_version(article.get("outline_version_id"))
+            if not outline_version:
+                raise ApiError(409, "OUTLINE_NOT_FOUND", "Bản viết chưa có dàn ý đã lưu")
+            doc = self._outline_doc(article, snapshot, outline_version)
+
+            current_version_id = article.get("draft_version_id")
+            current = self.store.get_version(current_version_id) if current_version_id else None
+            if current:
+                current_content = current["content"]
+                if current_content.get("generationMode") == "mock":
+                    raise self._not_dispatched("Không thể chạy live trên bản nháp hoặc snapshot mock")
+                current_snapshot = current_content.get("snapshot")
+                if current_snapshot and current_snapshot.get("snapshotId") != snapshot["snapshotId"]:
+                    raise ApiError(409, "SNAPSHOT_MISMATCH", "Bản thảo đã đổi nguồn")
+            finished = parts_of(current["content"]) if current else []
+            written = [
+                (heading_of(doc, part.index), part.text)
+                for part in finished if part.complete and part.text and part.index < index
+            ]
+
+            from writer.draft_service import DraftService, section_packet
+
+            drafts = DraftService(self.store, self.be, self.llm, knowledge_dir=settings.knowledge_dir)
+            cached = drafts._cached(article, doc)
+            prompt = load_prompt("writer", task=task)
+            request, prompt_version = self.llm.live_request(
+                task, prompt, cached, section_packet(doc, index, written), grant["outputTokenLimit"],
+            )
+            if request.get("model") != grant["model"] or request.get("max_tokens") != grant["outputTokenLimit"]:
+                raise self._not_dispatched("Adapter không giữ model hoặc output token limit trong grant")
+            if self._input_token_upper_bound(request) > grant["inputTokenLimit"]:
+                raise self._not_dispatched("Prompt vượt input token limit trong grant")
+            return {
+                "article": article, "snapshot": snapshot, "index": index,
+                "doc": doc, "grant": grant, "request": request, "promptVersion": prompt_version,
+            }
+        except ApiError as error:
+            if error.code == "JOB_NOT_DISPATCHED":
+                raise
+            raise self._not_dispatched(error.message) from None
+        except Exception:
+            raise self._not_dispatched("Không thể chuẩn bị prompt live từ snapshot đã lưu") from None
+
+    @staticmethod
+    def _live_usage(raw: object, model: str, prompt_version: str) -> dict | None:
+        if not isinstance(raw, dict):
+            return None
+        required = ("inputTokens", "outputTokens")
+        if any(isinstance(raw.get(name), bool) or not isinstance(raw.get(name), int) or raw[name] < 0
+               for name in required):
+            return None
+        usage = {"mode": "live", "model": model,
+                 "inputTokens": raw["inputTokens"], "outputTokens": raw["outputTokens"]}
+        for name in ("cacheReadTokens", "cacheWriteTokens"):
+            value = raw.get(name, 0)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return None
+            usage[name] = value
+        usage["promptVersion"] = prompt_version
+        duration = raw.get("durationMs")
+        if duration is not None and not isinstance(duration, bool) and isinstance(duration, int) and duration >= 0:
+            usage["durationMs"] = duration
+        return usage
+
+    def _stage_live(self, body: dict, payload_hash: str, key: dict) -> dict:
+        prepared = self._prepare_live(body)
+        grant = prepared["grant"]
+        output_id = "out_" + uuid4().hex
+        row = {
+            "_id": output_id, **key, "payload_hash": payload_hash,
+            "lease_token_hash": _token_hash(body["leaseToken"]),
+            "snapshot_id": body["snapshotId"], "article_id": prepared["article"]["id"],
+            "expected_version_id": body.get("expectedVersionId"), "section_id": body["sectionId"],
+            "section_index": prepared["index"], "mode": "live", "provider": grant["provider"],
+            "model": grant["model"], "input_token_limit": grant["inputTokenLimit"],
+            "output_token_limit": grant["outputTokenLimit"], "status": "running", "created_at": now(),
+        }
+        try:
+            self.outputs.insert_one(row)
+        except DuplicateKeyError:
+            existing = self.outputs.find_one(key)
+            if not existing:
+                raise self._usage_unknown() from None
+            return self._replay(existing, payload_hash)
+        except Exception:
+            raise self._not_dispatched("Không thể ghi nhận lượt live trước khi gọi provider") from None
+
+        try:
+            response = self.llm.live_call(prepared["request"])
+        except Exception:
+            self.outputs.update_one({"_id": output_id, "status": "running"},
+                                    {"$set": {"status": "unknown", "finished_at": now()}})
+            raise self._usage_unknown() from None
+
+        response = response if isinstance(response, dict) else {}
+        if response.get("model") is not None and response["model"] != grant["model"]:
+            self.outputs.update_one({"_id": output_id, "status": "running"}, {"$set": {
+                "status": "unknown", "response_model": response["model"], "finished_at": now(),
+            }})
+            raise self._usage_unknown()
+        usage = self._live_usage(response.get("usage"), grant["model"], prepared["promptVersion"])
+        if usage is None:
+            self.outputs.update_one({"_id": output_id, "status": "running"},
+                                    {"$set": {"status": "unknown", "finished_at": now()}})
+            raise self._usage_unknown()
+        duration = response.get("durationMs")
+        if isinstance(duration, int) and not isinstance(duration, bool) and duration >= 0:
+            usage["durationMs"] = duration
+
+        raw_text = response.get("text") if isinstance(response.get("text"), str) else ""
+        complete = response.get("stopReason") in ("end_turn", "stop_sequence")
+        part = make_part(prepared["index"], raw_text, complete,
+                         other_headings(prepared["doc"], prepared["index"]))
+        if not raw_text.strip() or not part.text:
+            reason = "empty_output"
+        elif not complete:
+            reason = "truncated_output"
+        else:
+            reason = None
+        if reason:
+            self.outputs.update_one({"_id": output_id, "status": "running"}, {"$set": {
+                "status": "rejected", "usage": usage, "reason": reason, "finished_at": now(),
+            }})
+            saved = self.outputs.find_one({"_id": output_id})
+            if not saved or saved.get("status") != "rejected":
+                raise self._usage_unknown()
+            return self._rejected_response(saved)
+
+        self.outputs.update_one({"_id": output_id, "status": "running"}, {"$set": {
+            "status": "staged", "output": {"sectionId": body["sectionId"], "text": part.text},
+            "usage": usage, "finished_at": now(),
+        }})
+        saved = self.outputs.find_one({"_id": output_id})
+        if not saved or saved.get("status") != "staged":
+            raise self._usage_unknown()
+        return self._stage_response(saved)
+
+    def _outline_doc(self, article: dict, snapshot: dict, outline_version: dict | None = None) -> dict:
+        outline_version = outline_version or self.store.get_version(article.get("outline_version_id"))
+        if not outline_version:
+            raise ApiError(409, "OUTLINE_NOT_FOUND", "Bản viết chưa có dàn ý đã lưu")
+        doc = outline_version["content"]
+        if (doc.get("snapshot") or {}).get("snapshotId") != snapshot["snapshotId"]:
+            raise ApiError(409, "SNAPSHOT_MISMATCH", "Dàn ý không còn thuộc snapshot của job")
+        return {**doc, "snapshot": snapshot}
+
+    def _draft_content(self, article: dict, snapshot: dict, section_index: int, output: dict,
+                       mode: str = "mock") -> dict:
+        outline_version = self.store.get_version(article.get("outline_version_id"))
+        if not outline_version:
+            raise ApiError(409, "OUTLINE_NOT_FOUND", "Bản viết chưa có dàn ý đã lưu")
+        doc = outline_version["content"]
+        if (doc.get("snapshot") or {}).get("snapshotId") != snapshot["snapshotId"]:
+            raise ApiError(409, "SNAPSHOT_MISMATCH", "Dàn ý không còn thuộc snapshot của job")
+
+        current_version_id = article.get("draft_version_id")
+        current = self.store.get_version(current_version_id) if current_version_id else None
+        if current:
+            current_content = current["content"]
+            current_snapshot = current_content.get("snapshot")
+            if current_snapshot and current_snapshot.get("snapshotId") != snapshot["snapshotId"]:
+                raise ApiError(409, "SNAPSHOT_MISMATCH", "Bản thảo đã đổi nguồn")
+            parts = {part.index: part for part in parts_of(current_content)}
+            faq = current_content.get("faq", [])
+            head = current_content["draft"]
+            links = current_content.get("links", [])
+        else:
+            parts = {INTRO: Part(INTRO, "", False)}
+            parts.update({i: Part(i, "", False) for i in range(len(doc["outline"]["sections"]))})
+            faq = [{"question": question, "answer": ""} for question in doc["outline"].get("faq", [])]
+            head, links = None, []
+
+        if section_index not in parts:
+            raise ApiError(409, "SECTION_NOT_FOUND", "sectionId không khớp dàn ý đã lưu")
+        parts[section_index] = Part(section_index, output["text"], True)
+        content = assemble(doc, list(parts.values()), faq, head, links)
+        content["snapshot"] = snapshot
+        if mode == "mock":
+            content["generationMode"] = "mock"
+        return content
+
+    def read_attempt(self, job_id: str, attempt: int, lease_token: str) -> dict:
+        row = self.outputs.find_one({"job_id": job_id, "attempt": attempt})
+        if not row:
+            raise ApiError(404, "JOB_ATTEMPT_NOT_FOUND", "Không có output cho lượt này")
+        if not hmac.compare_digest(row["lease_token_hash"], _token_hash(lease_token)):
+            raise ApiError(409, "JOB_FENCE_REJECTED", "Lượt này không thuộc lease hiện tại")
+        if row.get("status") == "committed":
+            return row["result"]
+        if row.get("status") == "rejected":
+            return self._rejected_response(row)
+        if row.get("status") == "staged":
+            return self._stage_response(row)
+        raise self._usage_unknown()
+
+    def commit(self, job_id: str, body: dict, user: str) -> dict:
+        row = self.outputs.find_one({"job_id": job_id, "attempt": body["attempt"]})
+        if not row:
+            raise ApiError(404, "STAGED_OUTPUT_NOT_FOUND", "Không có output đã stage cho job này")
+        if row["_id"] != body["outputId"] or row["lease_token_hash"] != _token_hash(body["leaseToken"]):
+            raise ApiError(409, "JOB_FENCE_REJECTED", "Output không thuộc lease hiện tại")
+        if row.get("status") == "committed":
+            return row["result"]
+        if row.get("status") == "rejected":
+            raise ApiError(409, "JOB_OUTPUT_REJECTED", "Output bị từ chối; không thể commit")
+        if row.get("status") != "staged":
+            raise self._usage_unknown()
+
+        mode, raw_usage = row.get("mode", "mock"), row.get("usage")
+        if mode == "live" and not isinstance(raw_usage, dict):
+            raise self._usage_unknown()
+        usage = dict(raw_usage or MOCK_USAGE)
+
+        article = self.store.get_article(row["article_id"])
+        if article and body["outputId"] in article.get("p6_output_ids", []):
+            result = {
+                "status": "committed", "outputId": body["outputId"], "articleId": article["id"],
+                "versionId": article.get("draft_version_id"), "mode": mode, "usage": usage,
+            }
+            self.outputs.update_one(
+                {"_id": body["outputId"], "status": {"$ne": "committed"}},
+                {"$set": {"status": "committed", "result": result, "committed_at": now()}},
+            )
+            return result
+
+        article, _group, snapshot = self._article(
+            row["snapshot_id"], row["article_id"], row.get("expected_version_id"), live=mode == "live",
+        )
+        if body["outputId"] in article.get("p6_output_ids", []):
+            version_id = article.get("draft_version_id")
+        else:
+            content = self._draft_content(article, snapshot, row["section_index"], row["output"], mode)
+            completed = {
+                item["section_id"] for item in self.outputs.find(
+                    {"article_id": article["id"], "status": "committed"}, {"section_id": 1},
+                )
+            }
+            completed.add(row["section_id"])
+            required = {section["sectionId"] for section in snapshot.get("sections") or []}
+            if mode == "live":
+                required.add("intro")
+            ready = required.issubset(completed)
+            report = None
+            if ready and mode == "live":
+                from writer.draft_service import DraftService
+
+                doc = self._outline_doc(article, snapshot)
+                report = DraftService(self.store, self.be, self.llm,
+                                      knowledge_dir=self.settings.knowledge_dir).check(article, doc, content)
+                variant_status = "ready" if report.get("passed") else "needs_review"
+            else:
+                variant_status = ("mock" if mode == "mock" else "writing") if ready else "writing"
+            checkpoint = {
+                "mode": mode,
+                "completedSectionIds": sorted(required.intersection(completed)),
+                "totalSections": len(required),
+            }
+            version_id = self.groups.commit_variant_draft(
+                article["id"], row.get("expected_version_id"), content, report, user,
+                job_output_id=body["outputId"],
+                note=(f"Mock P6.3 · {row['section_id']} · không gọi model" if mode == "mock"
+                      else f"Live P6 · {row['section_id']}"),
+                variant_status=variant_status,
+                checkpoint=checkpoint,
+            )
+            if version_id is None:
+                raise ApiError(409, "STALE_VERSION", "Bản viết đã đổi sau khi output được stage")
+
+        result = {
+            "status": "committed", "outputId": body["outputId"], "articleId": article["id"],
+            "versionId": version_id, "mode": mode, "usage": usage,
+        }
+        self.outputs.update_one(
+            {"_id": body["outputId"], "status": {"$ne": "committed"}},
+            {"$set": {"status": "committed", "result": result, "committed_at": now()}},
+        )
+        return result

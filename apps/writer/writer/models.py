@@ -83,8 +83,19 @@ class RuleReport(Camel):
     judged: bool | None = None
 
 
+class TopicSnapshotTarget(Camel):
+    omit_when_none = ("summary", "purpose", "evidence_id")
+    target_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    kind: Literal["post", "page", "product", "external"]
+    summary: str | None = None
+    purpose: str | None = None
+    evidence_id: str | None = None
+
+
 class OutlineSection(Camel):
-    omit_when_none = ("covers", "differentiator", "format", "intent")
+    omit_when_none = ("covers", "differentiator", "format", "intent", "link_targets")
     drop_always = ("goal",)
     heading: str
     level: Literal[2, 3] = 2
@@ -106,6 +117,7 @@ class OutlineSection(Camel):
     # Legacy inputs of outlines saved before the angle; accepted, dropped on dump.
     goal: str | None = None
     source_ids: list[str] = Field(default_factory=list)
+    link_targets: list[TopicSnapshotTarget] | None = Field(default=None, max_length=2)
 
     @field_validator("source_ids", mode="before")
     @classmethod
@@ -198,17 +210,6 @@ class EvidenceRecord(Camel):
     source_version: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
-class TopicSnapshotTarget(Camel):
-    omit_when_none = ("summary", "purpose", "evidence_id")
-    target_id: str = Field(min_length=1)
-    title: str = Field(min_length=1)
-    url: str = Field(min_length=1)
-    kind: Literal["post", "page", "product"]
-    summary: str | None = None
-    purpose: str | None = None
-    evidence_id: str | None = None
-
-
 class TopicSnapshotSection(Camel):
     section_id: str = Field(min_length=1)
     heading: str = Field(min_length=1)
@@ -292,17 +293,34 @@ class FaqItem(Camel):
 class DraftLink(Camel):
     """A link picked for the article, kept beside the text: section_index -1 is the intro."""
 
+    omit_when_none = ("section_id", "target_id", "title", "quote", "start", "end", "version_id")
+
     section_index: int = Field(ge=-1)
     anchor: str = Field(min_length=1)
     url: str = Field(min_length=1)
     kind: Literal["internal", "external"]
+    section_id: str | None = Field(default=None, min_length=1)
+    target_id: str | None = Field(default=None, min_length=1)
+    title: str | None = None
+    quote: str | None = None
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, gt=0)
+    version_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _valid_range(self):
+        if (self.start is None) != (self.end is None) or (self.start is not None and self.end <= self.start):
+            raise ValueError("Vị trí anchor không hợp lệ")
+        return self
 
 
 class DraftDoc(Camel):
+    omit_when_none = ("generation_mode",)
     draft: ArticleDraft
     faq: list[FaqItem]
     incomplete: list[int]
     links: list[DraftLink] = Field(default_factory=list)
+    generation_mode: Literal["mock"] | None = None
 
 
 class Skip(Camel):
@@ -330,6 +348,8 @@ class WritingStyle(Camel):
     h2_count: int | None = Field(default=None, ge=1, le=8)
     allow_h3: bool = True
     target_words: int = Field(default=1200, ge=500, le=3000)
+    # Off: the outline plans no links.
+    add_links: bool = True
 
 
 class ArticleCreate(Camel):

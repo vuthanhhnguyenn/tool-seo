@@ -4,13 +4,25 @@ from writer.draft_service import DraftService, section_packet
 
 from writer.links import LinkPicks
 from writer.models import WritingStyle
-from writer.prompts import load_prompt, prompt_version
+from writer.prompts import load_prompt, prompt_version, writing_rule_packet
 from writer.style import tones
 
 
 def _rendered(name, task=None):
     prompt = load_prompt(name, task=task)
     return "\n".join(part for part in (prompt.text, prompt.task) if part)
+
+
+def test_writer_reads_current_levels_and_disabled_rules():
+    from types import SimpleNamespace
+
+    config = {"ruleSetVersion": "ab12" * 3, "rules": [
+        {"id": "WR-23", "level": "W", "enabled": True},
+        {"id": "WR-68", "level": "H", "enabled": False},
+    ]}
+    packet = writing_rule_packet(SimpleNamespace(writing_config=lambda phase: config), "article")
+    assert len(packet) == 1
+    assert "WR-23: W" in packet[0] and "WR-68: đã tắt" in packet[0]
 
 
 def test_prompt_version_is_the_full_sha256_of_rendered_instructions():
@@ -31,14 +43,14 @@ def test_section_packet_uses_only_frozen_evidence_and_destinations_for_its_secti
         "evidence": [{"id": "live", "excerpt": "Nội dung hiện tại"}],
         "snapshot": {
             "sections": [
-                {"evidenceIds": ["frozen"], "targets": [{"title": "Đo thùng", "url": "https://hupuna.com/do-thung"}]},
-                {"evidenceIds": [], "targets": [{"title": "Bàn giao"}]},
+                {"evidenceIds": ["frozen"], "targets": [{"title": "Đo thùng", "url": "https://hupuna.com/do-thung", "kind": "post"}]},
+                {"evidenceIds": [], "targets": [{"title": "Bàn giao", "kind": "post"}]},
             ],
             "evidence": [{"id": "frozen", "excerpt": "Nội dung đã chụp"}],
         },
     }
     packet = section_packet(doc, 0)
-    assert "Nội dung đã chụp" in packet and "Trang đích gợi ý cho mục này: Đo thùng" in packet
+    assert "Nội dung đã chụp" in packet and "Trang đích đã chọn cho mục này: Liên kết nội bộ — Đo thùng" in packet
     for unrelated in ("Nội dung hiện tại", "Bàn giao", "https://hupuna.com/do-thung"):
         assert unrelated not in packet
 

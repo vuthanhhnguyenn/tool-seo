@@ -86,7 +86,8 @@ class DraftLinksBody(Camel):
 
 @router.put("/draft/links")
 def save_links(request: Request, article_id: int, body: DraftLinksBody, user: str = User) -> dict:
-    return _held(request, article_id, lambda: _edits(request).set_links(article_id, body.links, user))
+    external_links = request.app.state.settings.external_links
+    return _held(request, article_id, lambda: _edits(request).set_links(article_id, body.links, user, external_links))
 
 
 @router.post("/draft/links/suggest")
@@ -187,22 +188,25 @@ def restore_version(request: Request, article_id: int, version_id: int, user: st
 
 class Approval(BaseModel):
     draftVersionId: int
+    expectedRevision: int | None = Field(default=None, ge=0)
 
 
 def _exports(request: Request) -> ExportService:
     s = request.app.state
-    return ExportService(s.store, s.be, s.llm, s.settings.writer_concurrency)
+    return ExportService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.group_repository)
 
 
 @router.post("/approve")
 def approve(request: Request, article_id: int, body: Approval, user: str = User) -> ArticleDetail:
-    _held(request, article_id, lambda: _exports(request).approve(article_id, body.draftVersionId))
+    _held(request, article_id, lambda: _exports(request).approve(
+        article_id, body.draftVersionId, body.expectedRevision, user,
+    ))
     return views.detail(request.app.state.store, article_id)
 
 
 @router.get("/export")
 def export(request: Request, article_id: int, user: str = User) -> ExportPackage:
-    return _exports(request).export(article_id)
+    return _exports(request).export(article_id, request.app.state.settings.external_links)
 
 
 @router.post("/images")

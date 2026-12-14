@@ -10,6 +10,7 @@ ARTICLE_DEFAULTS = {
     "intents": [], "intent_layout": "blocks", "page_type": "blog", "source_url": None, "source_json": None,
     "research_mode": False, "notes": "", "facts": "", "research": None, "competitor_run_id": None,
     "status": "new", "outline_version_id": None, "draft_version_id": None, "approved_version_id": None,
+    "outline_approval_version_id": None,
     "skips": [], "images": [], "style": {},
 }
 
@@ -55,6 +56,7 @@ class Store:
         self._busy: set[int] = set()
         self._guard = threading.Lock()
         self.versions.create_index("article_id")
+        self.versions.create_index("job_output_id", unique=True, sparse=True)
         self.articles.create_index([("updated_at", DESCENDING)])
 
     @classmethod
@@ -92,7 +94,8 @@ class Store:
         self.articles.delete_one({"_id": article_id})
         self.versions.delete_many({"article_id": article_id})
 
-    def add_version(self, article_id: int, kind: str, content: dict, report: dict | None, author: str, note: str, user: str) -> int:
+    def add_version(self, article_id: int, kind: str, content: dict, report: dict | None, author: str, note: str,
+                    user: str, job_output_id: str | None = None) -> int:
         if not self.articles.find_one({"_id": article_id}, {"_id": 1}):
             raise ValueError(f"Bài {article_id} không tồn tại")
         frozen_content = _plain(content)
@@ -100,10 +103,13 @@ class Store:
         snapshot = frozen_content.get("snapshot")
         if kind == "outline" and isinstance(snapshot, dict) and snapshot.get("outlineVersionId") is None:
             snapshot["outlineVersionId"] = version_id
-        self.versions.insert_one({
+        version = {
             "_id": version_id, "article_id": article_id, "kind": kind, "content": frozen_content,
             "report": _plain(report), "author": author, "note": note, "created_by": user, "created_at": now(),
-        })
+        }
+        if job_output_id:
+            version["job_output_id"] = job_output_id
+        self.versions.insert_one(version)
         return version_id
 
     def get_version(self, version_id: int) -> dict | None:
@@ -124,6 +130,15 @@ class Store:
 
     def get_topic_snapshot(self, snapshot_id: str) -> dict | None:
         doc = self.snapshots.find_one({"_id": snapshot_id})
+        return doc["content"] if doc else None
+
+    def enable_live_topic_snapshot(self, snapshot_id: str) -> None:
+        result = self.snapshots.update_one({"_id": snapshot_id}, {"$set": {"live_ready": True}})
+        if result.matched_count != 1:
+            raise ValueError("Snapshot chưa được lưu")
+
+    def get_live_topic_snapshot(self, snapshot_id: str) -> dict | None:
+        doc = self.snapshots.find_one({"_id": snapshot_id, "live_ready": True})
         return doc["content"] if doc else None
 
     def set_report(self, version_id: int, report: dict) -> None:

@@ -1,8 +1,38 @@
 import hashlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from writer.be_client import BeError
+
 PROMPT_DIR = Path(__file__).resolve().parents[1] / "prompts"
+RULE_VERSION_PREFIX = "Cấu hình rule hiện hành "
+
+
+def writing_rule_packet(be, phase: str) -> list[str]:
+    """Read one version of the rule levels for the whole writing request."""
+    try:
+        config = be.writing_config(phase)
+    except BeError:
+        return []
+    version = config.get("ruleSetVersion") if isinstance(config, dict) else None
+    if not isinstance(version, str) or not re.fullmatch(r"[a-f0-9]{12}", version):
+        return []
+    rules = config.get("rules")
+    if not isinstance(rules, list):
+        return []
+    statuses = []
+    for rule in rules:
+        if not isinstance(rule, dict) or not re.fullmatch(r"[A-Z0-9-]+", str(rule.get("id", ""))):
+            continue
+        level = rule.get("level")
+        if level in ("H", "B", "W") and isinstance(rule.get("enabled"), bool):
+            statuses.append(f"{rule['id']}: {level if rule['enabled'] else 'đã tắt'}")
+    return [
+        f"{RULE_VERSION_PREFIX}{version}\n"
+        "Dùng mức hiện hành cho các quy tắc được nêu trong chỉ dẫn. "
+        "Mức W chỉ là gợi ý. Không áp dụng các mã đã tắt.\n" + ", ".join(statuses)
+    ]
 
 
 @dataclass(frozen=True)

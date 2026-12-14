@@ -16,7 +16,7 @@ def reader(monkeypatch, handler, hosts=""):
     transport = httpx.MockTransport(handler)
     real = httpx.Client
     monkeypatch.setattr(source_reader.httpx, "Client", lambda **kw: real(transport=transport, **kw))
-    return SourceReader(Settings(rewrite_allowed_hosts=hosts))
+    return SourceReader(Settings(_env_file=None, api_key="k" * 32, rewrite_allowed_hosts=hosts))
 
 
 def html(body=PAGE, status=200, ctype="text/html; charset=utf-8", headers=None):

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from writer import views
 from writer.be_client import BeClient, BeError
+from writer.evaluation import assess
 from writer.brief import reference
 from writer.context import intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
@@ -20,7 +21,7 @@ from writer.models import ReviewEdit, ReviewEdits
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
-from writer.prompts import load_prompt
+from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
 
@@ -152,9 +153,13 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
     frozen = frozen_sections[index] if index < len(frozen_sections) else None
     sources = set((frozen or {}).get("evidenceIds") or []) if frozen is not None else set(s.get("sourceIds") or [])
     evidence = snapshot.get("evidence", []) if frozen is not None else doc.get("evidence", [])
+    planned = frozen.get("targets", []) if frozen is not None else s.get("linkTargets") or []
     destinations = [
-        " — ".join(value for value in (target.get("title"), target.get("summary"), target.get("purpose")) if value)
-        for target in (frozen or {}).get("targets", [])
+        " — ".join(value for value in (
+            "Liên kết ngoài" if target["kind"] == "external" else "Liên kết nội bộ",
+            target.get("title"), target.get("summary"), target.get("purpose"),
+        ) if value)
+        for target in planned if target.get("title")
     ]
     position = "đầu" if index == 0 else "cuối" if index == len(sections) - 1 else "giữa"
     lines = [
@@ -169,7 +174,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
         *[f"Chứng cứ cho mục [{e['id']}]: {e['excerpt']}" for e in evidence if e["id"] in sources],
-        *[f"Trang đích gợi ý cho mục này: {destination}" for destination in destinations if destination],
+        *[f"Trang đích đã chọn cho mục này: {destination}" for destination in destinations],
         f"Độ dài: khoảng {s['targetWords']} từ",
         f"Thông tin còn thiếu (chỉ ghi [CẦN BỔ SUNG: <gì>] nếu buộc phải nhắc): {'; '.join(s.get('needsData') or []) or '(không có)'}",
         *seen,
@@ -198,7 +203,9 @@ class DraftService:
             for f in findings
         ):
             raise ApiError(409, "OUTLINE_BLOCKED", "Dàn ý còn lỗi mức H, hãy sửa hoặc cho qua trước")
-        self.store.update_article(article_id, status="writing", approved_version_id=None)
+        self.store.update_article(
+            article_id, status="writing", approved_version_id=None, outline_approval_version_id=version["id"],
+        )
 
     def _references(self, article: dict, doc: dict) -> tuple[list[dict], str, str]:
         """Tài liệu sản phẩm tham khảo, văn bản của chúng cho bộ rule, và dữ kiện mức 3."""
@@ -223,6 +230,7 @@ class DraftService:
             f"<thong_tin_hupuna>\n{safe(facts)}\n</thong_tin_hupuna>",
             tagged("dan_y", "\n".join(plan)),
             request_data(article, doc["brief"]),
+            *writing_rule_packet(self.be, "article"),
         ]
 
     def _context(self, article_id: int):
@@ -242,6 +250,11 @@ class DraftService:
             "terms": [s.get("terms") or [] for s in doc["outline"]["sections"]],
             "longTail": [k["keyword"] for k in keywords.get("longTail", [])],
             "links": draft_doc.get("links", []),
+            "competitorTexts": [
+                item if isinstance(item, str) else item.get("text", "")
+                for item in (doc.get("snapshot") or {}).get("competitorTexts", [])
+                if isinstance(item, (str, dict))
+            ],
             "useJudge": judge, "forceJudge": judge,
             "pageType": article.get("page_type"),
         })
@@ -303,7 +316,15 @@ class DraftService:
             for i, q in enumerate(questions)
         ]
 
-    def _save(self, article_id: int, draft_doc: dict, report: dict | None, author: str, note: str, user: str) -> int:
+    def _save(self, article_id: int, draft_doc: dict, report: dict | None, author: str, note: str, user: str,
+              *, preserve_generation_mode: bool = True) -> int:
+        article = self.store.get_article(article_id)
+        current = self.store.get_version(article["draft_version_id"]) if article and article["draft_version_id"] else None
+        old_mode = (current or {}).get("content", {}).get("generationMode")
+        if preserve_generation_mode and old_mode == "mock":
+            draft_doc["generationMode"] = "mock"
+        else:
+            draft_doc.pop("generationMode", None)
         version = self.store.add_version(article_id, "draft", draft_doc, report, author, note, user)
         self.store.update_article(article_id, draft_version_id=version, status="draft", approved_version_id=None)
         return version
@@ -343,7 +364,8 @@ class DraftService:
             nonlocal saved
             if not saved and any(p.text for p in parts.values()):
                 saved = True
-                self._save(article_id, assemble(doc, list(parts.values()), faq), None, "ai", "Viết dở (ngắt giữa chừng)", user)
+                self._save(article_id, assemble(doc, list(parts.values()), faq), None, "ai", "Viết dở (ngắt giữa chừng)", user,
+                           preserve_generation_mode=False)
 
         try:
             article, doc, cached = self._context(article_id)
@@ -396,15 +418,28 @@ class DraftService:
             # Code rules only: the judge runs on "Chấm kỹ (AI)" and rewriting is not done here.
             report = self.check(article, doc, assemble(doc, ordered, faq))
             saved = True
-            self._save(article_id, assemble(doc, ordered, faq), report, "ai", "AI viết bài", user)
-            if self.refine:
+            self._save(article_id, assemble(doc, ordered, faq), report, "ai", "AI viết bài", user,
+                       preserve_generation_mode=False)
+            snapshot = doc.get("snapshot")
+            check_failed = any(str(f.get("message", "")).startswith("CHECK_ERROR") for f in report["findings"])
+            if self.refine and not check_failed and all(part.complete for part in ordered):
                 yield event("status", {"message": "AI đang biên tập cả bài"})
                 try:
                     candidate, applied = self._refine(article, doc, ordered, cached)
                     if applied:
                         revised = assemble(doc, candidate, faq)
                         checked = self.check(article, doc, revised)
-                        if _new_blockers(report, checked):
+                        new_fact_blockers = False
+                        if snapshot:
+                            def blockers(candidate_doc, candidate_report):
+                                return {
+                                    (reason["code"], reason.get("sectionId"), reason.get("quote"))
+                                    for reason in assess(candidate_doc, snapshot, candidate_report)["reasons"]
+                                    if reason["blocking"] and reason["code"] != "rule_blocking"
+                                }
+                            before = assemble(doc, ordered, faq)
+                            new_fact_blockers = bool(blockers(revised, checked) - blockers(before, report))
+                        if _new_blockers(report, checked) or new_fact_blockers:
                             applied = []
                             yield event("status", {"message": "Bản biên tập có lỗi mới, đã giữ bản trước."})
                 except (LlmError, BeError) as error:

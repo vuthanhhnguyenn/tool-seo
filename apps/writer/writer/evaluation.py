@@ -224,7 +224,7 @@ def assess(doc: dict, snapshot: dict, report: dict) -> dict:
         if key in seen_reasons:
             return
         seen_reasons.add(key)
-        reason = {"code": code, "message": message, **extra}
+        reason = {"code": code, "message": message, "blocking": blocking, **extra}
         if section_id is not None:
             reason["sectionId"] = section_id
         if quote:

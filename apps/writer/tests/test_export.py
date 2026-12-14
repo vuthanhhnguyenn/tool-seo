@@ -60,6 +60,22 @@ def test_removing_a_skip_withdraws_the_approval(client, llm, store, be):
     assert read(client, article)["status"] == "draft"
 
 
+def test_export_rechecks_allowed_external_destinations(client, llm, store, be, settings):
+    article = written(client, llm, store, be, final=report())
+    detail = read(client, article)
+    draft = detail["draft"]
+    url = "https://example.org/reference"
+    draft["links"] = [{"sectionIndex": 0, "anchor": "Hộp dày 3 lớp", "url": url, "kind": "external"}]
+    version = store.add_version(article, "draft", draft, report(), "user", "Link đã chọn", "u@x")
+    store.update_article(article, draft_version_id=version, approved_version_id=version, status="approved")
+    settings.external_links = json.dumps([{"title": "Nguồn tham khảo", "url": url}])
+    first = client.get(f"/writing/articles/{article}/export", headers=HEADERS)
+    assert first.status_code == 200 and url in first.json()["html"]
+    settings.external_links = "[]"
+    stale = client.get(f"/writing/articles/{article}/export", headers=HEADERS)
+    assert (stale.status_code, stale.json()["code"]) == (409, "LINK_TARGET_STALE")
+
+
 def test_export_has_faq_schema():
     from writer.export_service import faq_schema
 
