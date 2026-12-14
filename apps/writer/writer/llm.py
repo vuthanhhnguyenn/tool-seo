@@ -9,12 +9,13 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 
 import anthropic
 from pydantic import BaseModel, ValidationError
 
 from writer.config import Settings
-from writer.prompts import Prompt, load_prompt
+from writer.prompts import RULE_VERSION_PREFIX, Prompt, load_prompt, prompt_version
 from writer.store import Store
 
 TOOL = "tra_ket_qua"
@@ -85,6 +86,43 @@ class Llm:
     def model_for(self, task: str) -> str:
         return self.models.get(TASK_KIND.get(task, "planning")) or self.models["polish"]
 
+    def live_request(self, task: str, prompt: Prompt, cached: list[str], user: str,
+                     output_token_limit: int) -> tuple[dict, str]:
+        """Build the exact single-call request used by a budgeted batch section."""
+        rule_blocks = [block for block in cached if block.startswith(RULE_VERSION_PREFIX)]
+        if rule_blocks:
+            prompt = replace(prompt, version=prompt_version("\0".join((prompt.text, *rule_blocks, prompt.task))))
+        request = self._request(task, prompt, cached, user, output_token_limit)
+        request["max_tokens"] = output_token_limit
+        return request, prompt.version
+
+    def live_call(self, request: dict) -> dict:
+        """Make exactly one provider request. Callers must reserve before entering this method."""
+        started = time.monotonic()
+        if self.stream_calls:
+            with self.client.messages.stream(**request) as stream:
+                answer = stream.get_final_message()
+        else:
+            answer = self.client.messages.create(**request)
+        text = "".join(
+            block.text for block in (getattr(answer, "content", None) or [])
+            if getattr(block, "type", None) == "text" and isinstance(getattr(block, "text", None), str)
+        )
+        raw_usage = getattr(answer, "usage", None)
+        usage = {
+            "inputTokens": getattr(raw_usage, "input_tokens", None),
+            "outputTokens": getattr(raw_usage, "output_tokens", None),
+            "cacheReadTokens": getattr(raw_usage, "cache_read_input_tokens", 0) or 0,
+            "cacheWriteTokens": getattr(raw_usage, "cache_creation_input_tokens", 0) or 0,
+        }
+        return {
+            "text": text,
+            "model": getattr(answer, "model", None),
+            "stopReason": getattr(answer, "stop_reason", None),
+            "usage": usage,
+            "durationMs": round((time.monotonic() - started) * 1000),
+        }
+
     def _request(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
         system = [{"type": "text", "text": t} for t in [prompt.text, *cached]]
         if prompt.task:
@@ -92,13 +130,15 @@ class Llm:
         # Everything up to here is the same from call to call, so it is cached.
         system[-1]["cache_control"] = {"type": "ephemeral"}
         model = self.model_for(task)
+        # 9Router exposes provider-prefixed IDs and named GPT combos.
+        is_gpt = model.rsplit("/", 1)[-1].startswith("gpt") or model.endswith("-gpt")
         request = {
             "model": model,
-            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_GPT if model.startswith("gpt") else HEADROOM_OTHER),
+            "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_GPT if is_gpt else HEADROOM_OTHER),
             "system": system,
             "messages": [{"role": "user", "content": user}],
         }
-        if model.startswith("gpt"):
+        if is_gpt:
             request["output_config"] = {"effort": self.gpt_effort}
         elif not model.startswith("claude"):
             # Left on, these models spend the whole output limit thinking and answer nothing.
@@ -141,15 +181,21 @@ class Llm:
     def json_call(self, task: str, prompt: Prompt, cached: list[str], user: str,
                   schema: type[BaseModel], max_tokens: int) -> BaseModel:
         tool = {"name": TOOL, "description": "Gửi kết quả", "input_schema": schema.model_json_schema(by_alias=True)}
-        question = f"{user}\n\n{load_prompt('tool-call').text}"
+        tool_instruction = load_prompt("tool-call").text
+        question = f"{user}\n\n{tool_instruction}"
+        retry_instruction = ""
         content, problem = question, ""
         for _ in range(2):
+            rule_blocks = (block for block in cached if block.startswith(RULE_VERSION_PREFIX))
+            instructions = "\0".join((prompt.text, *rule_blocks, tool_instruction, retry_instruction, prompt.task))
+            prompt = replace(prompt, version=prompt_version(instructions))
             request = self._request(task, prompt, cached, content, max_tokens)
             # "any" stops Haiku on hhtech from writing thousands of tokens around the tool call (4x slower).
             request |= {"tools": [tool], "tool_choice": {"type": "any" if self.force_tool else "auto"}}
             # With a large brief Haiku thought until the limit and never sent the result.
-            request.pop("output_config", None)
-            request["thinking"] = {"type": "disabled"}
+            if request["model"].startswith("claude"):
+                request.pop("output_config", None)
+                request["thinking"] = {"type": "disabled"}
             answer, duration = self._create(task, prompt, request)
             try:
                 if answer.stop_reason == "max_tokens":
@@ -158,7 +204,8 @@ class Llm:
             except (ValidationError, ValueError) as error:
                 problem = str(error)[:600]
                 self._log(task, request["model"], prompt, answer.usage, False, problem, duration)
-                content = f"{question}\n\n{load_prompt('retry').text}\n<loi>{problem}</loi>"
+                retry_instruction = load_prompt("retry").text
+                content = f"{question}\n\n{retry_instruction}\n<loi>{problem}</loi>"
                 continue
             self._log(task, request["model"], prompt, answer.usage, True, None, duration)
             return result
@@ -166,6 +213,9 @@ class Llm:
 
     def stream_text(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> Iterator[str]:
         """Yields text as it arrives. Closing the generator closes the call to Claude."""
+        rule_blocks = [block for block in cached if block.startswith(RULE_VERSION_PREFIX)]
+        if rule_blocks:
+            prompt = replace(prompt, version=prompt_version("\0".join((prompt.text, *rule_blocks, prompt.task))))
         request = self._request(task, prompt, cached, user, max_tokens)
         for attempt in range(ATTEMPTS):
             started = False

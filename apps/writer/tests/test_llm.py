@@ -7,7 +7,7 @@ import time
 from pydantic import BaseModel
 
 from writer.llm import Llm, LlmError, LlmIncomplete
-from writer.prompts import Prompt, load_prompt
+from writer.prompts import Prompt, load_prompt, prompt_version
 
 
 class Answer(BaseModel):
@@ -84,7 +84,10 @@ def test_json_call_caches_the_fixed_part_and_logs_usage(store):
     # Left to think, Haiku spent the whole limit on a large outline and never answered.
     assert sent["thinking"] == {"type": "disabled"} and "output_config" not in sent
     row = store.calls()[0]
-    assert (row["task"], row["cache_read_tokens"], row["prompt_version"], row["ok"]) == ("outline", 900, "abc12345", 1)
+    instructions = "\0".join((PROMPT.text, load_prompt("tool-call").text, "", PROMPT.task))
+    assert (row["task"], row["cache_read_tokens"], row["prompt_version"], row["ok"]) == (
+        "outline", 900, prompt_version(instructions), 1,
+    )
 
 
 def test_json_call_retries_once_on_a_bad_answer_then_fails(store):
@@ -151,7 +154,7 @@ def test_stream_closes_the_call_when_the_reader_leaves(store):
 def test_prompt_version_comes_from_the_file(tmp_path):
     (tmp_path / "x.md").write_text("nội dung", encoding="utf-8")
     p = load_prompt("x", tmp_path)
-    assert (p.text, len(p.version)) == ("nội dung", 8)
+    assert (p.text, len(p.version)) == ("nội dung", 64)
 
 
 def test_the_task_instruction_follows_the_data_and_changes_the_version(store):
@@ -234,6 +237,18 @@ def test_gpt_models_get_an_effort_and_more_room_instead_of_thinking_off():
     assert request["max_tokens"] == 100 + 8000
     high = Llm(None, None, {"planning": "claude-m", "writing": "gpt-6-luna", "polish": "p", "light": "l"}, gpt_effort="high")
     assert high._request("section", prompt, [], "u", 100)["output_config"] == {"effort": "high"}
+
+
+@pytest.mark.parametrize("model", ["cx/gpt-6.2-sol", "cx/gpt-6.2-sol[1m]", "tool-seo-gpt"])
+def test_router_gpt_keeps_effort_for_json_and_text(model):
+    client = FakeClient(created=[tool({"ok": True})])
+    gpt = Llm(NS(log_call=lambda *args: None), client, {"planning": model}, gpt_effort="low")
+    gpt.json_call("outline", PROMPT, [], "u", Answer, 500)
+    for request in [client.sent[0], gpt._request("outline", PROMPT, [], "u", 500)]:
+        assert request["model"] == model
+        assert request["max_tokens"] == 8500
+        assert request["output_config"] == {"effort": "low"}
+        assert "thinking" not in request
 
 
 def test_force_tool_sends_tool_choice_any(store):

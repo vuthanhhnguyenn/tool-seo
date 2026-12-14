@@ -12,6 +12,7 @@ import { CompetitorResearchModule } from './modules/competitor-research/competit
 import { ResearchModule } from './modules/keyword-research/research.module';
 import { RulesModule } from './core/rules/rules.module';
 import { WriterModule } from './core/writer/writer.module';
+import { BatchesModule } from './modules/writing-batches/batches.module';
 
 @Global()
 @Module({
@@ -33,6 +34,7 @@ class EnvModule {}
     WriterModule,
     ResearchModule,
     CompetitorResearchModule,
+    BatchesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }],
 })

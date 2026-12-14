@@ -1,5 +1,6 @@
 import type { KeywordSource } from '@seo/shared';
 import { deaccent } from '../../core/rules/text/deaccent';
+import { normalizeNumbers } from '../../core/rules/text/normalize';
 
 /** Two spellings with the same key are one keyword. */
 export const normKey = (s: string): string =>
@@ -39,6 +40,81 @@ export function dedupe<T extends { text: string; source: KeywordSource }>(
 const spelt = (s: string) =>
   s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 
+const MATERIALS = new Set([
+  'alu',
+  'bopp',
+  'cpp',
+  'eva',
+  'hdpe',
+  'kraft',
+  'ldpe',
+  'lldpe',
+  'nylon',
+  'opp',
+  'pa',
+  'pe',
+  'pet',
+  'pp',
+  'ps',
+  'pvc',
+]);
+const MEASUREMENT_WORDS = new Set([
+  'bo',
+  'chai',
+  'cai',
+  'cm',
+  'cuon',
+  'dm',
+  'g',
+  'goi',
+  'gr',
+  'kg',
+  'km',
+  'l',
+  'layer',
+  'lo',
+  'lop',
+  'ly',
+  'm',
+  'm2',
+  'mg',
+  'mic',
+  'micron',
+  'ml',
+  'mm',
+  'pa',
+  'phien',
+  'roll',
+  'set',
+  'tam',
+  'thung',
+  'um',
+  'v',
+  'w',
+  'x',
+  '%',
+]);
+
+function protectedMaterials(s: string): string[] {
+  return normKey(s)
+    .split(/\s+/)
+    .map((word) => word.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''))
+    .filter((word) => MATERIALS.has(word))
+    .sort();
+}
+
+function protectedMeasurements(s: string): string[] {
+  const text = normKey(s);
+  const labeled = [
+    ...text.matchAll(/(\d+(?:[.,]\d+)*)(?:\s*([a-z0-9%]+))?/gu),
+  ]
+    .filter((match) => MEASUREMENT_WORDS.has(match[2] ?? ''))
+    .map(
+      (match) => `${normalizeNumbers(match[1])[0] ?? match[1]}:${match[2]}`,
+    );
+  return [...new Set([...normalizeNumbers(text), ...labeled])].sort();
+}
+
 /** `better` is `worse` with marks the latter leaves out ("đà nẵng" over "da nang"). */
 export function addsMarks(better: string, worse: string): boolean {
   const a = [...spelt(better)];
@@ -75,7 +151,12 @@ export function spellingFix(text: string, suggested: string): string | null {
   const a = normKey(text);
   const b = normKey(to);
   const digits = (s: string) => s.replace(/\D/g, '');
-  if (digits(a) !== digits(b)) return null;
+  if (
+    digits(a) !== digits(b) ||
+    protectedMeasurements(a).join('|') !== protectedMeasurements(b).join('|') ||
+    protectedMaterials(a).join('|') !== protectedMaterials(b).join('|')
+  )
+    return null;
   const sameLetters = a.replace(/ /g, '') === b.replace(/ /g, '');
   const sameShape = a.split(' ').length === b.split(' ').length;
   return sameLetters || (sameShape && distance(a, b) <= 2) ? to : null;

@@ -1,5 +1,8 @@
 import threading
 import time
+from hashlib import sha256
+
+import pytest
 
 from fastapi import Request
 from fakes import HEADERS, events, outline, report
@@ -8,6 +11,7 @@ from test_draft import generate, ready
 from writer.edit_service import EditService
 from writer.llm import LlmIncomplete
 from writer.routes_draft import FindingRef, fix_draft
+from writer.targeting import find_target_candidates
 
 
 def written(client, llm, store, be, parts=None, final=None):
@@ -18,6 +22,18 @@ def written(client, llm, store, be, parts=None, final=None):
         store.set_report(store.get_article(article)["draft_version_id"], final)
     llm.asked.clear()
     return article
+
+
+def legacy_link_outline(store, article):
+    current = store.get_article(article)
+    version = store.get_version(current["outline_version_id"])
+    content = version["content"]
+    for section in content["outline"]["sections"]:
+        section.pop("linkTargets", None)
+    outline_version = store.add_version(
+        article, "outline", content, version["report"], "user", "Legacy outline fixture", "test",
+    )
+    store.update_article(article, outline_version_id=outline_version)
 
 
 def read(client, article):
@@ -67,9 +83,92 @@ def test_ai_edit_replaces_only_the_selection_and_saves_nothing(client, llm, stor
 def test_ai_edit_refuses_a_selection_that_is_not_in_the_part(client, llm, store, be):
     article = written(client, llm, store, be)
     body = {"sectionIndex": 1, "selection": "không có", "action": "shorter", "instruction": None}
-    assert post(client, article, "draft/ai-edit", body).json()["code"] == "SELECTION_NOT_FOUND"
+    response = post(client, article, "draft/ai-edit", body)
+    assert response.status_code == 409 and response.json()["code"] == "SELECTION_NOT_FOUND"
     body = {"sectionIndex": 0, "selection": None, "action": "custom", "instruction": None}
     assert post(client, article, "draft/ai-edit", body).status_code == 422
+
+
+def ranged_edit(client, llm, store, be):
+    article = written(client, llm, store, be)
+    doc = read(client, article)["draft"]
+    doc["draft"]["intro"] = "😀 áo áo !\r\n  "
+    version = client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS).json()["versionId"]
+    body = {
+        "sectionIndex": -1, "selection": " áo ", "action": "natural", "instruction": None,
+        "range": {"versionId": version, "start": 5, "end": 9,
+                  "textHash": sha256("😀 áo áo !\n  ".encode()).hexdigest()},
+    }
+    return article, doc, body
+
+
+def test_precise_edit_preserves_neighbors_of_second_match(client, llm, store, be):
+    from writer.targeting import resolve_range
+
+    assert resolve_range("😀 áo áo", 6, 8, "áo") == (5, 7)
+    article, _, body = ranged_edit(client, llm, store, be)
+    llm.streams = [[" mới", " "]]
+    got = events(post(client, article, "draft/ai-edit", body))
+    assert "".join(data["text"] for name, data in got if name == "delta") == " mới "
+    assert got[-1] == ("proposal", {"sectionIndex": -1, "text": "😀 áo mới !\r\n  ", "claims": []})
+    assert read(client, article)["draftVersionId"] == body["range"]["versionId"]
+
+
+@pytest.mark.parametrize(("range_updates", "selection", "status"), [
+    ({"textHash": "0" * 64}, " áo ", 409),
+    ({"versionId": 999}, " áo ", 409),
+    ({"start": 1}, " áo ", 409),
+    ({"end": 99}, " áo ", 409),
+    ({}, "áo", 409),
+    ({"end": 5}, " áo ", 422),
+    ({}, "", 422),
+])
+def test_invalid_range_stops_before_stream(client, llm, store, be, range_updates, selection, status):
+    article, _, body = ranged_edit(client, llm, store, be)
+    body["range"].update(range_updates)
+    body["selection"] = selection
+    assert post(client, article, "draft/ai-edit", body).status_code == status
+    assert not llm.asked
+
+
+def test_ai_edit_spans_normalized_line_break(client, llm, store, be):
+    article, _, body = ranged_edit(client, llm, store, be)
+    body["selection"] = "!\n "
+    body["range"].update(start=9, end=12)
+    llm.streams = [["?\n"]]
+    got = events(post(client, article, "draft/ai-edit", body))
+    assert got[-1][1]["text"] == "😀 áo áo ?\n "
+
+
+def test_ai_edit_accepts_explicit_whole_section(client, llm, store, be):
+    article, _, body = ranged_edit(client, llm, store, be)
+    del body["range"]
+    body["selection"] = None
+    llm.streams = [["Mở bài mới."]]
+    got = events(post(client, article, "draft/ai-edit", body))
+    assert got[-1] == ("proposal", {"sectionIndex": -1, "text": "Mở bài mới.", "claims": []})
+
+
+def test_legacy_edit_rejects_ambiguous_selection(client, llm, store, be):
+    article, _, body = ranged_edit(client, llm, store, be)
+    del body["range"]
+    body["selection"] = "áo"
+    assert post(client, article, "draft/ai-edit", body).status_code == 409
+    assert not llm.asked
+
+
+def test_ai_edit_drops_proposal_when_autosave_changes_version(client, llm, store, be, monkeypatch):
+    article, doc, body = ranged_edit(client, llm, store, be)
+
+    def stream(*args):
+        yield " mới "
+        doc["draft"]["intro"] += "Sửa tay"
+        assert client.put(f"/writing/articles/{article}/draft", json=doc, headers=HEADERS).status_code == 200
+
+    monkeypatch.setattr(llm, "stream_text", stream)
+    got = events(post(client, article, "draft/ai-edit", body))
+    assert [name for name, _ in got] == ["delta", "error"]
+    assert got[-1][1]["code"] == "STALE_SELECTION"
 
 
 def test_fix_proposes_per_section_and_saves_nothing(client, llm, store, be):
@@ -135,7 +234,7 @@ def test_saving_works_while_proposals_stream(client, llm, store, be):
 def test_hard_findings_can_be_passed_with_a_reason(client, llm, store, be):
     article = written(client, llm, store, be, final=report("H", quote="Mục hai"))
     unknown = post(client, article, "skips", {"ruleId": "R-9", "quote": None, "reason": "đã kiểm"})
-    assert (unknown.status_code, unknown.json()["code"]) == (400, "CANNOT_SKIP")
+    assert (unknown.status_code, unknown.json()["code"]) == (409, "CANNOT_SKIP")
     short = post(client, article, "skips", {"ruleId": "R-0", "quote": "Mục hai", "reason": "ok"})
     assert short.status_code == 422
     ok = post(client, article, "skips", {"ruleId": "R-0", "quote": "Mục hai", "reason": "đã kiểm"}).json()
@@ -279,11 +378,34 @@ def test_rewriting_a_section_keeps_the_title_and_meta_the_user_set(client, llm, 
     assert head(client, article) == ("Tiêu đề tôi đặt", "Meta tôi đặt", "cua-toi")
 
 
-def test_fixing_a_named_finding_uses_the_stored_report(client, llm, store, be):
+def test_paragraph_fixes_replace_the_whole_paragraph_but_preserve_its_neighbors(client, llm, store, be):
+    text = "Đoạn một 😀.\n\nCâu đầu. Câu dài còn tiếp. Câu cuối.\n\nĐoạn ba."
+    article = written(client, llm, store, be, parts=[[text], ["Mục hai."], ["Mở bài."]])
+    detail = read(client, article)
+    for rule, quote in [("WR-23", "Câu dài"), ("WR-68", "Câu đầu")]:
+        target, = find_target_candidates(detail["draft"], quote)
+        result = report("W", quote=quote)
+        result["findings"][0].update(ruleId=rule)
+        location = {"target": target} if rule == "WR-23" else {}
+        result["findings"][0].update(location)
+        be.article_reports = [result]
+        llm.streams = [["Đã rút gọn."]]
+        response = post(client, article, "draft/fix", {
+            "ruleId": rule, "quote": quote, **location, "expectedVersionId": detail["draftVersionId"],
+        })
+        assert response.status_code == 200, response.text
+        assert [p["text"] for n, p in events(response) if n == "proposal"] == ["Đoạn một 😀.\n\nĐã rút gọn.\n\nĐoạn ba."]
+    assert read(client, article)["draft"] == detail["draft"]
+
+
+def test_named_fix_requires_a_current_finding(client, llm, store, be):
     article = written(client, llm, store, be, final=report("B", quote="Mục hai"))
     before = (len(store.list_versions(article)), read(client, article)["draftVersionId"])
-    # A fresh code-only check does not see the stored finding again, yet it still gets a proposal.
     be.article_reports = [report()]
+    stale = post(client, article, "draft/fix", {"ruleId": "R-0", "quote": "Mục hai"})
+    assert (stale.status_code, stale.json()["code"]) == (409, "STALE_FINDING")
+    assert not llm.asked
+    be.article_reports = [report("B", quote="Mục hai")]
     llm.streams = [["Mục hai đã sửa ⟦SP-1⟧."]]
     got = events(post(client, article, "draft/fix", {"ruleId": "R-0", "quote": "Mục hai"}))
     proposals = [d for n, d in got if n == "proposal"]
@@ -338,6 +460,7 @@ def put_links(client, article, links):
 
 def test_choosing_links_saves_a_version_and_drops_dead_anchors(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     versions = len(store.list_versions(article))
     saved = put_links(client, article, [LINK, DEAD])
     after = read(client, article)
@@ -348,6 +471,7 @@ def test_choosing_links_saves_a_version_and_drops_dead_anchors(client, llm, stor
 
 def test_saving_text_keeps_the_links_and_ignores_links_from_the_client(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     put_links(client, article, [LINK])
     doc = read(client, article)["draft"]
     doc["links"] = [DEAD]
@@ -366,6 +490,7 @@ def test_a_draft_saved_without_links_still_saves(client, llm, store, be):
 
 def test_rewriting_one_section_keeps_the_links(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     put_links(client, article, [LINK])
     llm.streams = [["Mục hai viết lại."]]
     events(post(client, article, "draft/sections/1/regenerate"))
@@ -375,6 +500,7 @@ def test_rewriting_one_section_keeps_the_links(client, llm, store, be):
 
 def test_changing_links_needs_a_new_approval(client, llm, store, be):
     article = written(client, llm, store, be)
+    legacy_link_outline(store, article)
     store.update_article(article, approved_version_id=1, status="approved")
     put_links(client, article, [LINK])
     after = read(client, article)

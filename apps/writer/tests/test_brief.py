@@ -26,6 +26,9 @@ def knowledge(tmp_path):
 
 def test_brief_uses_competitor_topics_and_headings(store, be, knowledge):
     be.handoffs[7] = {
+        "clusterId": None, "clusterName": "", "intent": None, "focusKeyword": "thùng carton",
+        "secondaryKeywords": [], "missingTopics": [], "suggestedH2H3": [], "evidenceUrls": [],
+        "priorities": [], "sources": [],
         "mandatoryTopics": ["Cách dán băng keo cho thùng"],
         "opportunities": ["Thùng chống sốc cho đồ dễ vỡ"],
     }
@@ -46,7 +49,7 @@ def test_brief_uses_competitor_topics_and_headings(store, be, knowledge):
     ]}
     be.suggestions = ["cách chọn thùng carton đựng đồ"]
 
-    brief, catalog, catalog_text = build_brief(store, be, article(competitor_run_id=7), [], knowledge)
+    brief, catalog, catalog_text, _ = build_brief(store, be, article(competitor_run_id=7), [], knowledge)
 
     # Ý bắt buộc từ mandatoryTopics (Y1...), cơ hội đi kèm (O1...).
     assert brief["requiredIdeas"] == [
@@ -74,7 +77,7 @@ def test_brief_uses_competitor_topics_and_headings(store, be, knowledge):
 
 
 def test_brief_without_run(store, be, knowledge):
-    brief, _, _ = build_brief(store, be, article(), ["Heading cũ"], knowledge)
+    brief, _, _, _ = build_brief(store, be, article(), ["Heading cũ"], knowledge)
     assert brief["requiredIdeas"] == []
     assert brief["competitorWordCounts"] == [] and brief["competitorHeadings"] == []
     assert brief["keywordSet"] == {"longTail": [], "lsi": [], "semantic": []}
@@ -89,7 +92,7 @@ def test_brief_without_run(store, be, knowledge):
 
 def test_brief_when_handoff_404_or_409(store, be, knowledge):
     # Lượt bị xóa (404 ở cả hai đầu): brief vẫn dựng được, kèm một dòng trạng thái.
-    brief, _, _ = build_brief(store, be, article(competitor_run_id=9), [], knowledge)
+    brief, _, _, _ = build_brief(store, be, article(competitor_run_id=9), [], knowledge)
     assert brief["competitorStatus"] == UNREADABLE
     assert brief["requiredIdeas"] == []
     assert brief["competitorWordCounts"] == [] and brief["competitorHeadings"] == []
@@ -99,7 +102,7 @@ def test_brief_when_handoff_404_or_409(store, be, knowledge):
     # Handoff 409 (chưa có so sánh/insight) nhưng report đọc được: dùng phần report, không báo lỗi.
     be.handoffs[3] = None
     be.reports[3] = {"pages": [{"wordCount": 800}], "sections": [], "domainKeywords": []}
-    brief, _, _ = build_brief(store, be, article(competitor_run_id=3), [], knowledge)
+    brief, _, _, _ = build_brief(store, be, article(competitor_run_id=3), [], knowledge)
     assert brief["requiredIdeas"] == []
     assert brief["competitorWordCounts"] == [800]
     assert "competitorStatus" not in brief
@@ -107,15 +110,15 @@ def test_brief_when_handoff_404_or_409(store, be, knowledge):
 
 def test_references_come_from_matching_files(store, be, knowledge):
     # Tài liệu được chọn theo từ khóa chính và phụ; không có tài liệu khớp thì không có gì để tham khảo.
-    brief, docs, text = build_brief(store, be, article(), [], knowledge)
+    brief, docs, text, _ = build_brief(store, be, article(), [], knowledge)
     assert brief["references"] == ["hop-carton"]
     assert docs == [{"name": "hop-carton", "text": "Thùng carton 3 lớp, dày 3 mm."}]
     assert text == "hop-carton\nThùng carton 3 lớp, dày 3 mm."
 
-    brief, _, _ = build_brief(store, be, article(focus_keyword="băng keo", secondary=["băng dính"]), [], knowledge)
+    brief, _, _, _ = build_brief(store, be, article(focus_keyword="băng keo", secondary=["băng dính"]), [], knowledge)
     assert brief["references"] == ["bang-keo"]
 
-    brief, docs, text = build_brief(store, be, article(focus_keyword="xốp nổ"), [], knowledge)
+    brief, docs, text, _ = build_brief(store, be, article(focus_keyword="xốp nổ"), [], knowledge)
     assert brief["references"] == [] and docs == [] and text == ""
     assert OutlineBrief.model_validate(brief)
 
@@ -139,19 +142,24 @@ def test_several_intents_line_names_them_and_the_layout():
 
 
 def test_brief_carries_the_intents_and_layout(store, be, knowledge):
-    brief, _, _ = build_brief(store, be, article(intents=["commercial", "informational"], intent_layout="mixed"), [], knowledge)
+    brief, _, _, _ = build_brief(store, be, article(intents=["commercial", "informational"], intent_layout="mixed"), [], knowledge)
     assert (brief["intent"], brief["intents"], brief["intentLayout"]) == ("commercial", ["commercial", "informational"], "mixed")
     assert OutlineBrief.model_validate(brief).intents == ["commercial", "informational"]
-    old, _, _ = build_brief(store, be, article(), [], knowledge)
+    old, _, _, _ = build_brief(store, be, article(), [], knowledge)
     assert (old["intents"], old["intentLayout"]) == (["commercial"], "blocks")
 
 
 def test_reference_uses_research_mode_independent_of_page_type(be):
     from writer.brief import reference
+    from writer.research_service import make_evidence_record
+
+    evidence = make_evidence_record("web", "Nguồn", "Chất liệu giấy", "https://example.com")
+    assert evidence
     article_data = article(page_type="product", research_mode=True, research={
-        "facts": [{"text": "Chất liệu giấy", "sourceUrl": "https://example.com"}],
-        "sources": [{"title": "Nguồn", "url": "https://example.com"}],
+        "facts": [{"text": "Chất liệu giấy", "sourceUrl": evidence["url"], "evidenceId": evidence["id"]}],
+        "evidence": [evidence],
     })
     docs, text, facts = reference(be, article_data, "missing")
-    assert docs == [{"name": "web: Nguồn", "text": "Chất liệu giấy"}]
-    assert text == "Chất liệu giấy" and facts == ""
+    assert docs[0]["name"] == f"web [{evidence['id']}]: Nguồn"
+    assert docs[0]["evidenceId"] == evidence["id"]
+    assert text == "Chất liệu giấy\nTrích nguyên văn từ nguồn đã đọc:\nChất liệu giấy" and facts == ""

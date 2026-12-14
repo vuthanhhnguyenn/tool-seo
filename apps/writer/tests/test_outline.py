@@ -42,6 +42,62 @@ def fix_outline(client, article_id):
     return events(client.post(f"/writing/articles/{article_id}/outline/fix", headers=HEADERS))
 
 
+def test_freezes_only_current_approved_outline_for_batch_without_another_model_call(client, store, llm):
+    article_id = create(client)["id"]
+    llm.answers = [outline("Hướng dẫn đo thùng carton", "Bảo quản hàng hóa")]
+    ready = next(body["detail"] for name, body in generate(client, article_id) if name == "done")
+    version_id = ready["outlineVersionId"]
+    path = f"/writing/articles/{article_id}/outline"
+    body = {"outlineVersionId": version_id}
+
+    assert client.post(path + "/snapshot", headers=HEADERS, json=body).status_code == 409
+    assert client.post(path + "/approve", headers=HEADERS).status_code == 200
+    assert client.post(path + "/snapshot", headers=HEADERS, json={"outlineVersionId": version_id + 1}).status_code == 409
+
+    response = client.post(path + "/snapshot", headers=HEADERS, json=body)
+    assert response.status_code == 200, response.text
+    frozen = response.json()
+    assert frozen["focusKeyword"] == "thùng carton"
+    snapshot = store.get_live_topic_snapshot(frozen["snapshotId"])
+    assert snapshot["outlineVersionId"] == version_id
+    assert client.post(path + "/snapshot", headers=HEADERS, json=body).json() == frozen
+    assert len(llm.asked) == 1
+    assert store.get_article(article_id)["outline_version_id"] == version_id
+
+    approved = store.get_version(version_id)
+    edited_id = store.add_version(article_id, "outline", approved["content"], approved["report"], "user", "Sửa", "u@x")
+    store.update_article(article_id, status="draft", outline_version_id=edited_id)
+    rejected = client.post(path + "/snapshot", headers=HEADERS, json={"outlineVersionId": edited_id})
+    assert rejected.status_code == 409
+    assert rejected.json()["code"] == "OUTLINE_NOT_APPROVED"
+
+
+def test_outline_plans_internal_and_allowed_external_links_before_writing(client, be, llm, settings):
+    from writer.draft_service import section_packet
+
+    settings.external_links = '[{"title":"Hướng dẫn đo thùng carton","url":"https://example.org/measuring"}]'
+    be.targets = [
+        {"id": "post:01", "title": "Cách đo thùng carton", "url": "https://hupuna.com/do-thung", "kind": "post"},
+        {"id": "post:02", "title": "Băng keo in logo", "url": "https://hupuna.com/bang-keo", "kind": "post"},
+    ]
+    article = create(client)
+    llm.answers = [outline("Hướng dẫn đo thùng carton", "Bảo quản hàng hóa")]
+    detail = next(body["detail"] for name, body in generate(client, article["id"]) if name == "done")
+    doc = detail["outline"]
+    first, second = doc["outline"]["sections"]
+    assert [target["kind"] for target in first["linkTargets"]] == ["external", "post"]
+    assert second["linkTargets"] == []
+    packet = section_packet(doc, 0)
+    assert "Liên kết nội bộ — Cách đo thùng carton" in packet
+    assert "Liên kết ngoài — Hướng dẫn đo thùng carton" in packet
+    assert "example.org" not in packet and "Băng keo in logo" not in packet
+    first["linkTargets"] = []
+    saved = client.put(f"/writing/articles/{article['id']}/outline", headers=HEADERS, json=doc)
+    assert saved.status_code == 200, saved.text
+    current = client.get(f"/writing/articles/{article['id']}", headers=HEADERS).json()["outline"]
+    assert current["outline"]["sections"][0]["linkTargets"] == []
+
+
 def test_create_trims_lines_and_survives_a_missing_post_search(client, be, llm):
     be.posts = BeError("404")
     a = create(client)
@@ -129,7 +185,7 @@ def test_entities_fill_semantic_only_when_empty(client, be, llm):
     ]
 
     # Có mục ngữ nghĩa đã tick ở lượt đối thủ: gửi cho planner và giữ nguyên, không đè lên.
-    be.handoffs[7] = {"mandatoryTopics": [], "opportunities": []}
+    be.handoffs[7] = None  # Lượt đã đọc đối thủ, chưa sinh handoff tổng hợp.
     be.reports[7] = {"pages": [], "sections": [], "domainKeywords": []}
     be.semantics[7] = {"items": [{"term": "thùng 5 lớp sóng C", "kind": "semantic", "selected": True}]}
     b = create(client, competitorRunId=7)
@@ -291,3 +347,56 @@ def test_a_section_without_a_level_defaults_to_h2():
     from writer.models import OutlineSection
 
     assert OutlineSection(heading="x", angle="a", secondary=[], target_words=100, format="doan").level == 2
+
+
+def test_user_can_add_a_page_of_our_site_but_not_of_another(client, llm, be):
+    d = ready(client, llm, "Một")
+    doc = d["outline"]
+    path = f"/writing/articles/{d['id']}/outline"
+    link = {"targetId": "manual:1", "title": "Thùng carton", "url": "https://hupuna.com/thung/", "kind": "page"}
+    doc["outline"]["sections"][0]["linkTargets"] = [link]
+    assert client.put(path, json=doc, headers=HEADERS).status_code == 200
+    doc["outline"]["sections"][0]["linkTargets"] = [link | {"targetId": "manual:2", "url": "https://other.vn/a"}]
+    assert client.put(path, json=doc, headers=HEADERS).json()["code"] == "UNKNOWN_LINK_TARGET"
+
+
+def test_user_can_plan_an_allowed_external_link_with_a_reading_purpose(client, llm, settings):
+    from writer.draft_service import section_packet
+
+    detail = ready(client, llm, "Một")
+    doc = detail["outline"]
+    path = f"/writing/articles/{detail['id']}/outline"
+    link = {
+        "targetId": "manual:https://example.org/huong-dan", "title": "Hướng dẫn đóng gói",
+        "url": "https://example.org/huong-dan", "kind": "external", "purpose": "Đọc cách kiểm tra kích thước thùng",
+    }
+    doc["outline"]["sections"][0]["linkTargets"] = [link]
+    assert client.put(path, json=doc, headers=HEADERS).status_code == 422
+    settings.external_links = '[{"title":"Hướng dẫn đóng gói","url":"https://example.org/huong-dan"}]'
+    response = client.put(path, json=doc, headers=HEADERS)
+    assert response.status_code == 200, response.text
+    saved = client.get(f"/writing/articles/{detail['id']}", headers=HEADERS).json()["outline"]
+    packet = section_packet(saved, 0)
+    assert "Liên kết ngoài — Hướng dẫn đóng gói" in packet
+    assert link["purpose"] in packet
+
+
+def test_asking_the_ai_for_links_gives_the_section_matching_pages(client, llm, be):
+    d = ready(client, llm, "Một", "Hai")
+    be.targets = [{"id": "post:9", "title": "Cách đo thùng carton", "url": "https://hupuna.com/do-thung", "kind": "post"}]
+    llm.answers = [section("Cách đo thùng carton")]
+    r = client.post(f"/writing/articles/{d['id']}/outline/ai-edit",
+                    json={"instruction": "thêm liên kết vào đây", "sectionIndex": 1}, headers=HEADERS).json()
+    first, second = r["proposal"]["outline"]["sections"]
+    assert [t["url"] for t in second["linkTargets"]] == ["https://hupuna.com/do-thung"]
+    assert first["linkTargets"] == []
+    saved = client.put(f"/writing/articles/{d['id']}/outline", json=r["proposal"], headers=HEADERS)
+    assert saved.status_code == 200, saved.text
+
+
+def test_no_links_are_planned_when_the_user_turned_them_off(client, llm, be):
+    be.targets = [{"id": "post:9", "title": "Cách đo thùng carton", "url": "https://hupuna.com/do-thung", "kind": "post"}]
+    article = create(client, style={"addLinks": False})
+    llm.answers = [outline("Cách đo thùng carton")]
+    detail = generate(client, article["id"])[-1][1]["detail"]
+    assert detail["outline"]["outline"]["sections"][0]["linkTargets"] == []

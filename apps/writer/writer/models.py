@@ -36,12 +36,43 @@ class Camel(BaseModel):
         return data
 
 
+class FindingTargetContext(Camel):
+    before: str
+    after: str
+
+    @model_validator(mode="after")
+    def _context_is_bounded_in_utf16(self):
+        if any(len(value.encode("utf-16-le", "surrogatepass")) // 2 > 64 for value in (self.before, self.after)):
+            raise ValueError("Finding target context is limited to 64 UTF-16 code units")
+        return self
+
+
+class FindingTarget(Camel):
+    omit_when_none = ("index",)
+    field: Literal["title", "h1", "meta", "slug", "intro", "heading", "section", "faqQuestion", "faqAnswer"]
+    index: int | None = Field(default=None, ge=0)
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    context: FindingTargetContext
+
+    @model_validator(mode="after")
+    def _validate_range_and_index(self):
+        indexed = self.field in ("heading", "section", "faqQuestion", "faqAnswer")
+        if indexed != (self.index is not None):
+            raise ValueError("Finding target index must match its field")
+        if self.end <= self.start:
+            raise ValueError("Finding target range must have positive length")
+        return self
+
+
 class Finding(Camel):
-    omit_when_none = ("quote",)
+    omit_when_none = ("quote", "target")
     rule_id: str
     level: Literal["H", "B", "W"]
     quote: str | None = None
     message: str
+    target: FindingTarget | None = None
 
 
 class RuleReport(Camel):
@@ -52,9 +83,20 @@ class RuleReport(Camel):
     judged: bool | None = None
 
 
+class TopicSnapshotTarget(Camel):
+    omit_when_none = ("summary", "purpose", "evidence_id")
+    target_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    kind: Literal["post", "page", "product", "external"]
+    summary: str | None = None
+    purpose: str | None = None
+    evidence_id: str | None = None
+
+
 class OutlineSection(Camel):
-    omit_when_none = ("covers", "differentiator", "format", "intent")
-    drop_always = ("goal", "source_ids")
+    omit_when_none = ("covers", "differentiator", "format", "intent", "link_targets")
+    drop_always = ("goal",)
     heading: str
     level: Literal[2, 3] = 2
 
@@ -74,7 +116,13 @@ class OutlineSection(Camel):
     needs_data: list[str] = []
     # Legacy inputs of outlines saved before the angle; accepted, dropped on dump.
     goal: str | None = None
-    source_ids: list[str] | None = None
+    source_ids: list[str] = Field(default_factory=list)
+    link_targets: list[TopicSnapshotTarget] | None = Field(default=None, max_length=2)
+
+    @field_validator("source_ids", mode="before")
+    @classmethod
+    def _legacy_source_ids(cls, value):
+        return [] if value is None else value
     target_words: int = Field(gt=0)
     covers: list[str] | None = None
     differentiator: bool | None = None
@@ -152,10 +200,65 @@ class OutlineBrief(Camel):
     references: list[str] = []
 
 
+class EvidenceRecord(Camel):
+    id: str
+    kind: Literal["web", "catalog", "company", "rewrite", "competitor"]
+    title: str
+    url: str | None = None
+    excerpt: str = Field(min_length=1)
+    captured_at: str
+    source_version: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class TopicSnapshotSection(Camel):
+    section_id: str = Field(min_length=1)
+    heading: str = Field(min_length=1)
+    level: Literal[2, 3]
+    angle: str = ""
+    must_cover: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    targets: list[TopicSnapshotTarget] = Field(default_factory=list)
+    target_words: int = Field(gt=0)
+
+
+class TopicSnapshot(Camel):
+    snapshot_id: str = Field(pattern=r"^snap_[a-f0-9]{32}$")
+    digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    outline_version_id: int | None = None
+    focus_keyword: str = Field(min_length=1)
+    secondary_keywords: list[str] = Field(default_factory=list)
+    questions: list[str] = Field(default_factory=list)
+    intent: Intent
+    intents: list[Intent] = Field(default_factory=list)
+    intent_layout: IntentLayout = "blocks"
+    page_type: PageType
+    reader: str = ""
+    article_goal: str = ""
+    decision: str = ""
+    titles: tuple[str, str, str]
+    chosen_title: Literal[0, 1, 2]
+    title: str = Field(min_length=1)
+    h1: str = Field(min_length=1)
+    meta_description: str = ""
+    slug: str = ""
+    faq: list[str] = Field(default_factory=list)
+    conclusion: str = ""
+    limits: dict[str, int]
+    source_url: str | None = None
+    source_snapshot: dict | None = None
+    outline: Outline
+    brief: OutlineBrief
+    sections: list[TopicSnapshotSection] = Field(min_length=1)
+    evidence: list[EvidenceRecord] = Field(default_factory=list)
+
+
 class OutlineDoc(Camel):
+    omit_when_none = ("snapshot",)
+    evidence: list[EvidenceRecord] = Field(default_factory=list)
     outline: Outline
     chosen_title: Literal[0, 1, 2]
     brief: OutlineBrief
+    snapshot: TopicSnapshot | None = None
 
 
 class ArticleSection(Camel):
@@ -190,22 +293,42 @@ class FaqItem(Camel):
 class DraftLink(Camel):
     """A link picked for the article, kept beside the text: section_index -1 is the intro."""
 
+    omit_when_none = ("section_id", "target_id", "title", "quote", "start", "end", "version_id")
+
     section_index: int = Field(ge=-1)
     anchor: str = Field(min_length=1)
     url: str = Field(min_length=1)
     kind: Literal["internal", "external"]
+    section_id: str | None = Field(default=None, min_length=1)
+    target_id: str | None = Field(default=None, min_length=1)
+    title: str | None = None
+    quote: str | None = None
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, gt=0)
+    version_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _valid_range(self):
+        if (self.start is None) != (self.end is None) or (self.start is not None and self.end <= self.start):
+            raise ValueError("Vị trí anchor không hợp lệ")
+        return self
 
 
 class DraftDoc(Camel):
+    omit_when_none = ("generation_mode",)
     draft: ArticleDraft
     faq: list[FaqItem]
     incomplete: list[int]
     links: list[DraftLink] = Field(default_factory=list)
+    generation_mode: Literal["mock"] | None = None
 
 
 class Skip(Camel):
+    omit_when_none = ("target", "draft_version_id")
     rule_id: str
     quote: str | None
+    target: FindingTarget | None = None
+    draft_version_id: int | None = None
     reason: str = Field(min_length=5)
 
 
@@ -222,9 +345,11 @@ class SimilarTitle(Camel):
 class WritingStyle(Camel):
     tone: Literal["tu_van", "chuyen_gia", "than_thien", "thuyet_phuc"] = "tu_van"
     tone_note: str = Field(default="", max_length=300)
-    h2_count: int | None = Field(default=None, ge=4, le=8)
+    h2_count: int | None = Field(default=None, ge=1, le=8)
     allow_h3: bool = True
     target_words: int = Field(default=1200, ge=500, le=3000)
+    # Off: the outline plans no links.
+    add_links: bool = True
 
 
 class ArticleCreate(Camel):
@@ -341,14 +466,31 @@ class OutlineAiEdit(Camel):
     section_index: int | None
 
 
+class DraftEditRange(Camel):
+    version_id: int = Field(gt=0, strict=True)
+    start: int = Field(ge=0, strict=True)
+    end: int = Field(gt=0, strict=True)
+    text_hash: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-fA-F]+$")
+
+    @model_validator(mode="after")
+    def _nonempty(self):
+        if self.end <= self.start:
+            raise ValueError("Vùng chọn phải có nội dung")
+        return self
+
+
 class DraftAiEdit(Camel):
+    omit_when_none = ("range",)
     section_index: int = Field(ge=-1)
-    selection: str | None
+    selection: str | None = Field(min_length=1)
+    range: DraftEditRange | None = None
     action: Literal["shorter", "longer", "simpler", "natural", "custom"]
     instruction: str | None
 
     @model_validator(mode="after")
     def _custom_needs_instruction(self):
+        if "range" in self.model_fields_set and (self.range is None or self.selection is None):
+            raise ValueError("Cần vùng chọn và đoạn được chọn")
         if self.action == "custom" and not (self.instruction or "").strip():
             raise ValueError("Nhập yêu cầu cho AI")
         return self

@@ -107,7 +107,7 @@ describe('CatalogService', () => {
     ]);
     expect(svc.linkTargets(['bài viết'])).toEqual([
       {
-        id: 'post:0',
+        id: 'post:10',
         title: 'Bài viết',
         url: 'https://x.test/bai-viet',
         kind: 'post',

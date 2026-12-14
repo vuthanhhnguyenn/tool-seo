@@ -27,6 +27,7 @@ Trả "verdicts", mỗi id đầu vào đúng một mục:
 - Loại với lý do trung_bien_the khi hai từ cùng một nhu cầu và chỉ khác chữ đệm; giữ từ ngắn và tự nhiên nhất.
 - Loại với lý do y_dinh_khong_phuc_vu khi từ dài, gượng, khó có người thật gõ.
 - "confidence": 0 đến 1, mức bạn chắc chắn về quyết định.
+- "relevance": số nguyên 1 đến 5 về mức khớp giữa nhu cầu tìm kiếm và sản phẩm/nhóm hàng; đây là điểm liên quan, không thay confidence. Chấm theo sản phẩm, vật liệu, quy cách, nhu cầu và kiểu bài. Giữ riêng các quy cách khác nhau như 3 lớp và 5 lớp; chỉ giữ chúng cùng một cụm khi từ khóa nêu rõ ý định so sánh.
 - "unsure": true chỉ khi bạn không biết từ này có nói về loại hàng của các nhóm sản phẩm trên hay không. Từ về loại hàng đó (kể cả quy cách, màu, ứng dụng, giá, chỗ mua, câu hỏi kiến thức) là giữ, "unsure": false, dù quy cách không có trong danh sách sản phẩm.
-- "spelling": nếu từ khóa viết sai chính tả hoặc thiếu dấu tiếng Việt, ghi cách viết đúng của chính từ đó (cùng nghĩa, giữ nguyên con số, không đổi vật liệu hay sản phẩm; ví dụ "màng pe da nang" → "màng pe đà nẵng"). Viết đúng rồi thì để chuỗi rỗng. Tên riêng, từ viết tắt, tiếng Anh không phải lỗi. Từ sai chính tả vẫn chấm "keep" theo nhu cầu của nó.
-- "reason": tối đa 2 câu, nêu nhóm hàng, sản phẩm hoặc chi tiết cụ thể làm căn cứ. Cấm trả lời chung chung như "vì phù hợp".
+- "spelling": nếu từ khóa viết sai chính tả hoặc thiếu dấu tiếng Việt, ghi cách viết đúng của chính từ đó. Chỉ sửa chữ/dấu và khoảng trắng; giữ nguyên mọi con số, đơn vị, vật liệu và loại sản phẩm. Ví dụ "màng pe da nang" → "màng pe đà nẵng"; không đổi "5 mm" thành "5 cm" hoặc "PE" thành "PET". Viết đúng rồi thì để chuỗi rỗng. Tên riêng, từ viết tắt, tiếng Anh không phải lỗi. Từ sai chính tả vẫn chấm "keep" theo nhu cầu của nó.
+- "reason": không được để trống, tối đa 2 câu, nêu nhóm hàng, sản phẩm hoặc chi tiết cụ thể làm căn cứ. Cấm trả lời chung chung như "vì phù hợp".

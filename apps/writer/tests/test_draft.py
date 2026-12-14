@@ -390,6 +390,17 @@ def test_refine_off_makes_no_call(client, llm, store, be):
     assert not any(task == "refine" for task, *_ in llm.asked)
 
 
+def test_system_check_error_keeps_written_draft_without_refine(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    failed = report("H")
+    failed["findings"][0]["message"] = "CHECK_ERROR: timeout"
+    be.article_reports = [failed]
+    _, drafts = run_refine(llm, store, be, article)
+    assert len(drafts) == 1
+    assert not any(task == "refine" for task, *_ in llm.asked)
+
+
 def test_the_refine_prompt_lists_planned_and_actual_words(client, llm, store, be):
     article = ready(client, llm, store)
     llm.streams = [[REPEATED], ["Hai."], ["Mở."]]

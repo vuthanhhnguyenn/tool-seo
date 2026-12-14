@@ -5,15 +5,71 @@ kèm dòng trạng thái trong `competitorStatus` (ngoài hợp đồng OutlineB
 nói cho người dùng biết dàn ý chỉ dựa trên từ khóa).
 """
 
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.alias_generators import to_camel
+
 from writer.be_client import BeError
 from writer.context import intents_of, render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent
 from writer.knowledge import MAX_CHARS, load_knowledge
+from writer.research_service import evidence_snapshot, fact_text_supported
 from writer.site_products import match_products, render_product
 
 COMPETITOR_HEADINGS_LIMIT = 40
 UNREADABLE = "Không đọc được phân tích đối thủ, dàn ý chỉ dựa trên từ khóa"
 SUGGEST_PREFIXES = ("giá", "cách", "loại", "mua")
+
+
+class _HandoffModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class _HandoffPriority(_HandoffModel):
+    topic: str
+    priority: Literal["high", "medium", "low"]
+    reason: str
+    evidence_urls: list[str]
+
+
+class _HandoffSource(_HandoffModel):
+    url: str
+    title: str | None
+
+
+class CompetitorOutlineHandoff(_HandoffModel):
+    """Python mirror of the existing shared competitor outline handoff."""
+
+    cluster_id: int | None
+    cluster_name: str
+    intent: Literal["informational", "commercial", "transactional", "navigational"] | None
+    focus_keyword: str
+    secondary_keywords: list[str]
+    mandatory_topics: list[str]
+    missing_topics: list[str]
+    opportunities: list[str]
+    suggested_h2_h3: list[str]
+    evidence_urls: list[str]
+    priorities: list[_HandoffPriority]
+    sources: list[_HandoffSource]
+
+    @model_validator(mode="after")
+    def _valid_handoff_urls(self):
+        urls = [*self.evidence_urls, *(source.url for source in self.sources)]
+        urls.extend(url for priority in self.priorities for url in priority.evidence_urls)
+        if (self.cluster_id is not None and self.cluster_id <= 0) or any(not _is_http_url(value) for value in urls):
+            raise ValueError("competitor evidence URL must be HTTP(S)")
+        return self
+
+
+def _is_http_url(value: str) -> bool:
+    try:
+        parsed = urlsplit(value)
+        return parsed.scheme.lower() in ("http", "https") and bool(parsed.hostname) and not parsed.username and not parsed.password
+    except ValueError:
+        return False
 
 
 def suggest_queries(focus: str) -> list[str]:
@@ -25,7 +81,22 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
     """Tài liệu tham khảo [{name, text}], văn bản của nó cho bộ rule, và dữ kiện mức 3 của bài."""
     if article.get("research_mode"):
         data = article.get("research") or {}
-        docs = [{"name": "web: " + s.get("title", "Nguồn web"), "text": f.get("text", "")} for s, f in zip(data.get("sources", []), data.get("facts", []))]
+        evidence = {record["id"]: record for record in evidence_snapshot(article)}
+        docs = []
+        for fact in data.get("facts", []):
+            if not isinstance(fact, dict):
+                continue
+            source_url = fact.get("sourceUrl", "")
+            record = evidence.get(fact.get("evidenceId"))
+            verified = bool(
+                record
+                and record.get("url") == source_url
+                and fact_text_supported(fact.get("text", ""), record.get("excerpt", ""))
+            )
+            if not verified:
+                continue
+            text = fact.get("text", "") + "\nTrích nguyên văn từ nguồn đã đọc:\n" + record["excerpt"]
+            docs.append({"name": f"web [{record['id']}]: {record['title']}", "text": text, "evidenceId": record["id"]})
         return docs, "\n".join(d["text"] for d in docs), ""
     docs = load_knowledge(knowledge_dir, [article["focus_keyword"], *article["secondary"]])
     try:
@@ -48,10 +119,10 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
     return docs, text, render_facts(article, be.company())
 
 
-def _required_ideas(handoff: dict) -> list[dict]:
+def _required_ideas(handoff: CompetitorOutlineHandoff | None) -> list[dict]:
     """Ý bắt buộc (Y) từ mandatoryTopics; cơ hội (O) đi kèm để dàn ý và thẻ Brief dùng."""
-    ideas = [{"id": f"Y{i}", "text": text} for i, text in enumerate(handoff.get("mandatoryTopics", []), 1)]
-    ideas += [{"id": f"O{i}", "text": text} for i, text in enumerate(handoff.get("opportunities", []), 1)]
+    ideas = [{"id": f"Y{i}", "text": text} for i, text in enumerate(handoff.mandatory_topics if handoff else [], 1)]
+    ideas += [{"id": f"O{i}", "text": text} for i, text in enumerate(handoff.opportunities if handoff else [], 1)]
     return ideas
 
 
@@ -76,18 +147,22 @@ def _word_counts(report: dict) -> list[int]:
     return [page["wordCount"] for page in report.get("pages", []) if page.get("wordCount")]
 
 
-def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str) -> tuple[dict, list[dict], str]:
-    """Dựng brief: trả về (brief theo OutlineBrief, tài liệu tham khảo [{name, text}], văn bản của chúng)."""
-    company = {} if article.get("research_mode") else be.company()
+def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str, company: dict | None = None) -> tuple[dict, list[dict], str, CompetitorOutlineHandoff | None]:
+    """Trả brief, tài liệu tham khảo, văn bản tài liệu và handoff đối thủ đã kiểm schema."""
+    company = {} if article.get("research_mode") else (company if company is not None else be.company())
     docs, docs_text, _ = reference(be, article, knowledge_dir)
 
     handoff, report, unreadable = None, None, False
     run_id = article.get("competitor_run_id")
     if run_id:
         try:
-            handoff = be.competitor_handoff(run_id)  # None khi lượt bị xóa (404) hoặc chưa có insight (409)
+            raw_handoff = be.competitor_handoff(run_id)  # None khi lượt bị xóa (404) hoặc chưa có insight (409)
+            handoff = CompetitorOutlineHandoff.model_validate(raw_handoff) if raw_handoff is not None else None
         except BeError:
             unreadable = True
+        except ValueError:
+            unreadable = True
+            handoff = None
         if not unreadable:
             try:
                 report = be.competitor_report(run_id)
@@ -105,7 +180,7 @@ def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str)
         "intents": intents_of(article),
         "intentLayout": article.get("intent_layout") or "blocks",
         "pageType": article["page_type"],
-        "requiredIdeas": _required_ideas(handoff or {}),
+        "requiredIdeas": _required_ideas(handoff),
         "paa": article["questions"],
         "secondaryKeywords": article["secondary"],
         "competitorWordCounts": _word_counts(report or {}),
@@ -119,4 +194,4 @@ def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str)
     }
     if unreadable:
         brief["competitorStatus"] = UNREADABLE
-    return brief, docs, docs_text
+    return brief, docs, docs_text, handoff

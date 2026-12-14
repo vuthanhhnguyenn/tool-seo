@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from hashlib import sha256
 
 from writer import views
 from writer.be_client import BeError
@@ -11,12 +12,20 @@ from writer.context import tagged
 from writer.draft_service import DraftService, current_draft, same_finding, section_packet, skipped
 from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
-from writer.links import LinkPicks, Target, check_picks, live_links
-from writer.models import DraftDoc, DraftLink, ReviewEdits, Skip
+from writer.links import LinkPicks, Target, check_picks, deterministic_picks, live_links, position_for_anchor
+from writer.models import DraftAiEdit, DraftDoc, DraftLink, ReviewEdits
 from writer.outline_service import current_outline, dump, findings_text, fixable
 from writer.parts import INTRO, Part, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
 from writer.sse import event
+from writer.targeting import (
+    find_target_candidates,
+    resolve_range,
+    same_target,
+    same_target_context,
+    target_part_index,
+    verify_finding_target,
+)
 
 # Lỗi chỉ người dùng sửa được: điền vào chỗ này nghĩa là AI bịa.
 USER_ONLY = {"WR-24"}
@@ -37,7 +46,8 @@ def _norm(text: str) -> str:
 def _holder(finding: dict, parts: list[Part]) -> int | None:
     """Phần chứa lỗi; None khi không biết chỗ (title, meta, hay đoạn không còn)."""
     if needle := _norm(finding.get("quote") or ""):
-        return next((p.index for p in parts if p.complete and needle in _norm(p.text)), None)
+        matches = [p for p in parts if p.complete and needle in _norm(p.text)]
+        return matches[0].index if len(matches) == 1 and _norm(matches[0].text).count(needle) == 1 else None
     # WR-17 không có đoạn trích nhưng lời lỗi nói rõ chỗ thiếu từ khóa.
     if finding["ruleId"] == "WR-17":
         if "100 từ đầu" in finding["message"]:
@@ -58,9 +68,67 @@ def _external_targets(raw: str) -> list[Target]:
     """Outside links the user allowed in EXTERNAL_LINKS; a broken list means none."""
     try:
         items = json.loads(raw or "[]")
-        return [Target(id=f"ext:{i}", title=str(t["title"]), url=str(t["url"]), kind="external") for i, t in enumerate(items)]
+        return [
+            Target(id=f"ext:{i}", title=t["title"], url=t["url"], kind="external")
+            for i, t in enumerate(items)
+            if isinstance(t, dict) and isinstance(t.get("title"), str) and t["title"].strip()
+            and isinstance(t.get("url"), str) and t["url"].startswith(("http://", "https://"))
+        ] if isinstance(items, list) else []
     except (ValueError, TypeError, KeyError):
         return []
+
+
+def _planned_targets(outline: dict, external_links: str) -> dict[int, list[Target]] | None:
+    """None means a legacy outline; a present empty list is an explicit no-link decision."""
+    sections = outline.get("outline", {}).get("sections", [])
+    if not any(isinstance(section, dict) and "linkTargets" in section for section in sections):
+        return None
+    external_by_url = {target.url: target for target in _external_targets(external_links)}
+    by_section: dict[int, list[Target]] = {}
+    for index, section in enumerate(sections):
+        by_section[index] = []
+        raw_targets = section.get("linkTargets")
+        for raw in raw_targets if isinstance(raw_targets, list) else []:
+            if not isinstance(raw, dict):
+                continue
+            target_id = raw.get("targetId", raw.get("id"))
+            url, kind = raw.get("url"), raw.get("kind")
+            title = raw.get("title")
+            if not isinstance(target_id, str) or not isinstance(url, str):
+                continue
+            if kind == "external":
+                allowed = external_by_url.get(url)
+                if allowed is None:
+                    continue
+                title = allowed.title
+            if not isinstance(title, str) or not title.strip():
+                continue
+            try:
+                by_section[index].append(Target(
+                    id=target_id,
+                    title=title,
+                    url=url,
+                    kind=kind,
+                    summary=raw.get("summary"),
+                    purpose=raw.get("purpose"),
+                    evidence_id=raw.get("evidenceId"),
+                ))
+            except ValueError:
+                continue
+    return by_section
+
+
+def _section_ids(outline: dict) -> dict[int, str]:
+    sections = outline.get("outline", {}).get("sections", [])
+    frozen = (outline.get("snapshot") or {}).get("sections", [])
+    result = {}
+    for index, section in enumerate(sections):
+        section_id = section.get("sectionId")
+        if not section_id and index < len(frozen):
+            section_id = frozen[index].get("sectionId")
+        if isinstance(section_id, str) and section_id:
+            result[index] = section_id
+    return result
 
 
 class EditService(DraftService):
@@ -83,83 +151,299 @@ class EditService(DraftService):
         version = self._save(article_id, incoming, report, "user", "Người sửa bài", user)
         return {"versionId": version, "report": report}
 
-    def set_links(self, article_id: int, links: list[DraftLink], user: str) -> dict:
-        """Saves the chosen links beside the text; a link whose anchor is gone from its section is not kept."""
+    def set_links(self, article_id: int, links: list[DraftLink], user: str, external_links: str = "[]") -> dict:
+        """Saves chosen links; new links must still match their target and text version."""
         article = views.require_article(self.store, article_id)
         outline = current_outline(self.store, article)["content"]
-        content = current_draft(self.store, article)["content"]
+        draft_version = current_draft(self.store, article)
+        content = draft_version["content"]
         draft = content["draft"]
         texts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
-        kept = live_links(texts, [dump(l) for l in links])
+        section_ids = _section_ids(outline)
+        planned = _planned_targets(outline, external_links)
+        allowed_external = {target.url for target in _external_targets(external_links)}
+        old_links = content.get("links", [])
+        validated = []
+
+        def same_section(left: dict, right: dict) -> bool:
+            if left.get("sectionId") and right.get("sectionId"):
+                return left["sectionId"] == right["sectionId"]
+            return left.get("sectionIndex") == right.get("sectionIndex")
+
+        for model in links:
+            raw = dump(model)
+            previous = next((old for old in old_links
+                             if same_section(old, raw)
+                             and all(old.get(key) == raw.get(key) for key in ("anchor", "url", "kind"))), None)
+            if previous is not None:
+                if previous.get("kind") == "external" and previous.get("url") not in allowed_external:
+                    raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn trong danh sách được phép. Hãy bỏ hoặc chọn lại link.")
+                validated.append(previous)
+                continue
+
+            if raw["kind"] == "external" and raw["url"] not in allowed_external:
+                raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn trong danh sách được phép. Hãy bỏ hoặc chọn lại link.")
+            if not re.match(r"^(https?://|/(?!/))", raw["url"], re.IGNORECASE):
+                raise ApiError(409, "LINK_TARGET_STALE", "URL của link không hợp lệ. Hãy chọn lại đích.")
+            if raw.get("versionId") is not None and raw["versionId"] != draft_version["id"]:
+                raise ApiError(409, "LINKS_STALE", "Bài đã đổi sau khi tạo gợi ý. Hãy tìm gợi ý mới.")
+
+            if planned is not None:
+                index = raw["sectionIndex"]
+                section_id = section_ids.get(index)
+                if raw.get("sectionId") and section_id and raw["sectionId"] != section_id:
+                    raise ApiError(409, "LINK_TARGET_STALE", "Mục của link đã thay đổi. Hãy tìm gợi ý mới.")
+                candidates = planned.get(index, [])
+                target_id = raw.get("targetId")
+                target = next((item for item in candidates if target_id and item.id == target_id
+                               and item.url == raw["url"]
+                               and (item.kind == "external") == (raw["kind"] == "external")), None)
+                if target is None and not target_id:
+                    matches = [item for item in candidates if item.url == raw["url"]
+                               and (item.kind == "external") == (raw["kind"] == "external")]
+                    target = matches[0] if len(matches) == 1 else None
+                if target is None:
+                    raise ApiError(409, "LINK_TARGET_STALE", "Đích này không được gán cho mục đang chọn.")
+                raw["targetId"], raw["title"] = target.id, target.title
+                if section_id:
+                    raw["sectionId"] = section_id
+
+            if raw.get("start") is not None:
+                position = position_for_anchor(texts.get(raw["sectionIndex"], ""), raw["anchor"])
+                if (position is None or position["start"] != raw["start"] or position["end"] != raw["end"]
+                        or (raw.get("quote") and raw["quote"] != position["quote"])):
+                    raise ApiError(409, "LINKS_STALE", "Vị trí link đã đổi. Hãy tìm gợi ý mới.")
+            validated.append(raw)
+
+        kept = live_links(texts, validated, section_ids)
         incoming = {**content, "links": kept}
         report = self.check(article, outline, incoming)
         version = self._save(article_id, incoming, report, "user", f"Chọn link: {len(kept)}", user)
         return {"versionId": version, "report": report}
 
     def suggest_links(self, article_id: int, external_links: str = "[]") -> dict:
-        """Suggests links for the written article; nothing is saved. The AI only chooses among pages the code supplies."""
+        """Suggests section-assigned links; deterministic title matches come first, and nothing is saved."""
         try:
             article = views.require_article(self.store, article_id)
-            outline = current_outline(self.store, article)["content"]
-            content = current_draft(self.store, article)["content"]
+            outline_version = current_outline(self.store, article)
+            outline = outline_version["content"]
+            draft_version = current_draft(self.store, article)
+            content = draft_version["content"]
             draft = content["draft"]
             parts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
+            section_ids = _section_ids(outline)
             existing = [DraftLink.model_validate(l) for l in content.get("links", [])]
-            targets = [Target.model_validate(t) for t in self.be.link_targets([article["focus_keyword"], *article["secondary"]])]
-            targets += _external_targets(external_links)
+            existing = [DraftLink.model_validate(link) for link in live_links(
+                parts, [dump(link) for link in existing], section_ids,
+            )]
+            targets_by_section = _planned_targets(outline, external_links)
+            if targets_by_section is None:
+                targets = [Target.model_validate(target) for target in self.be.link_targets(
+                    [article["focus_keyword"], *article["secondary"]],
+                )]
+                targets += _external_targets(external_links)
+            else:
+                targets = list({(target.id, target.url): target for section in targets_by_section.values()
+                                for target in section}.values())
             if not targets:
                 return {"suggestions": [], "note": "Không có trang để link"}
-            body = "\n\n".join(
-                f"[mục {i}] {'Mở bài' if i == INTRO else draft['sections'][i]['heading']}\n{text}" for i, text in parts.items() if text)
-            pages = "\n".join(f"{t.id} | {t.kind} | {t.title}" for t in targets)
-            chosen = "\n".join(f"mục {l.section_index}: {l.anchor}" for l in existing) or "(chưa có)"
-            question = "\n".join([tagged("du_lieu", f"Bài cần gắn link:\n{body}"), tagged("trang_dich", pages), tagged("link_da_co", chosen)])
-            got = self.llm.json_call("links", load_prompt("writer", task="links"), self._cached(article, outline), question, LinkPicks, 1500)
-            kept = check_picks(got.links, parts, targets, existing)
-            suggestions = [
-                {"sectionIndex": p.section_index, "anchor": p.anchor, "url": t.url, "title": t.title,
-                 "kind": "external" if t.kind == "external" else "internal", "reason": p.reason}
-                for p, t in kept
-            ]
+
+            eligible_by_section = (
+                {index: targets for index in parts} if targets_by_section is None else targets_by_section
+            )
+            deterministic = check_picks(
+                deterministic_picks(parts, eligible_by_section), parts, targets, existing,
+                targets_by_section=targets_by_section,
+            )
+            selected_urls = {target.url for _, target in deterministic}
+            selected_links = []
+            for pick, target in deterministic:
+                position = position_for_anchor(parts[pick.section_index], pick.anchor)
+                if position is None:
+                    continue
+                selected_links.append(DraftLink(
+                    section_index=pick.section_index,
+                    section_id=section_ids.get(pick.section_index),
+                    target_id=target.id,
+                    title=target.title,
+                    anchor=pick.anchor,
+                    quote=position["quote"],
+                    start=position["start"],
+                    end=position["end"],
+                    version_id=draft_version["id"],
+                    url=target.url,
+                    kind="external" if target.kind == "external" else "internal",
+                ))
+
+            if targets_by_section is None:
+                remaining_targets = [target for target in targets if target.url not in selected_urls]
+                remaining_by_section = None
+            else:
+                remaining_by_section = {
+                    index: [target for target in section if target.url not in selected_urls]
+                    for index, section in targets_by_section.items()
+                }
+                remaining_targets = list({(target.id, target.url): target for section in remaining_by_section.values()
+                                          for target in section}.values())
+
+            base_links = [*existing, *selected_links]
+            counts = {
+                "internal": sum(link.kind == "internal" for link in base_links),
+                "external": sum(link.kind == "external" for link in base_links),
+            }
+            per_section = {}
+            for link in base_links:
+                per_section[link.section_index] = per_section.get(link.section_index, 0) + 1
+            candidates_by_section = (
+                {index: remaining_targets for index in parts}
+                if remaining_by_section is None else remaining_by_section
+            )
+            can_call_ai = any(
+                per_section.get(index, 0) < 2
+                and ((target.kind == "external" and counts["external"] < 2)
+                     or (target.kind != "external" and counts["internal"] < 5))
+                for index, section in candidates_by_section.items()
+                for target in section
+            )
+
+            ai_pairs = []
+            if can_call_ai:
+                body = "\n\n".join(
+                    f"[mục {i}] {'Mở bài' if i == INTRO else draft['sections'][i]['heading']}\n{text}"
+                    for i, text in parts.items() if text
+                )
+                if targets_by_section is None:
+                    pages = "\n".join(
+                        " | ".join(value for value in (target.id, target.kind, target.title, target.purpose or "") if value)
+                        for target in remaining_targets
+                    )
+                else:
+                    pages = "\n".join(
+                        f"[mục {index}] " + " | ".join(
+                            value for value in (target.id, target.kind, target.title, target.purpose or "") if value
+                        )
+                        for index, section in remaining_by_section.items() for target in section
+                    )
+                chosen = "\n".join(f"mục {link.section_index}: {link.anchor}" for link in base_links) or "(chưa có)"
+                question = "\n".join([
+                    tagged("du_lieu", f"Bài cần gắn link:\n{body}"),
+                    tagged("trang_dich", pages),
+                    tagged("link_da_co", chosen),
+                ])
+                got = self.llm.json_call(
+                    "links", load_prompt("writer", task="links"), self._cached(article, outline),
+                    question, LinkPicks, 1500,
+                )
+                ai_pairs = check_picks(
+                    got.links, parts, remaining_targets, base_links,
+                    targets_by_section=remaining_by_section,
+                )
+
+                latest = views.require_article(self.store, article_id)
+                if (latest["draft_version_id"] != draft_version["id"]
+                        or latest["outline_version_id"] != outline_version["id"]):
+                    return {"suggestions": [], "note": "Bài đã thay đổi trong lúc tìm link. Hãy thử lại."}
+
+            suggestions = []
+            for pick, target in [*deterministic, *ai_pairs]:
+                position = position_for_anchor(parts[pick.section_index], pick.anchor)
+                if position is None:
+                    continue
+                suggestion = {
+                    "sectionIndex": pick.section_index,
+                    "targetId": target.id,
+                    "anchor": pick.anchor,
+                    **position,
+                    "versionId": draft_version["id"],
+                    "url": target.url,
+                    "title": target.title,
+                    "kind": "external" if target.kind == "external" else "internal",
+                    "reason": pick.reason,
+                }
+                if section_ids.get(pick.section_index):
+                    suggestion["sectionId"] = section_ids[pick.section_index]
+                suggestions.append(suggestion)
             return {"suggestions": suggestions, "note": "" if suggestions else "AI không thấy chỗ hợp lý để link"}
         except (LlmError, BeError) as error:
             raise ApiError(502, "LINKS_FAILED", str(error)) from None
 
-    def ai_edit(self, article_id: int, index: int, selection: str | None, action: str, instruction: str | None) -> Iterator[str]:
-        """Streams a replacement and ends with a proposal; nothing is saved."""
+    def prepare_ai_edit(self, article_id: int, body: DraftAiEdit) -> tuple[int, str, int, int]:
+        article = views.require_article(self.store, article_id)
+        version = current_draft(self.store, article)
+        parts = parts_of(version["content"])
+        index = body.section_index
+        if not -1 <= index < len(parts) - 1:
+            raise ApiError(400, "BAD_SECTION", "Không có mục này")
+        text = parts[index + 1].text
+        selection = body.selection
+        selected_range = body.range
+        if selection is None:
+            return version["id"], text, 0, len(text)
+
+        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        if selected_range:
+            if (selected_range.version_id != version["id"]
+                    or sha256(normalized.encode("utf-8")).hexdigest() != selected_range.text_hash.lower()):
+                raise ApiError(409, "STALE_SELECTION", "Bài đã đổi, hãy chọn lại đoạn cần sửa")
+            resolved = resolve_range(normalized, selected_range.start, selected_range.end, selection)
+            if resolved is None:
+                raise ApiError(409, "STALE_SELECTION", "Vùng chọn đã đổi, hãy chọn lại đoạn cần sửa")
+            start, end = resolved
+        else:
+            start = normalized.find(selection)
+            if start < 0:
+                raise ApiError(409, "SELECTION_NOT_FOUND", "Đoạn bôi đen không còn trong mục, hãy chọn lại")
+            if normalized.find(selection, start + 1) >= 0:
+                raise ApiError(409, "AMBIGUOUS_SELECTION", "Có nhiều đoạn giống nhau, hãy chọn lại")
+            end = start + len(selection)
+
+        # Map LF offsets back to the stored text so surrounding CRLF is preserved.
+        for newline in re.finditer(r"\r\n", text):
+            if newline.start() < start:
+                start += 1
+            if newline.start() < end:
+                end += 1
+        return version["id"], text, start, end
+
+    def ai_edit(self, article_id: int, body: DraftAiEdit, prepared: tuple[int, str, int, int]) -> Iterator[str]:
+        """Stream the replacement, then propose the full section if the saved version still matches."""
+        version_id, text, start, end = prepared
+        index = body.section_index
         try:
             article = views.require_article(self.store, article_id)
+            if article["draft_version_id"] != version_id:
+                raise ApiError(409, "STALE_SELECTION", "Bài đã đổi, hãy chọn lại đoạn cần sửa")
             outline = current_outline(self.store, article)["content"]
-            part = parts_of(current_draft(self.store, article)["content"])[index + 1]
-            target = selection or part.text
+            target = body.selection if body.selection is not None else text
             cached = self._cached(article, outline)
             lines = [
                 f"Mục: {heading_of(outline, index)}",
-                f"Hành động: {action}",
-                "Cả mục:\n" + part.text,
+                f"Hành động: {body.action}",
+                "Cả mục:\n" + text,
                 "Đoạn cần sửa:\n" + target,
             ]
+            if body.range:
+                lines.append("Vị trí đoạn cần sửa:\n" + text[max(0, start - 60):start]
+                             + "⟦" + target + "⟧" + text[end:end + 60])
             question = tagged("du_lieu", "\n".join(lines))
-            if action == "custom":
-                question += "\n" + tagged("yeu_cau", instruction or "")
+            if body.action == "custom":
+                question += "\n" + tagged("yeu_cau", body.instruction or "")
             raw = ""
-            for chunk in self.llm.stream_text("edit", load_prompt("writer", task="edit"), cached, question, len(target.split()) * 6 + 400):
+            limit = len(target.split()) * 6 + 400
+            for chunk in self.llm.stream_text("edit", load_prompt("writer", task="edit"), cached, question, limit):
                 raw += chunk
                 yield event("delta", {"index": index, "text": chunk})
-            new_text = part.text.replace(target, raw.strip(), 1) if target else raw.strip()
+            if views.require_article(self.store, article_id)["draft_version_id"] != version_id:
+                raise ApiError(409, "STALE_SELECTION", "Bài đã đổi, hãy chọn lại đoạn cần sửa")
+            replacement = raw if body.range else raw.strip()
+            new_text = text[:start] + replacement + text[end:]
             yield event("proposal", {"sectionIndex": index, "text": new_text, "claims": []})
         except LlmIncomplete:
             yield event("error", {"message": "AI bị ngắt giữa chừng, hãy thử lại"})
-        except (LlmError, BeError, ApiError) as error:
+        except ApiError as error:
+            yield event("error", {"code": error.code, "message": error.message})
+        except (LlmError, BeError) as error:
             yield event("error", {"message": str(error)})
-
-    def require_selection(self, article_id: int, index: int, selection: str | None) -> None:
-        article = views.require_article(self.store, article_id)
-        parts = parts_of(current_draft(self.store, article)["content"])
-        if not -1 <= index < len(parts) - 1:
-            raise ApiError(400, "BAD_SECTION", "Không có mục này")
-        if selection and selection not in parts[index + 1].text:
-            raise ApiError(400, "SELECTION_NOT_FOUND", "Đoạn bôi đen không còn trong mục, hãy chọn lại")
 
     def check_draft(self, article_id: int, judge: bool) -> dict:
         article = views.require_article(self.store, article_id)
@@ -169,30 +453,104 @@ class EditService(DraftService):
         self.store.set_report(version["id"], report)
         return report
 
-    def fix(self, article_id: int, rule_id: str | None, quote: str | None, user: str) -> Iterator[str]:
+    def prepare_fix(
+        self,
+        article_id: int,
+        rule_id: str | None,
+        quote: str | None,
+        target: dict | None,
+        expected_version_id: int | None,
+    ) -> dict:
+        article = views.require_article(self.store, article_id)
+        outline = current_outline(self.store, article)["content"]
+        version = current_draft(self.store, article)
+        if target and expected_version_id is None:
+            raise ApiError(400, "VERSION_REQUIRED", "Yêu cầu target cần kèm phiên bản bài")
+        if expected_version_id is not None and expected_version_id != version["id"]:
+            raise ApiError(409, "STALE_FINDING", "Bài đã đổi, hãy kiểm tra lại lỗi trước khi sửa")
+        if target and not verify_finding_target(version["content"], target, quote):
+            raise ApiError(409, "STALE_FINDING", "Vị trí lỗi đã đổi, hãy kiểm tra lại trước khi sửa")
+
+        report = self.check(article, outline, version["content"])
+        self.store.set_report(version["id"], report)
+        if rule_id is None:
+            if target:
+                raise ApiError(400, "BAD_FINDING", "Sửa hàng loạt không nhận target riêng")
+            wanted = [
+                finding for finding in fixable(report)
+                if not skipped(finding, article["skips"], version["id"], report["findings"])
+            ]
+        else:
+            matching = [
+                finding for finding in report["findings"]
+                if same_finding(finding, rule_id, quote)
+            ]
+            if target:
+                wanted = [finding for finding in matching if same_target(finding.get("target"), target)]
+                if not wanted and len(matching) == 1 and not matching[0].get("target"):
+                    wanted = [{**matching[0], "target": target}]
+            else:
+                wanted = matching
+            if not wanted:
+                raise ApiError(409, "STALE_FINDING", "Lỗi không còn khớp với bài hiện tại, hãy kiểm tra lại")
+            if len(wanted) > 1:
+                raise ApiError(409, "AMBIGUOUS_FINDING", "Có nhiều lỗi trùng nội dung, hãy chọn đúng vị trí")
+            if rule_id in {"WR-23", "WR-68"} and quote and not wanted[0].get("target"):
+                candidates = find_target_candidates(version["content"], quote)
+                if len(candidates) != 1:
+                    raise ApiError(409, "STALE_FINDING", "Không xác định được đoạn lỗi. Hãy kiểm tra lại bài.")
+                wanted = [{**wanted[0], "target": candidates[0]}]
+        return {"article": article, "outline": outline, "version": version, "report": report, "wanted": wanted}
+
+    def fix(
+        self,
+        article_id: int,
+        rule_id: str | None,
+        quote: str | None,
+        user: str,
+        target: dict | None = None,
+        expected_version_id: int | None = None,
+        prepared: dict | None = None,
+    ) -> Iterator[str]:
         """Streams one proposal per section that holds a finding. Nothing is saved.
 
         Without `rule_id` only the blocking findings the user has not passed are fixed.
         """
         try:
-            article = views.require_article(self.store, article_id)
-            outline = current_outline(self.store, article)["content"]
-            version = current_draft(self.store, article)
+            prepared = prepared or self.prepare_fix(article_id, rule_id, quote, target, expected_version_id)
+            article = prepared["article"]
+            outline = prepared["outline"]
+            version = prepared["version"]
             draft_doc = version["content"]
+            wanted = prepared["wanted"]
             yield event("status", {"message": "Đang chấm rule"})
-            report = self.check(article, outline, draft_doc)
-            stored = (version["report"] or {"findings": []})["findings"]
-            if rule_id is None:
-                wanted = [f for f in fixable(report) if not skipped(f, article["skips"])]
-            else:
-                wanted = [f for f in report["findings"] if same_finding(f, rule_id, quote)]
-                wanted = wanted or [f for f in stored if same_finding(f, rule_id, quote)]
             parts = parts_of(draft_doc)
+
+            if rule_id is not None and wanted and wanted[0].get("target"):
+                finding = wanted[0]
+                index = target_part_index(finding["target"])
+                if index is None or not -1 <= index < len(parts) - 1:
+                    yield event("status", {"message": "Lỗi này nằm ngoài đoạn có thể sửa bằng AI"})
+                    return
+                part = parts[index + 1]
+                cached = self._cached(article, outline)
+                fixed = self._targeted_rewrite(draft_doc, outline, part, finding, cached)
+                if fixed and fixed.complete:
+                    yield _proposal(index, fixed.text, [finding])
+                else:
+                    yield event("status", {"message": "AI chưa tạo được đề xuất cho đúng đoạn lỗi"})
+                return
+
             targets: dict[int, list[dict]] = {}
             for finding in wanted:
                 if finding["ruleId"] in USER_ONLY:
                     continue
-                index = _holder(finding, parts)
+                if finding.get("target"):
+                    index = target_part_index(finding["target"])
+                    if index is None or not verify_finding_target(draft_doc, finding["target"], finding.get("quote")):
+                        continue
+                else:
+                    index = _holder(finding, parts)
                 if index is not None and parts[index + 1].complete:
                     targets.setdefault(index, []).append(finding)
             if not targets:
@@ -214,6 +572,64 @@ class EditService(DraftService):
                         yield event("status", {"message": f"AI bị ngắt giữa chừng, không đề xuất sửa mục {heading_of(outline, index)}"})
         except (LlmError, BeError, ApiError) as error:
             yield event("error", {"message": str(error)})
+
+    def _targeted_rewrite(
+        self,
+        draft_doc: dict,
+        outline: dict,
+        part: Part,
+        finding: dict,
+        cached: list[str],
+    ) -> Part | None:
+        target = finding.get("target")
+        resolved = verify_finding_target(draft_doc, target, finding.get("quote")) if target else None
+        if not resolved or resolved["text"] != part.text:
+            return None
+        if (resolved["field"] == "intro" and part.index != INTRO) or (
+            resolved["field"] == "section" and resolved["index"] != part.index
+        ):
+            return None
+        start, end = resolved["start"], resolved["end"]
+        # These rules quote only a prefix. Count and edit the same paragraph as Nest.
+        if finding["ruleId"] in {"WR-23", "WR-68"}:
+            start, end = 0, len(part.text)
+            for gap in re.finditer(r"\n\s*\n", part.text):
+                if gap.end() <= resolved["start"]:
+                    start = gap.end()
+                elif gap.start() >= resolved["end"]:
+                    end = gap.start()
+                    break
+        selected = part.text[start:end]
+        question = tagged("du_lieu", "\n".join([
+            f"Mục: {heading_of(outline, part.index)}",
+            "Hành động: custom",
+            "Cả mục (chỉ để hiểu ngữ cảnh):\n" + part.text,
+            "Đoạn cần sửa:\n" + selected,
+            "Vị trí đoạn cần sửa:\n" + part.text[max(0, start - 60):start] + "⟦" + selected + "⟧" + part.text[end:end + 60],
+        ]))
+        instruction = (
+            f"Sửa đúng lỗi {finding['ruleId']}: {finding['message']}. "
+            "Chỉ trả về nội dung thay thế cho đoạn được đánh dấu ⟦ ⟧. "
+            "Không thay đổi câu hoặc lần xuất hiện nào khác, kể cả khi chúng có cùng câu chữ. "
+            "Giữ nguyên dữ kiện, số, đơn vị, mức chắc chắn và placeholder [CẦN BỔ SUNG]."
+        )
+        question += "\n" + tagged("yeu_cau", instruction)
+        raw = ""
+        try:
+            limit = len(selected.split()) * 6 + 400
+            for chunk in self.llm.stream_text(
+                "edit", load_prompt("writer", task="edit"), cached, question, limit
+            ):
+                raw += chunk
+        except (LlmIncomplete, LlmError):
+            return None
+        replacement = raw.strip()
+        if not replacement:
+            return None
+        cleaned = make_part(part.index, replacement, True, other_headings(outline, part.index))
+        if not cleaned.complete:
+            return None
+        return Part(part.index, part.text[:start] + cleaned.text + part.text[end:])
 
     def drop_missing(self, article_id: int, quote: str | None) -> Iterator[str]:
         """Đề xuất viết lại các mục còn [CẦN BỔ SUNG] mà không cần thông tin đó. Không lưu gì."""
@@ -284,7 +700,9 @@ class EditService(DraftService):
             blocking = [
                 f for f in (version["report"] or {"findings": []})["findings"]
                 if f["level"] == "H" and f.get("quote") and f["ruleId"] not in USER_ONLY
-                and not skipped(f, article["skips"])
+                and not skipped(
+                    f, article["skips"], version["id"], (version["report"] or {"findings": []})["findings"]
+                )
             ]
             body = "\n\n".join(
                 f"[mục {i}] {heading_of(outline, i)}\n{part.text}" for i, part in parts.items() if part.text
@@ -315,25 +733,148 @@ class EditService(DraftService):
         except (LlmError, BeError, ApiError) as error:
             yield event("error", {"message": str(error)})
 
-    def add_skip(self, article_id: int, skip: Skip) -> None:
+    def add_skip(self, article_id: int, skip) -> None:
         """Người dùng cho qua được mọi lỗi, kể cả mức H, khi có lý do (đặc tả §6.7)."""
         article = views.require_article(self.store, article_id)
-        findings = []
-        for version_id in (article["draft_version_id"], article["outline_version_id"]):
-            version = views.version_of(self.store, version_id)
-            findings += ((version and version["report"]) or {"findings": []})["findings"]
-        if not any(same_finding(f, skip.rule_id, skip.quote) for f in findings):
-            raise ApiError(400, "CANNOT_SKIP", "Lỗi này không còn trong báo cáo, hãy tải lại")
-        others = [s for s in article["skips"] if not (s["ruleId"] == skip.rule_id and s["quote"] == skip.quote)]
-        self.store.update_article(article_id, skips=[*others, dump(skip)])
+        target = skip.target.model_dump(by_alias=True, exclude_none=True) if skip.target else None
+        expected_version_id = skip.expected_version_id
+        if target and expected_version_id is None:
+            raise ApiError(400, "VERSION_REQUIRED", "Yêu cầu target cần kèm phiên bản bài")
+        current_ids = {article["draft_version_id"], article["outline_version_id"]} - {None}
+        if expected_version_id is not None and expected_version_id not in current_ids:
+            raise ApiError(409, "STALE_FINDING", "Bài đã đổi, hãy tải lại lỗi trước khi cho qua")
 
-    def remove_skip(self, article_id: int, rule_id: str, quote: str | None) -> None:
+        matches = []
+        versions = [article["draft_version_id"], article["outline_version_id"]]
+        if expected_version_id is not None:
+            versions = [expected_version_id]
+        for version_id in versions:
+            version = views.version_of(self.store, version_id)
+            if not version:
+                continue
+            report = version["report"] or {"findings": []}
+            if target:
+                if version["kind"] != "draft" or not verify_finding_target(version["content"], target, skip.quote):
+                    continue
+            matching = [
+                finding for finding in report["findings"]
+                if same_finding(finding, skip.rule_id, skip.quote)
+            ]
+            exact = [finding for finding in matching if same_target(finding.get("target"), target)] if target else matching
+            if target and not exact and len(matching) == 1 and not matching[0].get("target"):
+                exact = [{**matching[0], "target": target}]
+            matches.extend((version_id, finding) for finding in exact)
+        if len(matches) != 1:
+            if len(matches) > 1:
+                raise ApiError(409, "AMBIGUOUS_FINDING", "Có nhiều lỗi trùng nội dung, hãy chọn đúng vị trí")
+            raise ApiError(409, "CANNOT_SKIP", "Lỗi này không còn trong báo cáo, hãy tải lại")
+
+        version_id, finding = matches[0]
+        if target and not same_target(finding.get("target"), target):
+            raise ApiError(409, "STALE_FINDING", "Vị trí lỗi không còn khớp với báo cáo hiện tại")
+        stored = dump(skip)
+        stored.pop("expectedVersionId", None)
+        stored["draftVersionId"] = version_id
+        others = [
+            existing for existing in article["skips"]
+            if not (
+                existing["ruleId"] == skip.rule_id
+                and (existing.get("quote") or "") == (skip.quote or "")
+                and (
+                    same_target(existing.get("target"), target)
+                    if target else existing.get("target") is None and existing.get("draftVersionId") in (None, version_id)
+                )
+            )
+        ]
+        self.store.update_article(article_id, skips=[*others, stored])
+
+    def remove_skip(
+        self,
+        article_id: int,
+        rule_id: str,
+        quote: str | None,
+        target: dict | None = None,
+        expected_version_id: int | None = None,
+    ) -> None:
         article = views.require_article(self.store, article_id)
-        kept = [s for s in article["skips"] if not (s["ruleId"] == rule_id and (s["quote"] or "") == (quote or ""))]
+        current_draft_version = article["draft_version_id"]
+        if target and expected_version_id is None:
+            raise ApiError(400, "VERSION_REQUIRED", "Yêu cầu target cần kèm phiên bản bài")
+        allowed_versions = {current_draft_version}
+        if not target:
+            allowed_versions.add(article["outline_version_id"])
+        if expected_version_id is not None and expected_version_id not in allowed_versions:
+            raise ApiError(409, "STALE_FINDING", "Bài đã đổi, hãy tải lại trước khi hoàn tác")
+
+        removable: set[int] = set()
+        if target:
+            version = views.version_of(self.store, current_draft_version)
+            if not version or not verify_finding_target(version["content"], target, quote):
+                raise ApiError(409, "STALE_FINDING", "Vị trí lỗi đã đổi, hãy kiểm tra lại trước khi hoàn tác")
+            findings = (version["report"] or {"findings": []})["findings"]
+            current = [
+                f for f in findings
+                if same_finding(f, rule_id, quote, target)
+            ]
+            if not current:
+                matching = [f for f in findings if same_finding(f, rule_id, quote)]
+                if len(matching) == 1 and not matching[0].get("target"):
+                    current = [{**matching[0], "target": target}]
+            if len(current) != 1:
+                raise ApiError(409, "STALE_FINDING", "Lỗi không còn khớp với bài hiện tại")
+            context_matches = []
+            for index, skip in enumerate(article["skips"]):
+                old_target = skip.get("target")
+                if (
+                    skip["ruleId"] != rule_id
+                    or (skip.get("quote") or "") != (quote or "")
+                    or not old_target
+                ):
+                    continue
+                if same_target(old_target, target):
+                    context_matches.append((index, skip))
+                    continue
+                if not same_target_context(old_target, target):
+                    continue
+                reanchored = [
+                    finding for finding in findings
+                    if same_finding(finding, rule_id, quote)
+                    and finding.get("target")
+                    and same_target_context(old_target, finding["target"])
+                ]
+                if len(reanchored) == 1 and same_target(reanchored[0]["target"], target):
+                    context_matches.append((index, skip))
+            if len(context_matches) == 1:
+                removable.add(context_matches[0][0])
+            elif not context_matches:
+                legacy = [
+                    (index, skip) for index, skip in enumerate(article["skips"])
+                    if skip["ruleId"] == rule_id
+                    and (skip.get("quote") or "") == (quote or "")
+                    and not skip.get("target")
+                    and skip.get("draftVersionId") in (None, current_draft_version)
+                ]
+                legacy_matches = [
+                    (index, skip) for index, skip in legacy
+                    if len([f for f in findings if same_finding(f, rule_id, quote)]) == 1
+                ]
+                if len(legacy_matches) == 1:
+                    removable.add(legacy_matches[0][0])
+        else:
+            removable.update(
+                index for index, skip in enumerate(article["skips"])
+                if skip["ruleId"] == rule_id
+                and (skip.get("quote") or "") == (quote or "")
+                and not skip.get("target")
+                and (expected_version_id is None or skip.get("draftVersionId") in (None, expected_version_id))
+            )
+
+        kept = [skip for index, skip in enumerate(article["skips"]) if index not in removable]
         # The finding counts again, so an approval given without it no longer holds.
-        if article["status"] == "approved":
+        if removable and article["status"] == "approved":
             self.store.update_article(article_id, status="draft", approved_version_id=None)
-        self.store.update_article(article_id, skips=kept)
+        if removable:
+            self.store.update_article(article_id, skips=kept)
 
     def version(self, article_id: int, version_id: int) -> dict:
         views.require_article(self.store, article_id)

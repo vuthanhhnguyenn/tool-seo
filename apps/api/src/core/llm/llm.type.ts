@@ -44,6 +44,8 @@ export type ProviderConfig = {
   tpm?: number;
   rpd?: number;
   extraBody?: object;
+  /** Some gateways drop response_format when forwarding the request. */
+  schemaInSystem?: boolean;
   /** Extra body fields for one model only, keyed by model name. */
   modelBody?: Record<string, object>;
   /** Added to the output limit for models whose thinking counts against it. */

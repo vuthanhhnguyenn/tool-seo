@@ -20,6 +20,8 @@ export type DemoRunDoc = {
 
 /** ME-06: one document per AI call attempt, success or not. */
 export type AiCallDoc = {
+  researchRunId?: number;
+  parseRetry?: number;
   _id: number;
   task: string;
   model: string;
@@ -57,6 +59,7 @@ export type SitePostDoc = {
   type: 'post' | 'page';
   title: string;
   url: string;
+  summary?: string;
   syncedAt: string;
 };
 

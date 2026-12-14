@@ -239,4 +239,61 @@ describe('sitemap-explorer.service', () => {
       'https://inhoahiep.vn/gia-in-hop-giay-cung-cao-cap',
     ]);
   });
+
+  it('rejects deaccented homograph toy/vehicle slugs (hop-kim/xe/mo-cua/mo-hinh) for "hộp xé mở nhanh"', () => {
+    const entries = [
+      {
+        url: 'https://v1688.vn/san-pham/hop-carton-xe-mo-day-keo-nua-cao-nua-rong-dong-my-pham-nho-gon-17-co/',
+        lastmod: '2026-10-29',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://v1688.vn/san-pham/hop-carton-day-keo-xe-mo-khong-can-bang-keo-in-mau-dat-lam-cho-shop-2-chat-lieu/',
+        lastmod: '2026-10-29',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://v1688.vn/san-pham/hop-giay-co-duong-xe-rang-cua-trung-bay-san-pham/',
+        lastmod: '2026-10-29',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://v1688.vn/san-pham/xe-canh-sat-dac-nhiem-hop-kim-coi-den-132-mo-cua-chay-cot-cho-be-trai-dung-cam-hoc-hoi/',
+        lastmod: '2026-11-09',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://v1688.vn/san-pham/xe-cuu-hoa-hop-kim-co-lon-phun-nuoc-mo-cua-co-coi-den-cho-be-trai-thoa-suc-vui-choi/',
+        lastmod: '2026-11-09',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://v1688.vn/san-pham/xe-bon-tron-xi-mang-hop-kim-cao-cap-mo-duoc-hai-cua-cabin-co-den-pha-am-thanh-song-dong-chay-cot-cho-be/',
+        lastmod: '2026-11-09',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://v1688.vn/san-pham/xe-nang-hang-forklift-dau-hop-kim-nang-ha-gia-do-co-hoc-muot-ma-mo-phong-kho-bai-logistics-cho-be-trai/',
+        lastmod: '2026-11-09',
+        bucket: 'product' as const,
+      },
+      {
+        url: 'https://v1688.vn/san-pham/xe-may-dong-coc-mini-hop-kim-mo-hinh-cong-truong-be-trai-dau-bua-kim-loai-linh-hoat-chay-tron-chiu-va-dap/',
+        lastmod: '2026-11-09',
+        bucket: 'product' as const,
+      },
+    ];
+
+    const matched = filterAndScoreSubpages(
+      entries,
+      'v1688.vn',
+      'hộp xé mở nhanh',
+      'sitemap',
+    );
+    expect(matched.map((m) => m.url)).toEqual([
+      'https://v1688.vn/san-pham/hop-carton-xe-mo-day-keo-nua-cao-nua-rong-dong-my-pham-nho-gon-17-co/',
+      'https://v1688.vn/san-pham/hop-carton-day-keo-xe-mo-khong-can-bang-keo-in-mau-dat-lam-cho-shop-2-chat-lieu/',
+      'https://v1688.vn/san-pham/hop-giay-co-duong-xe-rang-cua-trung-bay-san-pham/',
+    ]);
+  });
 });

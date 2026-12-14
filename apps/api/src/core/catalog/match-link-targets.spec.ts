@@ -36,6 +36,17 @@ describe('matchLinkTargets', () => {
     );
     expect(out.map((t) => t.url)).toEqual(['https://x.vn/a/']);
   });
+  it('skips login and account pages', () => {
+    const out = matchLinkTargets(
+      [
+        { title: 'Đăng nhập hộp carton', url: 'https://x.vn/dang-nhap/' },
+        { title: 'Hộp carton account', url: 'https://x.vn/my-account/' },
+      ],
+      [],
+      ['hộp carton'],
+    );
+    expect(out).toEqual([]);
+  });
   it('puts products first on a tie and honours the limit', () => {
     const out = matchLinkTargets(
       [{ title: 'Hộp carton', url: 'https://x.vn/p/', type: 'post' }],

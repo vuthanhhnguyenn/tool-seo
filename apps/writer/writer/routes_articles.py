@@ -1,15 +1,18 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from writer import views
 from writer.auth import require_internal_key
 from writer.be_client import BeError
+from writer.backlink_store import BacklinkHistoryStore
+from writer.backlinks import validate_backlink_urls, verify_backlink
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
 from writer.llm import LlmError
 from writer.models import (
+    Camel,
     ArticleCreate,
     ArticleDetail,
     ArticleFacts,
@@ -31,6 +34,15 @@ class JudgeChoice(BaseModel):
     useJudge: bool = False
 
 
+class BacklinkRequest(Camel):
+    source_url: str = Field(min_length=1, max_length=2048)
+    published_url: str = Field(min_length=1, max_length=2048)
+
+
+class BatchOutlineSource(Camel):
+    outline_version_id: int = Field(gt=0)
+
+
 def _lines(values: list[str]) -> list[str]:
     return list(dict.fromkeys(v.strip() for v in values if v.strip()))
 
@@ -38,6 +50,14 @@ def _lines(values: list[str]) -> list[str]:
 def _outlines(request: Request) -> OutlineService:
     s = request.app.state
     return OutlineService(s.store, s.be, s.llm, s.settings.knowledge_dir, s.settings)
+
+
+def _backlink_history(request: Request) -> BacklinkHistoryStore:
+    history = getattr(request.app.state, "backlink_history_store", None)
+    if history is None:
+        history = BacklinkHistoryStore(request.app.state.store)
+        request.app.state.backlink_history_store = history
+    return history
 
 
 def _held(request: Request, article_id: int, job):
@@ -88,8 +108,31 @@ def read(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     return views.detail(request.app.state.store, article_id)
 
 
+@router.get("/{article_id}/backlinks")
+def list_backlinks(request: Request, article_id: int, user: str = User) -> list[dict]:
+    store = request.app.state.store
+    views.require_article(store, article_id)
+    return _backlink_history(request).list(article_id)
+
+
+@router.post("/{article_id}/backlinks")
+def check_backlink(request: Request, article_id: int, body: BacklinkRequest, user: str = User) -> dict:
+    store = request.app.state.store
+    views.require_article(store, article_id)
+    try:
+        source_url, published_url = validate_backlink_urls(
+            body.source_url, body.published_url, request.app.state.settings
+        )
+    except ValueError as error:
+        raise ApiError(422, "BAD_REQUEST", str(error)) from None
+    result = verify_backlink(source_url, published_url)
+    return _backlink_history(request).add(article_id, source_url, published_url, result)
+
+
 @router.delete("/{article_id}", status_code=204)
 def delete(request: Request, article_id: int, user: str = User) -> Response:
+    if request.app.state.group_repository.group_id_for_article(article_id):
+        raise ApiError(409, "GROUP_MEMBER", "Không thể xóa bài còn thuộc nhóm; hãy gỡ khỏi nhóm trước")
     _held(request, article_id, lambda: request.app.state.store.delete_article(article_id))
     return Response(status_code=204)
 
@@ -172,6 +215,38 @@ def research(request: Request, article_id: int, user: str = User):
 @router.put("/{article_id}/outline")
 def save_outline(request: Request, article_id: int, body: OutlineDoc, user: str = User) -> dict:
     return _held(request, article_id, lambda: _outlines(request).save(article_id, body, user))
+
+
+@router.post("/{article_id}/outline/snapshot")
+def freeze_batch_outline(request: Request, article_id: int, body: BatchOutlineSource, user: str = User) -> dict:
+    def freeze() -> dict:
+        store = request.app.state.store
+        article = views.require_article(store, article_id)
+        if article["outline_version_id"] != body.outline_version_id:
+            raise ApiError(409, "STALE_OUTLINE", "Dàn ý đã thay đổi. Hãy chọn lại phiên bản hiện tại.")
+        if article["status"] not in ("writing", "draft", "approved"):
+            raise ApiError(409, "OUTLINE_NOT_APPROVED", "Hãy duyệt dàn ý trước khi dùng cho lượt viết lô.")
+        version = store.get_version(body.outline_version_id)
+        if not version or version["article_id"] != article_id or version["kind"] != "outline":
+            raise ApiError(409, "STALE_OUTLINE", "Không còn dàn ý đã chọn.")
+        embedded = version["content"].get("snapshot")
+        if embedded is not None:
+            snapshot = store.get_live_topic_snapshot(embedded["snapshotId"])
+            if snapshot is None:
+                raise ApiError(409, "SNAPSHOT_NOT_ELIGIBLE", "Dàn ý này chưa được xác nhận để viết lô bằng AI.")
+        else:
+            approved = article.get("outline_approval_version_id")
+            legacy_approved = approved is None and article["status"] in ("writing", "approved")
+            if approved != body.outline_version_id and not legacy_approved:
+                raise ApiError(409, "OUTLINE_NOT_APPROVED", "Hãy duyệt phiên bản dàn ý hiện tại trước khi viết lô.")
+            result = _outlines(request).prepare_topic({"articleId": article_id, "outlineVersionId": body.outline_version_id})
+            snapshot = result["snapshot"]
+            if snapshot is None:
+                raise ApiError(409, "OUTLINE_NEEDS_REVIEW", "Hãy kiểm tra lại dàn ý và chứng cứ trước khi viết lô.")
+            store.enable_live_topic_snapshot(snapshot["snapshotId"])
+        return {"snapshotId": snapshot["snapshotId"], "focusKeyword": snapshot["focusKeyword"]}
+
+    return _held(request, article_id, freeze)
 
 
 @router.post("/{article_id}/outline/ai-edit")

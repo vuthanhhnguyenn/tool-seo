@@ -19,12 +19,12 @@ Phát triển sản phẩm mới: {{san_pham_moi}}
 Lỗi của lần sinh trước, nếu có:
 {{loi}}
 
-Đưa tối đa 15 đến 25 từ khóa còn thiếu trong danh sách đã tìm được: nhu cầu, cách dùng hoặc quy cách chưa ai nhắc. Chỉ đưa từ bạn chắc là người mua thật sự gõ; không chắc thì bỏ. Trả ít, kể cả danh sách rỗng, còn hơn thêm từ gượng.
+Đưa từ 0 đến tối đa 25 từ khóa còn thiếu trong danh sách đã tìm được: nhu cầu, cách dùng hoặc quy cách chưa ai nhắc. Danh sách rỗng là hợp lệ. Chỉ đưa từ bạn chắc là người mua thật sự gõ; không chắc thì bỏ. Trả ít còn hơn thêm từ gượng.
 
 Luật:
 - Viết như người thật gõ vào ô tìm kiếm: ngắn, chữ thường, tiếng Việt có dấu, 2 đến 8 từ, cùng giọng với các từ đã tìm được.
 - Mỗi từ phải giữ đúng nhu cầu của từ gốc. Từ gốc nói về một loại hàng thì không chuyển sang loại hàng khác, kể cả hàng đi kèm hay phụ kiện, kể cả khi phát triển sản phẩm mới.
-- Mỗi từ phải chứa đủ các chữ gọi tên sản phẩm của từ gốc (thứ tự tùy ý, được chen chữ khác). Ví dụ từ gốc "màng pe": "màng co pe giá sỉ" đạt; "băng keo trong", "đóng gói hàng cod" không đạt.
+- Mỗi từ phải giữ đúng loại hàng của từ gốc. Có thể dùng cách gọi đồng nghĩa đúng ngữ cảnh như "băng keo" và "băng dính"; không coi "màng co" và "màng quấn" là cùng sản phẩm. Ví dụ từ gốc "màng pe": "màng co pe giá sỉ" đạt; "băng keo trong", "đóng gói hàng cod" không đạt.
 - Không nhân khuôn: các kiểu "giá …", "nơi mua …", "cách chọn …", "so sánh …", "… cho <món hàng>" mỗi kiểu tối đa 2 từ trong cả danh sách.
 - Không chêm tiếng Anh khi có từ tiếng Việt.
 - Trả đúng dạng {"variants":[{"text":"từ khóa 1"},{"text":"từ khóa 2"}]}: khóa ngoài cùng tên "variants", mỗi mục chỉ có "text".

@@ -28,6 +28,19 @@ function normalizeText(value: string): string {
     .trim();
 }
 
+function uniqueLines(value: string, excluded: string[] = []): string[] {
+  const seen = new Set(excluded.map(normalizeText).filter(Boolean));
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => {
+      const key = normalizeText(line);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
 function inferIntent(
   approved: KeywordCandidateDto[],
   option: ReferenceOutlineOption | null,
@@ -47,11 +60,18 @@ function inferIntent(
 function buildOutlineNotes(
   option: ReferenceOutlineOption | null,
   selectedTitle: string | null,
+  readablePageCount: number,
 ): string {
-  const lines: string[] = [];
+  const lines: string[] =
+    readablePageCount < 3
+      ? [
+          `Độ tin cậy thấp: chỉ đọc được ${readablePageCount} trang đối thủ. Chỉ dùng dữ liệu này làm gợi ý, không xem là xu hướng chung hoặc dữ kiện đã kiểm chứng.`,
+        ]
+      : [];
   if (option) {
     lines.push(
       `[Tham khảo từ Nghiên cứu đối thủ — ${option.angle}]`,
+      "Chỉ dùng làm gợi ý cấu trúc và độ phủ; nhận định/URL không tự trở thành dữ kiện đã kiểm chứng.",
       `Đối tượng: ${option.targetAudience}`,
       `Định hướng: ${option.summary}`,
     );
@@ -81,6 +101,7 @@ export function SendToWritingModal({
   selectedTitle,
   semanticItems = [],
   competitorRunId,
+  readablePageCount,
 }: {
   open: boolean;
   onClose: () => void;
@@ -91,6 +112,7 @@ export function SendToWritingModal({
   semanticItems?: SemanticKeywordItem[];
   /** The competitor run this modal was opened from; the writer reads its data directly. */
   competitorRunId: number;
+  readablePageCount: number;
 }) {
   const router = useRouter();
   const groups = useLoad(GroupsSchema, "catalog/groups");
@@ -149,7 +171,11 @@ export function SendToWritingModal({
       );
       setSecondaryText(defaultSecondary.join("\n"));
       setQuestionsText(defaultQuestions.join("\n"));
-      const builtNotes = buildOutlineNotes(activeOption, selectedTitle);
+      const builtNotes = buildOutlineNotes(
+        activeOption,
+        selectedTitle,
+        readablePageCount,
+      );
       setIncludeOutlineNotes(Boolean(builtNotes));
       setNotes(builtNotes);
       setFacts("");
@@ -165,6 +191,7 @@ export function SendToWritingModal({
     selectedTitle,
     defaultSecondary,
     defaultQuestions,
+    readablePageCount,
   ]);
 
   // Auto-select matching product group from Hupuna catalog
@@ -188,19 +215,12 @@ export function SendToWritingModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const secondaryKeywords = secondaryText
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 30);
-    const questions = questionsText
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 10);
+    const focus = kw.trim();
+    const secondaryKeywords = uniqueLines(secondaryText, [focus]).slice(0, 30);
+    const questions = uniqueLines(questionsText).slice(0, 10);
 
     const parsed = ArticleCreateSchema.safeParse({
-      focusKeyword: kw.trim(),
+      focusKeyword: focus,
       secondaryKeywords,
       questions,
       groupId,
@@ -429,8 +449,8 @@ export function SendToWritingModal({
                   checked={includeOutlineNotes}
                   onChange={(e) => setIncludeOutlineNotes(e.target.checked)}
                 />
-                Gửi kèm Title SEO, Meta, Slug &amp; khung H1/H2/H3 vào Ghi chú
-                cho AI viết bài bám theo
+                Gửi kèm khung tham khảo và ghi chú độ tin cậy nguồn (nếu có)
+                vào Ghi chú cho AI viết bài
               </label>
               {includeOutlineNotes && (
                 <textarea

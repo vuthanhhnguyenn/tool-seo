@@ -12,6 +12,23 @@ describe("writing contract bridge", () => {
     }
   });
 
+  it("retains mock mode on article details without labeling legacy articles", () => {
+    const article = {
+      id: 1, focusKeyword: "màng PE", secondaryKeywords: [], questions: [], groupId: 1,
+      intent: "commercial", pageType: "blog", sourceUrl: null, source: null, researchMode: false,
+      notes: "", facts: "", competitorRunId: null, style: {}, status: "new",
+      outline: null, outlineReport: null, outlineVersionId: null, draft: null, draftReport: null,
+      draftVersionId: null, approvedVersionId: null, skips: [], images: [], similarTitles: [],
+    };
+    expect(ArticleDetailSchema.parse({ ...article, mode: "mock" }).mode).toBe("mock");
+    expect(ArticleDetailSchema.parse({ ...article, mode: "live" }).mode).toBeUndefined();
+    expect(ArticleDetailSchema.parse(article).mode).toBeUndefined();
+    expect(ArticleDetailSchema.parse({ ...article, variantGroupId: "group-1", draft: {
+      mode: "mock", faq: [], incomplete: [],
+      draft: { focusKeyword: "màng PE", sections: [{ sectionId: "h2", heading: "Quy cách", level: 2, text: "Dữ liệu thử" }] },
+    } })).toMatchObject({ mode: "mock", variantGroupId: "group-1", draftSectionIds: ["h2"] });
+  });
+
   it("preserves create validation", () => {
     expect(parseArticleCreate({ focusKeyword: "", groupId: 1 }, false).success).toBe(false);
     expect(parseArticleCreate({ focusKeyword: "pe", groupId: 1, facts: "a".repeat(2001) }, false).success).toBe(false);

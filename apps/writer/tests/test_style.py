@@ -64,17 +64,3 @@ def test_changing_the_style_keeps_the_outline(client, llm, store, be):
     before = store.get_article(article)["outline_version_id"]
     client.put(f"/writing/articles/{article}/style", json=DEFAULT | {"tone": "than_thien"}, headers=HEADERS)
     assert store.get_article(article)["outline_version_id"] == before
-
-
-def test_an_old_database_gains_the_style_column(tmp_path):
-    import sqlite3
-
-    from writer.store import SCHEMA, Store
-
-    path = str(tmp_path / "old.db")
-    db = sqlite3.connect(path)
-    db.executescript(SCHEMA.replace("  style_json TEXT NOT NULL DEFAULT '{}',\n", ""))
-    db.close()
-    store = Store(path)
-    article = store.create_article({"focus_keyword": "a", "group_id": 1}, "u")
-    assert store.get_article(article)["style"] == {}

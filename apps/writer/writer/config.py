@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # The editing pass over the finished draft (refine).
     model_editing: str = "claude-haiku-5-5"
     model_light: str = "claude-haiku-5-5"
+    writing_batch_live_enabled: bool = False
+    writing_batch_provider_id: str = ""
     # Outside links the user allows, as JSON [{"title": "...", "url": "..."}]; empty means none are suggested.
     external_links: str = "[]"
     writer_effort: str = "low"
@@ -37,7 +39,9 @@ class Settings(BaseSettings):
     writer_cluster: int = 2
     # Whether the editing pass runs after drafting.
     writer_refine: bool = True
-    database_path: str = "./data/writer.db"
+    # Same values as MONGODB_URI and MONGODB_DB of apps/api.
+    mongodb_uri: str = ""
+    mongodb_db: str = "seo"
     # Cleaned product documents, one markdown file each (see writer/knowledge.py).
     knowledge_dir: str = "./data/knowledge"
     research_max_tokens: int = 6000

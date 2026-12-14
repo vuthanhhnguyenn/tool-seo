@@ -17,8 +17,22 @@ def suggest(client, article):
     return client.post(f"/writing/articles/{article}/draft/links/suggest", headers=HEADERS).json()
 
 
+def update_outline_targets(store, article, per_section):
+    record = store.get_version(store.get_article(article)["outline_version_id"])
+    content = record["content"]
+    for index, section in enumerate(content["outline"]["sections"]):
+        targets = per_section[index] if index < len(per_section) else None
+        if targets is None:
+            section.pop("linkTargets", None)
+        else:
+            section["linkTargets"] = targets
+    version = store.add_version(article, "outline", content, record["report"], "user", "Test link targets", "test")
+    store.update_article(article, outline_version_id=version)
+
+
 def test_suggests_the_valid_picks_and_drops_a_target_the_ai_invented(client, llm, store, be):
     article = written(client, llm, store, be)
+    update_outline_targets(store, article, [None, None])
     be.targets = TARGETS
     versions = len(store.list_versions(article))
     before = read(client, article)["draft"]
@@ -34,6 +48,7 @@ def test_suggests_the_valid_picks_and_drops_a_target_the_ai_invented(client, llm
 
 def test_no_candidate_pages_means_no_ai_call(client, llm, store, be):
     article = written(client, llm, store, be)
+    update_outline_targets(store, article, [None, None])
     be.targets = []
     got = suggest(client, article)
     assert got == {"suggestions": [], "note": "Không có trang để link"} and llm.asked == []
@@ -41,6 +56,7 @@ def test_no_candidate_pages_means_no_ai_call(client, llm, store, be):
 
 def test_asks_the_site_for_pages_about_the_keywords(client, llm, store, be):
     article = written(client, llm, store, be)
+    update_outline_targets(store, article, [None, None])
     be.targets = TARGETS
     llm.answers = [{"links": []}]
     got = suggest(client, article)
@@ -50,6 +66,7 @@ def test_asks_the_site_for_pages_about_the_keywords(client, llm, store, be):
 
 def test_external_links_come_only_from_the_settings(client, llm, store, be):
     article = written(client, llm, store, be)
+    update_outline_targets(store, article, [None, None])
     be.targets = TARGETS
     ask = {"links": [pick(0, "Hộp dày 3 lớp", "ext:0")]}
     llm.answers = [ask]
@@ -63,6 +80,7 @@ def test_external_links_come_only_from_the_settings(client, llm, store, be):
 
 def test_a_broken_external_list_is_ignored(client, llm, store, be):
     article = written(client, llm, store, be)
+    update_outline_targets(store, article, [None, None])
     be.targets = TARGETS
     client.app.state.settings.external_links = "không phải json"
     llm.answers = [{"links": [pick(0, "Hộp dày 3 lớp", "post:0")]}]
@@ -71,7 +89,105 @@ def test_a_broken_external_list_is_ignored(client, llm, store, be):
 
 def test_links_already_chosen_are_not_suggested_again(client, llm, store, be):
     article = written(client, llm, store, be)
+    update_outline_targets(store, article, [None, None])
     be.targets = TARGETS
     put_links(client, article, [{"sectionIndex": 0, "anchor": "Hộp dày 3 lớp", "url": "https://x.vn/5-lop/", "kind": "internal"}])
     llm.answers = [{"links": [pick(0, "Bạn dễ đóng gói", "post:0")]}]
     assert suggest(client, article)["suggestions"] == []
+
+
+def test_planned_internal_and_external_targets_stay_in_their_section_and_are_not_auto_saved(client, llm, store, be):
+    article = written(
+        client, llm, store, be,
+        parts=[["Hộp dày 3 lớp. Hướng dẫn đo thùng carton rất hữu ích."], ["Mục hai."], ["Mở bài."]],
+    )
+    internal = {"targetId": "post:0", "title": "Hộp dày 3 lớp", "url": "https://x.vn/5-lop/", "kind": "post"}
+    external = {"targetId": "ext:0", "title": "Hướng dẫn đo thùng carton", "url": "https://example.org/measure", "kind": "external"}
+    update_outline_targets(store, article, [[internal, external], []])
+    client.app.state.settings.external_links = json.dumps([{"title": external["title"], "url": external["url"]}])
+    before_calls = len(be.link_calls)
+
+    got = suggest(client, article)
+
+    assert {(s["targetId"], s["sectionIndex"], s["kind"]) for s in got["suggestions"]} == {
+        ("post:0", 0, "internal"), ("ext:0", 0, "external"),
+    }
+    assert all(s["start"] < s["end"] and s["versionId"] == read(client, article)["draftVersionId"] for s in got["suggestions"])
+    assert len(be.link_calls) == before_calls and llm.asked == []
+    assert read(client, article)["draft"]["links"] == []
+
+
+def test_explicit_empty_outline_targets_do_not_fall_back_to_catalog(client, llm, store, be):
+    article = written(client, llm, store, be)
+    update_outline_targets(store, article, [[], []])
+    be.targets = TARGETS
+    before_calls = len(be.link_calls)
+
+    got = suggest(client, article)
+
+    assert got == {"suggestions": [], "note": "Không có trang để link"}
+    assert len(be.link_calls) == before_calls and llm.asked == []
+
+
+def test_planned_external_target_is_revalidated_before_suggesting_and_saving(client, llm, store, be):
+    article = written(client, llm, store, be)
+    external = {"targetId": "ext:0", "title": "Tiêu chuẩn bao bì", "url": "https://tcvn.gov.vn/bao-bi/", "kind": "external"}
+    update_outline_targets(store, article, [[external], []])
+    client.app.state.settings.external_links = "[]"
+    before_calls = len(be.link_calls)
+
+    assert suggest(client, article)["suggestions"] == []
+    assert len(be.link_calls) == before_calls and llm.asked == []
+
+    response = client.put(
+        f"/writing/articles/{article}/draft/links",
+        json={"links": [{
+            "sectionIndex": 0, "targetId": "ext:0", "anchor": "Hộp dày 3 lớp",
+            "url": external["url"], "kind": "external",
+        }]},
+        headers=HEADERS,
+    )
+    assert response.status_code == 409 and response.json()["code"] == "LINK_TARGET_STALE"
+
+
+def test_planned_saves_validate_new_links_but_keep_and_remove_legacy_links(client, llm, store, be):
+    article = written(client, llm, store, be)
+    update_outline_targets(store, article, [None, None])
+    legacy = {"sectionIndex": 1, "anchor": "Mục hai", "url": "https://x.vn/legacy/", "kind": "internal"}
+    assert client.put(
+        f"/writing/articles/{article}/draft/links", json={"links": [legacy]}, headers=HEADERS,
+    ).status_code == 200
+
+    target = {"targetId": "post:0", "title": "Hộp carton 5 lớp", "url": "https://x.vn/5-lop/", "kind": "post"}
+    update_outline_targets(store, article, [[target], []])
+    current = read(client, article)
+    valid = {
+        "sectionIndex": 0, "targetId": "post:0", "anchor": "Hộp dày 3 lớp", "quote": "Hộp dày 3 lớp.",
+        "start": 0, "end": len("Hộp dày 3 lớp"), "versionId": current["draftVersionId"],
+        "url": target["url"], "kind": "internal",
+    }
+    kept = client.put(
+        f"/writing/articles/{article}/draft/links", json={"links": [legacy, valid]}, headers=HEADERS,
+    )
+    assert kept.status_code == 200
+    saved = read(client, article)["draft"]["links"]
+    assert saved[0] == legacy and saved[1]["targetId"] == "post:0"
+
+    stale_version = {**valid, "anchor": "Bạn dễ đóng gói", "quote": "Hộp dày 3 lớp. Bạn dễ đóng gói.",
+                     "start": len("Hộp dày 3 lớp. "), "end": len("Hộp dày 3 lớp. Bạn dễ đóng gói"),
+                     "versionId": current["draftVersionId"]}
+    stale = client.put(
+        f"/writing/articles/{article}/draft/links", json={"links": [legacy, valid, stale_version]}, headers=HEADERS,
+    )
+    assert stale.status_code == 409 and stale.json()["code"] == "LINKS_STALE"
+
+    unplanned = {**valid, "targetId": "post:99", "url": "https://x.vn/unplanned/", "versionId": None}
+    wrong_target = client.put(
+        f"/writing/articles/{article}/draft/links", json={"links": [legacy, valid, unplanned]}, headers=HEADERS,
+    )
+    assert wrong_target.status_code == 409 and wrong_target.json()["code"] == "LINK_TARGET_STALE"
+
+    removed = client.put(
+        f"/writing/articles/{article}/draft/links", json={"links": [valid]}, headers=HEADERS,
+    )
+    assert removed.status_code == 200 and [link["targetId"] for link in read(client, article)["draft"]["links"]] == ["post:0"]

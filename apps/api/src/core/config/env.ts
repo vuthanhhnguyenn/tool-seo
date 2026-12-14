@@ -24,11 +24,29 @@ const envSchema = z
     REDIS_URL: z.string().default('redis://localhost:6379'),
     // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
     SITE_URL: z.string().default('https://hupuna.com'),
+    // Optional newline-separated Hupuna page URLs for offline sitemap input.
+    CATALOG_SITEMAP_URLS: z.string().default(''),
     // Python service for stage C (outline and article writing).
     WRITER_URL: z.string().default('http://127.0.0.1:4100'),
+    WRITING_BATCH_MOCK_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    WRITING_BATCH_LIVE_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    WRITING_BATCH_PRICING_JSON: z.string().default(''),
     GEEKFLARE_API_KEY: z.string().default(''),
     // Other SERP providers, tried before Geekflare. Empty key = skipped.
     SERPER_API_KEY: z.string().default(''),
+    // Per-run cap for paid autocomplete fallback. Zero keeps it disabled until quota is confirmed.
+    SERPER_AUTOCOMPLETE_CREDIT_BUDGET: z
+      .coerce.number()
+      .int()
+      .min(0)
+      .max(10)
+      .default(0),
     BRIGHTDATA_API_KEY: z.string().default(''),
     BRIGHTDATA_ZONE: z.string().default(''),
     DATAFORSEO_LOGIN: z.string().default(''),
@@ -38,6 +56,7 @@ const envSchema = z
     // OpenCode Go: the first provider tried. Empty key = skipped.
     OPENCODE_API_KEY: z.string().default(''),
     OPENCODE_BASE_URL: z.string().default('https://opencode.ai/zen/go/v1'),
+    OPENCODE_9ROUTER_EFFORT: z.enum(['low', 'medium', 'high']).optional(),
     // cluster and judge tiers: few calls that need judgement.
     OPENCODE_MODEL_REASONING: z.string().default('claude-haiku-5-5'),
     // plan tier: groups and edits the keyword clusters, thinking off.

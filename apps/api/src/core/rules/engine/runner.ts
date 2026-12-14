@@ -9,6 +9,21 @@ import type { Finding, Rule, RuleReport } from './types';
 
 const blocks = (f: Finding) => f.level === 'H' || f.level === 'B';
 
+export function effectiveRuleSet<I>(rules: Rule<I>[], cfg: RuleConfig) {
+  const effectiveCfg = { ...cfg, ...getRuntimePhraseOverrides() } as RuleConfig;
+  const entries = rules.filter((rule) => rule.check).map((rule) => {
+    const override = getRuleRuntimeOverride(rule.id);
+    return { rule, level: override?.level ?? rule.level, enabled: override?.enabled ?? true, overridden: !!override };
+  });
+  const enabled = entries.filter((entry) => entry.enabled)
+    .map(({ rule, level }) => ({ ...rule, level }));
+  return {
+    entries,
+    effectiveCfg,
+    version: ruleSetVersion(enabled as Rule<unknown>[], effectiveCfg),
+  };
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
@@ -27,22 +42,15 @@ export async function runRules<I>(
   timeoutMs = 5000,
   options?: { recordExecution?: boolean },
 ): Promise<RuleReport> {
-  const phraseOverrides = getRuntimePhraseOverrides();
-  const effectiveCfg =
-    Object.keys(phraseOverrides).length > 0
-      ? ({ ...cfg, ...phraseOverrides } as RuleConfig)
-      : cfg;
+  const { entries, effectiveCfg, version } = effectiveRuleSet(rules, cfg);
 
   const findings: Finding[] = [];
   const checkedRuleIds: string[] = [];
 
-  for (const rule of rules) {
-    if (!rule.check) continue;
-    const override = getRuleRuntimeOverride(rule.id);
-    if (override && !override.enabled) continue;
+  for (const { rule, enabled, level: effectiveLevel, overridden } of entries) {
+    if (!enabled || !rule.check) continue;
 
     checkedRuleIds.push(rule.id);
-    const effectiveLevel = override?.level ?? rule.level;
     const check = rule.check;
     try {
       const emitted = await withTimeout(
@@ -50,7 +58,7 @@ export async function runRules<I>(
         timeoutMs,
       );
       findings.push(
-        ...(override
+        ...(overridden
           ? emitted.map((f) => ({ ...f, level: effectiveLevel }))
           : emitted),
       );
@@ -78,7 +86,7 @@ export async function runRules<I>(
   }
 
   return {
-    ruleSetVersion: ruleSetVersion(rules as Rule<unknown>[], effectiveCfg),
+    ruleSetVersion: version,
     passed,
     findings,
   };

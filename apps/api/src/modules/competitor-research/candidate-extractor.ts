@@ -104,6 +104,22 @@ const BOILERPLATE_KEYS = new Set([
   'chinh sach bao hanh',
   'huong dan mua hang',
   'phuong thuc thanh toan',
+  'mo ta',
+  'mo ta san pham',
+  'thong so ky thuat',
+  'thong tin bo sung',
+  'chi tiet san pham',
+  'thong tin san pham',
+  'thong tin chi tiet',
+  'danh gia',
+  'nhan xet',
+  'uu dai',
+  'khuyen mai',
+  'tu van',
+  'bao hanh',
+  'van chuyen',
+  'giao hang',
+  'dat hang',
 ]);
 
 /** Patterns for e-commerce/auth/cart/modal/footer UI chrome that are never SEO keywords. */
@@ -190,6 +206,482 @@ const SCRAPED_PAGE_SOURCES = new Set<CandidateSource>([
   'page_h2',
   'page_h3',
 ]);
+
+/** Own domain + social/video/marketplace platforms excluded from competitor candidate extraction. */
+const EXCLUDED_CANDIDATE_DOMAINS = new Set([
+  'hupuna.com',
+  'tiktok.com',
+  'youtube.com',
+  'youtu.be',
+  'facebook.com',
+  'm.facebook.com',
+  'instagram.com',
+  'shopee.vn',
+  'lazada.vn',
+  'tiki.vn',
+  'sendo.vn',
+  'chotot.com',
+  'amazon.com',
+  'alibaba.com',
+  '1688.com',
+  'wikipedia.org',
+  'vi.wikipedia.org',
+  'en.wikipedia.org',
+]);
+
+function isExcludedCandidateDomain(domain: string | null | undefined): boolean {
+  if (!domain) return false;
+  const clean = domain.toLowerCase().replace(/^www\./, '');
+  if (EXCLUDED_CANDIDATE_DOMAINS.has(clean)) return true;
+  for (const blocked of EXCLUDED_CANDIDATE_DOMAINS) {
+    if (clean.endsWith(`.${blocked}`)) return true;
+  }
+  return false;
+}
+
+/** Generic packaging base nouns/materials that appear on almost every packaging competitor page. */
+const GENERIC_PACKAGING_BASE = new Set([
+  'hop',
+  'thung',
+  'carton',
+  'giay',
+  'box',
+  'bia',
+  'tui',
+  'mang',
+  'bang',
+  'keo',
+  'dinh',
+  'xop',
+  'foam',
+  'bao',
+  'bi',
+  'dong',
+  'goi',
+  'in',
+  'an',
+  'san',
+  'xuat',
+  'nhua',
+  'cuon',
+  'lop',
+  'song',
+]);
+
+/** Soft action/speed words that can appear on unrelated box types (e.g. "nắp mở", "giao nhanh") and shouldn't override a conflicting subtype alone. */
+const SOFT_QUALIFIER_TOKENS = new Set(['mo', 'nhanh', 'de', 'tien', 'chong']);
+
+/** Domain qualifier alias groups so closely related packaging features pass the qualifier gate. */
+const QUALIFIER_PHRASE_FAMILIES: readonly {
+  triggers: readonly string[];
+  aliases: readonly string[];
+}[] = [
+  {
+    triggers: ['xe', 'xe mo', 'tear strip', 'day keo', 'rang cua'],
+    aliases: [
+      'xe mo',
+      'duong xe',
+      'de xe',
+      'xe ranh',
+      'rang cua',
+      'day keo',
+      'tear strip',
+      'khong can bang keo',
+      'khong can dao',
+    ],
+  },
+  {
+    triggers: ['nap doi'],
+    aliases: ['nap doi', 'a1', 'rsc', '4 canh'],
+  },
+  {
+    triggers: ['nap gai', 'nap cai'],
+    aliases: ['nap gai', 'nap cai', 'nap gap'],
+  },
+  {
+    triggers: ['tru tron', 'ong tron'],
+    aliases: ['tru tron', 'hinh tru', 'ong tron', 'ong giay'],
+  },
+  {
+    triggers: ['chong soc'],
+    aliases: ['chong soc', 'xop hoi', 'xop no', 'bong khi', 'tui khi'],
+  },
+];
+
+/** Mutually exclusive box subtypes; pages/headings naming a different subtype without the seed's strong qualifier are off-topic. */
+const CONFLICTING_BOX_SUBTYPES: readonly string[] = [
+  'nap roi',
+  'am duong',
+  'nap gai',
+  'nap cai',
+  'nap truot',
+  'nam cham',
+  'nap doi',
+  'tru tron',
+  'ong tron',
+  'nap mo',
+  'hop cung',
+  'hop giay cung',
+];
+
+const NON_KEYWORD_H2H3_RE =
+  /^(?:co the|co nhan|co ho tro|co giao|ban co|shop co|xuong co|phan biet voi|so sanh voi|khac biet voi|ket hop voi)\b|\b(?:co san|duoc)\s+khong$/;
+
+const SKU_CODE_RE = /\b[A-Z]{2,4}[-_]?\d{2,6}\b/;
+
+const ALL_CAPS_SAFE_WORDS = new Set([
+  'CARTON',
+  'SHOPEE',
+  'LAZADA',
+  'TIKTOK',
+  'ONLINE',
+  'DUPLEX',
+  'COUCHE',
+  'OFFSET',
+  'CUSTOM',
+  'EXPORT',
+  'SHRINK',
+  'BUBBLE',
+  'STRETCH',
+  'PREMIUM',
+  'PACKAGING',
+  'LOGISTICS',
+]);
+
+const LEADING_BARE_SECTION_RE =
+  /^\d{1,2}\s+(?=(?:thông\s+tin|thong\s+tin|giới\s+thiệu|gioi\s+thieu|cấu\s+tạo|cau\s+tao|ưu\s+điểm|uu\s+diem|nhược\s+điểm|nhuoc\s+diem|ứng\s+dụng|ung\s+dung|kích\s+thước|kich\s+thuoc|phân\s+loại|phan\s+loai|báo\s+giá|bao\s+gia|bảng\s+giá|bang\s+gia|lưu\s+ý|luu\s+y|hướng\s+dẫn|huong\s+dan|quy\s+trình|quy\s+trinh)\b)/i;
+
+type SeedQualifierProfile = {
+  /** Non-generic, non-stopword qualifier tokens from seed (deaccented). */
+  allQualifiers: Set<string>;
+  /** Strong distinctive qualifiers (excluding soft words like "mở"/"nhanh") + exact phrase aliases. */
+  strongTokens: Set<string>;
+  phraseAliases: string[];
+  /** Seed accented tokens for homograph checks (e.g. "xé" != "xe", "mở" != "mô"). */
+  seedAccented: Set<string>;
+  /** Box subtypes explicitly present in the seed (allowed). */
+  allowedSubtypes: Set<string>;
+};
+
+function buildSeedQualifierProfile(
+  seedRaw: string,
+  secondaryKeywords: string[],
+): SeedQualifierProfile {
+  const combinedRaw = [seedRaw, ...secondaryKeywords].filter(Boolean).join(' ');
+  const seedKey = normalizeCandidateKey(combinedRaw);
+  const paddedSeed = ` ${seedKey} `;
+  const seedAccented = new Set(
+    combinedRaw
+      .toLowerCase()
+      .normalize('NFC')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((t) => t.length >= 2),
+  );
+
+  const tokens = seedKey.split(' ').filter((t) => t.length >= 2);
+  const allQualifiers = new Set(
+    tokens.filter(
+      (t) => !TOPIC_IGNORED_TOKENS.has(t) && !GENERIC_PACKAGING_BASE.has(t),
+    ),
+  );
+  const strongTokens = new Set(
+    [...allQualifiers].filter((t) => !SOFT_QUALIFIER_TOKENS.has(t)),
+  );
+  const phraseAliases: string[] = [];
+  for (const fam of QUALIFIER_PHRASE_FAMILIES) {
+    if (fam.triggers.some((tr) => paddedSeed.includes(` ${tr} `))) {
+      for (const alias of fam.aliases) {
+        if (!phraseAliases.includes(alias)) phraseAliases.push(alias);
+      }
+    }
+  }
+  const allowedSubtypes = new Set(
+    CONFLICTING_BOX_SUBTYPES.filter((sub) => paddedSeed.includes(` ${sub} `)),
+  );
+  return {
+    allQualifiers,
+    strongTokens,
+    phraseAliases,
+    seedAccented,
+    allowedSubtypes,
+  };
+}
+
+const OFF_TOPIC_RELATED_RE =
+  /\b(?:hop so|hop xich|hop am|hop xoi|calo|xe may|xe vespa|xe ab|xe hoi|xe hop|mo hinh|o to|cop xe|trong xe|ap xe|bphone|iphone|samsung|review dien thoai)\b/;
+
+function accentedWordsOf(raw: string): Set<string> {
+  return new Set(
+    raw
+      .toLowerCase()
+      .normalize('NFC')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((t) => t.length >= 2),
+  );
+}
+
+function tokenMatchesWithoutHomograph(
+  token: string,
+  textKey: string,
+  rawAccented: string,
+  seedAccented: Set<string>,
+): boolean {
+  const paddedKey = ` ${textKey} `;
+  if (!paddedKey.includes(` ${token} `)) return false;
+
+  // When both seed and candidate have Vietnamese diacritics, verify exact accented token
+  // for tone-sensitive packaging words so "xế hộp", "xe mô hình", "hợp đồng", "giày" never collide.
+  const lowerAcc = rawAccented.toLowerCase().normalize('NFC');
+  if (deaccent(lowerAcc) === lowerAcc) return true; // unaccented input -> allow deaccented match
+
+  const expectedAccented = [...seedAccented].filter(
+    (s) => deaccent(s) === token && s !== token,
+  );
+  if (expectedAccented.length === 0) return true;
+
+  const candidateWords = accentedWordsOf(rawAccented);
+  return expectedAccented.some((acc) => candidateWords.has(acc));
+}
+
+function hasStrongQualifierMatch(
+  rawText: string,
+  key: string,
+  profile: SeedQualifierProfile,
+): boolean {
+  const paddedKey = ` ${key} `;
+  for (const alias of profile.phraseAliases) {
+    if (!paddedKey.includes(` ${alias} `)) continue;
+    const aliasTokens = alias.split(' ').filter(Boolean);
+    const allClean = aliasTokens.every((tok) =>
+      tokenMatchesWithoutHomograph(tok, key, rawText, profile.seedAccented),
+    );
+    if (allClean) return true;
+  }
+  for (const tok of profile.strongTokens) {
+    if (tokenMatchesWithoutHomograph(tok, key, rawText, profile.seedAccented)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasAnyQualifierMatch(
+  rawText: string,
+  key: string,
+  profile: SeedQualifierProfile,
+): boolean {
+  if (hasStrongQualifierMatch(rawText, key, profile)) return true;
+  for (const tok of profile.allQualifiers) {
+    if (tokenMatchesWithoutHomograph(tok, key, rawText, profile.seedAccented)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasConflictingBoxSubtype(
+  rawText: string,
+  key: string,
+  profile: SeedQualifierProfile,
+): boolean {
+  if (profile.allQualifiers.size === 0) return false;
+  if (hasStrongQualifierMatch(rawText, key, profile)) return false;
+  const paddedKey = ` ${key} `;
+  for (const sub of CONFLICTING_BOX_SUBTYPES) {
+    if (profile.allowedSubtypes.has(sub)) continue;
+    if (paddedKey.includes(` ${sub} `)) return true;
+  }
+  return false;
+}
+
+function isRelatedPhraseTopical(
+  cleaned: string,
+  key: string,
+  seedKey: string,
+  topicTokens: Set<string>,
+  qualifierProfile: SeedQualifierProfile | null,
+): boolean {
+  if (!key || cleaned.includes(',')) return false;
+
+  // Require at least 2 real alphabetic words (length >= 2) to reject gibberish like "0 mở", "2 hộp", "a hộp", "mở 4 +"
+  const alphaWords = key.split(' ').filter((w) => /^[a-z]{2,}$/.test(w));
+  if (alphaWords.length < 2) return false;
+
+  // Reject clear non-packaging Vietnamese homograph collisions unless explicitly in seed
+  if (
+    OFF_TOPIC_RELATED_RE.test(key) &&
+    !OFF_TOPIC_RELATED_RE.test(seedKey)
+  ) {
+    return false;
+  }
+
+  if (!seedKey) return true;
+
+  // If seed starts with a packaging base family (e.g. hộp/thùng/carton, túi, màng, băng),
+  // require the related phrase to include that same packaging family (accent-checked).
+  const seedWords = seedKey.split(' ').filter((w) => w.length >= 2);
+  const seedHead = seedWords[0];
+  if (seedHead && GENERIC_PACKAGING_BASE.has(seedHead)) {
+    const headFamily =
+      PACKAGING_TOPIC_SYNONYMS.find((g) => g.includes(seedHead)) ?? [seedHead];
+    const hasHead = headFamily.some((tok) =>
+      qualifierProfile
+        ? tokenMatchesWithoutHomograph(
+            tok,
+            key,
+            cleaned,
+            qualifierProfile.seedAccented,
+          )
+        : ` ${key} `.includes(` ${tok} `),
+    );
+    if (!hasHead) return false;
+  }
+
+  if (
+    qualifierProfile &&
+    hasConflictingBoxSubtype(cleaned, key, qualifierProfile)
+  ) {
+    return false;
+  }
+
+  // When seed has strong qualifiers or aliases (e.g. "xé" in "hộp xé mở nhanh"),
+  // require a strong qualifier/alias match (accent-checked so "xe máy"/"xôi xéo" never pass)
+  if (
+    qualifierProfile &&
+    (qualifierProfile.strongTokens.size > 0 ||
+      qualifierProfile.phraseAliases.length > 0)
+  ) {
+    return hasStrongQualifierMatch(cleaned, key, qualifierProfile);
+  }
+
+  // When seed only has soft/generic tokens (e.g. "hộp carton"), require at least 2 core seed/topic tokens
+  const coreSeedTokens = seedWords.filter((t) => !TOPIC_IGNORED_TOKENS.has(t));
+  if (coreSeedTokens.length >= 2) {
+    let matchedCore = 0;
+    for (const tok of coreSeedTokens) {
+      const fam = PACKAGING_TOPIC_SYNONYMS.find((g) => g.includes(tok)) ?? [
+        tok,
+      ];
+      if (
+        fam.some((t) =>
+          qualifierProfile
+            ? tokenMatchesWithoutHomograph(
+                t,
+                key,
+                cleaned,
+                qualifierProfile.seedAccented,
+              )
+            : ` ${key} `.includes(` ${t} `),
+        )
+      ) {
+        matchedCore += 1;
+      }
+    }
+    return matchedCore >= Math.min(2, coreSeedTokens.length);
+  }
+
+  return topicTokens.size === 0 || key.split(' ').some((t) => topicTokens.has(t));
+}
+
+function isPageTopicalForSeed(
+  page: { title: string | null; h1: string | null },
+  profile: SeedQualifierProfile,
+): boolean {
+  if (profile.allQualifiers.size === 0) return true;
+  const rawHeader = [page.title, page.h1].filter(Boolean).join(' ').trim();
+  if (!rawHeader) return false;
+  const headerKey = normalizeCandidateKey(rawHeader);
+  if (!headerKey) return false;
+  if (hasConflictingBoxSubtype(rawHeader, headerKey, profile)) return false;
+  // When strong qualifiers exist (e.g. "xé" in "hộp xé mở nhanh"), require a strong qualifier or alias on the page
+  if (profile.strongTokens.size > 0 || profile.phraseAliases.length > 0) {
+    return hasStrongQualifierMatch(rawHeader, headerKey, profile);
+  }
+  return hasAnyQualifierMatch(rawHeader, headerKey, profile);
+}
+
+const QUALIFIER_SUGGEST_EXPANSIONS: readonly {
+  triggers: readonly string[];
+  queries: readonly string[];
+}[] = [
+  {
+    triggers: ['xe mo', 'xe', 'day keo', 'rang cua', 'tear strip'],
+    queries: [
+      'hộp carton xé mở',
+      'hộp carton dây kéo',
+      'hộp giấy đường xé răng cưa',
+      'hộp carton không cần băng keo',
+    ],
+  },
+  {
+    triggers: ['nap doi'],
+    queries: ['hộp carton nắp đối', 'thùng carton nắp đối'],
+  },
+  {
+    triggers: ['nap gai', 'nap cai'],
+    queries: ['hộp carton nắp gài', 'hộp giấy nắp gài'],
+  },
+  {
+    triggers: ['tru tron', 'ong tron'],
+    queries: ['hộp giấy trụ tròn', 'ống giấy trụ tròn'],
+  },
+  {
+    triggers: ['chong soc'],
+    queries: ['túi chống sốc', 'xốp hơi chống sốc'],
+  },
+];
+
+/**
+ * Build up to 4 concise, free Google/DDG Suggest seed queries from the focus keyword
+ * (plus packaging feature synonyms so niche Vietnamese terms still discover rich real queries).
+ */
+export function buildFreeSuggestQueries(
+  seedKeyword: string,
+  extraPhrases: string[] = [],
+): string[] {
+  const cleanSeed = seedKeyword.trim();
+  if (!cleanSeed) return [];
+  const seedKey = normalizeCandidateKey(cleanSeed);
+  const paddedSeed = ` ${seedKey} `;
+  const out: string[] = [cleanSeed];
+  const seen = new Set<string>([seedKey]);
+
+  const pushIfNew = (q: string) => {
+    const trimmed = q.trim();
+    const k = normalizeCandidateKey(trimmed);
+    if (!k || seen.has(k) || out.length >= 5) return;
+    seen.add(k);
+    out.push(trimmed);
+  };
+
+  for (const exp of QUALIFIER_SUGGEST_EXPANSIONS) {
+    if (exp.triggers.some((tr) => paddedSeed.includes(` ${tr} `))) {
+      for (const q of exp.queries) pushIfNew(q);
+    }
+  }
+
+  // Also expand with up to 2 short on-topic competitor titles already discovered on pages
+  for (const phrase of extraPhrases) {
+    const cleaned = cleanCandidatePhrase(phrase, true);
+    const k = normalizeCandidateKey(cleaned);
+    const words = k.split(' ').filter(Boolean);
+    if (words.length >= 2 && words.length <= 6) {
+      pushIfNew(cleaned);
+    }
+  }
+
+  // Fallback modifier for multi-word seeds when no special synonym family matched
+  if (out.length < 3) {
+    pushIfNew(`${cleanSeed} giá`);
+    pushIfNew(`mua ${cleanSeed}`);
+  }
+
+  return out;
+}
 
 function buildTopicTokens(
   seedKey: string,
@@ -530,6 +1022,25 @@ export function isThirdPartyBrandPhrase(
   // 6. Mixed-case company/supplier phrase ending in a non-location proper name (e.g. "Công ty bao bì giấy Tiến Phát")
   if (hasTrailingProperBrand(cleaned, key)) return true;
 
+  // 7. Product SKU codes (e.g. HS123, HC0043) or unknown ALL-CAPS brand token inside a mixed-case title (e.g. RECOLOR)
+  if (SKU_CODE_RE.test(cleaned) && !SKU_CODE_RE.test(seedKey.toUpperCase())) {
+    return true;
+  }
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.some(isLowercaseWord)) {
+    for (const w of words) {
+      const bare = w.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+      if (
+        bare.length >= 6 &&
+        /^[A-Z]+$/.test(bare) &&
+        !ALL_CAPS_SAFE_WORDS.has(bare) &&
+        !paddedSeed.includes(` ${bare.toLowerCase()} `)
+      ) {
+        return true;
+      }
+    }
+  }
+
   return false;
 }
 
@@ -540,6 +1051,7 @@ export function cleanCandidatePhrase(
 ): string {
   let text = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
   text = text.replace(LEADING_INDEX, '').trim();
+  text = text.replace(LEADING_BARE_SECTION_RE, '').trim();
   if (stripBrandSuffix) {
     const stripped = text.replace(TRAILING_BRAND_SEP, '').trim();
     if (stripped.length >= 6) text = stripped;
@@ -564,6 +1076,7 @@ function isUsablePhrase(
   key: string,
   allowSingleWord = false,
   skipBoilerplateFilter = false,
+  allowExtendedLongTail = false,
 ): boolean {
   if (!key || key.length < 4) return false;
   if (
@@ -574,7 +1087,9 @@ function isUsablePhrase(
   }
   const words = key.split(' ').filter(Boolean);
   if (!allowSingleWord && words.length < 2) return false;
-  if (words.length > 10 || text.length > 75) return false;
+  const maxWords = allowExtendedLongTail ? 14 : 10;
+  const maxChars = allowExtendedLongTail ? 95 : 75;
+  if (words.length > maxWords || text.length > maxChars) return false;
   if (/^\d+$/.test(key)) return false;
   return true;
 }
@@ -662,6 +1177,12 @@ export function extractKeywordCandidates(
   const topicTokens = seedKey
     ? buildTopicTokens(seedKey, input.secondaryKeywords ?? [])
     : new Set<string>();
+  const qualifierProfile = seedKey
+    ? buildSeedQualifierProfile(
+        input.seedKeyword,
+        input.secondaryKeywords ?? [],
+      )
+    : null;
   const brandSlugs = extractDomainBrandSlugs(
     input.pages.map((p) => p.domain),
     seedKey,
@@ -684,22 +1205,59 @@ export function extractKeywordCandidates(
   ) => {
     const cleaned = cleanCandidatePhrase(raw, opts?.stripBrandSuffix ?? false);
     const key = normalizeCandidateKey(cleaned);
+    const isExtendedEligible =
+      Boolean(
+        qualifierProfile &&
+          hasStrongQualifierMatch(cleaned, key, qualifierProfile),
+      ) &&
+      (ev.source === 'page_title' ||
+        ev.source === 'serp_title' ||
+        ev.source === 'page_h1' ||
+        ev.source === 'page_h2');
     if (
       !isUsablePhrase(
         cleaned,
         key,
         opts?.allowSingleWord,
         opts?.skipBrandFilter,
+        isExtendedEligible,
       )
     ) {
       return;
     }
-    if (
-      topicTokens.size > 0 &&
-      SCRAPED_PAGE_SOURCES.has(ev.source) &&
-      !key.split(' ').some((t) => topicTokens.has(t))
-    ) {
-      return;
+    if (SCRAPED_PAGE_SOURCES.has(ev.source)) {
+      // Real SEO search queries don't contain comma-separated marketing clauses
+      if (cleaned.includes(',')) return;
+      if (
+        (ev.source === 'page_h2' || ev.source === 'page_h3') &&
+        NON_KEYWORD_H2H3_RE.test(key)
+      ) {
+        return;
+      }
+      if (
+        topicTokens.size > 0 &&
+        !key.split(' ').some((t) => topicTokens.has(t))
+      ) {
+        return;
+      }
+      if (
+        qualifierProfile &&
+        hasConflictingBoxSubtype(cleaned, key, qualifierProfile)
+      ) {
+        return;
+      }
+    } else if (ev.source === 'related') {
+      if (
+        !isRelatedPhraseTopical(
+          cleaned,
+          key,
+          seedKey,
+          topicTokens,
+          qualifierProfile,
+        )
+      ) {
+        return;
+      }
     }
     if (
       !opts?.skipBrandFilter &&
@@ -827,13 +1385,17 @@ export function extractKeywordCandidates(
         pageIntent: null,
         serpPosition: null,
       },
-      { preferDisplay: true, boost: 7 },
+      { preferDisplay: true, boost: 3 },
     );
   }
 
-  // 3. Relevant competitor pages (exclude irrelevant pages)
+  // 3. Relevant competitor pages (exclude irrelevant, own-brand, social/marketplace, and off-topic subtype pages)
   for (const page of input.pages) {
     if (page.kind === 'irrelevant') continue;
+    if (isExcludedCandidateDomain(page.domain)) continue;
+    if (qualifierProfile && !isPageTopicalForSeed(page, qualifierProfile)) {
+      continue;
+    }
 
     const baseEv = {
       url: page.url,

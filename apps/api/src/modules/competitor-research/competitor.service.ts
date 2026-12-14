@@ -308,9 +308,13 @@ export class CompetitorService {
         })
       : null;
     const effectiveInsight = insight?.edited ?? insight?.ai;
-    const sources = (await this.repo.pages(id))
-      .filter((page) => !page.crawlError)
-      .map((page) => ({ url: page.url, title: page.title }));
+    const sources = (await this.repo.readablePages(id)).map((page) => ({
+      url: page.url,
+      title: page.title,
+    }));
+    const sourceUrls = new Set(sources.map((source) => source.url));
+    const validEvidence = (urls: string[]) =>
+      urls.filter((url) => sourceUrls.has(url));
     return CompetitorOutlineHandoffSchema.parse({
       clusterId: run.clusterId,
       clusterName: run.clusterName,
@@ -327,9 +331,14 @@ export class CompetitorService {
         [],
       opportunities: effectiveInsight?.opportunities ?? [],
       suggestedH2H3: effectiveInsight?.suggestedStructure ?? [],
-      evidenceUrls:
-        effectiveInsight?.evidenceUrls ?? sources.map((source) => source.url),
-      priorities: effectiveInsight?.priorities ?? [],
+      evidenceUrls: effectiveInsight
+        ? validEvidence(effectiveInsight.evidenceUrls)
+        : sources.map((source) => source.url),
+      priorities:
+        effectiveInsight?.priorities.map((priority) => ({
+          ...priority,
+          evidenceUrls: validEvidence(priority.evidenceUrls),
+        })) ?? [],
       sources,
     });
   }

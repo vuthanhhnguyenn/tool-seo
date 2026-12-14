@@ -72,7 +72,7 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
             "secondary": {s["heading"]: s["secondary"] for s in outline["sections"]},
             "intro": text[INTRO],
             "sections": [
-                {"heading": s["heading"], "level": s["level"], "text": text[i], "sourceIds": []}
+                {"heading": s["heading"], "level": s["level"], "text": text[i], "sourceIds": s.get("sourceIds") or []}
                 for i, s in enumerate(outline["sections"])
             ],
             "claims": [],

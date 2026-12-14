@@ -151,7 +151,7 @@ def main() -> int:
         return 1
     if not settings.opencode_api_key:
         print("Chưa đặt OPENCODE_API_KEY trong .env; mọi model sẽ lỗi khi gọi.")
-    store = Store(settings.database_path)
+    store = Store.connect(settings.mongodb_uri, settings.mongodb_db)
     be = make_be_client(settings)
     llm = make_llm(settings, store)
 

@@ -157,6 +157,7 @@ export class ResearchRepo {
     return {
       ...row,
       location: row.location ?? aiValue<string | null>(null),
+      relevance: row.relevance ?? null,
       // Rows written before the filter kept its lean.
       suggestion: row.suggestion ?? null,
     };
@@ -198,6 +199,7 @@ export class ResearchRepo {
           location: aiValue<string | null>(null),
           dropReason: null,
           confidence: null,
+          relevance: null,
           reason: null,
           volume: null,
           serpState: 'none',

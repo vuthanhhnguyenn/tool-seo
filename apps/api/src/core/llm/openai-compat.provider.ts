@@ -59,13 +59,15 @@ export class OpenAiCompatProvider implements LlmProvider {
       req.timeoutMs === undefined ? undefined : Date.now() + req.timeoutMs;
     const model = this.cfg.models[req.tier];
     const limiter = this.limiter(model);
+    const system = this.cfg.schemaInSystem
+      ? `${req.system}\n\nJSON Schema\n${JSON.stringify(req.jsonSchema)}`
+      : req.system;
     const estimate =
-      Math.ceil((req.system.length + req.prompt.length) / 3) +
-      req.maxOutputTokens;
+      Math.ceil((system.length + req.prompt.length) / 3) + req.maxOutputTokens;
     const body = JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: req.system },
+        { role: 'system', content: system },
         { role: 'user', content: req.prompt },
       ],
       temperature: req.temperature,

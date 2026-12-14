@@ -12,10 +12,14 @@ dependencies = [
   "httpx",
   "markdown-it-py",
   "nh3",
+  "pymongo>=4.20.3",
 ]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "mongomock>=4.3.0",
+    "pytest",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -13,12 +13,14 @@ describe('writer proxy', () => {
   let app: NestExpressApplication;
   let base = '';
   let seen: Seen;
+  let upstreamRequests = 0;
   let release: () => void;
   let upstreamClosed: Promise<void>;
   const env = { API_KEY: KEY, WRITER_URL: '' };
 
   beforeAll(async () => {
     writer = createServer((req, res) => {
+      upstreamRequests++;
       let body = '';
       req.on('data', (c: Buffer) => (body += c.toString()));
       req.on('end', () => {
@@ -75,6 +77,15 @@ describe('writer proxy', () => {
     for (let x = await reader.read(); !x.done; x = await reader.read())
       rest += new TextDecoder().decode(x.value);
     expect(rest).toContain('"n":2');
+  });
+
+  it('keeps internal job staging and commit outside the public writing proxy', async () => {
+    const before = upstreamRequests;
+    for (const path of ['/internal/writing/jobs', '/internal/writing/jobs/example/commit']) {
+      const result = await fetch(base + path, { method: 'POST' });
+      expect(result.status).toBe(404);
+    }
+    expect(upstreamRequests).toBe(before);
   });
 
   it('stops the writer when the caller goes away', async () => {

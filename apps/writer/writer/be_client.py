@@ -81,6 +81,9 @@ class BeClient:
     def check_outline(self, body: dict) -> dict:
         return self._call("POST", "/rules/check-outline", json=body)
 
+    def writing_config(self, phase: str) -> dict:
+        return self._call("GET", "/rules/writing-config", params={"phase": phase}, timeout=3.0)
+
     def check_article(self, body: dict) -> dict:
         return self._call("POST", "/rules/check", json=body)
 

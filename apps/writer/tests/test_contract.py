@@ -9,9 +9,12 @@ from writer.models import ArticleCreate, ArticleDetail, DraftAiEdit, OutlineSect
 FIXTURE = Path(__file__).resolve().parents[3] / "packages" / "shared" / "fixtures" / "writing-detail.json"
 
 
-def test_fixture_round_trips_without_losing_or_adding_fields():
+def test_fixture_round_trips_with_default_evidence_fields():
     raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
     detail = ArticleDetail.model_validate(raw)
+    raw["outline"].setdefault("evidence", [])
+    for section in raw["outline"]["outline"]["sections"]:
+        section.setdefault("sourceIds", [])
     assert detail.model_dump(by_alias=True, mode="json") == raw
 
 
@@ -21,13 +24,29 @@ def test_old_outline_section_gets_angle_from_goal():
     )
     assert (s.angle, s.must_cover, s.terms, s.needs_data) == ("giúp chọn", [], [], [])
     dumped = s.model_dump(by_alias=True)
-    assert dumped["angle"] == "giúp chọn" and "goal" not in dumped and "sourceIds" not in dumped
+    assert dumped["angle"] == "giúp chọn" and "goal" not in dumped
+    assert dumped["sourceIds"] == ["SP-1"]
 
 
 def test_custom_edit_needs_an_instruction():
     with pytest.raises(ValidationError):
         DraftAiEdit(sectionIndex=0, selection=None, action="custom", instruction=None)
     DraftAiEdit(sectionIndex=-1, selection=None, action="shorter", instruction=None)
+
+
+def test_draft_ai_edit_range_round_trip():
+    legacy = {"sectionIndex": -1, "selection": " áo ", "action": "natural", "instruction": None}
+    ranged = {**legacy, "range": {"versionId": 3, "start": 5, "end": 9, "textHash": "a" * 64}}
+    for payload in (legacy, ranged, {**legacy, "selection": None}):
+        assert DraftAiEdit.model_validate(payload).model_dump(by_alias=True) == payload
+    for invalid in (
+        {**ranged, "selection": None},
+        {**legacy, "range": None},
+        {**ranged, "range": {**ranged["range"], "textHash": "invalid"}},
+        {**ranged, "range": {**ranged["range"], "start": "5"}},
+    ):
+        with pytest.raises(ValidationError):
+            DraftAiEdit.model_validate(invalid)
 
 
 def test_new_article_defaults():

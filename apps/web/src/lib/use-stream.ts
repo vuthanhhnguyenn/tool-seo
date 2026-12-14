@@ -20,33 +20,7 @@ export function useStream() {
     setBusy(true);
 
     try {
-      const response = await fetch(`/api/be/${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        const json: unknown = await response.json().catch(() => null);
-        const parsed = ErrorResponseSchema.safeParse(json);
-        const message = parsed.success ? parsed.data.message : `BE trả về lỗi ${response.status}`;
-        on("error", { message });
-        return;
-      }
-
-      if (!response.body) {
-        on("error", { message: "Không nhận được luồng dữ liệu từ máy chủ" });
-        return;
-      }
-
-      await readSse(response.body, ({ name, data }) => {
-        if (!controller.signal.aborted) on(name, data);
-      });
-    } catch (cause) {
-      if (cause instanceof Error && cause.name === "AbortError") return;
-      on("error", { message: cause instanceof Error ? cause.message : "Lỗi kết nối luồng dữ liệu" });
+      await postStream(path, body, controller.signal, on);
     } finally {
       // A newer run may already be going: only the latest one ends the busy state.
       if (abortRef.current === controller || abortRef.current === null) {
@@ -57,4 +31,37 @@ export function useStream() {
   }, []);
 
   return { run, busy, abort };
+}
+
+/** One independent POST. The caller owns its lifetime. */
+export async function postStream(path: string, body: unknown, signal: AbortSignal, on: (name: string, data: unknown) => void) {
+  try {
+    const response = await fetch(`/api/be/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      const json: unknown = await response.json().catch(() => null);
+      const parsed = ErrorResponseSchema.safeParse(json);
+      const message = parsed.success ? parsed.data.message : `BE trả về lỗi ${response.status}`;
+      on("error", { message, status: response.status });
+      return;
+    }
+
+    if (!response.body) {
+      on("error", { message: "Không nhận được luồng dữ liệu từ máy chủ" });
+      return;
+    }
+
+    await readSse(response.body, ({ name, data }) => {
+      if (!signal.aborted) on(name, data);
+    });
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "AbortError") return;
+    on("error", { message: cause instanceof Error ? cause.message : "Lỗi kết nối luồng dữ liệu" });
+  }
 }

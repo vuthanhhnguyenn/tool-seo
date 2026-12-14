@@ -12,6 +12,7 @@ const verdict = (id: number, extra: object = {}) => ({
   dropReason: null,
   groupId: 315 as number | null,
   confidence: 0.9,
+  relevance: 4,
   reason: 'Sản phẩm nắp đối có trong catalog',
   ...extra,
 });
@@ -43,10 +44,14 @@ const cases: [string, FilterInput, boolean][] = [
   ['FI-05', input([verdict(1)]), true],
   ['FI-05', input([]), false],
   ['G-04', input([verdict(1)]), true],
+  ['G-04', input([verdict(1, { reason: '  ' })]), false],
   ['G-04', input([verdict(1, { reason: 'vì phù hợp' })]), false],
   ['G-04', input([verdict(1, { reason: 'Một câu. Hai câu. Ba câu.' })]), false],
   ['G-05', input([verdict(1)]), true],
   ['G-05', input([verdict(1, { confidence: 1.4 })]), false],
+  ['G-06', input([verdict(1)]), true],
+  ['G-06', input([verdict(1, { relevance: 0 })]), false],
+  ['G-06', input([verdict(1, { relevance: 5.5 })]), false],
   ['G-14', input([verdict(1)]), true],
   ['G-14', input([verdict(1), verdict(1)]), false],
   ['G-14', input([verdict(1), verdict(7)]), false],
@@ -88,6 +93,7 @@ describe('FilterService', () => {
     texts: string[],
     competitors: string[] = [],
     newProduct = false,
+    auto = false,
   ) {
     const { repo } = await memoryRepo();
     const catalog = {
@@ -97,7 +103,7 @@ describe('FilterService', () => {
     const run = await repo.createRun(
       ['hạt giống'],
       36,
-      false,
+      auto,
       'dev',
       newProduct,
     );
@@ -170,6 +176,34 @@ describe('FilterService', () => {
       'keep',
       'drop',
     ]);
+  });
+
+  it('persists relevance and explanation without changing confidence or inventing volume', async () => {
+    const call = answerAll(() => ({
+      relevance: 4,
+      confidence: 0.72,
+      reason: 'Thùng carton 3 lớp đúng loại hàng và quy cách được tìm.',
+    }));
+    const m = await make(call, ['thùng carton 3 lớp']);
+    const [before] = await m.repo.keywords(m.run);
+
+    await m.service.filter(m.run);
+
+    const [result] = await m.repo.keywords(m.run);
+    expect(result.id).toBe(before.id);
+    expect(result.relevance).toBe(4);
+    expect(result.confidence).toBe(0.72);
+    expect(result.reason).toBe('Thùng carton 3 lớp đúng loại hàng và quy cách được tìm.');
+    expect(result.volume ?? null).toBeNull();
+  });
+
+  it('keeps unsure keywords in review during automatic filtering', async () => {
+    const call = answerAll(() => ({ unsure: true }));
+    const m = await make(call, ['từ khóa chưa rõ'], [], false, true);
+
+    await m.service.filter(m.run);
+
+    expect(await states(m)).toEqual(['review']);
   });
 
   it('sends words in alphabetical batches so variants sit together', async () => {
@@ -332,7 +366,7 @@ describe('matchingProducts', () => {
     attributes: [],
     description: '',
   });
-  it('lists the products whose name holds every product word of a seed', () => {
+  it('includes the generic product alias when matching every product word of a seed', () => {
     const names = matchingProducts(
       [
         product('Băng dính in logo'),
@@ -343,7 +377,7 @@ describe('matchingProducts', () => {
       ],
       ['giá băng dính'],
     );
-    expect(names).toEqual(['Băng dính in logo', 'Dụng Cụ Cắt Băng Dính']);
+    expect(names).toEqual(['Băng dính in logo', 'Dụng Cụ Cắt Băng Dính', 'Băng keo']);
   });
 });
 

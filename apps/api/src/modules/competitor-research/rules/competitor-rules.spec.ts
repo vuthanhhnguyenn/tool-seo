@@ -210,7 +210,7 @@ describe('competitor-research rules', () => {
     expect(ids.has('OL-01')).toBe(true);
     expect(ids.has('OL-02')).toBe(true);
     expect(ids.has('OL-03')).toBe(true);
-    expect(ids.has('OL-04')).toBe(true);
+    expect(ids.has('OL-04')).toBe(false);
     expect(ids.has('OL-11')).toBe(true);
     expect(ids.has('OL-12')).toBe(true);
     expect(ids.has('OL-13')).toBe(true);

@@ -75,7 +75,7 @@ const cases: [string, Outline, boolean][] = [
     true,
   ],
   ['OL-04', good, false],
-  ['OL-04', withSections([sec('A'), sec('B'), sec('C')]), true],
+  ['OL-04', withSections([sec('A', { level: 3 }), sec('B')]), true],
   ['OL-12', good, false],
   [
     'OL-12',
@@ -132,7 +132,7 @@ describe('outline rules', () => {
     expect(outlineRules.map((r) => r.id)).not.toContain('OL-21');
   });
 
-  it('OL-01 blocks at H: the onpage checklist is mandatory', async () => {
+  it('OL-01 combines title suggestions without blocking the outline', async () => {
     const r = await runRules(
       outlineRules.filter((x) => x.id === 'OL-01'),
       {
@@ -141,17 +141,18 @@ describe('outline rules', () => {
       },
       cfg,
     );
-    expect(r.passed).toBe(false);
-    expect(r.findings.every((f) => f.level === 'H')).toBe(true);
+    expect(r.passed).toBe(true);
+    expect(r.findings.map((f) => f.level)).toEqual(['W']);
   });
 
-  it('OL-03 blocks at H', async () => {
+  it('OL-03 combines short and missing-keyword advice', async () => {
     const r = await runRules(
       outlineRules.filter((x) => x.id === 'OL-03'),
       { ...good, meta: 'Meta ngắn.' },
       cfg,
     );
-    expect(r.passed).toBe(false);
+    expect(r.passed).toBe(true);
+    expect(r.findings.map((f) => f.level)).toEqual(['W']);
   });
 
   it('OL-14 wants an angle, two must-cover ideas and a length', async () => {
@@ -168,15 +169,15 @@ describe('outline rules', () => {
     }
   });
 
-  it('OL-04 rejects a lone H3 under an H2', async () =>
+  it('OL-04 accepts a short outline with a lone H3 under an H2', async () =>
     expect(
       (
         await run(
           'OL-04',
-          withSections([...good.sections, sec('Con', { level: 3 })]),
+          withSections([sec('A'), sec('Con', { level: 3 })]),
         )
       ).length,
-    ).toBe(1));
+    ).toBe(0));
 
   it('OL-23 is quiet when a mustCover line carries the entity', async () => {
     const covered: Outline = {

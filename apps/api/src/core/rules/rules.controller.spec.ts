@@ -1,5 +1,24 @@
 import { BadRequestException } from '@nestjs/common';
 import { RulesController } from './rules.controller';
+import { setRuleRuntimeHooks } from './management/rule-runtime';
+
+it('returns the active writing rules and uses the same version for checks', async () => {
+  const original = controller.writingConfig('article');
+  setRuleRuntimeHooks({
+    getRuleOverride: (id) => id === 'WR-68' ? { enabled: false, level: 'W' } : undefined,
+    getPhraseOverrides: () => ({}),
+    recordExecution: () => {},
+  });
+  try {
+    const config = controller.writingConfig('article');
+    expect(config.ruleSetVersion).not.toBe(original.ruleSetVersion);
+    expect(config.rules).toContainEqual({ id: 'WR-68', level: 'W', enabled: false });
+    const checked = await controller.check({ draft: draft('Một câu ngắn.') });
+    expect(checked.ruleSetVersion).toBe(config.ruleSetVersion);
+  } finally {
+    setRuleRuntimeHooks(null);
+  }
+});
 
 const judged: string[][] = [];
 const controller = new RulesController({
@@ -142,14 +161,14 @@ describe('RulesController.checkOutline', () => {
     );
   });
 
-  it('blocks at H when a title misses the onpage checklist', async () => {
+  it('reports title suggestions without blocking the outline', async () => {
     const r = await controller.checkOutline({
       outline: { ...outline(), titles: ['Chọn màng PE', 'b', 'c'] },
       brief: brief(),
     });
-    expect(r.passed).toBe(false);
+    expect(r.passed).toBe(true);
     expect(
-      r.findings.some((f) => f.ruleId === 'OL-01' && f.level === 'H'),
+      r.findings.some((f) => f.ruleId === 'OL-01' && f.level === 'W'),
     ).toBe(true);
   });
 

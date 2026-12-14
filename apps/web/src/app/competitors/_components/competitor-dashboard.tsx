@@ -968,6 +968,11 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           selectedTitle={sendWritingCtx?.title ?? null}
           semanticItems={wsData.semanticKeywords?.items ?? []}
           competitorRunId={wsData.run.id}
+          readablePageCount={
+            wsData.pages.filter(
+              (page) => Boolean(page.fetchedAt) && !page.crawlError,
+            ).length
+          }
         />
       )}
     </div>

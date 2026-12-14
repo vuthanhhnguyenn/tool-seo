@@ -127,7 +127,7 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
   ['WR-27', 'Theo thống kê, màng PE bán chạy.', true],
   ['WR-27', filler, false],
   ['WR-31', 'Xem https://x.vn để biết thêm.', true],
-  ['WR-31', filler, false],
+  ['WR-31', 'Liên hệ kho@example.com để nhận tài liệu.', false],
   ['WR-34', 'Màng dai. Ngoài ra, màng trong. Ngoài ra, màng rẻ.', true],
   ['WR-34', 'Màng dai. Ngoài ra, màng trong.', false],
   ['WR-35', 'Màng PE đóng vai trò là lớp bảo vệ.', true],
@@ -330,7 +330,7 @@ describe('WR-14: only listed superlatives, no bare "nhất"', () => {
   });
 });
 
-describe('WR-17: onpage position is blocking, density is not', () => {
+describe('WR-17: keyword placement is advisory', () => {
   const run = async (i: SurfaceCaseInput) =>
     (
       await runRules(
@@ -340,7 +340,7 @@ describe('WR-17: onpage position is blocking, density is not', () => {
       )
     ).findings;
 
-  it('blocks when the focus keyword is missing from the opening or the close', async () => {
+  it('warns when the focus keyword is missing from the opening or the close', async () => {
     const r = await runRules(
       surfaceRules.filter((x) => x.id === 'WR-17'),
       inputFrom({
@@ -351,8 +351,8 @@ describe('WR-17: onpage position is blocking, density is not', () => {
       }),
       cfg,
     );
-    expect(r.passed).toBe(false);
-    expect(r.findings.map((f) => f.level)).toEqual(['H', 'H']);
+    expect(r.passed).toBe(true);
+    expect(r.findings.map((f) => f.level)).toEqual(['W', 'W']);
   });
   it('passes when the keyword opens and closes the article', async () =>
     expect(

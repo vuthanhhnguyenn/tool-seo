@@ -210,7 +210,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'OL-01': {
     title: 'Title 50–60 ký tự, mở đầu bằng từ khóa chính',
     description:
-      'Checklist onpage: mỗi title dự kiến dài 50 đến 60 ký tự và bắt đầu bằng từ khóa chính.',
+      'Ưu tiên tiêu đề rõ nghĩa. Độ dài 50–60 ký tự và vị trí từ khóa là gợi ý cho từng phương án.',
   },
   'OL-02': {
     title: 'Tránh title câu view / giật tít',
@@ -220,12 +220,12 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'OL-03': {
     title: 'Meta 120–160 ký tự, có từ khóa chính',
     description:
-      'Checklist onpage: meta description dài 120 đến 160 ký tự, chứa từ khóa chính, không câu view.',
+      'Gợi ý mô tả dài 120–160 ký tự, có từ khóa chính và nêu rõ lợi ích của bài.',
   },
   'OL-04': {
-    title: 'Đủ H2, H3 không lẻ',
+    title: 'Thứ bậc H2 và H3',
     description:
-      'Dàn ý có 4 đến 8 mục H2; H2 nào cũng có từ 2 H3 trở lên hoặc không cần H3.',
+      'Bắt đầu bằng H2. Số mục tùy nội dung và có thể dùng một H3 khi cần.',
   },
   'OL-05': {
     title: 'Thứ tự mục theo ý định tìm kiếm',
@@ -404,12 +404,12 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-17': {
     title: 'Từ khóa chính ở 100 từ đầu và đoạn cuối',
     description:
-      'Checklist onpage: từ khóa chính phải có trong 100 từ đầu bài và trong đoạn kết.',
+      'Gợi ý nhắc từ khóa ở đầu và cuối bài khi phù hợp với câu văn.',
   },
   'WR-18': {
-    title: 'Không trùng 8 từ liền với bài đối thủ',
+    title: 'Đoạn trùng dài với bài đối thủ',
     description:
-      'Chặn chuỗi 8 từ liên tiếp trùng với thân bài đối thủ (cần dữ liệu đối thủ mới chạy).',
+      'Yêu cầu kiểm tra khi có ít nhất 16 từ liên tiếp trùng với nội dung đối thủ đã đọc.',
   },
   'WR-19': {
     title: 'Phần không sửa phải giữ nguyên',
@@ -452,8 +452,8 @@ const RULE_META: Record<string, { title: string; description: string }> = {
       'Tuyên bố an toàn, y tế, môi trường chỉ được viết khi có trong thông tin Hupuna hoặc catalog.',
   },
   'WR-31': {
-    title: 'Không link, URL trong thân bài',
-    description: 'Bài viết không chứa link hay URL.',
+    title: 'Đường dẫn viết trực tiếp trong bài',
+    description: 'Gợi ý gắn đường dẫn vào cụm từ có nghĩa. Email do quy tắc liên hệ kiểm tra riêng.',
   },
   'WR-32': {
     title: 'Câu đầu mục không lặp heading',
@@ -555,12 +555,12 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-64': {
     title: 'Độ phủ cụm liên quan',
     description:
-      'Mục chứa dưới một nửa số cụm liên quan được giao sẽ được nhắc; cả bài báo dòng "Đã có N/M cụm liên quan".',
+      'Chỉ nhắc những mục dùng dưới một nửa số cụm liên quan. Xem tổng số cụm đã dùng trong bảng SEO.',
   },
   'WR-66': {
     title: 'Mục mở bằng đoạn trả lời ngắn',
     description:
-      'Chỉ cảnh báo: đoạn đầu của mục (không phải bảng, danh sách) dài ngoài 25–90 từ thì không còn là câu trả lời thẳng.',
+      'Gợi ý xem lại đoạn mở mục dưới 10 hoặc trên 90 từ. Bỏ qua bảng và danh sách.',
   },
   'WR-67': {
     title: 'Đoạn đọc riêng vẫn hiểu',
@@ -594,7 +594,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-72': {
     title: 'Đoạn mở đầu trả lời thẳng',
     description:
-      'Chỉ cảnh báo: đoạn đầu của phần mở bài ngoài 40–80 từ thì chưa phải câu trả lời gọn cho điều người đọc vừa tìm.',
+      'Gợi ý xem lại đoạn mở đầu dưới 25 hoặc trên 90 từ.',
   },
   // Edit & Export
   'EX-05': {

@@ -21,6 +21,9 @@ def _fetch(table, run_id):
 
 
 class FakeBe:
+    def writing_config(self, phase):
+        return {}
+
     def __init__(self):
         self.outline_reports, self.article_reports = [], []
         self.outline_calls, self.article_calls = [], []

@@ -16,7 +16,12 @@ export type ProductGroup = {
   name: string;
   count: number;
 };
-export type SitePost = { id: number; title: string; url: string };
+export type SitePost = {
+  id: number;
+  title: string;
+  url: string;
+  summary?: string;
+};
 
 const text = z.string().default('');
 // Prices are deliberately not in the schema, so they are never stored.
@@ -45,6 +50,7 @@ const rawPost = z.object({
   id: z.number(),
   link: text,
   title: z.object({ rendered: text }),
+  excerpt: z.object({ rendered: text }).default({ rendered: '' }),
 });
 
 export function parseProduct(raw: unknown): CatalogProduct {
@@ -74,7 +80,12 @@ export function parseGroup(raw: unknown): ProductGroup {
 
 export function parsePost(raw: unknown): SitePost {
   const p = rawPost.parse(raw);
-  return { id: p.id, title: toPlainText(p.title.rendered), url: p.link };
+  return {
+    id: p.id,
+    title: toPlainText(p.title.rendered),
+    url: p.link,
+    summary: toPlainText(p.excerpt.rendered),
+  };
 }
 
 export async function fetchAll<T>(

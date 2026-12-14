@@ -84,6 +84,33 @@ const notes = async (w: Awaited<ReturnType<typeof world>>) =>
   (await w.repo.run(w.run))!.notes.join(' ');
 
 describe('GroupService.group', () => {
+  it('keeps different layer counts in separate clusters when they are not compared', async () => {
+    const w = await world(2);
+    const [three, five] = await w.repo.keywords(w.run);
+    await w.repo.updateKeyword(three.id, { text: 'thùng carton 3 lớp' });
+    await w.repo.updateKeyword(five.id, { text: 'thùng carton 5 lớp' });
+
+    await new GroupService(w.repo, { call: fakeAi() } as never).group(w.run);
+
+    expect(await notes(w)).not.toContain('AI không gom cụm được');
+    const grouped = await w.repo.keywords(w.run);
+    expect(grouped.map((k) => k.clusterId.ai)).toHaveLength(2);
+    expect(new Set(grouped.map((k) => k.clusterId.ai)).size).toBe(2);
+  });
+
+  it('keeps both layer counts together for an explicit comparison query', async () => {
+    const w = await world(3);
+    const [three, five, compare] = await w.repo.keywords(w.run);
+    await w.repo.updateKeyword(three.id, { text: 'thùng carton 3 lớp' });
+    await w.repo.updateKeyword(five.id, { text: 'thùng carton 5 lớp' });
+    await w.repo.updateKeyword(compare.id, { text: 'so sánh thùng carton 3 lớp và 5 lớp' });
+
+    await new GroupService(w.repo, { call: fakeAi() } as never).group(w.run);
+
+    const grouped = await w.repo.keywords(w.run);
+    expect(new Set(grouped.map((k) => k.clusterId.ai)).size).toBe(1);
+  });
+
   it('groups kept and review words, never dropped ones', async () => {
     const w = await world(3, (i) => (['keep', 'review', 'drop'] as const)[i]);
     const call = fakeAi();

@@ -12,6 +12,8 @@ export const DEMO_QUEUE: QueueName = 'demo';
 export const CATALOG_QUEUE: QueueName = 'catalog';
 export const RESEARCH_QUEUE: QueueName = 'research';
 export const COMPETITOR_QUEUE: QueueName = 'competitor';
+export const WRITING_QUEUE = 'writing';
+export const WRITING_BATCH_QUEUE = 'WRITING_BATCH_QUEUE';
 
 export const JOB_QUEUES = 'JOB_QUEUES';
 
@@ -39,3 +41,9 @@ export type StatusQueue = {
 };
 
 export type JobQueues = Record<QueueName, StatusQueue>;
+
+export type WritingBatchQueueData = {
+  workId: string;
+  attempt: number;
+  phase: 'stage' | 'commit';
+};

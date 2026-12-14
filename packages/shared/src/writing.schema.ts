@@ -8,6 +8,8 @@ import {
   IntentListSchema,
   OutlineBriefSchema,
   OutlineSchema,
+  PlannedLinkTargetSchema,
+  FindingTargetSchema,
   RuleReportSchema,
 } from "./rules.schema";
 
@@ -26,9 +28,11 @@ export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 export const WritingStyleSchema = z.object({
   tone: z.enum(["tu_van", "chuyen_gia", "than_thien", "thuyet_phuc"]).default("tu_van"),
   toneNote: z.string().max(300).default(""),
-  h2Count: z.number().int().min(4).max(8).nullable().default(null),
+  h2Count: z.number().int().min(1).max(8).nullable().default(null),
   allowH3: z.boolean().default(true),
   targetWords: z.number().int().min(500).max(3000).default(1200),
+  /** Off: the outline plans no links. Asking the AI for links in one section still works. */
+  addLinks: z.boolean().default(true),
 });
 export type WritingStyle = z.infer<typeof WritingStyleSchema>;
 
@@ -69,10 +73,69 @@ export const ArticleFactsSchema = z.object({
 });
 export type ArticleFacts = z.infer<typeof ArticleFactsSchema>;
 
+export const EvidenceRecordSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["web", "catalog", "company", "rewrite", "competitor"]),
+  title: z.string(),
+  url: z.string().url().nullable(),
+  excerpt: z.string().min(1),
+  capturedAt: z.string(),
+  sourceVersion: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type EvidenceRecord = z.infer<typeof EvidenceRecordSchema>;
+
+export const TopicSnapshotTargetSchema = PlannedLinkTargetSchema;
+
+export const TopicSnapshotSectionSchema = z.object({
+  sectionId: z.string().min(1),
+  heading: z.string().min(1),
+  level: z.union([z.literal(2), z.literal(3)]),
+  angle: z.string(),
+  mustCover: z.array(z.string()),
+  evidenceIds: z.array(z.string()),
+  targets: z.array(TopicSnapshotTargetSchema),
+  targetWords: z.number().int().positive(),
+});
+
+/** Shared input frozen once for every voice writing this topic. */
+export const TopicSnapshotSchema = z.object({
+  snapshotId: z.string().regex(/^snap_[a-f0-9]{32}$/),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  outlineVersionId: z.number().int().nullable(),
+  focusKeyword: z.string().min(1),
+  secondaryKeywords: z.array(z.string()),
+  questions: z.array(z.string()),
+  intent: IntentSchema,
+  intents: IntentListSchema,
+  intentLayout: IntentLayoutSchema,
+  pageType: PageTypeSchema,
+  reader: z.string(),
+  articleGoal: z.string(),
+  decision: z.string(),
+  titles: z.tuple([z.string(), z.string(), z.string()]),
+  chosenTitle: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  title: z.string().min(1),
+  h1: z.string().min(1),
+  metaDescription: z.string(),
+  slug: z.string(),
+  faq: z.array(z.string()),
+  conclusion: z.string(),
+  limits: z.object({ targetWords: z.number().int().positive() }),
+  sourceUrl: z.string().url().nullable(),
+  sourceSnapshot: SourceSnapshotSchema.nullable(),
+  outline: OutlineSchema,
+  brief: OutlineBriefSchema,
+  sections: z.array(TopicSnapshotSectionSchema).min(1),
+  evidence: z.array(EvidenceRecordSchema),
+});
+export type TopicSnapshot = z.infer<typeof TopicSnapshotSchema>;
+
 export const OutlineDocSchema = z.object({
+  evidence: z.array(EvidenceRecordSchema).optional(),
   outline: OutlineSchema,
   chosenTitle: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   brief: OutlineBriefSchema,
+  snapshot: TopicSnapshotSchema.optional(),
 });
 export type OutlineDoc = z.infer<typeof OutlineDocSchema>;
 
@@ -82,6 +145,7 @@ export type FaqItem = z.infer<typeof FaqItemSchema>;
 export const DraftDocSchema = z.object({
   draft: ArticleDraftSchema,
   faq: z.array(FaqItemSchema),
+  generationMode: z.literal("mock").optional(),
   /** parts that did not finish: section index, -1 is the intro */
   incomplete: z.array(z.number().int()),
   /** Links picked for the article, kept beside the text and joined into the HTML only on export. */
@@ -91,17 +155,38 @@ export type DraftDoc = z.infer<typeof DraftDocSchema>;
 
 export const LinkSuggestionSchema = z.object({
   sectionIndex: z.number().int().min(-1),
+  sectionId: z.string().min(1).optional(),
+  targetId: z.string().min(1),
   anchor: z.string(),
+  quote: z.string().min(1),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+  versionId: z.number().int().positive(),
   url: z.string(),
   title: z.string(),
   kind: z.enum(["internal", "external"]),
   reason: z.string(),
+}).refine((suggestion) => suggestion.end > suggestion.start, {
+  message: "Vị trí anchor không hợp lệ",
+  path: ["end"],
 });
 export type LinkSuggestion = z.infer<typeof LinkSuggestionSchema>;
 export const LinkSuggestionsSchema = z.object({ suggestions: z.array(LinkSuggestionSchema), note: z.string() });
 
-export const SkipSchema = z.object({ ruleId: z.string(), quote: z.string().nullable(), reason: z.string().min(5) });
+export const SkipSchema = z.object({
+  ruleId: z.string(),
+  quote: z.string().nullable(),
+  target: FindingTargetSchema.optional(),
+  /** Version that first carried this skip; absent on legacy records. */
+  draftVersionId: z.number().int().optional(),
+  reason: z.string().min(5),
+});
 export type Skip = z.infer<typeof SkipSchema>;
+export const SkipRequestSchema = SkipSchema.omit({ draftVersionId: true }).extend({
+  /** Required for target-aware requests; optional for legacy clients. */
+  expectedVersionId: z.number().int().optional(),
+});
+export type SkipRequest = z.infer<typeof SkipRequestSchema>;
 
 export const ImageIdeaSchema = z.object({ shot: z.string(), alt: z.string() });
 export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() });
@@ -142,7 +227,8 @@ const ArticleDetailObject = z.object({
   researchMode: z.boolean(),
   research: z.object({
     summary: z.string(),
-    facts: z.array(z.object({ text: z.string(), sourceUrl: z.string().url() })),
+    facts: z.array(z.object({ text: z.string(), sourceUrl: z.string().url(), evidenceId: z.string().nullish() })),
+    evidence: z.array(EvidenceRecordSchema).optional(),
     sources: z.array(z.object({ title: z.string(), url: z.string().url() })),
     searchedAt: z.string(),
   }).nullable().optional(),
@@ -195,13 +281,23 @@ export const VersionContentSchema = z.object({
 /** A catalog product as far as the source picker needs it. */
 export const ProductNameSchema = z.object({ id: z.number(), name: z.string() });
 
+/** UTF-16 offsets and SHA-256 of the full saved section as UTF-8 with LF line endings. */
+export const DraftEditRangeSchema = z.object({
+  versionId: z.number().int().positive(),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+  textHash: z.string().length(64).regex(/^[0-9a-f]+$/i),
+}).refine(({ start, end }) => end > start, { message: "Vùng chọn phải có nội dung", path: ["end"] });
+
 export const DraftAiEditSchema = z
   .object({
     sectionIndex: z.number().int().min(-1),
-    selection: z.string().nullable(),
+    selection: z.string().min(1).nullable(),
+    range: DraftEditRangeSchema.optional(),
     action: z.enum(["shorter", "longer", "simpler", "natural", "custom"]),
     instruction: z.string().nullable(),
   })
+  .refine((e) => !e.range || e.selection !== null, { message: "Thiếu đoạn được chọn", path: ["selection"] })
   .refine((e) => e.action !== "custom" || !!e.instruction?.trim(), { message: "Nhập yêu cầu cho AI", path: ["instruction"] });
 export type DraftAiEdit = z.infer<typeof DraftAiEditSchema>;
 

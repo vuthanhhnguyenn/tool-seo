@@ -1,10 +1,11 @@
 "use client"; // a person approves one version, then copies it into WordPress and Rank Math
 
+import { approveWritingArticle, type WritingGroup } from "../../_utils/group-contract";
+import { flushPendingAutosaves } from "../_utils/use-autosave";
 import { ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody } from "@/lib/use-load";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
 
@@ -13,21 +14,33 @@ type Props = {
   /** The report, approval or images changed. */
   patch: (part: Partial<ArticleDetail>) => void;
   openDraft: () => void;
+  overview?: ReactNode;
+  group?: WritingGroup;
+  groupRequired?: boolean;
+  onGroupConflict?: (cause: unknown) => Promise<void>;
+  onGroupApproved?: () => Promise<void>;
 };
 
-export function ExportTab({ detail, patch, openDraft }: Props) {
+export function ExportTab({ detail, patch, openDraft, overview, group, groupRequired, onGroupConflict, onGroupApproved }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [pack, setPack] = useState<ExportPackage | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const approved = detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
+  const approvalLock = useRef(false);
+  const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
+  const approved = group ? groupSelected && group.approvedArticleId === detail.id && group.approvedVersionId !== null
+    && group.approvedVersionId === detail.draftVersionId
+    : !groupRequired && detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
   const report = detail.draftReport;
   const open = openBlocking(report, detail.skips);
+  const incomplete = detail.draft?.incomplete.length ?? 0;
   const checks = [
-    { ok: (detail.draft?.incomplete.length ?? 0) === 0, label: "Mọi mục đã viết xong" },
-    { ok: report !== null && open.length === 0, label: report ? `Không còn lỗi chặn hay lỗi chưa xử lý (${open.length})` : "Bài chưa được chấm" },
-    { ok: report?.judged === true, label: report?.judged ? "AI đã chấm kỹ bản này" : "Chưa chấm kỹ (AI) — không bắt buộc để duyệt" },
+    { ok: incomplete === 0, label: incomplete ? `Còn ${incomplete} mục chưa viết xong` : "Mọi mục đã viết xong" },
+    { ok: report !== null && open.length === 0, label: !report ? "Sẽ kiểm tra khi duyệt" : open.length ? `Còn ${open.length} lỗi chặn` : "Đã xử lý hết lỗi chặn" },
   ];
 
   const load = useCallback(async () => {
@@ -51,16 +64,36 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
   }
 
   async function approve() {
+    if (approvalLock.current || busy || !groupSelected) return;
+    approvalLock.current = true;
     setBusy("approve");
     setError(null);
     try {
-      await callBe(ArticleDetailSchema, `${base}/approve`, jsonBody("POST", { draftVersionId: detail.draftVersionId }));
+      if (group && !(await flushPendingAutosaves())) {
+        setError("Chưa lưu được bài. Hãy thử lưu lại.");
+        return;
+      }
+      const updated = await approveWritingArticle(detail.id, detail.draftVersionId, group?.revision);
+      if (group) {
+        patch({ status: updated.status, approvedVersionId: updated.approvedVersionId, draftReport: updated.draftReport, images: updated.images });
+        await onGroupApproved?.();
+      } else {
+        await reread();
+      }
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (group) {
+        try { await onGroupConflict?.(cause); }
+        catch (resolved) { setError(errorMessage(resolved)); return; }
+        setError(errorMessage(cause));
+      } else {
+        // A refusal can come with a fresh report.
+        setError(errorMessage(cause));
+        await reread().catch(() => undefined);
+      }
+    } finally {
+      approvalLock.current = false;
+      setBusy("");
     }
-    // A refusal may come with a fresh AI report: show it either way.
-    await reread().catch((cause) => setError(errorMessage(cause)));
-    setBusy("");
   }
 
   async function images() {
@@ -76,14 +109,14 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="reading-export-grid">
       <section className="card flex flex-col gap-3">
-        <h2 className="font-semibold">Duyệt bài</h2>
+        <h2 ref={heading} tabIndex={-1} className="font-semibold">Duyệt bài</h2>
         <ul className="flex flex-col gap-1 text-sm">
           {checks.map((c) => (
             <li key={c.label} className="flex gap-2">
-              <span aria-label={c.ok ? "Đạt" : "Chưa đạt"} className={c.ok ? "text-accent" : "text-danger"}>
-                {c.ok ? "✓" : "✗"}
+              <span aria-hidden="true" className={c.ok ? "text-accent" : "text-muted"}>
+                {c.ok ? "✓" : "•"}
               </span>
               {c.label}
             </li>
@@ -96,7 +129,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
             <button
               type="button"
               className={primary}
-              disabled={busy !== "" || open.length > 0}
+              disabled={!groupSelected || busy !== "" || incomplete > 0 || open.length > 0}
               title={open.length > 0 ? `Còn ${open.length} lỗi chặn chưa xử lý` : undefined}
               onClick={approve}
             >
@@ -107,7 +140,14 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
             </button>
           </div>
         )}
-        {!approved && open.length > 0 && <p className="hint">Còn {open.length} lỗi chặn. Sửa hoặc cho qua ở tab Bài viết rồi mới duyệt và xuất được.</p>}
+        {!groupSelected && <p className="hint">{group ? "Chọn bản này trước khi duyệt." : "Chưa xác nhận được trạng thái nhóm."}</p>}
+        {!approved && open.length > 0 && <p className="hint">Sửa hoặc cho qua lỗi ở tab Bài viết trước khi duyệt.</p>}
+        {overview && (
+          <details className="border-t border-line pt-2 text-sm">
+            <summary className="cursor-pointer font-medium">Tổng quan SEO</summary>
+            <div className="mt-2">{overview}</div>
+          </details>
+        )}
         {error && <Problem message={error} />}
       </section>
 
@@ -133,7 +173,7 @@ export function ExportTab({ detail, patch, openDraft }: Props) {
         </ul>
       </section>
 
-      {approved && pack && <Package pack={pack} />}
+      {approved && (pack ? <Package pack={pack} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
     </div>
   );
 }
@@ -161,32 +201,35 @@ function Package({ pack }: { pack: ExportPackage }) {
   }
 
   return (
-    <section className="card flex flex-col gap-4">
+    <section className="card flex min-w-0 flex-col gap-4 reading-export-package">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Dán vào WordPress và Rank Math</h2>
         <button type="button" className={primary} onClick={download}>
           Tải file .html
         </button>
       </div>
-      {rows.map(([label, value, height]) => (
-        <div key={label} className="flex flex-col gap-1 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">{label}</span>
-            <Copy text={value} label="Copy" />
+      <div className="reading-export-rows">
+        {rows.map(([label, value, height]) => (
+          <div key={label} className="flex min-w-0 flex-col gap-1 text-sm" data-wide={height > 3 || undefined}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">{label}</span>
+              <Copy text={value} label="Copy" context={label} />
+            </div>
+            <textarea readOnly aria-label={label} rows={height} className={field} value={value} />
           </div>
-          <textarea readOnly aria-label={label} rows={height} className={field} value={value} />
-        </div>
-      ))}
+        ))}
+      </div>
     </section>
   );
 }
 
-function Copy({ text, label }: { text: string; label: string }) {
+function Copy({ text, label, context }: { text: string; label: string; context?: string }) {
   const [done, setDone] = useState("");
   return (
     <button
       type="button"
-      className={button}
+      className={`${button} shrink-0`}
+      aria-label={context ? `${done || label} · ${context}` : undefined}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);

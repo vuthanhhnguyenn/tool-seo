@@ -3,6 +3,9 @@ export type LinkTarget = {
   title: string;
   url: string;
   kind: 'post' | 'page' | 'product';
+  summary?: string;
+  purpose?: string;
+  evidenceId?: string;
 };
 
 /** Lower case without accents, split into words. */
@@ -19,21 +22,29 @@ const tokens = (s: string): string[] =>
 function skip(url: string): boolean {
   let path: string;
   try {
-    path = new URL(url).pathname;
+    path = new URL(url).pathname.toLowerCase();
   } catch {
-    path = url;
+    path = url.toLowerCase();
   }
   return (
     path === '' ||
     path === '/' ||
-    /\/(lien-he|chinh-sach|gioi-thieu)/.test(path)
+    /\/(lien-he|chinh-sach|gioi-thieu|dang-nhap|login|my-account|wp-login\.php)(?:[-/]|$)/.test(
+      path,
+    )
   );
 }
 
 /** Pages and products that share words with the article, best match first: candidates the AI may link to. */
 export function matchLinkTargets(
-  posts: { title: string; url: string; type?: string }[],
-  products: { id: number; name: string; url: string }[],
+  posts: {
+    id?: number;
+    title: string;
+    url: string;
+    type?: string;
+    summary?: string;
+  }[],
+  products: { id: number; name: string; url: string; description?: string }[],
   terms: string[],
   limit = 20,
 ): LinkTarget[] {
@@ -48,14 +59,18 @@ export function matchLinkTargets(
       title: p.name,
       url: p.url,
       kind: 'product' as const,
+      ...(p.description?.trim()
+        ? { summary: p.description.trim().slice(0, 500) }
+        : {}),
       score: score(p.name),
       product: true,
     })),
     ...posts.map((p, i): Scored => ({
-      id: `post:${i}`,
+      id: `post:${p.id ?? i}`,
       title: p.title,
       url: p.url,
       kind: p.type === 'page' ? 'page' : 'post',
+      ...(p.summary?.trim() ? { summary: p.summary.trim().slice(0, 500) } : {}),
       score: score(p.title),
       product: false,
     })),
@@ -64,5 +79,11 @@ export function matchLinkTargets(
     .filter((t) => t.score > 0 && !skip(t.url))
     .sort((a, b) => b.score - a.score || Number(b.product) - Number(a.product))
     .slice(0, limit)
-    .map(({ id, title, url, kind }) => ({ id, title, url, kind }));
+    .map(({ id, title, url, kind, summary }) => ({
+      id,
+      title,
+      url,
+      kind,
+      ...(summary ? { summary } : {}),
+    }));
 }

@@ -1,20 +1,32 @@
 """Bước 10 (đặc tả §6.3): dàn ý bằng một lần gọi AI, chấm bằng rule code, FAQ lọc theo PAA, sửa lỗi khi bấm nút."""
 
 import json
+import re
 from collections.abc import Iterator
+from urllib.parse import urlsplit
 
 from writer import views
 from writer.be_client import BeClient, BeError
-from writer.brief import build_brief
+from writer.brief import CompetitorOutlineHandoff, build_brief
 from writer.context import render_facts, render_reference, request_data, tagged
 from writer.errors import ApiError
 from writer.keywords import SEMANTIC_LIMIT, deaccent
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import Outline, OutlineDoc, OutlineSection
-from writer.prompts import load_prompt
+from writer.knowledge import fold
+from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
-from writer.research_service import ResearchError, ResearchService
+from writer.site_products import match_products
+from writer.research_service import (
+    ResearchError,
+    ResearchService,
+    build_topic_snapshot,
+    context_evidence,
+    evidence_snapshot,
+    validate_topic_snapshot,
+    verified_evidence_records,
+)
 from writer.style import shape_findings, style_of
 from writer.source_reader import SourceReader, SourceReadError
 
@@ -84,20 +96,35 @@ class OutlineService:
         version = views.version_of(self.store, article["outline_version_id"])
         return version["content"]["brief"]["lockedHeadings"] if version else []
 
-    def _context(self, article: dict, locked: list[str], keywords: dict | None = None) -> tuple[dict, str, str, list[str]]:
-        """Brief v2 (§6.2) và hai khối cache: trả về (brief, facts cho bộ rule, catalog_text, cached).
+    def _context(
+        self,
+        article: dict,
+        locked: list[str],
+        keywords: dict | None = None,
+        evidence: list[dict] | None = None,
+    ) -> tuple[dict, str, str, list[str], CompetitorOutlineHandoff | None, list[dict]]:
+        """Trả brief, tài liệu cho rule, cache và đúng một handoff đối thủ đã kiểm schema.
 
         `keywords` là bộ từ khóa đã lưu (người dùng có thể đã bỏ hoặc thêm chip): dùng nó thay bộ mới dựng.
         """
-        brief, catalog, catalog_text = build_brief(self.store, self.be, article, locked, self.knowledge_dir)
+        context_article = article
+        if evidence is not None:
+            research = dict(article.get("research") or {})
+            research["evidence"] = verified_evidence_records(evidence)
+            context_article = article | {"research": research}
+        company = {} if article.get("research_mode") else self.be.company()
+        brief, catalog, catalog_text, competitor_insights = build_brief(
+            self.store, self.be, context_article, locked, self.knowledge_dir, company)
         if keywords is not None:
             brief["keywordSet"] = keywords
-        facts = "" if article.get("research_mode") else render_facts(article, self.be.company())
+        facts = "" if article.get("research_mode") else render_facts(article, company)
+        frozen_evidence = context_evidence(context_article, catalog, facts, evidence)
         # render_reference đã tự khử thẻ trong dữ liệu; bọc bằng tagged() sẽ làm hỏng thẻ <san_pham>.
         cached = [f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>", tagged("thong_tin_hupuna", facts)]
-        return brief, facts, catalog_text, cached
+        cached.extend(writing_rule_packet(self.be, "outline"))
+        return brief, facts, catalog_text, cached, competitor_insights, frozen_evidence
 
-    def _question(self, article: dict, brief: dict) -> str:
+    def _question(self, article: dict, brief: dict, competitor_insights: CompetitorOutlineHandoff | None = None) -> str:
         parts = [request_data(article, brief)]
         mandatory = [i for i in brief["requiredIdeas"] if i["id"].startswith("Y")]
         if mandatory:
@@ -110,8 +137,36 @@ class OutlineService:
         if brief["competitorWordCounts"]:
             average = round(sum(brief["competitorWordCounts"]) / len(brief["competitorWordCounts"]))
             parts.append(tagged("du_lieu", f"Bài top trung bình {average} từ (chỉ để tham khảo, không đổi độ dài đã chọn)"))
+        if competitor_insights:
+            insights = [
+                "Đây chỉ là gợi ý độ phủ từ đối thủ, không phải dữ kiện đã xác minh; tuyệt đối không dùng URL đối thủ làm chứng cứ hoặc gán sourceId từ handoff.",
+                f"Số trang đọc được: {len(competitor_insights.sources)}" + (" — độ tin cậy thấp vì có dưới 3 trang." if len(competitor_insights.sources) < 3 else ""),
+            ]
+            for label, values in (
+                ("Ý cần có", competitor_insights.mandatory_topics),
+                ("Khoảng trống", competitor_insights.missing_topics),
+                ("Cơ hội", competitor_insights.opportunities),
+                ("Cấu trúc gợi ý", competitor_insights.suggested_h2_h3),
+            ):
+                if values:
+                    insights.append(label + ":\n" + "\n".join(f"- {value}" for value in values))
+            if competitor_insights.priorities:
+                insights.append("Ưu tiên:\n" + "\n".join(
+                    f"- {item.topic} ({item.priority}): {item.reason}" for item in competitor_insights.priorities
+                ))
+            parts.append(tagged("goi_y_doi_thu_chua_xac_minh", "\n".join(insights)))
         parts.append(tagged("bo_tu_khoa", self._keywords_text(brief)))
         return "\n".join(parts)
+
+    @staticmethod
+    def _evidence_packet(evidence: list[dict]) -> str:
+        if not evidence:
+            return ""
+        rows = [
+            f"{item['id']} | {item['title']} | {item.get('url') or ''}\n{item['excerpt']}"
+            for item in evidence
+        ]
+        return tagged("snapshot_chung_cu_duoc_phep", "Chỉ các mã dưới đây mới được gán vào sourceIds của mục:\n" + "\n\n".join(rows))
 
     @staticmethod
     def _keywords_text(brief: dict) -> str:
@@ -142,17 +197,421 @@ class OutlineService:
         shape = shape_findings(doc["outline"], style_of(article["style"]))
         if not shape:
             return report
-        return report | {"passed": False, "findings": [*report["findings"], *shape]}
+        passed = report["passed"] and not any(f["level"] in ("H", "B") for f in shape)
+        return report | {"passed": passed, "findings": [*report["findings"], *shape]}
 
-    def _doc(self, article: dict, outline: Outline, brief: dict, chosen: int = 0) -> dict:
+    def _doc(
+        self,
+        article: dict,
+        outline: Outline,
+        brief: dict,
+        chosen: int = 0,
+        evidence: list[dict] | None = None,
+        previous_outline: dict | None = None,
+    ) -> dict:
         data = dump(outline) | {"focusKeyword": article["focus_keyword"]}
-        return {"outline": data, "chosenTitle": chosen, "brief": brief}
+        snapshot = verified_evidence_records(evidence) if evidence is not None else evidence_snapshot(article)
+        allowed = {item["id"] for item in snapshot}
+        prior_by_heading: dict[str, list[str]] = {}
+        if previous_outline:
+            for section in previous_outline.get("sections", []):
+                key = " ".join(section.get("heading", "").casefold().split())
+                if key:
+                    prior_by_heading.setdefault(key, section.get("sourceIds") or [])
+        for section in data.get("sections", []):
+            section.pop("linkTargets", None)
+            source_ids = section.get("sourceIds") or []
+            if not source_ids:
+                key = " ".join(section.get("heading", "").casefold().split())
+                source_ids = prior_by_heading.get(key, [])
+            section["sourceIds"] = list(dict.fromkeys(
+                value for value in source_ids if isinstance(value, str) and value in allowed
+            ))
+        return {"outline": data, "chosenTitle": chosen, "brief": brief, "evidence": snapshot}
 
     def _save(self, article: dict, doc: dict, report: dict, author: str, note: str, user: str) -> int:
         version = self.store.add_version(article["id"], "outline", doc, report, author, note, user)
         status = "draft" if article["draft_version_id"] else "outline_review"
         self.store.update_article(article["id"], outline_version_id=version, status=status, approved_version_id=None)
         return version
+
+    @staticmethod
+    def _topic_article(topic: dict) -> dict:
+        focus = str(topic.get("focusKeyword", topic.get("focus_keyword", ""))).strip()
+        intent = topic.get("intent", "commercial")
+        intents = topic.get("intents") or [intent]
+        source = topic.get("sourceSnapshot", topic.get("source_snapshot", topic.get("source")))
+        source_url = topic.get("sourceUrl", topic.get("source_url"))
+        return {
+            "id": -1,
+            "focus_keyword": focus,
+            "secondary": list(topic.get("secondaryKeywords", topic.get("secondary_keywords", [])) or []),
+            "questions": list(topic.get("questions") or []),
+            "group_id": topic.get("groupId", topic.get("group_id", 0)),
+            "intent": intent,
+            "intents": list(intents),
+            "intent_layout": topic.get("intentLayout", topic.get("intent_layout", "blocks")),
+            "page_type": topic.get("pageType", topic.get("page_type", "blog")),
+            "source_url": source_url,
+            "source": (source | {"url": source_url}) if isinstance(source, dict) and source_url else source,
+            "research_mode": bool(topic.get("researchMode", topic.get("research_mode", False))),
+            "research": topic.get("research"),
+            "notes": str(topic.get("notes") or ""),
+            "facts": str(topic.get("facts") or ""),
+            "competitor_run_id": topic.get("competitorRunId", topic.get("competitor_run_id")),
+            # Shared outline generation must not inherit one article's voice.
+            "style": {},
+            "status": "new",
+            "outline_version_id": None,
+            "draft_version_id": None,
+            "approved_version_id": None,
+        }
+
+    @staticmethod
+    def _outline_evidence_problem(outline: Outline, evidence: list[dict]) -> str | None:
+        allowed = {item["id"]: item for item in evidence}
+        for section in outline.sections:
+            for source_id in section.source_ids:
+                if source_id not in allowed:
+                    return "UNKNOWN_EVIDENCE"
+                if allowed[source_id]["kind"] == "competitor":
+                    return "COMPETITOR_EVIDENCE"
+        return None
+
+    @staticmethod
+    def _valid_target_url(value: object) -> bool:
+        if not isinstance(value, str):
+            return False
+        try:
+            parsed = urlsplit(value)
+            return parsed.scheme.lower() in ("http", "https") and bool(parsed.hostname) and not parsed.username and not parsed.password
+        except ValueError:
+            return False
+
+    def _addable(self, target: dict) -> bool:
+        """A link added after the outline was made: a page of our site, or an allowed outside link."""
+        url = target.get("url")
+        if not self._valid_target_url(url):
+            return False
+        if target.get("kind") == "external":
+            try:
+                allowed = json.loads(getattr(self._settings, "external_links", "[]"))
+                return any(item.get("url") == url for item in allowed)
+            except (ValueError, TypeError, AttributeError):
+                return False
+        site = urlsplit(getattr(self._settings, "site_url", "")).hostname or ""
+        return urlsplit(url).hostname.removeprefix("www.") == site.removeprefix("www.")
+
+    def _add_section_links(self, article: dict, section: dict, others: list[dict], evidence: list[dict]) -> None:
+        """The user asked the AI for links: give this section pages no other section already has."""
+        scoped = self._snapshot_targets(
+            Outline.model_construct(sections=[OutlineSection.model_validate(section)]), evidence,
+            article["focus_keyword"], article.get("secondary", []), article.get("source_url"),
+        )
+        current = section.get("linkTargets") or []
+        used = {target["url"] for item in [*others, section] for target in item.get("linkTargets") or []}
+        found = [target for target in scoped.get(0, []) if target["url"] not in used]
+        section["linkTargets"] = (current + found)[:2]
+
+    def _snapshot_targets(self, outline: Outline, evidence: list[dict], focus: str,
+                          secondary: list[str], source_url: str | None = None) -> dict[int, list[dict]]:
+        terms = list(dict.fromkeys(
+            value.strip()
+            for section in outline.sections
+            for value in (section.heading, *section.must_cover, *section.terms)
+            if value.strip()
+        ))
+        terms = list(dict.fromkeys([focus, *secondary, *terms]))
+        try:
+            raw_targets = self.be.link_targets(terms)
+        except BeError:
+            raw_targets = []
+        targets = []
+        allowed_evidence = {item["id"] for item in evidence}
+        source = urlsplit(source_url) if self._valid_target_url(source_url) else None
+
+        def add(raw: dict, fallback: bool = False) -> None:
+            kind = raw.get("kind")
+            raw_id = raw.get("id", raw.get("targetId"))
+            if kind not in ("post", "page", "product", "external") or raw_id is None:
+                return
+            target_id = str(raw_id)
+            if ":" not in target_id:
+                target_id = f"{kind}:{target_id}"
+            title, url = str(raw.get("title", raw.get("name", ""))).strip(), raw.get("url")
+            if not title or not self._valid_target_url(url):
+                return
+            candidate = urlsplit(url)
+            if source and (
+                candidate.hostname == source.hostname
+                and candidate.path.rstrip("/") == source.path.rstrip("/")
+            ):
+                return
+            target = {"targetId": target_id, "title": title, "url": url, "kind": kind}
+            summary = raw.get("summary") or (raw.get("description") if fallback else None)
+            if isinstance(summary, str) and summary.strip():
+                target["summary"] = summary.strip()[:1000]
+            purpose = raw.get("purpose")
+            if isinstance(purpose, str) and purpose.strip():
+                target["purpose"] = purpose.strip()[:500]
+            evidence_id = raw.get("evidenceId", raw.get("evidence_id"))
+            if isinstance(evidence_id, str) and evidence_id in allowed_evidence:
+                target["evidenceId"] = evidence_id
+            targets.append(target)
+
+        if isinstance(raw_targets, list):
+            for item in raw_targets:
+                if isinstance(item, dict):
+                    add(item)
+        if not targets:
+            try:
+                products = self.be.products()
+            except BeError:
+                products = []
+            for item in match_products(products, terms, limit=20):
+                add(item | {"kind": "product"}, fallback=True)
+        try:
+            external = json.loads(getattr(self._settings, "external_links", "[]"))
+        except (ValueError, TypeError):
+            external = []
+        for index, target in enumerate(external if isinstance(external, list) else []):
+            if isinstance(target, dict):
+                add({
+                    "kind": "external", "id": f"ext:{index}",
+                    "title": target.get("title") or "", "url": target.get("url"),
+                })
+
+        scoped: dict[int, list[dict]] = {}
+        used_urls: set[str] = set()
+        counts = {"internal": 0, "external": 0}
+        caps = {"internal": 5, "external": 2}
+        for index, section in enumerate(outline.sections):
+            section_text = fold(" ".join([section.heading, section.angle, *section.must_cover, *section.terms]))
+            section_tokens = {word for word in section_text.split() if len(word) >= 3}
+            layers = set(re.findall(r"\b(\d+)\s+lop\b", section_text))
+            matches = []
+            for target in targets:
+                title = fold(target["title"])
+                title_layers = set(re.findall(r"\b(\d+)\s+lop\b", title))
+                if layers and title_layers and layers.isdisjoint(title_layers):
+                    continue
+                overlap = len(section_tokens & {word for word in title.split() if len(word) >= 3})
+                exact = bool(title and title in section_text)
+                if exact or overlap >= 2:
+                    matches.append(((exact, overlap), target))
+            selected = []
+            picked: set[str] = set()
+            for _, target in sorted(matches, key=lambda item: item[0], reverse=True):
+                group = "external" if target["kind"] == "external" else "internal"
+                if target["url"] in used_urls or group in picked or counts[group] >= caps[group]:
+                    continue
+                purpose = ("đọc tài liệu tham khảo" if group == "external" else
+                           "xem quy cách sản phẩm" if target["kind"] == "product" else "đọc thêm hướng dẫn")
+                selected.append({"purpose": purpose, **target})
+                counts[group] += 1
+                picked.add(group)
+                used_urls.add(target["url"])
+            if selected:
+                scoped[index] = selected
+        return scoped
+
+    def _plan_outline_links(self, article: dict, doc: dict, previous_outline: dict | None = None,
+                            *, add_new: bool = True) -> dict[int, list[dict]]:
+        """Choose the destinations before the draft exists; explicit removals survive another outline pass."""
+        sections = doc["outline"]["sections"]
+        previous = {
+            fold(section["heading"]): section["linkTargets"]
+            for section in (previous_outline or {}).get("sections", [])
+            if "linkTargets" in section
+        }
+        for section in sections:
+            if "linkTargets" not in section and fold(section["heading"]) in previous:
+                section["linkTargets"] = previous[fold(section["heading"])]
+        candidates = {}
+        add_new = add_new and style_of(article["style"]).get("addLinks", True)
+        if add_new and any("linkTargets" not in section for section in sections):
+            candidates = self._snapshot_targets(
+                Outline.model_validate(doc["outline"]), doc.get("evidence", []),
+                article["focus_keyword"], article.get("secondary", []),
+                article.get("source_url"),
+            )
+        for index, section in enumerate(sections):
+            section.setdefault("linkTargets", candidates.get(index, []))
+        return {index: section["linkTargets"] for index, section in enumerate(sections)}
+
+    def prepare_topic(self, topic: dict) -> dict:
+        """Freeze one voice-neutral topic snapshot; callers reuse the returned snapshot for each voice."""
+        page_type = topic.get("pageType", topic.get("page_type")) if isinstance(topic, dict) else None
+        def review(reason: str, report: dict | None = None) -> dict:
+            result = {"status": "needs_review", "snapshotId": None, "snapshot": None, "reasons": [reason]}
+            if page_type is not None:
+                result["pageType"] = page_type
+            if report is not None:
+                result["report"] = report
+            return result
+
+        if not isinstance(topic, dict):
+            return review("INVALID_TOPIC")
+        requested_snapshot_id = topic.get("snapshotId", topic.get("snapshot_id"))
+        if requested_snapshot_id and not isinstance(topic.get("snapshot"), dict):
+            stored = self.store.get_topic_snapshot(requested_snapshot_id)
+            if not stored:
+                return review("SNAPSHOT_NOT_FOUND")
+            try:
+                frozen = validate_topic_snapshot(stored)
+            except (TypeError, ValueError):
+                return review("INVALID_SNAPSHOT")
+            return {"status": "ready", "snapshotId": frozen["snapshotId"], "snapshot": frozen, "reasons": []}
+        if isinstance(topic.get("snapshot"), dict):
+            try:
+                frozen = validate_topic_snapshot(topic["snapshot"])
+                frozen = self.store.save_topic_snapshot(frozen)
+            except (TypeError, ValueError):
+                return review("INVALID_SNAPSHOT")
+            return {"status": "ready", "snapshotId": frozen["snapshotId"], "snapshot": frozen, "reasons": []}
+
+        article_id = topic.get("articleId", topic.get("article_id"))
+        selected_version_id = topic.get("outlineVersionId", topic.get("outline_version_id"))
+        version = self.store.get_version(selected_version_id) if selected_version_id is not None else None
+        if selected_version_id is not None and (not version or version["kind"] != "outline"):
+            return review("OUTLINE_VERSION_NOT_FOUND")
+        if version:
+            if article_id is not None and version["article_id"] != article_id:
+                return review("OUTLINE_VERSION_MISMATCH")
+            article = self.store.get_article(version["article_id"])
+            if not article:
+                return review("ARTICLE_NOT_FOUND")
+            article["style"] = {}
+            doc = version["content"]
+            page_type = article["page_type"]
+            if isinstance(doc.get("snapshot"), dict):
+                try:
+                    frozen = validate_topic_snapshot(doc["snapshot"])
+                except (TypeError, ValueError):
+                    return review("INVALID_SNAPSHOT")
+                return {"status": "ready", "snapshotId": frozen["snapshotId"], "snapshot": frozen, "reasons": []}
+            evidence = verified_evidence_records(doc.get("evidence", []))
+            try:
+                parsed_outline = Outline.model_validate(doc["outline"])
+            except (KeyError, TypeError, ValueError):
+                return review("EMPTY_OUTLINE")
+            problem = self._outline_evidence_problem(parsed_outline, evidence)
+            if problem:
+                return review(problem)
+            brief = doc.get("brief") or {}
+            report = None
+            facts = article.get("facts", "")
+            catalog_text = "\n".join(item["excerpt"] for item in evidence if item["kind"] == "catalog")
+            try:
+                report = self._check(article, doc, facts, catalog_text)
+            except Exception:
+                return review("CHECK_ERROR")
+        else:
+            if article_id is not None:
+                try:
+                    article = views.require_article(self.store, article_id)
+                except ApiError:
+                    return review("ARTICLE_NOT_FOUND")
+                if article.get("outline_version_id"):
+                    return review("OUTLINE_VERSION_REQUIRED")
+            else:
+                article = self._topic_article(topic)
+                if not article["focus_keyword"]:
+                    return review("MISSING_KEYWORD")
+            article["style"] = {}  # shared structure does not depend on a selected writing voice
+            if article.get("page_type") == "rewrite":
+                source = article.get("source")
+                if not source or source.get("url") != article.get("source_url"):
+                    try:
+                        read = SourceReader(self._settings).read(article.get("source_url") or "")
+                    except SourceReadError:
+                        return review("SOURCE_ERROR")
+                    source = read["snapshot"] | {"url": article.get("source_url")}
+                    article["source"] = source
+                    if article["id"] > 0:
+                        self.store.update_article(article["id"], source_json=json.dumps(source, ensure_ascii=False))
+            if (article.get("page_type") == "rewrite" or article.get("research_mode")) and not article.get("research"):
+                try:
+                    research = ResearchService(self.store, self._settings).run(article)
+                except (ResearchError, AttributeError):
+                    return review("RESEARCH_ERROR")
+                article["research"] = research
+                if article["id"] > 0:
+                    self.store.update_article(article["id"], research=research)
+            try:
+                brief, facts, catalog_text, cached, competitor_insights, evidence = self._context(
+                    article, self._locked(article))
+                answer = self.llm.json_call(
+                    "outline", load_prompt("planner", task="outline"), cached,
+                    "\n\n".join(filter(None, [self._question(article, brief, competitor_insights), self._evidence_packet(evidence)])),
+                    Outline, MAX_TOKENS,
+                )
+                drop_faq_sections(answer)
+                fill_semantic(brief, answer)
+                problem = self._outline_evidence_problem(answer, evidence)
+                if problem:
+                    return review(problem)
+                requested_title = topic.get("chosenTitle", topic.get("chosen_title"))
+                if not isinstance(requested_title, int) or not 0 <= requested_title < 3 or not answer.titles[requested_title].strip():
+                    requested_title = next((i for i, value in enumerate(answer.titles) if value.strip()), 0)
+                doc = self._doc(article, answer, brief, requested_title, evidence)
+                report = self._check(article, doc, facts, catalog_text)
+                if blocking(report) and fixable(report):
+                    fixed = self.llm.json_call(
+                        "outline-fix", load_prompt("planner", task="outline-fix"), cached,
+                        "\n".join([self._question(article, brief, competitor_insights), self._evidence_packet(evidence),
+                                   tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
+                                   tagged("loi", findings_text(fixable(report)))]),
+                        Outline, MAX_TOKENS,
+                    )
+                    drop_faq_sections(fixed)
+                    fill_semantic(brief, fixed)
+                    problem = self._outline_evidence_problem(fixed, evidence)
+                    if problem:
+                        return review(problem, report)
+                    chosen = doc["chosenTitle"] if fixed.titles[doc["chosenTitle"]].strip() else next(
+                        (i for i, value in enumerate(fixed.titles) if value.strip()), 0
+                    )
+                    doc = self._doc(article, fixed, brief, chosen, evidence, doc["outline"])
+                    report = self._check(article, doc, facts, catalog_text)
+            except (LlmError, BeError, ApiError, ResearchError, ValueError, KeyError):
+                return review("PREPARATION_ERROR")
+
+        outline = Outline.model_validate(doc.get("outline", {}))
+        if not outline.sections:
+            return review("EMPTY_OUTLINE", report)
+        if not isinstance(report, dict) or not isinstance(report.get("findings"), list):
+            return review("CHECK_ERROR")
+        missing = [
+            item["id"] for item in (doc.get("brief") or {}).get("requiredIdeas", [])
+            if item.get("id", "").startswith("Y") and item.get("id") not in {
+                value for section in outline.sections for value in (section.covers or [])
+            }
+        ]
+        reasons = []
+        if missing:
+            reasons.append("MISSING_REQUIRED_IDEAS")
+        if blocking(report):
+            reasons.append("BLOCKING_RULES")
+        if not report.get("passed"):
+            reasons.append("CHECK_FAILED")
+        if reasons:
+            return {"status": "needs_review", "snapshotId": None, "snapshot": None, "reasons": reasons, "report": report}
+
+        targets = self._plan_outline_links(article, doc)
+        try:
+            snapshot = build_topic_snapshot(article, doc, evidence, targets, selected_version_id)
+        except (TypeError, ValueError):
+            return review("INVALID_SNAPSHOT", report)
+        doc["snapshot"] = snapshot
+        if article["id"] > 0 and not version:
+            version_id = self._save(article, doc, report, "ai", "Đóng băng dữ liệu chủ đề", str(topic.get("createdBy", "writer")))
+            snapshot = self.store.get_version(version_id)["content"]["snapshot"]
+        try:
+            snapshot = self.store.save_topic_snapshot(validate_topic_snapshot(snapshot))
+        except (TypeError, ValueError):
+            return review("INVALID_SNAPSHOT", report)
+        return {"status": "ready", "snapshotId": snapshot["snapshotId"], "snapshot": snapshot, "reasons": [], "report": report}
 
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         try:
@@ -182,13 +641,16 @@ class OutlineService:
             previous = views.version_of(self.store, article["outline_version_id"])
             # Người đã lưu dàn ý thì bộ từ khóa trên thẻ là của họ; bản AI chưa ai đụng thì dựng lại.
             edited = previous["content"]["brief"]["keywordSet"] if previous and previous["author"] == "user" else None
-            brief, facts, catalog_text, cached = self._context(article, self._locked(article), edited)
+            brief, facts, catalog_text, cached, competitor_insights, evidence = self._context(article, self._locked(article), edited)
             status = brief.pop("competitorStatus", None)
             if status:
                 yield event("status", {"message": status})
             if not brief["references"]:
                 yield event("status", {"message": "Chưa có tài liệu sản phẩm cho từ khóa này"})
-            question = self._question(article, brief)
+            question = "\n\n".join(filter(None, [
+                self._question(article, brief, competitor_insights),
+                self._evidence_packet(evidence),
+            ]))
             yield event("status", {"message": "AI đang lập dàn ý"})
             prompt = load_prompt("planner", task="outline")
             try:
@@ -200,7 +662,8 @@ class OutlineService:
                 answer = self.llm.json_call("outline", prompt, cached, f"{question}\n\n{SHORTER}", Outline, MAX_TOKENS)
             drop_faq_sections(answer)
             fill_semantic(brief, answer)
-            doc = self._doc(article, answer, brief)
+            doc = self._doc(article, answer, brief, evidence=evidence)
+            self._plan_outline_links(article, doc, previous["content"]["outline"] if previous else None)
             yield event("status", {"message": "Đang chấm rule"})
             report = self._check(article, doc, facts, catalog_text)
             self._save(article, doc, report, "ai", "AI lập dàn ý", user)
@@ -218,21 +681,24 @@ class OutlineService:
             problems = fixable(version["report"] or {"findings": []})
             if not problems:
                 raise ApiError(409, "NOTHING_TO_FIX", "Không có lỗi nào cần AI sửa")
-            brief, facts, catalog_text, cached = self._context(
-                article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"])
+            evidence = verified_evidence_records(doc.get("evidence", []))
+            brief, facts, catalog_text, cached, competitor_insights, _ = self._context(
+                article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"], evidence)
             status = brief.pop("competitorStatus", None)
             if status:
                 yield event("status", {"message": status})
             yield event("status", {"message": "AI đang sửa lỗi dàn ý"})
             question = "\n".join([
-                self._question(article, brief),
+                self._question(article, brief, competitor_insights),
+                self._evidence_packet(evidence),
                 tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
                 tagged("loi", findings_text(problems)),
             ])
             answer = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"), cached, question, Outline, MAX_TOKENS)
             drop_faq_sections(answer)
             fill_semantic(brief, answer)
-            fixed = self._doc(article, answer, brief, doc["chosenTitle"])
+            fixed = self._doc(article, answer, brief, doc["chosenTitle"], evidence, doc["outline"])
+            self._plan_outline_links(article, fixed, doc["outline"])
             yield event("status", {"message": "Đang chấm rule"})
             report = self._check(article, fixed, facts, catalog_text)
             self._save(article, fixed, report, "ai", "AI sửa lỗi dàn ý", user)
@@ -244,6 +710,32 @@ class OutlineService:
         article = views.require_article(self.store, article_id)
         previous = views.version_of(self.store, article["outline_version_id"])
         incoming = dump(doc)
+        previous_evidence = verified_evidence_records(
+            previous["content"].get("evidence", []) if previous else evidence_snapshot(article)
+        )
+        allowed_evidence = {item["id"]: item for item in previous_evidence}
+        for item in incoming.get("evidence", []):
+            try:
+                candidate = verified_evidence_records([item])
+            except (TypeError, ValueError):
+                candidate = []
+            if not candidate or allowed_evidence.get(candidate[0]["id"]) != candidate[0]:
+                raise ApiError(422, "UNKNOWN_EVIDENCE", "Dàn ý chứa chứng cứ không thuộc snapshot đã đọc")
+        allowed_ids = set(allowed_evidence)
+        previous_sections = previous["content"]["outline"]["sections"] if previous else []
+        allowed_targets = {
+            target["targetId"]: target for section in previous_sections
+            for target in section.get("linkTargets", [])
+        }
+        for section in incoming["outline"]["sections"]:
+            source_ids = section.get("sourceIds") or []
+            if not isinstance(source_ids, list) or any(not isinstance(value, str) or value not in allowed_ids for value in source_ids):
+                raise ApiError(422, "UNKNOWN_EVIDENCE", "Mục dàn ý tham chiếu chứng cứ không thuộc snapshot")
+            section["sourceIds"] = list(dict.fromkeys(source_ids))
+            if any(allowed_targets.get(target["targetId"]) != target and not self._addable(target)
+                   for target in section.get("linkTargets", [])):
+                raise ApiError(422, "UNKNOWN_LINK_TARGET", "Trang đích không thuộc dàn ý đã lưu")
+        incoming["evidence"] = previous_evidence
         headings = [s["heading"] for s in incoming["outline"]["sections"]]
         locked = self._locked(article)
         if previous:
@@ -251,8 +743,9 @@ class OutlineService:
             # G-07: headings the user wrote or edited must survive later AI rewrites.
             locked = locked + [h for h in headings if h not in before]
         locked = [h for h in dict.fromkeys(locked) if h in headings]
-        brief, facts, catalog_text, _ = self._context(article, locked, incoming["brief"]["keywordSet"])
-        saved = {"outline": incoming["outline"] | {"focusKeyword": article["focus_keyword"]}, "chosenTitle": incoming["chosenTitle"], "brief": brief}
+        brief, facts, catalog_text, _, _, _ = self._context(
+            article, locked, incoming["brief"]["keywordSet"], previous_evidence)
+        saved = {"outline": incoming["outline"] | {"focusKeyword": article["focus_keyword"]}, "chosenTitle": incoming["chosenTitle"], "brief": brief, "evidence": previous_evidence}
         report = self._check(article, saved, facts, catalog_text)
         version = self._save(article, saved, report, "user", "Người sửa dàn ý", user)
         return {"versionId": version, "report": report}
@@ -264,9 +757,10 @@ class OutlineService:
         sections = doc["outline"]["sections"]
         if index is not None and not 0 <= index < len(sections):
             raise ApiError(400, "BAD_SECTION", "Không có mục này")
-        brief, facts, catalog_text, cached = self._context(
-            article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"])
-        parts = [request_data(article, brief)]
+        evidence = verified_evidence_records(doc.get("evidence", []))
+        brief, facts, catalog_text, cached, competitor_insights, _ = self._context(
+            article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"], evidence)
+        parts = [self._question(article, brief, competitor_insights), self._evidence_packet(evidence)]
         if index is None:
             parts.append(tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)))
         else:
@@ -277,17 +771,30 @@ class OutlineService:
         if index is None:
             answer = self.llm.json_call("outline-edit", prompt, cached, "\n".join(parts), Outline, MAX_TOKENS)
             drop_faq_sections(answer)
-            proposal = self._doc(article, answer, brief, doc["chosenTitle"])
+            proposal = self._doc(article, answer, brief, doc["chosenTitle"], evidence, doc["outline"])
+            self._plan_outline_links(article, proposal, doc["outline"], add_new=False)
         else:
             answer = self.llm.json_call("outline-edit-section", prompt, cached, "\n".join(parts), OutlineSection, 1500)
-            changed = sections[:index] + [dump(answer)] + sections[index + 1:]
-            proposal = {"outline": doc["outline"] | {"sections": changed}, "chosenTitle": doc["chosenTitle"], "brief": brief}
+            edited_section = dump(answer)
+            edited_section.pop("linkTargets", None)
+            if "linkTargets" in sections[index]:
+                edited_section["linkTargets"] = sections[index]["linkTargets"]
+            edited_section["sourceIds"] = [
+                value for value in sections[index].get("sourceIds", [])
+                if value in {item["id"] for item in evidence}
+            ]
+            if re.search(r"liên kết|\blink\b", instruction, re.IGNORECASE):
+                self._add_section_links(article, edited_section, sections[:index] + sections[index + 1:], evidence)
+            changed = sections[:index] + [edited_section] + sections[index + 1:]
+            proposal = {"outline": doc["outline"] | {"sections": changed}, "chosenTitle": doc["chosenTitle"], "brief": brief, "evidence": evidence}
         return {"proposal": proposal, "report": self._check(article, proposal, facts, catalog_text)}
 
     def check(self, article_id: int, judge: bool) -> dict:
         article = views.require_article(self.store, article_id)
         version = current_outline(self.store, article)
-        brief, facts, catalog_text, _ = self._context(article, version["content"]["brief"]["lockedHeadings"])
+        evidence = verified_evidence_records(version["content"].get("evidence", []))
+        brief, facts, catalog_text, _, _, _ = self._context(
+            article, version["content"]["brief"]["lockedHeadings"], evidence=evidence)
         report = self._check(article, version["content"], facts, catalog_text, judge)
         self.store.set_report(version["id"], report)
         return report

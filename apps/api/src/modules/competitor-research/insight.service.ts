@@ -40,11 +40,7 @@ export class InsightService {
         text: section.text,
       })),
     }));
-    const allowedUrls = new Set([
-      ...pages.map((page) => page.url),
-      ...comparison.topics.flatMap((topic) => topic.sourceUrls),
-      ...comparison.contentGaps.flatMap((gap) => gap.sourceUrls),
-    ]);
+    const allowedUrls = new Set(pages.map((page) => page.url));
 
     const promptPath = resolve(__dirname, '../../../prompts', PROMPT_FILE);
     const promptVersion = createHash('sha256')
@@ -89,6 +85,17 @@ export class InsightService {
       })),
     });
 
+    const readablePageCount = allowedUrls.size;
+    const finalInsight =
+      readablePageCount < 3
+        ? CompetitorInsightSchema.parse({
+            ...validated,
+            summary:
+              `Độ tin cậy thấp: chỉ đọc được ${readablePageCount} trang đối thủ. ` +
+              validated.summary,
+          })
+        : validated;
+
     const latestCall = await this.db
       .collection<AiCallDoc>(CORE.aiCalls)
       .find({ task: 'competitor_insights' })
@@ -99,7 +106,7 @@ export class InsightService {
 
     await this.repo.saveInsight({
       runId,
-      ai: validated,
+      ai: finalInsight,
       aiReason:
         'AI phân tích heading/topic từ crawl; không có metric SEO bên ngoài.',
       promptVersion,

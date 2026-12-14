@@ -1,4 +1,4 @@
-// Code-checked outline rules (spec §7). Only the onpage checklist blocks at H.
+// Editorial SEO targets are suggestions. Content safeguards live in brief.rules.ts.
 import type { Finding, Level, Rule } from '../engine/types';
 import { deaccent } from '../text/deaccent';
 import { containsPhrase, nfc, words } from '../text/normalize';
@@ -28,61 +28,35 @@ const startsWithKw = (s: string, kw: string) =>
   nfc(s).toLowerCase().startsWith(nfc(kw).toLowerCase());
 
 export const outlineRules: Rule<Outline>[] = [
-  rule(
-    'OL-01',
-    (o) =>
-      o.titles.flatMap((t) => {
-        const out: Out[] = [];
-        const n = nfc(t).length;
-        if (n < 50 || n > 60)
-          out.push({ quote: t, message: `Title dài ${n} ký tự, cần 50–60` });
-        if (!startsWithKw(t, o.focusKeyword))
-          out.push({
-            quote: t,
-            message: 'Title không mở đầu bằng từ khóa chính',
-          });
-        return out;
-      }),
-    'H',
+  rule('OL-01', (o) =>
+    [...new Set(o.titles)].flatMap((title) => {
+      const text = title.trim();
+      const n = nfc(text).length;
+      const tips: string[] = [];
+      if (n < 50 || n > 60)
+        tips.push(`Tiêu đề có ${n} ký tự, độ dài gợi ý là 50–60 ký tự.`);
+      if (!startsWithKw(text, o.focusKeyword))
+        tips.push('Có thể đưa từ khóa chính lên đầu nếu câu vẫn tự nhiên.');
+      return tips.length ? [{ quote: title, message: tips.join(' ') }] : [];
+    }),
   ),
-  rule(
-    'OL-03',
-    (o) => {
-      const out: Out[] = [];
-      const n = nfc(o.meta).length;
-      if (n < 120 || n > 160)
-        out.push({ message: `Meta dài ${n} ký tự, cần 120–160` });
-      if (!containsPhrase(o.meta, o.focusKeyword))
-        out.push({ message: 'Meta thiếu từ khóa chính' });
-      for (const p of ['click ngay', 'xem ngay'])
-        if (containsPhrase(o.meta, p))
-          out.push({ quote: p, message: `Meta có "${p}"` });
-      return out;
-    },
-    'H',
-  ),
+  rule('OL-03', (o) => {
+    const tips: string[] = [];
+    const n = nfc(o.meta.trim()).length;
+    if (n < 120 || n > 160)
+      tips.push(`Mô tả có ${n} ký tự, độ dài gợi ý là 120–160 ký tự.`);
+    if (!containsPhrase(o.meta, o.focusKeyword))
+      tips.push('Cân nhắc thêm từ khóa chính vào mô tả.');
+    const cta = ['click ngay', 'xem ngay'].find((p) => containsPhrase(o.meta, p));
+    if (cta) tips.push(`Thử thay “${cta}” bằng lợi ích cụ thể của bài.`);
+    return tips.length ? [{ message: tips.join(' ') }] : [];
+  }),
   rule('OL-04', (o) => {
-    const out: Out[] = [];
-    const h2 = o.sections.filter((s) => s.level === 2).length;
-    if (h2 < 4 || h2 > 8) out.push({ message: `Có ${h2} H2, cần 4–8` });
-    let children = 0;
-    let parent = '';
-    const flush = () => {
-      if (children === 1)
-        out.push({
-          quote: parent,
-          message: 'H2 chỉ có 1 H3, cần từ 2 hoặc bỏ H3',
-        });
-    };
-    for (const s of o.sections) {
-      if (s.level === 2) {
-        flush();
-        parent = s.heading;
-        children = 0;
-      } else children++;
-    }
-    flush();
-    return out;
+    const first = o.sections[0];
+    if (!first) return [{ message: 'Dàn ý chưa có mục chính.' }];
+    return first.level === 3
+      ? [{ quote: first.heading, message: 'H3 đầu bài chưa có H2 cấp trên.' }]
+      : [];
   }),
   rule('OL-12', (o) =>
     o.sections
