@@ -466,7 +466,7 @@ describe('writing batches', () => {
   it('reads and completes pre-mode mock records using the legacy one-work-item shape', async () => {
     const batchId = 'wb_legacy_mock';
     const workId = 'wbw_legacy_mock';
-    await mongo.db.collection('writing_batches').insertOne({
+    await mongo.db.collection<{ _id: string } & Record<string, unknown>>('writing_batches').insertOne({
       _id: batchId,
       owner: 'local@seo-tool',
       requestId: 'legacy-request',
@@ -481,7 +481,7 @@ describe('writing batches', () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
-    await mongo.db.collection('writing_batch_jobs').insertOne({
+    await mongo.db.collection<{ _id: string } & Record<string, unknown>>('writing_batch_jobs').insertOne({
       _id: workId,
       batchId,
       groupId: 'grp_legacy',
