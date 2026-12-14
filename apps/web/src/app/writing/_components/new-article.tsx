@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
-import { INTENT, INTENT_SHORT } from "../../research/_components/labels";
+import { INTENT } from "../../research/_components/labels";
 import { parseWritingQuery, MAX_SECONDARY } from "../../research/[id]/_utils/pick-plan";
 import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type ArticleForm } from "../_utils/article-form";
 import { toggleIntent } from "../_utils/intent-pick";
@@ -251,7 +251,6 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
   }
 
   const submitted = prepared.ok ? prepared.data : null;
-  const groupName = submitted?.groupId ? groups.data?.find((group) => group.id === submitted.groupId)?.name : null;
   const tipSummary = submitted
     ? `${submitted.secondaryKeywords.length} từ phụ · ${submitted.questions.length} câu hỏi${submitted.notes.trim() ? " · Có ghi chú" : ""}`
     : `${parseLines(secondaryText).length} từ phụ · ${parseLines(questionsText).length} câu hỏi${notes.trim() ? " · Có ghi chú" : ""}`;
@@ -271,7 +270,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
         details.open = true;
         details = details.parentElement?.closest("details") ?? null;
       }
-    }} className="card writing-new grid w-full max-w-3xl gap-5">
+    }} className="card writing-new grid w-full gap-5">
       <label className="grid gap-1.5 font-medium">
         Từ khóa chính
         <span className="relative">
@@ -292,7 +291,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
 
       <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
         <ToneField value={style.tone} onChange={(tone) => onStyleChange({ ...style, tone })} />
-        <button type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busy || (!researchMode && pageType !== "rewrite" && !groups.data?.length)} className={`${primary} justify-self-start`}>
+        <button type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busy || (!researchMode && pageType !== "rewrite" && !groups.data?.length)} className={`${primary} min-h-[40px] justify-self-start`}>
           {busy && <Spinner />}
           {busy ? "Đang tạo…" : "Tạo bài"}
         </button>
@@ -457,25 +456,6 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
           </Option>
         </div>
       </details>
-
-      <section aria-label="Tóm tắt dữ liệu tạo bài" className="grid gap-2 rounded-lg border border-line bg-raised p-3 text-sm">
-        <h2 className="font-semibold">Thông tin sẽ gửi</h2>
-        {submitted ? (
-          <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_1fr]">
-            <dt className="text-muted">Kiểu bài</dt><dd>{ARTICLE_TYPES.find((item) => item.value === submitted.pageType)?.label}</dd>
-            <dt className="text-muted">Từ khóa chính</dt><dd>{submitted.focusKeyword}</dd>
-            <dt className="text-muted">Nhóm sản phẩm</dt><dd>{submitted.groupId === 0 ? "Không gửi nhóm" : groupName ?? "Nhóm đã chọn"}</dd>
-            <dt className="text-muted">Mục đích</dt><dd>{submitted.intents?.map((intent) => INTENT_SHORT[intent]).join(", ")}</dd>
-            {submitted.intents && submitted.intents.length > 1 && <><dt className="text-muted">Bố cục</dt><dd>{submitted.intentLayout === "mixed" ? "Trộn đều" : "Chia khối"}</dd></>}
-            <dt className="text-muted">Gợi ý</dt><dd>{submitted.secondaryKeywords.length} từ phụ · {submitted.questions.length} câu hỏi</dd>
-            <dt className="text-muted">Khung bài</dt><dd>{submitted.style.targetWords} từ · {submitted.style.h2Count === null ? "H2 tự động" : `${submitted.style.h2Count} H2`} · {submitted.style.allowH3 ? "có H3" : "không H3"}</dd>
-            <dt className="text-muted">Thông tin Hupuna</dt><dd>{submitted.facts ? "Có gửi" : "Không gửi"}{submitted.researchMode && " (chế độ tự tìm tài liệu)"}</dd>
-            {submitted.pageType === "rewrite" && <><dt className="text-muted">Link viết lại</dt><dd className="break-all">{submitted.sourceUrl}</dd></>}
-          </dl>
-        ) : (
-          <p className="text-muted">Hoàn thiện các trường bắt buộc để xem tóm tắt.</p>
-        )}
-      </section>
     </form>
   );
 }
