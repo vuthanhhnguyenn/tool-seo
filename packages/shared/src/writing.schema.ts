@@ -8,6 +8,7 @@ import {
   IntentListSchema,
   OutlineBriefSchema,
   OutlineSchema,
+  PlannedLinkTargetSchema,
   FindingTargetSchema,
   RuleReportSchema,
 } from "./rules.schema";
@@ -30,6 +31,8 @@ export const WritingStyleSchema = z.object({
   h2Count: z.number().int().min(1).max(8).nullable().default(null),
   allowH3: z.boolean().default(true),
   targetWords: z.number().int().min(500).max(3000).default(1200),
+  /** Off: the outline plans no links. Asking the AI for links in one section still works. */
+  addLinks: z.boolean().default(true),
 });
 export type WritingStyle = z.infer<typeof WritingStyleSchema>;
 
@@ -81,15 +84,7 @@ export const EvidenceRecordSchema = z.object({
 });
 export type EvidenceRecord = z.infer<typeof EvidenceRecordSchema>;
 
-export const TopicSnapshotTargetSchema = z.object({
-  targetId: z.string().min(1),
-  title: z.string().min(1),
-  url: z.string().url(),
-  kind: z.enum(["post", "page", "product"]),
-  summary: z.string().optional(),
-  purpose: z.string().optional(),
-  evidenceId: z.string().optional(),
-});
+export const TopicSnapshotTargetSchema = PlannedLinkTargetSchema;
 
 export const TopicSnapshotSectionSchema = z.object({
   sectionId: z.string().min(1),
@@ -150,6 +145,7 @@ export type FaqItem = z.infer<typeof FaqItemSchema>;
 export const DraftDocSchema = z.object({
   draft: ArticleDraftSchema,
   faq: z.array(FaqItemSchema),
+  generationMode: z.literal("mock").optional(),
   /** parts that did not finish: section index, -1 is the intro */
   incomplete: z.array(z.number().int()),
   /** Links picked for the article, kept beside the text and joined into the HTML only on export. */
@@ -159,11 +155,20 @@ export type DraftDoc = z.infer<typeof DraftDocSchema>;
 
 export const LinkSuggestionSchema = z.object({
   sectionIndex: z.number().int().min(-1),
+  sectionId: z.string().min(1).optional(),
+  targetId: z.string().min(1),
   anchor: z.string(),
+  quote: z.string().min(1),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+  versionId: z.number().int().positive(),
   url: z.string(),
   title: z.string(),
   kind: z.enum(["internal", "external"]),
   reason: z.string(),
+}).refine((suggestion) => suggestion.end > suggestion.start, {
+  message: "Vị trí anchor không hợp lệ",
+  path: ["end"],
 });
 export type LinkSuggestion = z.infer<typeof LinkSuggestionSchema>;
 export const LinkSuggestionsSchema = z.object({ suggestions: z.array(LinkSuggestionSchema), note: z.string() });

@@ -67,7 +67,7 @@ describe("writing contract", () => {
   });
 
   it("gives a new article the default tone and shape, within limits", () => {
-    expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 }).style).toEqual({ tone: "tu_van", toneNote: "", h2Count: null, allowH3: true, targetWords: 1200 });
+    expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 }).style).toEqual({ tone: "tu_van", toneNote: "", h2Count: null, allowH3: true, targetWords: 1200, addLinks: true });
     expect(WritingStyleSchema.safeParse({ h2Count: 9 }).success).toBe(false);
     expect(WritingStyleSchema.safeParse({ targetWords: 400 }).success).toBe(false);
   });
@@ -155,16 +155,22 @@ describe("writing contract", () => {
 describe("link suggestions", () => {
   it("reads the writer answer", () => {
     const got = LinkSuggestionsSchema.parse({
-      suggestions: [{ sectionIndex: 0, anchor: "hộp carton", url: "https://x.vn/a/", title: "Hộp", kind: "internal", reason: "Xem thêm loại hộp." }],
+      suggestions: [{
+        sectionIndex: 0, targetId: "post:1", anchor: "hộp carton", quote: "hộp carton", start: 0, end: 10, versionId: 2,
+        url: "https://hupuna.com/a/", title: "Hộp", kind: "internal", reason: "Xem thêm loại hộp.",
+      }],
       note: "",
     });
-    expect(got.suggestions[0].url).toBe("https://x.vn/a/");
+    expect(got.suggestions[0].url).toBe("https://hupuna.com/a/");
     expect(LinkSuggestionsSchema.parse({ suggestions: [], note: "Không có trang để link" }).note).toBe("Không có trang để link");
   });
 });
 
 describe("draft links", () => {
   const draft = { title: "t", meta: "m", slug: "s", focusKeyword: "k", secondary: {}, intro: "i", sections: [{ heading: "h", level: 2, text: "x" }] };
+  it("preserves the mock generation marker", () => {
+    expect(DraftDocSchema.parse({ draft, faq: [], incomplete: [], generationMode: "mock" }).generationMode).toBe("mock");
+  });
   it("defaults to no links so older drafts and checks still parse", () => {
     expect(DraftDocSchema.parse({ draft, faq: [], incomplete: [] }).links).toEqual([]);
     expect(ArticleCheckRequestSchema.parse({ draft }).links).toEqual([]);

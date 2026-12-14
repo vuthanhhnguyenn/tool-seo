@@ -90,6 +90,16 @@ export const ArticleDraftSchema = z.object({
     .default([]),
 });
 
+export const PlannedLinkTargetSchema = z.object({
+  targetId: z.string().min(1),
+  title: z.string().min(1),
+  url: z.string().url(),
+  kind: z.enum(["post", "page", "product", "external"]),
+  summary: z.string().optional(),
+  purpose: z.string().optional(),
+  evidenceId: z.string().optional(),
+});
+
 const OutlineSectionData = z.object({
   heading: z.string(),
   level: z.union([z.literal(2), z.literal(3)]),
@@ -102,6 +112,7 @@ const OutlineSectionData = z.object({
   /** Legacy inputs of outlines saved before the angle; accepted, dropped when the writer saves. */
   goal: z.string().optional(),
   sourceIds: z.array(z.string()).optional(),
+  linkTargets: z.array(PlannedLinkTargetSchema).max(2).optional(),
   targetWords: z.number().int().positive(),
   covers: z.array(z.string()).optional(),
   differentiator: z.boolean().optional(),
@@ -220,6 +231,18 @@ export const DraftLinkSchema = z.object({
   anchor: z.string().min(1),
   url: z.string().min(1),
   kind: z.enum(["internal", "external"]),
+  sectionId: z.string().min(1).optional(),
+  targetId: z.string().min(1).optional(),
+  title: z.string().optional(),
+  quote: z.string().min(1).optional(),
+  /** UTF-16 offsets in the exact text version that carried this anchor. */
+  start: z.number().int().nonnegative().optional(),
+  end: z.number().int().positive().optional(),
+  versionId: z.number().int().positive().optional(),
+}).superRefine((link, ctx) => {
+  if ((link.start === undefined) !== (link.end === undefined) || (link.start !== undefined && link.end! <= link.start)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["end"], message: "Vị trí anchor không hợp lệ" });
+  }
 });
 export type DraftLink = z.infer<typeof DraftLinkSchema>;
 
