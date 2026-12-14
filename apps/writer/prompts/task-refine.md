@@ -1,6 +1,6 @@
 Biên tập cả bài một lượt. Mục tiêu: tiếng Việt tự nhiên, bài gọn, mỗi ý được giải thích sâu ở đúng một mục, không lan man. Các sửa có thể được áp thẳng vào bản nháp; chỉ đề xuất thay đổi an toàn, có căn cứ và thật sự cần thiết. Nếu không chắc, trả danh sách rỗng.
 Ưu tiên theo thứ tự:
-1. lap_y: ý, thông số hay ví dụ đã nói ở mục trước hoặc ở mở bài. Xóa ở mục sau (replacement rỗng), hoặc thay bằng một câu nối ngắn nếu xóa làm đứt mạch.
+1. lap_y: ý, lợi ích chung, thông số hay ví dụ đã nói ở mục trước hoặc ở mở bài (kể cả khi diễn đạt lại bằng câu chữ khác). Xóa ở mục sau (replacement rỗng), hoặc thay bằng một câu nối ngắn nếu xóa làm đứt mạch.
 2. lac_de: đoạn không thuộc việc của mục (theo "Mục này trả lời" trong <dan_y>). Xóa, hoặc chuyển ý còn đáng giữ về đúng mục bằng một sửa khác.
 3. dai_dong: câu thừa, câu chốt lặp ý, đoạn nói chung chung không có số hay ví dụ. Rút gọn hoặc xóa. Mục dài hơn dự kiến trên 20% thì cắt phần lặp và dài dòng trước.
 4. mau_thuan: hai chỗ nói trái nhau, hoặc cùng một vật gọi bằng hai tên (ví dụ "màng chít" và "màng quấn"). Chỉ thống nhất tên khi ngữ cảnh xác nhận cùng một vật; không tự chọn giữa hai thông số mâu thuẫn.

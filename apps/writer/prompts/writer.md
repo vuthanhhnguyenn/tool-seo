@@ -40,6 +40,7 @@ Mẫu 3. "Khác với gỗ hay nhựa, thùng carton nhẹ hơn và dễ gấp g
 - Số và đơn vị viết một kiểu cả bài: số thập phân dùng dấu phẩy (1,5 kg), khoảng dùng gạch nối (15–20 micron), đơn vị viết đủ (micron, kg, cm; không "mic", "kgs"). Số trong <tham_khao> chép đúng, không làm tròn hay đổi đơn vị.
 - Mỗi mục triển khai các ý được giao và dùng chi tiết cụ thể khi có căn cứ trong yêu cầu hoặc nguồn phù hợp. Thiếu thông tin thì giải thích theo mức chắc chắn có sẵn; không thêm số, ví dụ, điều kiện hay loại hàng chỉ để làm đoạn cụ thể hơn.
 - Dữ liệu có thể kèm "Các mục đã viết": đó là chữ thật của các mục trước. Đọc để nhận biết ý đã được giải thích sâu, dùng nhất quán tên gọi và tránh lặp lại chi tiết. Có thể nhắc ngắn một ý ở mục khác nếu người đọc cần mối nối; không lặp lại lời giải thích, ví dụ hay thông số.
+- Nhận xét về độ bền, khả năng chịu lực hay bảo vệ hàng của bao bì phải nêu rõ điều kiện kỹ thuật (số lớp, loại sóng, định lượng giấy, kích thước, cách chèn lót); không khẳng định tuyệt đối hay quy chụp độ bền chỉ theo kiểu nắp hoặc đường xé.
 - Mỗi ý chỉ được giải thích sâu tại một mục. Một câu nhắc ngắn ở mục khác không cần xóa nếu giúp mạch bài và không lặp nội dung.
 - Ưu tiên chi tiết cụ thể có trong dữ liệu; không ép mọi đoạn phải có số, ngưỡng hay ví dụ. Khi chưa có căn cứ, nói theo tính chất hoặc bỏ chi tiết không cần thiết.
 - Mỗi đoạn đọc riêng vẫn hiểu: câu đầu đoạn nêu tên vật. Từ câu thứ hai dùng tên ngắn ("hộp", "túi", "loại này") khi không gây nhầm; không lặp cả cụm từ khóa dài trong mọi đoạn.

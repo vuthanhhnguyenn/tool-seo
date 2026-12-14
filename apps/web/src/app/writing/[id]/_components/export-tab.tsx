@@ -202,8 +202,14 @@ function Package({ pack }: { pack: ExportPackage }) {
   ];
 
   function download() {
-    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    const html = `<!doctype html>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>\n<h1>${esc(h1)}</h1>\n${pack.html}\n${pack.faqHtml}\n`;
+    const esc = (s: string) =>
+      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const metaTag = pack.meta.trim()
+      ? `\n<meta name="description" content="${esc(pack.meta.trim())}">`
+      : "";
+    const faqBlock = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
+    const schemaBlock = pack.faqSchema.trim() ? `\n${pack.faqSchema.trim()}` : "";
+    const html = `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>${metaTag}${schemaBlock}\n</head>\n<body>\n<h1>${esc(h1)}</h1>\n${pack.html}${faqBlock}\n</body>\n</html>\n`;
     const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
     link.click();
