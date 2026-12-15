@@ -1,7 +1,9 @@
 """Match and render real products from Hupuna's catalog."""
 
 import re
+from decimal import Decimal, InvalidOperation
 
+from writer.be_client import BeError
 from writer.knowledge import fold
 
 
@@ -22,22 +24,100 @@ def match_products(products: list[dict], keywords: list[str], limit: int = 3) ->
     return [item[3] for item in matches[:limit]]
 
 
-def render_product(product: dict) -> dict:
-    name = str(product.get("name") or "")
-    url = str(product.get("url") or "")
-    attrs = product.get("attributes") or {}
-    rendered_attrs = []
-    if isinstance(attrs, dict):
-        for key, value in attrs.items():
-            values = value if isinstance(value, list) else [value]
-            rendered_attrs.append(f"{key}: {', '.join(str(v) for v in values)}")
-    elif isinstance(attrs, list):
-        for attr in attrs:
-            if isinstance(attr, dict):
-                key = attr.get("name", "")
-                values = attr.get("values", [])
-                values = values if isinstance(values, list) else [values]
-                rendered_attrs.append(f"{key}: {', '.join(str(v) for v in values)}")
-    description = str(product.get("description") or "")[:1500]
-    text = f"Tên: {name}\nURL: {url}\nThuộc tính: {'; '.join(rendered_attrs)}\nMô tả: {description}"
-    return {"name": f"website: {name}", "text": text}
+def _same_topic(keyword: str, focus: str) -> bool:
+    """Equal, or one contains the other as whole words."""
+    a, b = f" {fold(keyword)} ", f" {fold(focus)} "
+    return a.strip() != "" and b.strip() != "" and (a in b or b in a)
+
+
+def select_products(products: list[dict], keywords: list[str], product_ids: list[int] | None, limit: int = 3) -> list[dict]:
+    """The products an article may use: the user's own list, else focus keyword matches, then name matches."""
+    if product_ids is not None:
+        by_id = {p.get("id"): p for p in products}
+        return [by_id[i] for i in product_ids if i in by_id]
+    main = keywords[0] if keywords else ""
+    by_focus = sorted(
+        (p for p in products if p.get("focusKeyword") and _same_topic(main, str(p["focusKeyword"]))),
+        key=lambda p: p.get("id") or 0,
+    )
+    chosen: list[dict] = []
+    for product in [*by_focus, *match_products(products, keywords, limit)]:
+        if not any(product is other for other in chosen):
+            chosen.append(product)
+    return chosen[:limit]
+
+
+PRODUCT_LIMIT = 4000
+SECTION_LIMIT = 10000
+
+
+def _attribute_text(attrs) -> str:
+    """"Khổ: 40x30; Lớp: 3, 5" from the dict or list shape a product may carry."""
+    pairs = attrs.items() if isinstance(attrs, dict) else (
+        (a.get("name", ""), a.get("values", [])) for a in attrs or [] if isinstance(a, dict))
+    rendered = []
+    for key, value in pairs:
+        values = value if isinstance(value, list) else [value]
+        rendered.append(f"{key}: {', '.join(str(v) for v in values)}")
+    return "; ".join(rendered)
+
+
+def _price_text(price) -> str:
+    try:
+        amount = Decimal(str(price))
+    except InvalidOperation:
+        return ""
+    if amount <= 0:
+        return ""
+    text = f"{amount:,.0f}" if amount == amount.to_integral() else f"{amount:,.2f}"
+    return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".") + "đ"
+
+
+def _product_block(product: dict, room: int) -> str:
+    """One product; only the description is cut, at a line, so a table row is never split."""
+    head = [f"- Tên: {product.get('name') or ''}", f"  URL: {product.get('url') or ''}"]
+    if price := _price_text(product.get("price")):
+        head.append(f"  Giá: {price}")
+    if attributes := _attribute_text(product.get("attributes")):
+        head.append(f"  Quy cách: {attributes}")
+    if short := str(product.get("shortDescription") or "").strip():
+        head.append(f"  Tóm tắt: {short}")
+    text = "\n".join(head)
+    lines = [line for line in str(product.get("description") or "").splitlines() if line.strip()]
+    if not lines:
+        return text
+    text += "\n  Mô tả:"
+    budget = min(PRODUCT_LIMIT, room)
+    for line in lines:
+        if len(text) + len(line) + 5 > budget:
+            break
+        text += "\n    " + line
+    return text
+
+
+def render_products_section(products: list[dict]) -> str:
+    """The "Sản phẩm trên website" block of the Hupuna facts: prices and specs the writer may cite."""
+    if not products:
+        return ""
+    synced = max((str(p.get("syncedAt") or "")[:10] for p in products), default="")
+    when = f" (đồng bộ ngày {synced[8:10]}/{synced[5:7]}/{synced[:4]})" if len(synced) == 10 else ""
+    blocks = [f"Sản phẩm trên website Hupuna{when}:"]
+    used = len(blocks[0])
+    for product in products:
+        block = _product_block(product, SECTION_LIMIT - used - 1)
+        if used + 1 + len(block) > SECTION_LIMIT:
+            break
+        blocks.append(block)
+        used += 1 + len(block)
+    return "\n".join(blocks)
+
+
+def selected_products(be, article: dict) -> list[dict]:
+    """Products for this article's Hupuna facts; none in research mode or when the catalog cannot be read."""
+    if article.get("research_mode"):
+        return []
+    try:
+        products = be.products()
+    except BeError:
+        return []
+    return select_products(products, [article["focus_keyword"], *article["secondary"]], article.get("product_ids"))

@@ -23,6 +23,7 @@
     "llm:smoke": "ts-node --transpile-only scripts/llm-smoke.ts",
     "batch:doctor": "ts-node --transpile-only scripts/batch-doctor.ts",
     "judge:eval": "ts-node --transpile-only scripts/judge-eval.ts",
+    "rules:noise": "ts-node --transpile-only scripts/rules-noise.ts",
     "db:import-sqlite": "ts-node --transpile-only scripts/sqlite-to-mongo.ts"
   },
   "dependencies": {

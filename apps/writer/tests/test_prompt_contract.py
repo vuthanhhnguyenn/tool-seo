@@ -13,6 +13,12 @@ def _rendered(name, task=None):
     return "\n".join(part for part in (prompt.text, prompt.task) if part)
 
 
+def test_quality_prompts_cover_faq_table_and_comparison():
+    assert "Chỉ hỏi điều thân bài chưa trả lời" in _rendered("writer", "faq")
+    assert "Tiêu đề cột phải khớp nội dung ô" in _rendered("writer", "section")
+    assert "Mục so sánh phải liệt kê trong mustCover ít nhất một tiêu chí đo được" in _rendered("planner", "outline")
+
+
 def test_writer_reads_current_levels_and_disabled_rules():
     from types import SimpleNamespace
 
@@ -146,3 +152,15 @@ def test_faq_answers_use_known_conditions_instead_of_narrating_missing_data():
     prompt = _rendered("writer", task="faq")
     assert "Không bao giờ viết" in prompt
     assert "chưa đủ căn cứ để kết luận" not in prompt
+
+
+def test_prompts_allow_site_product_prices_only_as_reference_prices_of_the_named_product():
+    from pathlib import Path
+
+    from writer.knowledge import fold
+
+    for name in ("writer.md", "planner.md", "task-section.md"):
+        text = fold((Path(__file__).parents[1] / "prompts" / name).read_text(encoding="utf-8"))
+        assert "gia tren website" in text and "gia tham khao" in text, name
+    section = (Path(__file__).parents[1] / "prompts" / "task-section.md").read_text(encoding="utf-8")
+    assert "Không tự thêm lời mời báo giá" in section

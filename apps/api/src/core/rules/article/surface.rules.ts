@@ -82,15 +82,17 @@ const phraseRule = (
     ),
   );
 
-/** The one lead-in sentence the intro may end with ("Bài viết dưới đây, Hupuna đi qua…"). */
-function introLeadIn(i: ArticleCheckInput): string {
-  return sentences(i.draft.intro).at(-1) ?? '';
-}
+/** Openers of the one lead-in sentence the intro may end with ("Bài viết dưới đây, Hupuna đi qua…"). */
+const LEAD_IN = /^(?:(?:trong )?bài viết (?:này|dưới đây|sau đây)|dưới đây(?: là)?|sau đây(?: là)?)/iu;
 
-/** The text without that lead-in: rules about talking about the article skip it once. */
+/**
+ * The text without that opener, so rules about talking about the article skip it once.
+ * The rest of the sentence is still checked. Intro paragraphs come first in the full text.
+ */
 function withoutLeadIn(i: ArticleCheckInput, text: string): string {
-  const lead = introLeadIn(i);
-  return lead ? text.replace(lead, '') : text;
+  const lead = sentences(i.draft.intro).at(-1) ?? '';
+  const opener = LEAD_IN.exec(lead)?.[0];
+  return opener ? nfc(text).replace(lead, lead.slice(opener.length)) : text;
 }
 
 const PICTO = /[\p{Extended_Pictographic}✅✔✓★☆➤➜→⇒•◆■]/u;
@@ -204,18 +206,22 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
         ]
       : [];
   }),
-  rule('WR-14', 'W', (_i, cfg, text) =>
-    cfg.superlatives
+  rule('WR-14', 'W', (_i, cfg, text) => {
+    const idioms = cfg.superlativeIdioms.flatMap((idiom) =>
+      findPhrase(text, idiom).map((start) => ({ start, end: start + idiom.length })),
+    );
+    return cfg.superlatives
       .filter((p) => !cfg.salesPhrases.includes(p))
       .flatMap((p) =>
         findPhrase(text, p)
+          .filter((idx) => !idioms.some(({ start, end }) => start <= idx && idx + p.length <= end))
           .slice(0, 1)
           .map((idx) => ({
             quote: quoteAt(text, idx),
             message: `Từ tuyệt đối không có chứng minh: "${p}"`,
           })),
-      ),
-  ),
+      );
+  }),
   rule('WR-16', 'W', (_i, _c, text) =>
     SELF.flatMap((p) =>
       findPhrase(text, p)
@@ -344,10 +350,13 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
   ),
   // Density split out of WR-17: advice, never a block (spec §7).
   rule('WR-65', 'W', (i, _c, text) => {
-    const all = words(text);
     const kw = words(i.draft.focusKeyword).length;
-    const occ = findPhrase(text, i.draft.focusKeyword).length;
-    const density = all.length ? (occ * kw * 100) / all.length : 0;
+    if (kw < 3) return [];
+    const prose = text.split('\n').filter((line) => !line.trimStart().startsWith('|')).join('\n');
+    const all = words(prose);
+    if (!all.length) return [];
+    const occ = findPhrase(prose, i.draft.focusKeyword).length;
+    const density = (occ * kw * 100) / all.length;
     return density < 0.5 || density > 1.5
       ? [{ message: `Mật độ từ khóa ${density.toFixed(2)}%, cần 0.5–1.5%` }]
       : [];

@@ -163,3 +163,16 @@ def test_reference_uses_research_mode_independent_of_page_type(be):
     assert docs[0]["name"] == f"web [{evidence['id']}]: Nguồn"
     assert docs[0]["evidenceId"] == evidence["id"]
     assert text == "Chất liệu giấy\nTrích nguyên văn từ nguồn đã đọc:\nChất liệu giấy" and facts == ""
+
+
+def test_render_facts_puts_products_after_company_and_changes_nothing_without_them():
+    from writer.context import render_facts
+
+    base = render_facts({"facts": "Giao 2 ngày"}, {"brand": "Hupuna", "contact": "0987"})
+    assert base == "Thông tin của Hupuna cho bài này:\nGiao 2 ngày\n\nThông tin công ty:\nThương hiệu: Hupuna\nLiên hệ: 0987"
+    with_products = render_facts(
+        {"facts": "Giao 2 ngày"}, {"brand": "Hupuna", "contact": "0987"},
+        [{"id": 1, "name": "Hộp A", "url": "u", "price": "1000", "syncedAt": "2026-12-14T08:00:00Z"}],
+    )
+    assert with_products.startswith(base + "\n\nSản phẩm trên website Hupuna")
+    assert render_facts({"facts": ""}, {}, []) == ""

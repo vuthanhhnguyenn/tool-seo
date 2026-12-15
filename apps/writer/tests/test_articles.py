@@ -149,3 +149,62 @@ def test_a_rewrite_article_needs_a_link_and_keeps_it(client, monkeypatch):
     assert (body["pageType"], body["sourceUrl"]) == ("rewrite", "https://hupuna.com/hop-carton/")
     other = _create(client, pageType="blog", sourceUrl="https://hupuna.com/x/").json()
     assert other["sourceUrl"] is None
+
+
+def _article(client, **extra):
+    return client.post("/writing/articles", json={"focusKeyword": "thùng carton", "groupId": 36} | extra,
+                       headers=HEADERS).json()
+
+
+def _products(client, article_id, ids):
+    return client.put(f"/writing/articles/{article_id}/products", json={"productIds": ids}, headers=HEADERS)
+
+
+def test_the_product_list_of_an_article_is_saved_reset_and_duplicated(client):
+    made = _article(client)
+    assert made["productIds"] is None
+    assert _products(client, made["id"], [3, 5]).json()["productIds"] == [3, 5]
+    copy = client.post(f"/writing/articles/{made['id']}/duplicate", headers=HEADERS).json()
+    assert copy["productIds"] == [3, 5]
+    assert _products(client, made["id"], None).json()["productIds"] is None
+    assert _products(client, made["id"], []).json()["productIds"] == []
+
+
+def test_the_product_list_rejects_duplicates_bad_ids_and_too_many(client):
+    made = _article(client)
+    for bad in ([1, 1], [0], [-2], list(range(1, 22)), ["a"]):
+        assert _products(client, made["id"], bad).status_code == 422, bad
+    assert client.put(f"/writing/articles/{made['id']}/products", json={}, headers=HEADERS).status_code == 422
+    assert _products(client, 999, [1]).status_code == 404
+
+
+def test_the_product_list_is_held_like_the_facts_while_the_article_is_busy(client, store):
+    from writer.sse import acquire  # the lock the AI routes take
+
+    made = _article(client)
+    acquire(store, made["id"])
+    assert _products(client, made["id"], [1]).status_code == 409
+
+
+def test_the_product_route_shows_what_the_writer_will_use(client, be):
+    be.products_data = [
+        {"id": 1, "name": "Thùng carton 3 lớp", "url": "u1", "price": "12000", "syncedAt": "2026-12-14T08:00:00Z"},
+        {"id": 2, "name": "Băng keo trong", "url": "u2", "syncedAt": "2026-12-14T08:00:00Z"},
+    ]
+    made = _article(client)
+    auto = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS).json()
+    assert auto == {"auto": True, "items": [
+        {"id": 1, "name": "Thùng carton 3 lớp", "price": "12000", "syncedAt": "2026-12-14T08:00:00Z"}]}
+    _products(client, made["id"], [2])
+    chosen = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS).json()
+    assert chosen["auto"] is False and [i["id"] for i in chosen["items"]] == [2]
+    assert chosen["items"][0]["price"] is None
+
+
+def test_the_product_route_is_empty_not_an_error_when_the_catalog_is_down(client, be):
+    from writer.be_client import BeError
+
+    be.products_error = BeError("down")
+    made = _article(client)
+    got = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS)
+    assert got.status_code == 200 and got.json() == {"auto": True, "items": []}

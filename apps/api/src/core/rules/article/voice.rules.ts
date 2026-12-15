@@ -1,7 +1,7 @@
 // Voice warnings (spec 2026-12-15): repetition, dangling clauses, flat rhythm, talking about sources.
 import type { RuleConfig } from '../config/rule-config';
 import type { Finding, Rule } from '../engine/types';
-import { findPhrase, nfc, sentences, words } from '../text/normalize';
+import { containsPhrase, findPhrase, nfc, sentences, words } from '../text/normalize';
 import { fullText, paragraphs } from './article.type';
 import type { ArticleCheckInput } from './structure.rules';
 
@@ -149,17 +149,39 @@ export const voiceRules: Rule<ArticleCheckInput>[] = [
       ];
     }),
   ),
-  rule('WR-78', ({ draft }, cfg) => {
-    const text = prose(fullText(draft));
-    return cfg.sourceTalk.flatMap((p) =>
-      findPhrase(text, p)
-        .slice(0, 1)
-        .map(() => ({
-          quote: short(
-            sentences(text).find((x) => findPhrase(x, p).length > 0) ?? p,
-          ),
-          message: `Kể chuyện nguồn với người đọc: "${p}"; ghi [CẦN BỔ SUNG] thay vì giải thích nguồn`,
-        })),
-    );
+  rule('WR-78', ({ draft, faq }, cfg) => {
+    const body = [prose(fullText(draft)), ...(faq ?? []).map(({ answer }) => prose(answer))]
+      .flatMap(sentences);
+    const seen = new Set<string>();
+    return cfg.sourceTalk.flatMap((p) => {
+      const sentence = body.find((s) => !seen.has(s) && containsPhrase(s, p));
+      if (!sentence) return [];
+      seen.add(sentence);
+      return [{
+        quote: short(sentence),
+        message: 'Kể chuyện nguồn với người đọc: "' + p + '"; ghi [CẦN BỔ SUNG] thay vì giải thích nguồn',
+      }];
+    });
+  }),
+  rule('WR-83', ({ draft }, cfg) => paragraphs(draft).flatMap((paragraph) => {
+    if (/^(\||[-*]\s|\d+[.)]\s)/.test(paragraph)) return [];
+    const text = sentences(prose(paragraph));
+    if (text.length !== 1 || !cfg.linkLeadIns.some((p) => containsPhrase(text[0], p))) return [];
+    return [{ quote: text[0], message: 'Câu chỉ để dẫn link, không thêm thông tin' }];
+  })),
+  rule('WR-84', ({ draft, faq }) => {
+    if (!faq?.length) return [];
+    const body = grams(prose(fullText(draft)), 4);
+    const repeatsBody = (text: string): boolean => {
+      const own = grams(text, 4);
+      return own.size >= 8 && [...own].filter((g) => body.has(g)).length * 2 >= own.size;
+    };
+    return faq.flatMap(({ question, answer }) => {
+      // The first sentence is the direct answer. Extra context can dilute its overlap.
+      const direct = sentences(answer)[0];
+      if (repeatsBody(answer)) return [{ quote: question, message: 'Câu trả lời FAQ lặp lại nội dung thân bài' }];
+      if (direct && repeatsBody(direct)) return [{ quote: question, message: 'Câu mở đầu của FAQ lặp lại nội dung thân bài' }];
+      return [];
+    });
   }),
 ];

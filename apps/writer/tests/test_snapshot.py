@@ -142,6 +142,22 @@ def test_catalog_database_is_the_link_target_fallback(store, be, llm, settings):
     assert len(be.link_calls) == 1
 
 
+def test_site_product_prices_are_frozen_in_the_company_evidence(store, be, llm, settings):
+    be.products_data = [{
+        "id": 7, "name": "Thùng carton 5 lớp", "url": "https://hupuna.com/thung-5-lop/",
+        "price": "12000", "syncedAt": "2026-12-14T08:00:00.000Z", "attributes": [], "description": "",
+    }]
+    answer = outline("Chọn thùng carton 5 lớp")
+    answer["sections"][0]["sourceIds"] = []
+    llm.answers = [answer]
+    service = OutlineService(store, be, llm, settings.knowledge_dir, settings)
+
+    result = service.prepare_topic(topic())
+    company = [e for e in result["snapshot"]["evidence"] if e["kind"] == "company"]
+    assert len(company) == 1 and "Giá: 12.000đ" in company[0]["excerpt"]
+    assert not any(e["kind"] == "catalog" and "Thùng carton 5 lớp" in e["title"] for e in result["snapshot"]["evidence"])
+
+
 def test_unknown_evidence_id_is_quarantined(store, be, llm, settings):
     answer = outline("Chọn thùng carton")
     answer["sections"][0]["sourceIds"] = ["ev_unknown"]

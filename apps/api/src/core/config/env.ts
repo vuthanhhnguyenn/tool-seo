@@ -26,6 +26,9 @@ const envSchema = z
     SITE_URL: z.string().default('https://hupuna.com'),
     // Optional newline-separated Hupuna page URLs for offline sitemap input.
     CATALOG_SITEMAP_URLS: z.string().default(''),
+    // Read key of the site's product API plugin (sp-api/v1). Set = products come from
+    // it and the sitemap is no longer read; empty = public WooCommerce Store API + sitemap.
+    SITE_PRODUCT_API_KEY: z.string().default(''),
     // Python service for stage C (outline and article writing).
     WRITER_URL: z.string().default('http://127.0.0.1:4100'),
     WRITING_BATCH_MOCK_ENABLED: z

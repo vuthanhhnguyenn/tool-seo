@@ -1,6 +1,6 @@
 // Reads the public WordPress / WooCommerce endpoints of the company website. Read only.
 import { z } from 'zod';
-import { toPlainText } from './html';
+import { toPlainText, toStructuredText } from './html';
 
 export type CatalogProduct = {
   id: number;
@@ -9,6 +9,13 @@ export type CatalogProduct = {
   groupIds: number[];
   attributes: { name: string; values: string[] }[];
   description: string;
+  /** Rank Math noindex (product API only): never a link target. */
+  noindex?: boolean;
+  /** Current price in VND as the site shows it; product API only, absent when the site has none. */
+  price?: string;
+  shortDescription?: string;
+  /** Rank Math focus keyword (product API only). */
+  focusKeyword?: string;
 };
 export type ProductGroup = {
   id: number;
@@ -24,7 +31,7 @@ export type SitePost = {
 };
 
 const text = z.string().default('');
-// Prices are deliberately not in the schema, so they are never stored.
+// The Woo Store branch reads no price; only the company product API (rawApiProduct) does.
 const rawProduct = z.object({
   id: z.number(),
   name: text,
@@ -39,6 +46,20 @@ const rawProduct = z.object({
     )
     .default([]),
   description: text,
+});
+// The company product plugin (sp-api/v1): same product, attributes already flattened.
+const rawApiProduct = rawProduct.extend({
+  price: text,
+  short_description: text,
+  attributes: z
+    .array(z.object({ name: text, values: z.array(text).default([]) }))
+    .default([]),
+  seo: z
+    .object({
+      robots: z.array(z.string()).default([]),
+      focus_keyword: text,
+    })
+    .default({ robots: [], focus_keyword: '' }),
 });
 const rawGroup = z.object({
   id: z.number(),
@@ -68,6 +89,29 @@ export function parseProduct(raw: unknown): CatalogProduct {
   };
 }
 
+export function parseApiProduct(raw: unknown): CatalogProduct {
+  const p = rawApiProduct.parse(raw);
+  return {
+    id: p.id,
+    name: toPlainText(p.name),
+    url: p.permalink,
+    groupIds: p.categories.map((c) => c.id),
+    attributes: p.attributes.map((a) => ({
+      name: toPlainText(a.name),
+      values: a.values.map(toPlainText).filter(Boolean),
+    })),
+    description: toStructuredText(p.description),
+    ...(Number(p.price) > 0 ? { price: p.price } : {}),
+    ...(p.short_description
+      ? { shortDescription: toPlainText(p.short_description) }
+      : {}),
+    ...(p.seo.focus_keyword
+      ? { focusKeyword: toPlainText(p.seo.focus_keyword) }
+      : {}),
+    ...(p.seo.robots.includes('noindex') ? { noindex: true } : {}),
+  };
+}
+
 export function parseGroup(raw: unknown): ProductGroup {
   const g = rawGroup.parse(raw);
   return {
@@ -93,6 +137,7 @@ export async function fetchAll<T>(
   path: string,
   parse: (raw: unknown) => T,
   fetchImpl: typeof fetch = fetch,
+  headers: Record<string, string> = {},
 ): Promise<T[]> {
   const out: T[] = [];
   let pages = 1;
@@ -101,13 +146,18 @@ export async function fetchAll<T>(
     url.searchParams.set('per_page', '100');
     url.searchParams.set('page', String(page));
     const res = await fetchImpl(url.toString(), {
+      headers,
       signal: AbortSignal.timeout(60_000),
     });
     if (!res.ok) throw new Error(`Website trả HTTP ${res.status} cho ${path}`);
     pages = Number(res.headers.get('x-wp-totalpages') ?? '1') || 1;
+    // wp-json lists are bare arrays; the product API wraps them in { items }.
     out.push(
       ...z
-        .array(z.unknown())
+        .union([
+          z.array(z.unknown()),
+          z.object({ items: z.array(z.unknown()) }).transform((b) => b.items),
+        ])
         .parse(await res.json())
         .map(parse),
     );

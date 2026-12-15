@@ -16,6 +16,8 @@ from writer.models import (
     ArticleCreate,
     ArticleDetail,
     ArticleFacts,
+    ArticleProductList,
+    ArticleProducts,
     ArticleSummary,
     OutlineAiEdit,
     OutlineDoc,
@@ -23,6 +25,7 @@ from writer.models import (
     ArticleTypeBody,
 )
 from writer.outline_service import OutlineService, dump
+from writer.site_products import selected_products
 from writer.sse import acquire, locked_sse
 from writer.source_reader import SourceReader, SourceReadError
 
@@ -188,12 +191,30 @@ def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str 
     return views.detail(store, article_id)
 
 
+@router.put("/{article_id}/products")
+def save_products(request: Request, article_id: int, body: ArticleProducts, user: str = User) -> ArticleDetail:
+    """The site products this article may use; null goes back to the tool's own choice. Takes effect at the next outline."""
+    store = request.app.state.store
+    _held(request, article_id, lambda: store.update_article(article_id, product_ids=body.product_ids))
+    return views.detail(store, article_id)
+
+
+@router.get("/{article_id}/products")
+def list_products(request: Request, article_id: int, user: str = User) -> ArticleProductList:
+    article = views.require_article(request.app.state.store, article_id)
+    items = [
+        {"id": p["id"], "name": p.get("name") or "", "price": p.get("price"), "synced_at": p.get("syncedAt")}
+        for p in selected_products(request.app.state.be, article)
+    ]
+    return ArticleProductList(auto=article["product_ids"] is None, items=items)
+
+
 @router.post("/{article_id}/duplicate")
 def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     store = request.app.state.store
     a = views.require_article(store, article_id)
     keys = ("idea_links", "focus_keyword", "secondary", "questions", "group_id", "intent", "intents", "intent_layout", "page_type", "research_mode", "notes", "style", "source_url", "source_json",
-            "facts", "competitor_run_id")
+            "facts", "competitor_run_id", "product_ids")
     copy = store.create_article({k: a[k] for k in keys}, user)
     outline = views.version_of(store, a["outline_version_id"])
     if outline:

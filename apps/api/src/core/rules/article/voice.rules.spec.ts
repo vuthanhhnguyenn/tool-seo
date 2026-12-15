@@ -61,6 +61,38 @@ const varied = [
   'Quai lỏng hoặc đáy võng nghĩa là túi chưa hợp với bộ quà.',
 ].join(' ');
 
+const linkLead = 'Nếu cần so sánh rõ hơn, bạn có thể đọc hướng dẫn phân biệt carton 3 lớp và 5 lớp.';
+const cartonA1 = 'Thùng carton A1 còn gọi là thùng carton thường hoặc thùng mì tôm, có cấu tạo gồm hai đáy và bốn cạnh gấp ở mỗi đáy.';
+
+it('WR-78 detects the leaked sourcing instruction from article 49', async () => {
+  const leak = 'Kích thước 10x10x10 của hộp carton 3 lớp không thể áp dụng cho hộp 5 lớp, vì quy cách chỉ thuộc đúng dòng sản phẩm được nêu.';
+  expect(await run('WR-78', one(leak))).toHaveLength(1);
+  expect(await run('WR-78', one('Chọn hộp 3 lớp theo kích thước đã đo của sản phẩm.'))).toEqual([]);
+  expect(await run('WR-78', { ...one('Nên đo hàng trước.'), faq: [{
+    question: 'Chọn cỡ nào?', answer: 'Không dùng quy cách của dòng này cho dòng khác.',
+  }] })).toHaveLength(1);
+});
+
+it('WR-83 flags the isolated link lead from article 49, with its whole sentence as the quote', async () => {
+  expect(await run('WR-83', one(cartonA1 + '\n\n ' + linkLead)))
+    .toEqual([expect.objectContaining({ quote: linkLead })]);
+  expect(await run('WR-83', one('Đo chiều dài. Ghi lại chiều rộng. ' + linkLead))).toEqual([]);
+  expect(await run('WR-83', one('| ' + linkLead + ' |\n\n- Đọc thêm về carton.\n\nBạn có thể xem thêm ảnh.'))).toHaveLength(1);
+});
+
+it('WR-84 flags the A1 FAQ that repeats article 49, but accepts a new question', async () => {
+  const duplicate = {
+    question: 'Thùng carton A1 còn được gọi là thùng gì?',
+    answer: 'Thùng carton A1 còn được gọi là thùng carton thường hoặc thùng mì tôm. Tên gọi này chỉ dạng hộp có hai đáy và bốn cạnh gấp ở mỗi đáy. Khi chọn, bạn cần đối chiếu thêm số lớp và kích thước của đúng mẫu A1 với loại hàng cần đóng.',
+  };
+  const storage = {
+    question: 'Bảo quản thùng ra sao?',
+    answer: 'Kê kiện lên pallet khô, chừa khoảng thoáng quanh kiện và kê xa tường để tránh hơi ẩm.',
+  };
+  expect(await run('WR-84', { ...one(cartonA1), faq: [duplicate, storage] }))
+    .toEqual([expect.objectContaining({ quote: duplicate.question, message: 'Câu mở đầu của FAQ lặp lại nội dung thân bài' })]);
+});
+
 describe('voice rules', () => {
   it.each([
     ['WR-75', one(paragraphsWith(6, true)), true],

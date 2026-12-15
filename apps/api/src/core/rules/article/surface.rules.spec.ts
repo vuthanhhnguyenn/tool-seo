@@ -185,6 +185,7 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
     'WR-65',
     {
       draft: {
+        focusKeyword: 'màng PE quấn tay',
         intro: 'Cuộn dài 300 mét.',
         sections: [
           {
@@ -345,6 +346,12 @@ describe('WR-14: only listed superlatives, no bare "nhất"', () => {
       )
     ).findings;
 
+  it('accepts article 49 packing advice but detects a second, actual claim', async () => {
+    const advice = 'Với hàng dễ vỡ, tính thêm khoảng trống cho vật liệu chèn thay vì chọn hộp vừa khít tuyệt đối.';
+    expect(await run(advice)).toEqual([]);
+    expect(await run(advice + ' Bảo đảm an toàn tuyệt đối.')).toHaveLength(1);
+  });
+
   it.each([
     'Món nặng nhất của từng thùng nên xếp vào dòng nào.',
     'Cỡ 62x62x40 là cỡ lớn nhất của dòng này.',
@@ -405,11 +412,27 @@ describe('WR-17: keyword placement is advisory', () => {
 });
 
 describe('WR-65: keyword density is advice', () => {
+  it('skips a short focus keyword in article 49 and still flags a stuffed long keyword', async () => {
+    const rule = surfaceRules.filter((x) => x.id === 'WR-65');
+    const intro = 'Carton 3 lớp và carton 5 lớp khác nhau ở số lớp giấy và cấu tạo sóng.';
+    const carton = inputFrom({ draft: { focusKeyword: 'carton', intro } });
+    const phrase = 'túi giấy đựng quà Tết';
+    const stuffed = inputFrom({ draft: { focusKeyword: phrase, intro: (phrase + '. ').repeat(4) } });
+    expect((await runRules(rule, carton, cfg)).findings).toEqual([]);
+    expect((await runRules(rule, stuffed, cfg)).findings).toHaveLength(1);
+    const table = ('| ' + phrase + ' | Giấy kraft |\n').repeat(8);
+    const normal = inputFrom({ draft: {
+      focusKeyword: phrase, intro: phrase + '. ' + 'Chọn cỡ theo hộp quà. '.repeat(80) + '\n\n' + table,
+    } });
+    expect((await runRules(rule, normal, cfg)).findings).toEqual([]);
+  });
+
   it('warns below 0.5% without blocking', async () => {
     const r = await runRules(
       surfaceRules.filter((x) => x.id === 'WR-65'),
       inputFrom({
         draft: {
+          focusKeyword: 'màng PE quấn tay',
           intro: 'Cuộn dài 300 mét.',
           sections: [
             {
@@ -589,6 +612,33 @@ describe('intro lead-in exemption covers only the last intro sentence', () => {
     );
     const messages = r.findings.map((f) => f.message).join(' ');
     expect(messages).toContain('trong thời đại ngày nay');
+    expect(messages).not.toContain('bài viết dưới đây');
+  });
+});
+
+describe('intro lead-in exemption needs an actual lead-in', () => {
+  const run = async (intro: string) =>
+    (
+      await runRules(
+        onlyRule('WR-08'),
+        inputFrom({ draft: { intro } }),
+        cfgWithCompetitor,
+      )
+    ).findings
+      .map((f) => f.message)
+      .join(' ');
+
+  it('still flags a banned phrase in an ordinary last sentence', async () => {
+    expect(await run('Túi giấy quan trọng hơn bao giờ hết.')).toContain(
+      'hơn bao giờ hết',
+    );
+  });
+
+  it('exempts only the opener, not the rest of the lead-in', async () => {
+    const messages = await run(
+      'Túi giấy có nhiều cỡ. Bài viết dưới đây, Hupuna nói vì sao túi quan trọng hơn bao giờ hết.',
+    );
+    expect(messages).toContain('hơn bao giờ hết');
     expect(messages).not.toContain('bài viết dưới đây');
   });
 });

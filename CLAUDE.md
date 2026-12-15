@@ -26,7 +26,8 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 | Nguồn | Dùng để | Cách lấy |
 |---|---|---|
 | WordPress REST API công khai | Danh sách bài, trang, sản phẩm đang có (chống viết trùng, keyword map) | `GET /wp-json/wp/v2/posts`, `/pages`... chỉ đọc, không auth |
-| Trang sản phẩm trên website | Catalog: tên, quy cách, thông số, công dụng | Crawl trang công khai, parse HTML |
+| Plugin "API Sản phẩm" của website | Catalog: tên, quy cách, mô tả (giữ dòng bảng), giá, focus keyword và noindex của Rank Math | `GET /wp-json/sp-api/v1/products?full=1`, khóa `SITE_PRODUCT_API_KEY` trong `.env` (chỉ backend), chỉ đọc, không bao giờ ghi |
+| Trang sản phẩm trên website | Catalog dự phòng khi chưa có khóa: tên, quy cách, thông số, công dụng (không có giá) | WooCommerce Store API công khai, lọc link theo sitemap |
 | SERP API (Geekflare) | Top Google cho bước đọc đối thủ (bước 8–9). Nghiên cứu từ khóa không tra | API key, cấu hình qua env |
 | Trang đối thủ | Heading, độ dài, nội dung bài top | Fetch + parse HTML trang công khai |
 | Google Keyword Planner | Lượt tìm ước tính (dạng khoảng) | Người dùng upload file CSV, không bắt buộc |
@@ -71,7 +72,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 
 ## Quy tắc bắt buộc với AI
 
-- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Không bao giờ bịa lượt tìm.
+- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Ngoại lệ chốt 2026-12-15: giá có thể lấy từ giá sản phẩm trên website (plugin API sản phẩm, đi vào khối "Sản phẩm trên website Hupuna" của `<thong_tin_hupuna>`), ghi là giá tham khảo kèm đúng tên sản phẩm; mọi điều khác về Hupuna vẫn chỉ từ ô thông tin. Không bao giờ bịa lượt tìm.
 - Catalog chỉ là tài liệu tham khảo: có thể thiếu hoặc thừa, không bắt bài viết phải trích nguồn theo catalog.
 - Mọi quyết định tự động của AI (lọc, phân cụm, keyword map, ưu tiên) phải lưu kèm lý do để hiện trên UI.
 - Output của LLM luôn yêu cầu JSON theo schema, validate (ví dụ zod) trước khi dùng. Retry khi parse lỗi.
@@ -113,7 +114,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Keyword map: bảng cụm gắn với trang
 - Intent: ý định tìm kiếm
 - PAA: People Also Ask, "Mọi người cũng hỏi"
-- Catalog: dữ liệu sản phẩm thật, nguồn duy nhất cho thông số
+- Catalog: dữ liệu sản phẩm thật (kể cả giá khi lấy qua plugin API sản phẩm), nguồn duy nhất cho thông số
 
 ## Cách làm việc
 

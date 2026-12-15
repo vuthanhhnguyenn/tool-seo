@@ -49,7 +49,7 @@ function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
     <>
       <label className={`${button} focus-within:outline-2`} title="File CSV xuất từ Google Keyword Planner, dưới 2 MB">
         {busy && <Spinner />}
-        {busy ? "Đang nhập..." : "Nhập file"}
+        {busy ? "Đang nhập..." : "Nhập lượt tìm (Keyword Planner)"}
         <input type="file" accept=".csv" className="sr-only" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>
       {message && <span role={failed ? "alert" : "status"} className={failed ? "text-sm text-danger" : "text-sm"}>{message}</span>}
@@ -194,15 +194,17 @@ export function RunView({ runId }: { runId: number }) {
             </div>
           </div>
           {!isBusy(d) && (
-            <details className="menu shrink-0">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />
+              <details className="menu">
               <summary className={button}>Thao tác khác ▾</summary>
               <div>
                 <MenuItem title="Tải CSV" hint="Toàn bộ cụm và từ khóa" onClick={() => downloadCsv(d)} />
                 <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} disabled={sending} />
                 <MenuItem title="Phân cụm lại" hint="AI gom lại từ đầu" onClick={() => rerun("cluster")} disabled={sending} />
-                <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />
               </div>
             </details>
+            </div>
           )}
         </div>
 

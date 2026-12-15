@@ -61,7 +61,7 @@ export function aiFixCount(report: RuleReportDto | null, skips: Skip[], draft: D
   return (report?.findings ?? []).filter((f) => f.level === "H" && f.ruleId !== "WR-24" && !passed(f, skips, report) && !ofTitleOrMeta(f, draft)).length;
 }
 
-const MISSING = /\[CẦN BỔ SUNG[^\]]*\]/g;
+export const MISSING = /\[CẦN BỔ SUNG[^\]]*\]/g;
 
 /** K of "còn K chỗ [CẦN BỔ SUNG] bạn tự điền". */
 export function missingCount(doc: DraftDoc | null): number {

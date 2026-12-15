@@ -24,6 +24,7 @@ import {
   type CatalogProduct,
   descendants,
   fetchAll,
+  parseApiProduct,
   parseGroup,
   parsePost,
   parseProduct,
@@ -145,6 +146,7 @@ export class CatalogService implements OnModuleInit {
   /** Fetches everything first, then writes in one transaction: a failed sync keeps the old data. */
   async sync(progress: (p: number) => Promise<void>): Promise<SyncResult> {
     const base = this.env.SITE_URL;
+    const apiKey = this.env.SITE_PRODUCT_API_KEY;
     const groups = await fetchAll(
       base,
       '/wp-json/wc/store/v1/products/categories',
@@ -152,12 +154,20 @@ export class CatalogService implements OnModuleInit {
       this.fetchImpl,
     );
     await progress(20);
-    const items = await fetchAll(
-      base,
-      '/wp-json/wc/store/v1/products',
-      parseProduct,
-      this.fetchImpl,
-    );
+    const items = apiKey
+      ? await fetchAll(
+          base,
+          '/wp-json/sp-api/v1/products?full=1',
+          parseApiProduct,
+          this.fetchImpl,
+          { 'X-API-Key': apiKey },
+        )
+      : await fetchAll(
+          base,
+          '/wp-json/wc/store/v1/products',
+          parseProduct,
+          this.fetchImpl,
+        );
     await progress(50);
     const posts = await fetchAll(
       base,
@@ -173,13 +183,14 @@ export class CatalogService implements OnModuleInit {
       this.fetchImpl,
     );
 
-    const allowedHosts = allowedSiteHosts(base);
-    const configuredSitemap = configuredTargets(
-      this.env.CATALOG_SITEMAP_URLS,
-      allowedHosts,
-    );
-    const refreshedSitemap =
-      configuredSitemap ?? (await fetchSitemapTargets(base, this.fetchImpl));
+    // The product API says which products are published and indexable, so the
+    // sitemap is only read without it.
+    const refreshedSitemap = apiKey
+      ? null
+      : (configuredTargets(
+          this.env.CATALOG_SITEMAP_URLS,
+          allowedSiteHosts(base),
+        ) ?? (await fetchSitemapTargets(base, this.fetchImpl)));
     const sitemapSnapshot = refreshedSitemap
       ? { urls: refreshedSitemap, syncedAt: new Date().toISOString() }
       : null;
@@ -217,7 +228,8 @@ export class CatalogService implements OnModuleInit {
               list.map((p) => ({ ...toDoc(p), type, syncedAt })),
               opts,
             );
-        if (sitemapSnapshot)
+        if (apiKey) await settingsCol.deleteOne({ _id: SITEMAP_KEY }, opts);
+        else if (sitemapSnapshot)
           await settingsCol.updateOne(
             { _id: SITEMAP_KEY },
             { $set: { value: sitemapSnapshot } },
@@ -278,7 +290,7 @@ export class CatalogService implements OnModuleInit {
     const seen = new Set<string>();
     return matchLinkTargets(
       this.snapshot.posts,
-      this.snapshot.products,
+      this.snapshot.products.filter((p) => !p.noindex),
       terms,
     ).flatMap((target) => {
       const [url] = normalizeTargets([target.url], allowedHosts);

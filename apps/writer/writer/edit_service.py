@@ -709,26 +709,6 @@ class EditService(DraftService):
         except (LlmError, BeError, ApiError) as error:
             yield event("error", {"message": str(error)})
 
-    def _fix_question(self, doc: dict, current: Part, findings: list[dict]) -> str:
-        return "\n".join([
-            section_packet(doc, current.index),
-            tagged("du_lieu", "Nội dung hiện tại:\n" + current.text),
-            tagged("loi", findings_text(findings)),
-        ])
-
-    def _rewrite(self, doc: dict, index: int, cached: list[str], question: str, task: str = "section-fix") -> Part | None:
-        """One section rewrite outside the streaming loop. None when nothing could be written."""
-        limit = self._request(doc, index)[1]
-        raw, complete = "", True
-        try:
-            for chunk in self.llm.stream_text(task, load_prompt("writer", task=task), cached, question, limit):
-                raw += chunk
-        except LlmIncomplete:
-            complete = False
-        except LlmError:
-            return None
-        return make_part(index, raw, complete, other_headings(doc, index))
-
     def review(self, article_id: int) -> Iterator[str]:
         """Rà cả bài một lượt (đặc tả §6.6): đề xuất sửa theo mục, không lưu gì."""
         try:

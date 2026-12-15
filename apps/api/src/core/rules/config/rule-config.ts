@@ -11,6 +11,7 @@ const fileSchema = z.object({
   openingOnly: list,
   chatbot: list,
   superlatives: list,
+  superlativeIdioms: list,
   vagueAuthority: list,
   connectors: list,
   structures: list,
@@ -32,7 +33,9 @@ const fileSchema = z.object({
   callToAction: list,
   salesPhrases: list,
   sourceTalk: list,
+  linkLeadIns: list,
   promiseWords: list,
+  measurableTerms: list,
   plausibleRanges: z.array(z.object({
     subject: z.string().min(1),
     unit: z.string().min(1),

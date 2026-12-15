@@ -172,6 +172,14 @@ function slugify(value: string): string {
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mock-topic';
 }
 
+/** Batches made before the full mock outline keep their one-section snapshot; new ones get the full one. */
+function mockSnapshotFor(keyword: string, existingSnapshotId?: string): TopicSnapshot {
+  const compact = buildMockTopicSnapshot(keyword);
+  return !existingSnapshotId || compact.snapshotId !== existingSnapshotId
+    ? buildMockTopicSnapshot(keyword, true)
+    : compact;
+}
+
 export function buildMockTopicSnapshot(keyword: string, full = false): TopicSnapshot {
   const heading = `Tổng quan về ${keyword}`;
   const angle = `Mục mô phỏng để kiểm thử quy trình viết cho chủ đề ${keyword}.`;
@@ -904,7 +912,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     for (const [topicIndex, topic] of batch.selection.topics.entries()) {
       const previousGroup = batch.groups[topicIndex];
       const snapshot = mode === 'mock'
-        ? buildMockTopicSnapshot(topic.keyword, !previousGroup || buildMockTopicSnapshot(topic.keyword).snapshotId !== previousGroup.snapshotId)
+        ? mockSnapshotFor(topic.keyword, previousGroup?.snapshotId)
         : snapshots?.[topicIndex];
       if (!snapshot || (mode === 'live' && batch.snapshotDigests?.[snapshot.snapshotId] !== snapshot.digest)) {
         throw new ConflictException('Snapshot live đã đổi sau khi xác nhận.');
@@ -954,7 +962,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     await this.batches.updateOne({ _id: batch._id }, { $set: { groups, updatedAt: stamp } });
     for (const group of groups) {
       const snapshot = mode === 'mock'
-        ? buildMockTopicSnapshot(group.keyword, buildMockTopicSnapshot(group.keyword).snapshotId !== group.snapshotId)
+        ? mockSnapshotFor(group.keyword, group.snapshotId)
         : snapshots!.find((item) => item.snapshotId === group.snapshotId)!;
       for (const article of group.articles) {
         const sections = mode === 'live'

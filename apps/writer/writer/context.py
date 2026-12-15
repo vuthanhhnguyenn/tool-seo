@@ -1,5 +1,6 @@
 """Dữ kiện một bài được dùng, và cách đưa chúng vào prompt."""
 
+from writer.site_products import render_products_section
 from writer.store import Store
 from writer.style import style_lines, style_of
 
@@ -20,7 +21,7 @@ def render_reference(catalog: list[dict]) -> str:
     return "\n\n".join(f"<san_pham>\n{safe(item['name'])}\n{safe(item['text'])}\n</san_pham>" for item in catalog)
 
 
-def render_facts(article: dict, company: dict) -> str:
+def render_facts(article: dict, company: dict, products: list[dict] = ()) -> str:
     """Dữ kiện mức 3 (đặc tả §4): facts người dùng nhập cho bài, cộng thông tin công ty."""
     lines = []
     facts = (article.get("facts") or "").strip()
@@ -31,6 +32,8 @@ def render_facts(article: dict, company: dict) -> str:
         if company.get("contact"):
             company_lines.append(f"Liên hệ: {company['contact']}")
         lines.append("Thông tin công ty:\n" + "\n".join(company_lines))
+    if section := render_products_section(list(products)):
+        lines.append(section)
     return "\n\n".join(lines)
 
 
