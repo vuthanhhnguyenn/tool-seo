@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from writer import routes_articles, routes_assistant, routes_draft, routes_groups, routes_jobs, routes_topic_prepare
+from writer import routes_articles, routes_assistant, routes_draft, routes_groups, routes_jobs, routes_knowledge, routes_topic_prepare
 from writer.assistant_service import AssistantService
 from writer.auth import require_internal_key
 from writer.be_client import BeClient, make_be_client
@@ -59,4 +59,5 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     app.include_router(routes_jobs.router)
     app.include_router(routes_topic_prepare.router)
     app.include_router(routes_assistant.router)
+    app.include_router(routes_knowledge.router)
     return app

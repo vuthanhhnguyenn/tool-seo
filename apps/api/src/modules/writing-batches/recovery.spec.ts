@@ -237,7 +237,7 @@ describe('writing batch lease and recovery', () => {
       ...outlineInput, requestId: randomUUID(),
       confirmation: { estimateVersion: outlinePreview.estimateVersion, costCap: outlinePreview.costCap },
     });
-    const preparation = await mongo.db.collection<{ _id: string; attempt: number }>('writing_batch_preparations')
+    const preparation = await mongo.db.collection<{ _id: string; attempt: number; callId?: string }>('writing_batch_preparations')
       .findOne({ batchId: outlineBatch.batchId });
     const beforeOutlineDispatch = process({ workId: preparation!._id, attempt: preparation!.attempt, phase: 'stage' });
     await reservationStarted;
@@ -267,7 +267,7 @@ describe('writing batch lease and recovery', () => {
     await stageRequestStarted;
     const cancelled = await service.cancel(active.batchId, OWNER);
     expect(cancelled).toMatchObject({ status: 'running', canCancel: false, reason: expect.stringContaining('phát sinh chi phí') });
-    expect(await mongo.db.collection('writing_batch_jobs').findOne({ _id: next!._id })).toMatchObject({ status: 'running', dispatchAuthorizedAt: expect.any(Date) });
+    expect(await mongo.db.collection<{ _id: string }>('writing_batch_jobs').findOne({ _id: next!._id })).toMatchObject({ status: 'running', dispatchAuthorizedAt: expect.any(Date) });
     holdStage = false;
     signalStageRelease();
     await dispatched;
