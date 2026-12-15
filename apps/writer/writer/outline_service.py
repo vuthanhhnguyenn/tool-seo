@@ -47,7 +47,7 @@ def fixable(report: dict) -> list[dict]:
     return [f for f in blocking(report) if not f["message"].startswith("CHECK_ERROR")]
 
 
-AUTO_FIX_OUTLINE = {"OL-28"}
+AUTO_FIX_OUTLINE = {"OL-28", "OL-29"}
 
 
 def auto_fixable(report: dict, rule_ids: set[str]) -> list[dict]:

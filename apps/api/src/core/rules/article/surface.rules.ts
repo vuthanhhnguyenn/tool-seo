@@ -204,18 +204,22 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
         ]
       : [];
   }),
-  rule('WR-14', 'W', (_i, cfg, text) =>
-    cfg.superlatives
+  rule('WR-14', 'W', (_i, cfg, text) => {
+    const idioms = cfg.superlativeIdioms.flatMap((idiom) =>
+      findPhrase(text, idiom).map((start) => ({ start, end: start + idiom.length })),
+    );
+    return cfg.superlatives
       .filter((p) => !cfg.salesPhrases.includes(p))
       .flatMap((p) =>
         findPhrase(text, p)
+          .filter((idx) => !idioms.some(({ start, end }) => start <= idx && idx + p.length <= end))
           .slice(0, 1)
           .map((idx) => ({
             quote: quoteAt(text, idx),
             message: `Từ tuyệt đối không có chứng minh: "${p}"`,
           })),
-      ),
-  ),
+      );
+  }),
   rule('WR-16', 'W', (_i, _c, text) =>
     SELF.flatMap((p) =>
       findPhrase(text, p)
@@ -344,10 +348,13 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
   ),
   // Density split out of WR-17: advice, never a block (spec §7).
   rule('WR-65', 'W', (i, _c, text) => {
-    const all = words(text);
     const kw = words(i.draft.focusKeyword).length;
-    const occ = findPhrase(text, i.draft.focusKeyword).length;
-    const density = all.length ? (occ * kw * 100) / all.length : 0;
+    if (kw < 3) return [];
+    const prose = text.split('\n').filter((line) => !line.trimStart().startsWith('|')).join('\n');
+    const all = words(prose);
+    if (!all.length) return [];
+    const occ = findPhrase(prose, i.draft.focusKeyword).length;
+    const density = (occ * kw * 100) / all.length;
     return density < 0.5 || density > 1.5
       ? [{ message: `Mật độ từ khóa ${density.toFixed(2)}%, cần 0.5–1.5%` }]
       : [];

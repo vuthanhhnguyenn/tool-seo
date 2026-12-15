@@ -3,6 +3,7 @@
 import json
 import logging
 import queue
+import re
 import threading
 import time
 from collections import Counter
@@ -35,6 +36,13 @@ FAQ = "faq"
 INTRO_WORDS = 90
 # Chờ trước khi thử lại một phần gọi AI không được.
 RETRY_WAIT = 2.0
+THIN_SECTION = re.compile(r"Mục dài (\d+) từ, dự kiến (\d+)")
+MISSING_FACT = re.compile(r"\[CẦN BỔ SUNG[^\]]*\]", re.IGNORECASE)
+FAQ_DUPLICATE_ANSWER = "Câu trả lời FAQ lặp lại nội dung thân bài"
+THIN_SECTION_INSTRUCTION = (
+    "Mục quá ngắn và chưa trả lời heading; trả lời thẳng heading trong 2 câu đầu bằng dữ kiện có trong tài liệu; "
+    "nếu tài liệu không đủ để trả lời, viết ngắn và nói rõ điều kiện chọn, không lặp định nghĩa."
+)
 
 
 class FaqAnswers(BaseModel):
@@ -196,7 +204,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
 
 
 AUTO_FIX_DRAFT = {"WR-08", "WR-10", "WR-14", "WR-34", "WR-35", "WR-41", "WR-44", "WR-45", "WR-48",
-                  "WR-65", "WR-73", "WR-74", "WR-75", "WR-76", "WR-77", "WR-78", "WR-80", "WR-81"}
+                  "WR-73", "WR-74", "WR-75", "WR-76", "WR-77", "WR-78", "WR-80", "WR-81", "WR-83", "WR-84"}
 
 
 def auto_fix_findings(report: dict) -> list[dict]:
@@ -205,6 +213,19 @@ def auto_fix_findings(report: dict) -> list[dict]:
 
 def invalid_measurement_quotes(findings: Sequence[dict]) -> tuple[str, ...]:
     return tuple(f["quote"] for f in findings if f["ruleId"] == "WR-80" and f.get("quote"))
+
+
+def warning_quotes(findings: Sequence[dict], rule_id: str) -> set[str]:
+    return {f["quote"] for f in findings if f["ruleId"] == rule_id and f.get("quote")}
+
+
+def refine_faq(faq: list[dict], remove: list[str], findings: Sequence[dict]) -> list[dict]:
+    counts = Counter(item["question"] for item in faq)
+    flagged = {f["quote"] for f in findings if f["ruleId"] == "WR-84"
+               and f["message"] == FAQ_DUPLICATE_ANSWER and f.get("quote")}.intersection(remove)
+    flagged = {question for question in flagged if counts[question] == 1}
+    return [item for item in faq
+            if item["question"] not in flagged or MISSING_FACT.search(item["answer"])]
 
 
 def refine_protected(doc: dict) -> dict[int, list[str]]:
@@ -216,7 +237,7 @@ def refine_protected(doc: dict) -> dict[int, list[str]]:
     }
 
 
-def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict]) -> str:
+def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict], faq: Sequence[dict] = ()) -> str:
     sections = doc["outline"]["sections"]
     blocks = []
     for p in parts:
@@ -230,6 +251,9 @@ def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict]) -> str
         for source_id in section.get("sourceIds") or []:
             if source_id in evidence:
                 blocks.append(f"Chứng cứ mục {index} [{source_id}]: {evidence[source_id]}")
+    duplicate_questions = warning_quotes(findings, "WR-84")
+    blocks.extend(f"FAQ cần so với thân bài:\n{item['question']}\n{item['answer']}"
+                  for item in faq if item["question"] in duplicate_questions)
     data = tagged("du_lieu", "\n\n".join(blocks))
     if findings:
         data += "\n\n" + tagged("loi", findings_text(findings))
@@ -318,6 +342,67 @@ class DraftService:
             return "intro", INTRO_WORDS * 3 + 300
         return "section", doc["outline"]["sections"][index]["targetWords"] * 3 + 300
 
+    def _fix_question(self, doc: dict, current: Part, findings: list[dict]) -> str:
+        return "\n".join([
+            section_packet(doc, current.index),
+            tagged("du_lieu", "Nội dung hiện tại:\n" + current.text),
+            tagged("loi", findings_text(findings)),
+        ])
+
+    def _rewrite(self, doc: dict, index: int, cached: list[str], question: str,
+                 task: str = "section-fix", prompt_task: str | None = None) -> Part | None:
+        """One section rewrite outside the streaming loop. None when nothing could be written."""
+        limit = self._request(doc, index)[1]
+        raw, complete = "", True
+        try:
+            for chunk in self.llm.stream_text(task, load_prompt("writer", task=prompt_task or task), cached, question, limit):
+                raw += chunk
+        except LlmIncomplete:
+            complete = False
+        except LlmError:
+            return None
+        return make_part(index, raw, complete, other_headings(doc, index))
+
+    def _fill_thin_sections(self, article: dict, doc: dict, ordered: list[Part], faq: list[dict],
+                            report: dict, cached: list[str]) -> tuple[list[Part], dict]:
+        candidates: dict[int, tuple[str, int]] = {}
+        for finding in report["findings"]:
+            if finding["ruleId"] != "WR-03":
+                continue
+            length = THIN_SECTION.search(finding["message"])
+            if not length or int(length[1]) * 5 >= 3 * int(length[2]):
+                continue
+            heading = finding.get("quote")
+            positions = [i for i, part in enumerate(ordered)
+                         if part.index != INTRO and heading_of(doc, part.index) == heading]
+            if len(positions) == 1:
+                candidates[positions[0]] = (heading, int(length[1]))
+        for position, (heading, old_words) in list(candidates.items())[:2]:
+            original = ordered[position]
+            question = self._fix_question(doc, original, [
+                {"ruleId": "WR-03", "message": THIN_SECTION_INSTRUCTION, "quote": heading},
+            ])
+            revised = self._rewrite(doc, original.index, cached, question, prompt_task="section-expand")
+            if not revised or not revised.complete or not revised.text or revised.text == original.text:
+                continue
+            candidate = ordered.copy()
+            candidate[position] = revised
+            before, after = assemble(doc, ordered, faq), assemble(doc, candidate, faq)
+            try:
+                checked = self.check(article, doc, after)
+            except BeError:
+                break
+            if any(f["message"].startswith("CHECK_ERROR") for f in checked["findings"]):
+                break
+            still_thin = next((f for f in checked["findings"] if f["ruleId"] == "WR-03" and f.get("quote") == heading), None)
+            new_length = THIN_SECTION.search(still_thin["message"]) if still_thin else None
+            if still_thin and (not new_length or int(new_length[1]) <= old_words):
+                continue
+            if _new_blockers(report, checked) or new_snapshot_blockers(doc.get("snapshot"), before, after, report, checked):
+                continue
+            ordered, report = candidate, checked
+        return ordered, report
+
     def _stream(self, doc: dict, index: int, cached: list[str], written: Sequence[tuple[str, str]] = ()) -> Iterator[str]:
         task, limit = self._request(doc, index)
         return self.llm.stream_text(task, load_prompt("writer", task=task), cached, section_packet(doc, index, written), limit)
@@ -382,14 +467,16 @@ class DraftService:
         self.store.update_article(article_id, draft_version_id=version, status="draft", approved_version_id=None)
         return version
 
-    def _refine(self, article: dict, doc: dict, parts: list[Part], cached: list[str],
-                findings: list[dict] | tuple = ()) -> tuple[list[Part], list[ReviewEdit]]:
+    def _refine(self, doc: dict, parts: list[Part], cached: list[str], findings: list[dict],
+                faq: list[dict]) -> tuple[list[Part], list[ReviewEdit], list[dict]]:
         """Một lượt đọc cả bài, sửa thẳng chỗ lặp ý, lạc đề, dài dòng; code bỏ các sửa không an toàn."""
-        data = refine_packet(doc, parts, findings)
-        edits = self.llm.json_call("refine", load_prompt("writer", task="refine"), cached, data, ReviewEdits, 2500).edits
+        data = refine_packet(doc, parts, findings, faq)
+        edits = self.llm.json_call("refine", load_prompt("writer", task="refine"), cached, data, ReviewEdits, 2500)
         keep = tuple(filter(None, [doc["outline"].get("focusKeyword")]))
-        return apply_edits(parts, edits, keep, protected_by_section=refine_protected(doc),
-                           invalid_measurements=invalid_measurement_quotes(findings))
+        revised, applied = apply_edits(parts, edits.edits, keep, protected_by_section=refine_protected(doc),
+                                       invalid_measurements=invalid_measurement_quotes(findings),
+                                       link_leads=warning_quotes(findings, "WR-83"))
+        return revised, applied, refine_faq(faq, edits.remove_faq, findings)
 
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         parts: dict[int, Part] = {}
@@ -460,7 +547,7 @@ class DraftService:
                 part.text, changes = clean_voice(part.text, keep)
                 cleaned += len(changes)
             ordered = [parts[i] for i in order]
-            # Code rules only: the judge runs on "Chấm kỹ (AI)" and rewriting is not done here.
+            # Code rules only: the judge runs on "Chấm kỹ (AI)".
             report = self.check(article, doc, assemble(doc, ordered, faq))
             saved = True
             note = f"AI viết bài · dọn văn {cleaned} chỗ" if cleaned else "AI viết bài"
@@ -468,27 +555,37 @@ class DraftService:
                        preserve_generation_mode=False)
             snapshot = doc.get("snapshot")
             check_failed = any(str(f.get("message", "")).startswith("CHECK_ERROR") for f in report["findings"])
-            if self.refine and not check_failed and all(part.complete for part in ordered):
+            complete = all(part.complete for part in ordered)
+            if not check_failed and complete:
+                revised, checked = self._fill_thin_sections(article, doc, ordered, faq, report, cached)
+                filled = sum(old.text != new.text for old, new in zip(ordered, revised))
+                if filled:
+                    ordered, report = revised, checked
+                    self._save(article_id, assemble(doc, ordered, faq), report, "ai",
+                               f"AI viết thêm mục mỏng: {filled} mục", user)
+            if self.refine and not check_failed and complete:
                 yield event("status", {"message": "AI đang biên tập cả bài"})
+                edit_count = 0
                 try:
                     findings = auto_fix_findings(report)
-                    candidate, applied = self._refine(article, doc, ordered, cached, findings)
-                    if applied:
-                        revised = assemble(doc, candidate, faq)
+                    candidate, applied, revised_faq = self._refine(doc, ordered, cached, findings, faq)
+                    edit_count = len(applied) + len(faq) - len(revised_faq)
+                    if edit_count:
+                        revised = assemble(doc, candidate, revised_faq)
                         checked = self.check(article, doc, revised)
                         before = assemble(doc, ordered, faq)
                         new_fact_blockers = new_snapshot_blockers(snapshot, before, revised, report, checked)
                         if _new_blockers(report, checked) or new_fact_blockers:
-                            applied = []
+                            edit_count = 0
                             yield event("status", {"message": "Bản biên tập có lỗi mới, đã giữ bản trước."})
                 except (LlmError, BeError) as error:
-                    applied = []
+                    edit_count = 0
                     yield event("status", {"message": f"Không biên tập được, giữ bản AI viết: {error}"})
-                if applied:
+                if edit_count:
                     revised["autoFixed"] = auto_fixed(report, checked)
                     report = checked
-                    self._save(article_id, revised, report, "ai", f"AI biên tập: {len(applied)} chỗ", user)
-                    yield event("refined", {"applied": len(applied), "edits": [
+                    self._save(article_id, revised, report, "ai", f"AI biên tập: {edit_count} chỗ", user)
+                    yield event("refined", {"applied": edit_count, "edits": [
                         {"sectionIndex": e.section_index, "kind": e.kind, "reason": e.reason} for e in applied]})
             if style_of(article["style"]).get("addLinks", True) and hasattr(self, "suggest_links"):
                 yield event("status", {"message": "Đang gợi ý liên kết…"})

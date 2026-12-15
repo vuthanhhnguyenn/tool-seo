@@ -32,6 +32,7 @@ export type ArticleCheckInput = {
   competitorTexts: string[];
   /** Links picked for the article, kept beside the text (WR-69 to WR-71). */
   links?: DraftLink[];
+  faq?: { question: string; answer: string }[];
 };
 
 type Out = { quote?: string; message: string };
@@ -238,8 +239,13 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
     }),
   ),
   // WR-68: a long paragraph with no number, acronym, proper name or example says nothing concrete.
-  rule('WR-68', 'W', ({ draft }) =>
-    paragraphs(draft).flatMap((p) => {
+  rule('WR-68', 'W', ({ draft }) => {
+    const parts = [{ heading: '', text: draft.intro }, ...draft.sections];
+    const prose = parts.flatMap(({ heading, text }, index) => {
+      if (/\b(la gi|cau tao)\b/.test(deaccent(heading))) return [];
+      return text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).slice(index === 0 ? 1 : 0);
+    });
+    return prose.flatMap((p) => {
       if (
         /^\s*(\||[-*]\s|\d+[.)]\s)/.test(p) ||
         words(p).length < VAGUE_MIN_WORDS
@@ -257,8 +263,8 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
               message: 'Đoạn dài mà không có số, tên riêng hay ví dụ nào',
             },
           ];
-    }),
-  ),
+    });
+  }),
   rule('WR-64', 'W', ({ draft, terms }) => {
     const out: Out[] = [];
     draft.sections.forEach((s, i) => {
@@ -277,20 +283,27 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
   }),
   rule('WR-50', 'W', ({ draft, terms, longTail }) => {
     const kws = [draft.focusKeyword, ...Object.values(draft.secondary).flat()];
+    const focus = norm(draft.focusKeyword);
     const extras = [...new Set([...terms.flat(), ...longTail])].filter(
       (k) => k.trim() && !kws.includes(k),
     );
+    const prose = paragraphs(draft).map((p) =>
+      p.split('\n').filter((line) => !line.trimStart().startsWith('|')).join('\n'),
+    ).filter(Boolean);
+    const perParagraph = [...kws, ...extras].filter(
+      (k) => words(k).length >= (norm(k) === focus ? 3 : 2),
+    );
     const out: Out[] = [];
-    for (const p of paragraphs(draft))
-      for (const k of [...kws, ...extras])
+    for (const p of prose)
+      for (const k of perParagraph)
         if (findPhrase(p, k).length > 2)
           out.push({
             quote: short(p),
             message: `"${k}" lặp quá 2 lần trong một đoạn`,
           });
-    const text = fullText(draft);
+    const text = prose.join('\n\n');
     for (const k of extras)
-      if (findPhrase(text, k).length > 4)
+      if ((!focus || !containsPhrase(k, focus)) && findPhrase(text, k).length > 4)
         out.push({ quote: short(k), message: `"${k}" lặp quá 4 lần cả bài` });
     return out;
   }),

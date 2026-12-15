@@ -98,6 +98,13 @@
     "bạn có muốn",
     "rất vui được"
   ],
+  "superlativeIdioms": [
+    "vừa khít tuyệt đối",
+    "tuyệt đối không",
+    "không tuyệt đối",
+    "tốt nhất là nên",
+    "tốt nhất nên"
+  ],
   "superlatives": [
     "duy nhất",
     "tốt nhất",
@@ -299,6 +306,7 @@
     "sở hữu"
   ],
   "promiseWords": ["kích thước", "cỡ", "size", "bảng", "giá", "báo giá", "chi phí", "địa chỉ", "ở đâu", "top", "thông số", "quy cách"],
+  "measurableTerms": ["sóng", "độ dày", "mm", "cm", "kg", "định lượng", "gsm", "micron", "số lớp", "chịu lực", "tải trọng", "kích thước"],
   "plausibleRanges": [
     {"subject": "bóng khí", "unit": "cm", "min": 0.3, "max": 3, "requires": "đường kính"},
     {"subject": "màng PE", "unit": "micron", "min": 8, "max": 50},
@@ -306,6 +314,15 @@
     {"subject": "lớp", "unit": "lớp", "min": 2, "max": 7, "requires": "carton"}
   ],
   "sourceTalk": [
+    "dòng sản phẩm được nêu",
+    "quy cách chỉ thuộc",
+    "quy cách của dòng này",
+    "không thể áp dụng cho",
+    "được nêu",
+    "được liệt kê",
+    "theo dữ liệu",
+    "dữ liệu hiện có",
+    "chưa có dữ liệu",
     "một tài liệu ghi",
     "tài liệu khác ghi",
     "tài liệu khác",
@@ -314,5 +331,6 @@
     "không xác nhận",
     "theo nguồn",
     "nguồn tham khảo ghi"
-  ]
+  ],
+  "linkLeadIns": ["tham khảo", "đọc thêm", "xem thêm", "bạn có thể đọc", "bạn có thể xem"]
 }

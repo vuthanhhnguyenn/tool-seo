@@ -1,0 +1,3 @@
+Viết lại "Nội dung hiện tại" để xử lý đúng lỗi trong <loi>: mục đang quá mỏng. Bổ sung nội dung để trả lời thẳng heading của mục. Chỉ dùng dữ kiện có trong tài liệu và evidence đã gán cho mục; không thêm claim hoặc nguồn mới. Giữ nguyên mọi số/đơn vị, phủ định, mức chắc chắn, điều kiện, tên sản phẩm và `[CẦN BỔ SUNG: …]`. Không lặp lại định nghĩa đã có. Nếu tài liệu không đủ để bổ sung, giữ mục ngắn và không đoán.
+
+Không thêm claim hoặc nguồn mới. Chỉ dùng evidence đã gán cho mục nếu excerpt hỗ trợ chính xác nội dung; không đưa URL/mã evidence vào bài. Nếu lỗi là thông tin riêng Hupuna thiếu căn cứ, bỏ hoặc viết lại câu mà không khẳng định thông tin đó. Nếu không thể sửa an toàn trong phạm vi được giao, giữ câu an toàn và không đoán.

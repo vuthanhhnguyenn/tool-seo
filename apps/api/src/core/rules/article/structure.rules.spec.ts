@@ -153,7 +153,9 @@ const cases: [string, ArticleCheckInput, boolean][] = [
   [
     'WR-50',
     {
-      ...input({ text: 'Màng PE dai, màng PE trong, màng PE rẻ.' }),
+      ...input({ text: 'Màng PE dai, màng PE trong, màng PE rẻ.', terms: [['màng PE']] }),
+      draft: { ...input({ text: 'Màng PE dai, màng PE trong, màng PE rẻ.' }).draft,
+        focusKeyword: 'màng PE quấn tay' },
     },
     true,
   ],
@@ -289,4 +291,33 @@ describe('answer, opener and vague-paragraph edges (WR-66, WR-67, WR-68)', () =>
       ),
     ).toHaveLength(0);
   });
+});
+
+const cartonDefinition = [
+  'Carton là vật liệu giấy ghép từ lớp giấy phẳng và lớp giấy sóng, dùng làm bao bì bảo vệ hàng khi vận chuyển hoặc lưu trữ. Lớp giấy sóng nằm giữa các lớp giấy phẳng, góp phần tạo độ cứng và giữ form cho hộp. Nhờ cấu trúc này, carton có thể được gia công thành nhiều dạng bao bì.',
+  'Tấm carton là nguyên liệu dạng phẳng sau khi các lớp giấy được ghép lại. Từ tấm này, nhà sản xuất cắt, tạo nếp gấp và dán để thành thùng hoặc hộp carton có hình dạng hoàn chỉnh. Tấm carton là vật liệu đầu vào, còn thùng hoặc hộp carton là sản phẩm đã tạo hình để đóng hàng.',
+];
+
+it('WR-50 accepts article 49 comparison terms and ignores markdown rows', async () => {
+  const row = '| Carton 3 lớp | Hai lớp giấy phẳng, một lớp sóng | Quần áo, phụ kiện, đồ gia dụng nhỏ, thực phẩm khô | Hàng nhỏ gọn, trọng lượng nhẹ |';
+  const section = ['Carton 3 lớp và carton 5 lớp khác nhau ở số lớp giấy và cấu tạo sóng.',
+    ...Array<string>(5).fill('Carton 5 lớp có thêm lớp giấy phẳng và lớp sóng.'),
+    cartonDefinition[1], Array<string>(5).fill(row).join('\n')].join('\n\n');
+  const base = input({ text: section, terms: [['carton 3 lớp', 'carton 5 lớp']] });
+  expect(await findings('WR-50', { ...base, draft: { ...base.draft, focusKeyword: 'carton' } })).toEqual([]);
+  expect(await findings('WR-50', input({ text: section, terms: [['hàng nhỏ gọn']] }))).toEqual([]);
+});
+
+it('WR-50 still catches four mentions of a long focus keyword in one paragraph', async () => {
+  const phrase = 'túi giấy đựng quà Tết';
+  const base = input({ text: ['Chọn', 'Xem', 'Đặt', 'Mua'].map((verb) => verb + ' ' + phrase + ' theo nhu cầu.').join(' ') });
+  expect(await findings('WR-50', { ...base, draft: { ...base.draft, focusKeyword: phrase } })).toHaveLength(1);
+});
+
+it('WR-68 accepts article 49 definitions and the first intro paragraph', async () => {
+  const base = introOf(body(60) + '\n\n' + body(60));
+  base.draft.sections = [{
+    heading: 'Carton là gì và có cấu tạo ra sao?', level: 2, text: cartonDefinition.join('\n\n'),
+  }];
+  expect(await findings('WR-68', base)).toHaveLength(1);
 });

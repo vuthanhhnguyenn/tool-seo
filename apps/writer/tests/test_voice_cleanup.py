@@ -50,6 +50,13 @@ def test_only_the_removal_point_is_capitalised():
 def test_indentation_and_hard_breaks_survive():
     assert clean_voice("    - tiến hành đo hộp  ")[0] == "    - đo hộp  "
 
+
+def test_strips_article_49_prose_indent_and_keeps_lists_and_table_columns():
+    lead = "Nếu cần so sánh rõ hơn, bạn có thể đọc hướng dẫn phân biệt carton 3 lớp và 5 lớp."
+    markup = "\n    - đo hộp\n    * đo tiếp\n    1. ghi số\n   | A | B |"
+    assert clean_voice(" " + lead + markup) == (lead + markup, ["khoảng trắng đầu dòng"])
+    assert clean_voice(lead) == (lead, [])
+
 def test_common_misspellings_are_fixed():
     assert clean_voice("Địa chỉ bán màng PE uy tin, giá tốt")[0] == "Địa chỉ bán màng PE uy tín, giá tốt"
     assert clean_voice("Hàng chuẩn chát lượng")[0] == "Hàng chuẩn chất lượng"

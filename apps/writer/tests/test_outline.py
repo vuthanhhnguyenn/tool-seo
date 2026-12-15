@@ -441,16 +441,21 @@ def test_no_links_are_planned_when_the_user_turned_them_off(client, llm, be):
     detail = generate(client, article["id"])[-1][1]["detail"]
     assert detail["outline"]["outline"]["sections"][0]["linkTargets"] == []
 
-def test_outline_auto_fixes_ol28_once_and_keeps_both_versions(client, llm, be, store):
+@pytest.mark.parametrize(("rule_id", "heading"), [
+    ("OL-28", "Kích thước phổ biến"),
+    ("OL-29", "Carton 3 lớp và 5 lớp khác nhau thế nào?"),
+])
+def test_outline_auto_fixes_once_and_keeps_both_versions(client, llm, be, store, rule_id, heading):
     a = create(client)
     be.outline_reports = [
         {"ruleSetVersion": "v1", "passed": True, "findings": [
-            {"ruleId": "OL-28", "level": "W", "message": "hứa", "quote": "Kích thước phổ biến"}]},
+            {"ruleId": rule_id, "level": "W", "message": "Cần sửa", "quote": heading}]},
         {"ruleSetVersion": "v1", "passed": True, "findings": []},
     ]
-    llm.answers = [outline("Kích thước phổ biến"), outline("Chọn cỡ theo hàng")]
+    llm.answers = [outline(heading), outline("Chọn cỡ theo hàng")]
     got = generate(client, a["id"])
     assert any(n == "status" and "tự sửa dàn ý" in d["message"] for n, d in got)
+    assert [t for t, *_ in llm.asked].count("outline-fix") == 1
     versions = store.list_versions(a["id"])
     assert [v["note"] for v in versions][:2] == ["AI tự sửa dàn ý: 1 lỗi", "AI lập dàn ý"]
     doc = got[-1][1]["detail"]["outline"]

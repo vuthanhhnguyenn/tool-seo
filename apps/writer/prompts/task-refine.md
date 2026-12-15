@@ -18,4 +18,6 @@ Ví dụ an toàn: xóa một câu lặp lại đúng ý đã được giải th
 
 Khi không thể sửa an toàn trong phạm vi mục và chứng cứ được giao, bỏ qua đề xuất đó. Không ép có sửa cho đủ số lượng.
 
-Ưu tiên lỗi trong <loi>. Sửa cả lặp ý trong cùng một mục. Với WR-80, viết lại câu và thay số vô lý bằng [CẦN BỔ SUNG: tên thông số]. Với WR-81, nêu cấu tạo hoặc công dụng cụ thể có trong bài. Với WR-65, giảm lặp từ khóa chính trong thân bài, giữ từ khóa ở mở bài và đoạn kết. Với WR-77, tách hoặc rút câu trong mục được trích. Với lỗi khác, sửa đúng câu được trích. Dùng kind giong_van cho các lỗi này, hoặc lap_y và dai_dong nếu đúng loại sửa.
+Ưu tiên lỗi trong <loi>. Sửa cả lặp ý trong cùng một mục. Với WR-80, viết lại câu và thay số vô lý bằng [CẦN BỔ SUNG: tên thông số]. Với WR-81, nêu cấu tạo hoặc công dụng cụ thể có trong bài. Với WR-77, tách hoặc rút câu trong mục được trích. Với WR-83, chỉ đề xuất xóa cả đoạn nếu nó chỉ mời đọc thêm và không cung cấp dữ kiện riêng; dùng kind dai_dong và replacement rỗng. Với lỗi khác, sửa đúng câu được trích. Dùng kind giong_van, lap_y hoặc dai_dong theo loại sửa.
+
+Với WR-84, đưa nguyên văn câu hỏi vào removeFaq nếu toàn bộ câu trả lời đã có trong thân bài. Giữ câu hỏi khi chỉ trùng câu mở đầu, còn dữ kiện mới hoặc còn chỗ cần bổ sung. Không chỉnh thân bài chỉ để tránh trùng FAQ.

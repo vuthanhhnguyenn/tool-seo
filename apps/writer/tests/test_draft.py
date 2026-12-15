@@ -339,6 +339,88 @@ def run_refine(llm, store, be, article, refine=True):
     return got, drafts
 
 
+@pytest.mark.parametrize(("words", "new_blocker", "revised"), [
+    (63, False, True), (63, True, False), (84, False, False), (200, False, False),
+])
+def test_article_49_thin_section_rewrite(client, llm, store, be, words, new_blocker, revised):
+    heading = "Thùng carton A1 phù hợp với trường hợp nào?"
+    article = ready(client, llm, store, "Carton là gì?", heading)
+    original = "Thùng carton A1 còn gọi là thùng carton thường hoặc thùng mì tôm."
+    replacement = "Chọn thùng A1 để đóng hàng nhẹ khi hàng vừa với lòng thùng."
+    llm.streams = [["Mục đầu."], [original], ["Mở bài."], [replacement]]
+    initial = report("W", quote=heading)
+    initial["findings"][0].update(ruleId="WR-03", message=f"Mục dài {words} từ, dự kiến 140 (±40%)")
+    be.article_reports = [initial, report("H") if new_blocker else report()]
+    _, versions = run_refine(llm, store, be, article, refine=False)
+    fixes = [question for task, question, _ in llm.asked if task == "section-fix"]
+    assert len(fixes) == int(words < 84)
+    if fixes:
+        assert f"Viết mục: {heading}" in fixes[0]
+        assert "trả lời thẳng heading trong 2 câu đầu" in fixes[0]
+    latest = store.get_version(versions[0]["id"])
+    assert latest["content"]["draft"]["sections"][1]["text"] == (replacement if revised else original)
+    if revised:
+        assert versions[0]["note"] == "AI viết thêm mục mỏng: 1 mục"
+        assert store.get_version(versions[1]["id"])["content"]["draft"]["sections"][1]["text"] == original
+
+
+def test_article_49_thin_section_kept_when_rewrite_is_not_longer(client, llm, store, be):
+    heading = "Thùng carton A1 phù hợp với trường hợp nào?"
+    article = ready(client, llm, store, "Carton là gì?", heading)
+    original = "Thùng carton A1 còn gọi là thùng carton thường hoặc thùng mì tôm."
+    llm.streams = [["Mục đầu."], [original], ["Mở bài."], ["Chọn thùng A1."]]
+    initial = report("W", quote=heading)
+    initial["findings"][0].update(ruleId="WR-03", message="Mục dài 63 từ, dự kiến 140 (±40%)")
+    still_thin = report("W", quote=heading)
+    still_thin["findings"][0].update(ruleId="WR-03", message="Mục dài 20 từ, dự kiến 140 (±40%)")
+    be.article_reports = [initial, still_thin]
+    _, versions = run_refine(llm, store, be, article, refine=False)
+    latest = store.get_version(versions[0]["id"])
+    assert latest["content"]["draft"]["sections"][1]["text"] == original
+    assert any(task == "section-fix" for task, *_ in llm.asked)
+
+
+def test_refine_faq_keeps_questions_that_appear_twice():
+    from writer.draft_service import FAQ_DUPLICATE_ANSWER, refine_faq
+
+    faq = [{"question": "Q?", "answer": "a1"}, {"question": "Q?", "answer": "a2"}, {"question": "R?", "answer": "b"}]
+    findings = [{"ruleId": "WR-84", "message": FAQ_DUPLICATE_ANSWER, "quote": q} for q in ("Q?", "R?")]
+    assert [i["answer"] for i in refine_faq(faq, ["Q?", "R?"], findings)] == ["a1", "a2"]
+
+
+def test_refine_can_remove_only_flagged_link_paragraphs_and_redundant_faqs(client, llm, store, be):
+    questions = ["Thùng carton A1 còn được gọi là thùng gì?", "Bảo quản hộp ra sao?", "Cần theo dõi gì khi lưu kho?"]
+    article = ready(client, llm, store)
+    record = store.get_article(article)
+    version = store.get_version(record["outline_version_id"])
+    version["content"]["outline"]["faq"] = questions
+    store.set_content_field(version["id"], "outline", version["content"]["outline"])
+    link_lead = "Nếu cần, bạn có thể đọc hướng dẫn phân biệt các loại hộp carton."
+    measured = "Với hàng 5 kg, bạn có thể xem loại thùng phù hợp trong bảng."
+    llm.streams = [["Hộp làm từ giấy sóng.\n\n" + link_lead + "\n\n" + measured], ["Hai."], ["Mở."]]
+    llm.answers = [
+        {"answers": ["Thùng carton thường hoặc thùng mì tôm.", "Bảo quản nơi khô ráo.", "Đo độ ẩm mỗi ngày."]},
+        {"edits": [edit(quote=quote, replacement="", kind="dai_dong") for quote in [link_lead, measured]],
+         "removeFaq": questions},
+    ]
+    initial = report("W", "W", "W", "W", "W", "W")
+    for finding, (rule_id, quote, message) in zip(initial["findings"], [
+        ("WR-83", link_lead, "Câu chỉ để dẫn link"), ("WR-83", measured, "Câu chỉ để dẫn link"),
+        ("WR-84", questions[0], "Câu trả lời FAQ lặp lại nội dung thân bài"),
+        ("WR-84", questions[2], "Câu mở đầu của FAQ lặp lại nội dung thân bài"),
+        ("WR-65", None, "Mật độ"), ("WR-50", None, "Lặp cụm"),
+    ]):
+        finding.update(ruleId=rule_id, quote=quote, message=message)
+    be.article_reports = [initial, report()]
+    _, drafts = run_refine(llm, store, be, article)
+    latest = store.get_version(drafts[0]["id"])["content"]
+    assert latest["draft"]["sections"][0]["text"] == "Hộp làm từ giấy sóng.\n\n" + measured
+    assert [item["question"] for item in latest["faq"]] == questions[1:]
+    question = next(u for t, u, _ in llm.asked if t == "refine")
+    assert "WR-83" in question and "WR-84" in question and "thùng mì tôm" in question
+    assert "WR-65" not in question and "WR-50" not in question
+
+
 def edit(**extra):
     return {"sectionIndex": 0, "quote": REPEATED, "replacement": "Hộp dày 3 lớp.", "reason": "lặp ý", "kind": "lap_y"} | extra
 
