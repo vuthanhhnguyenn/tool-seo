@@ -14,6 +14,7 @@ describe('loadEnv', () => {
       REDIS_URL: 'redis://localhost:6379',
       SITE_URL: 'https://hupuna.com',
       CATALOG_SITEMAP_URLS: '',
+      SITE_PRODUCT_API_KEY: '',
       GEEKFLARE_API_KEY: '',
       SERPER_API_KEY: '',
       SERPER_AUTOCOMPLETE_CREDIT_BUDGET: 0,

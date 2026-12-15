@@ -44,6 +44,7 @@ export type ProductDoc = {
   groupIds: number[];
   attributes: { name: string; values: string[] }[];
   description: string;
+  noindex?: boolean;
   syncedAt: string;
 };
 

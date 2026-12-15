@@ -1,5 +1,5 @@
 import { toPlainText } from './html';
-import { descendants, fetchAll, parseProduct } from './woo';
+import { descendants, fetchAll, parseApiProduct, parseProduct } from './woo';
 
 describe('toPlainText', () => {
   it('drops tags and scripts and decodes entities', () => {
@@ -41,6 +41,43 @@ describe('parseProduct', () => {
   });
 });
 
+describe('parseApiProduct', () => {
+  const raw = {
+    id: 3,
+    name: 'Hộp &#8211; C',
+    permalink: 'https://x.test/hop-c',
+    status: 'publish',
+    price: '5000',
+    categories: [{ id: 36, name: 'Hộp carton', slug: 'hop-carton' }],
+    attributes: [{ name: 'Khổ', values: ['40x30x20'] }],
+    description: '<p>Giấy kraft</p>',
+    seo: { focus_keyword: 'hộp c', robots: ['index'] },
+  };
+
+  it('reads the product API shape without the price', () => {
+    expect(parseApiProduct(raw)).toEqual({
+      id: 3,
+      name: 'Hộp – C',
+      url: 'https://x.test/hop-c',
+      groupIds: [36],
+      attributes: [{ name: 'Khổ', values: ['40x30x20'] }],
+      description: 'Giấy kraft',
+    });
+  });
+
+  it('marks a Rank Math noindex product', () => {
+    expect(
+      parseApiProduct({ ...raw, seo: { robots: ['noindex', 'follow'] } }),
+    ).toMatchObject({ id: 3, noindex: true });
+  });
+
+  it('accepts a plugin without attributes or robots', () => {
+    const p = parseApiProduct({ id: 4, name: 'D', permalink: 'u', seo: {} });
+    expect(p.attributes).toEqual([]);
+    expect(p).not.toHaveProperty('noindex');
+  });
+});
+
 describe('descendants', () => {
   it('includes the group and every level below it', () => {
     const g = (id: number, parentId: number) => ({
@@ -74,6 +111,21 @@ describe('fetchAll', () => {
     ).resolves.toEqual([1, 2]);
     expect(urls[1]).toContain('page=2');
     expect(urls[0]).toContain('per_page=100');
+  });
+
+  it('reads an items envelope and sends the given headers', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fake = ((url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return Promise.resolve(page({ total: 1, items: [calls.length] }));
+    }) as unknown as typeof fetch;
+    await expect(
+      fetchAll('https://x.test', '/wp-json/b?full=1', (n) => n as number, fake, {
+        'X-API-Key': 'secret',
+      }),
+    ).resolves.toEqual([1, 2]);
+    expect(calls[0].url).toContain('full=1');
+    expect(calls[0].init?.headers).toEqual({ 'X-API-Key': 'secret' });
   });
 
   it('rejects on an HTTP error', async () => {

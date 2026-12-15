@@ -1,6 +1,11 @@
 import type { Db, MongoClient } from 'mongodb';
 import { loadEnv, type Env } from '../config/env';
-import { CORE, type ProductDoc, type ProductGroupDoc } from '../db/collections';
+import {
+  CORE,
+  type ProductDoc,
+  type ProductGroupDoc,
+  type SettingDoc,
+} from '../db/collections';
 import { testMongo } from '../db/testing';
 import { CatalogService } from './catalog.service';
 
@@ -42,6 +47,32 @@ const routes: Record<string, unknown[]> = {
     },
   ],
   '/wp-json/wp/v2/pages': [],
+};
+
+/** The company product plugin (sp-api), behind its API key. */
+const apiProducts = {
+  total: 2,
+  items: [
+    {
+      id: 5,
+      name: 'Hộp API',
+      permalink: 'https://x.test/hop-api',
+      status: 'publish',
+      categories: [{ id: 36, name: 'Hộp carton', slug: 'hop-carton' }],
+      attributes: [{ name: 'Khổ', values: ['60x40x40'] }],
+      description: 'Sóng B',
+      seo: { robots: ['index'] },
+    },
+    {
+      id: 6,
+      name: 'Hộp ẩn',
+      permalink: 'https://x.test/hop-an',
+      status: 'publish',
+      categories: [{ id: 36 }],
+      description: '',
+      seo: { robots: ['noindex'] },
+    },
+  ],
 };
 
 function wpFetch(): typeof fetch {
@@ -142,6 +173,51 @@ describe('CatalogService', () => {
     expect(second.groups()).toEqual(first.groups());
     expect(second.products()).toEqual(first.products());
     expect(second.posts('bai')).toEqual(first.posts('bai'));
+  });
+
+  it('with a product API key, syncs from the plugin and drops the sitemap filter', async () => {
+    // A sitemap saved by an earlier sync must stop filtering link targets.
+    await mongo.db.collection<SettingDoc>(CORE.settings).insertOne({
+      _id: 'catalog-sitemap-targets',
+      value: { urls: ['https://x.test/khac'], syncedAt: '2026-01-01' },
+    });
+    const keyed = loadEnv({
+      API_KEY: 'k'.repeat(32),
+      MONGODB_URI: 'mongodb://test',
+      SITE_URL: 'https://x.test',
+      SITE_PRODUCT_API_KEY: 'sp_secret',
+    });
+    const paths: string[] = [];
+    const svc = new CatalogService(mongo.db, mongo.client, keyed);
+    svc.fetchImpl = async (input, init) => {
+      const url = new URL(String(input));
+      paths.push(url.pathname);
+      if (url.pathname === '/wp-json/sp-api/v1/products') {
+        expect(url.searchParams.get('full')).toBe('1');
+        expect(init?.headers).toEqual({ 'X-API-Key': 'sp_secret' });
+        return new Response(JSON.stringify(apiProducts), {
+          headers: { 'x-wp-totalpages': '1' },
+        });
+      }
+      return wpFetch()(input, init);
+    };
+    await svc.onModuleInit();
+    await svc.sync(progress);
+
+    expect(paths).not.toContain('/wp-json/wc/store/v1/products');
+    expect(paths.some((p) => p.includes('sitemap') || p === '/robots.txt')).toBe(false);
+    expect(svc.products().map((p) => p.id)).toEqual([5, 6]);
+    expect(svc.products()[0].attributes).toEqual([
+      { name: 'Khổ', values: ['60x40x40'] },
+    ]);
+    expect(svc.linkTargets(['hộp']).map((t) => t.url)).toEqual([
+      'https://x.test/hop-api',
+    ]);
+    expect(
+      await mongo.db
+        .collection<SettingDoc>(CORE.settings)
+        .findOne({ _id: 'catalog-sitemap-targets' }),
+    ).toBeNull();
   });
 
   it('saveCompany persists', async () => {
