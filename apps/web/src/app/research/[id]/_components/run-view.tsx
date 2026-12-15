@@ -180,18 +180,21 @@ export function RunView({ runId }: { runId: number }) {
 
   return (
     <>
-      <section className="card flex flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
-            <h1 className="text-xl font-semibold break-words">{d.run.seeds.join(", ")}</h1>
-            <p role="status" className="text-sm text-muted">
-              <StatusBadge {...statusInfo("run", d.run.status)} /> · {d.keywords.length} từ · {d.clusters.length} cụm
-            </p>
-            {d.run.newProduct && <span className="badge badge-blue self-start">Phát triển sản phẩm mới</span>}
+      <section className="card flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Link href="/research" className="link self-start text-xs">← Danh sách lượt nghiên cứu</Link>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h1 className="text-lg font-semibold break-words">{d.run.seeds.join(", ")}</h1>
+              <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted">
+                <StatusBadge {...statusInfo("run", d.run.status)} />
+                <span>· {d.keywords.length} từ · {d.clusters.length} cụm</span>
+              </span>
+              {d.run.newProduct && <span className="badge badge-blue">Phát triển sản phẩm mới</span>}
+            </div>
           </div>
           {!isBusy(d) && (
-            <details className="menu">
+            <details className="menu shrink-0">
               <summary className={button}>Thao tác khác ▾</summary>
               <div>
                 <MenuItem title="Tải CSV" hint="Toàn bộ cụm và từ khóa" onClick={() => downloadCsv(d)} />
@@ -202,42 +205,48 @@ export function RunView({ runId }: { runId: number }) {
             </details>
           )}
         </div>
-        <ol className="steps">
-          {stepStates(d.run.status).map((state, i) => (
-            <li key={STEPS[i]} data-state={state} aria-current={state === "active" ? "step" : undefined}>
-              <span>{state === "done" ? "✓" : i + 1}</span>
-              {STEPS[i]}
-            </li>
-          ))}
-        </ol>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
+          <ol className="steps">
+            {stepStates(d.run.status).map((state, i) => (
+              <li key={STEPS[i]} data-state={state} aria-current={state === "active" ? "step" : undefined}>
+                <span>{state === "done" ? "✓" : i + 1}</span>
+                {STEPS[i]}
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            {review > 0 && !isBusy(d) && shown !== "review" && (
+              <span className="inline-flex items-center gap-2">
+                <StatusBadge tone="wait" label={`${review} từ cần bạn xem`} />
+                <button type="button" className="link" onClick={() => show("review")}>
+                  Xem ngay
+                </button>
+              </span>
+            )}
+            {loose > 0 && d.run.status === "done" && (
+              <span className="inline-flex items-center gap-2">
+                <StatusBadge tone="wait" label={`${loose} từ chưa có cụm`} />
+                <button type="button" className={`${button} h-7 px-2.5 text-xs`} disabled={sending} onClick={() => send(`research/runs/${runId}/assign`, "POST")}>
+                  Xếp {loose} từ chưa có cụm
+                </button>
+              </span>
+            )}
+          </div>
+        </div>
+
         {sending && !isBusy(d) && (
-          <p role="status" className="text-sm text-muted">
+          <p role="status" className="text-xs text-muted">
             <span className="spinner" aria-hidden="true" />
             Đang gửi yêu cầu…
           </p>
         )}
         {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? statusInfo("run", d.run.status).label} />}
         {nextStep(d) && <p className="hint">{nextStep(d)}</p>}
-        {review > 0 && !isBusy(d) && shown !== "review" && (
-          <p className="flex flex-wrap items-center gap-3 text-sm">
-            <StatusBadge tone="wait" label={`${review} từ cần bạn xem`} />
-            <button type="button" className="link" onClick={() => show("review")}>
-              Xem ngay
-            </button>
-          </p>
-        )}
-        {loose > 0 && d.run.status === "done" && (
-          <p className="flex flex-wrap items-center gap-3 text-sm">
-            <StatusBadge tone="wait" label={`${loose} từ chưa có cụm`} />
-            <button type="button" className={button} disabled={sending} onClick={() => send(`research/runs/${runId}/assign`, "POST")}>
-              Xếp {loose} từ chưa có cụm
-            </button>
-          </p>
-        )}
         {d.run.error && <Problem message={d.run.error} />}
         {detail.error && <Problem message={detail.error} />}
         {problem && <Problem message={problem} />}
-        {notice && <p role="status" className="text-sm text-muted">{notice}</p>}
+        {notice && <p role="status" className="text-xs text-muted">{notice}</p>}
       </section>
       {d.run.status === "awaiting_budget" && (
         <section className="card flex flex-wrap items-center gap-3">

@@ -116,7 +116,10 @@ describe('InsightService', () => {
     );
 
     const result = await service.generate(run.id);
-    expect(result.ai).toEqual(validInsight);
+    expect(result.ai).toEqual({
+      ...validInsight,
+      summary: `Độ tin cậy thấp: chỉ đọc được 1 trang đối thủ. ${validInsight.summary}`,
+    });
     expect(result.promptVersion).toMatch(/^[a-f0-9]{12}$/);
     expect(result.model).toBeTruthy();
   });
