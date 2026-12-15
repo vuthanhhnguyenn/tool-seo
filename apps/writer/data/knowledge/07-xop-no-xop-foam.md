@@ -4,8 +4,8 @@ Từ khóa: xốp nổ, xốp hơi, bóng khí, xốp chống sốc, túi chốn
 
 ## 1. Xốp nổ (xốp bóng khí)
 - **Công dụng:** bọc lót chống sốc, bảo vệ hàng hóa trong quá trình vận chuyển.
-- **Khổ rộng:** nhiều kích thước khổ từ **20 cm, 30 cm, 40 cm, 50 cm... đến 150 cm**.
-- **Quy cách bán:** bán theo **cân nặng** (chiều dài mét không cố định tuyệt đối vì tùy từng đợt xốp dày hay mỏng); cuộn bóng khí đường kính khoảng **60 cm**.
+- **Khổ rộng:** **20–150 cm**, gồm khổ **60 cm**.
+- **Quy cách bán:** bán theo **cân nặng** (chiều dài mét không cố định tuyệt đối vì tùy từng đợt xốp dày hay mỏng).
 
 ## 2. Xốp Foam PE
 - **Công dụng:** dùng bọc lót chống sốc tương tự xốp nổ, lựa chọn tùy theo loại sản phẩm và yêu cầu của khách hàng.

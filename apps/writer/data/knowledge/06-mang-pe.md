@@ -9,4 +9,4 @@ Màng PE công nghiệp gồm phần **màng** và phần **lõi**:
 - **Đường kính lõi:**
   - **Phi 52:** dùng để quấn tay.
   - **Phi 76:** lõi to dùng lắp cho máy quấn màng.
-- **Trọng lượng lõi:** khoảng **0,3 kg – 1,2 kg** tùy theo quy cách từng cuộn.
+- **Trọng lượng lõi:** tùy quy cách. Catalog ghi lõi cuộn khổ 5 cm là 0,08 hoặc 0,1 kg, khổ 10 cm là 0,16 kg và khổ 50 cm có lựa chọn đến 1,2 kg.
