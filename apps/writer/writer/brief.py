@@ -14,9 +14,9 @@ from pydantic.alias_generators import to_camel
 from writer.be_client import BeError
 from writer.context import intents_of, render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent
-from writer.knowledge import MAX_CHARS, load_knowledge
+from writer.knowledge import load_knowledge
 from writer.research_service import evidence_snapshot, fact_text_supported
-from writer.site_products import match_products, render_product
+from writer.site_products import selected_products
 
 COMPETITOR_HEADINGS_LIMIT = 40
 UNREADABLE = "Không đọc được phân tích đối thủ, dàn ý chỉ dựa trên từ khóa"
@@ -99,24 +99,8 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
             docs.append({"name": f"web [{record['id']}]: {record['title']}", "text": text, "evidenceId": record["id"]})
         return docs, "\n".join(d["text"] for d in docs), ""
     docs = load_knowledge(knowledge_dir, [article["focus_keyword"], *article["secondary"]])
-    try:
-        products = be.products()
-        site_docs = [render_product(p) for p in match_products(products, [article["focus_keyword"], *article["secondary"]])]
-    except BeError:
-        site_docs = []
-    remaining = max(0, MAX_CHARS - sum(len(doc["name"]) + 1 + len(doc["text"]) for doc in docs))
-    trimmed = []
-    for doc in site_docs:
-        room = remaining - len(doc["name"]) - 1
-        if room <= 0:
-            break
-        clipped = {**doc, "text": doc["text"][:room]}
-        trimmed.append(clipped)
-        remaining -= len(clipped["name"]) + 1 + len(clipped["text"])
-    site_docs = trimmed
-    docs.extend(site_docs)
     text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in docs)
-    return docs, text, render_facts(article, be.company())
+    return docs, text, render_facts(article, be.company(), selected_products(be, article))
 
 
 def _required_ideas(handoff: CompetitorOutlineHandoff | None) -> list[dict]:

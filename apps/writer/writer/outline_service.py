@@ -19,7 +19,7 @@ from writer.knowledge import fold
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
-from writer.site_products import match_products
+from writer.site_products import match_products, selected_products
 from writer.research_service import (
     ResearchError,
     ResearchService,
@@ -128,7 +128,7 @@ class OutlineService:
             self.store, self.be, context_article, locked, self.knowledge_dir, company)
         if keywords is not None:
             brief["keywordSet"] = keywords
-        facts = "" if article.get("research_mode") else render_facts(article, company)
+        facts = "" if article.get("research_mode") else render_facts(article, company, selected_products(self.be, article))
         frozen_evidence = context_evidence(context_article, catalog, facts, evidence)
         # render_reference đã tự khử thẻ trong dữ liệu; bọc bằng tagged() sẽ làm hỏng thẻ <san_pham>.
         cached = [f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>", tagged("thong_tin_hupuna", facts)]

@@ -495,3 +495,28 @@ def test_a_locked_heading_is_never_reworded(client, llm, be):
     llm.answers = [outline("Một", heading)]
     got = generate(client, d["id"])[-1][1]["detail"]["outline"]
     assert got["outline"]["sections"][1]["heading"] == heading
+
+
+def _hupuna_block(llm):
+    cached = llm.asked[-1][2]
+    return next(item for item in cached if item.startswith("<thong_tin_hupuna>"))
+
+
+def test_site_products_and_prices_go_into_the_hupuna_facts_not_the_reference(client, be, llm):
+    be.products_data = [{"id": 9, "name": "Thùng carton 3 lớp", "url": "https://hupuna.com/thung-3-lop/",
+                         "price": "12000", "syncedAt": "2026-12-14T08:00:00.000Z",
+                         "attributes": [], "description": "Khổ | 40x30"}]
+    article = create(client)
+    llm.answers = [outline("Thùng carton 3 lớp")]
+    generate(client, article["id"])
+    block = _hupuna_block(llm)
+    assert "Giá: 12.000đ" in block and "Thùng carton 3 lớp" in block
+    assert not any("website:" in item for item in llm.asked[-1][2])
+
+
+def test_an_article_with_no_catalog_still_gets_an_outline(client, be, llm):
+    be.products_error = BeError("catalog down")
+    article = create(client)
+    llm.answers = [outline("Thùng carton")]
+    generate(client, article["id"])
+    assert "Sản phẩm trên website" not in _hupuna_block(llm)

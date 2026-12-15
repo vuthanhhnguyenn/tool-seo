@@ -53,6 +53,16 @@ def test_parts_stream_in_order_without_markers(client, llm, store, be):
     assert len(cached) == 1  # the cached block is the same for every part
 
 
+def test_site_product_prices_reach_the_article_check(client, llm, store, be):
+    be.products_data = [{"id": 9, "name": "Thùng carton 3 lớp", "url": "https://hupuna.com/thung-3-lop/",
+                         "price": "12000", "syncedAt": "2026-12-14T08:00:00.000Z", "attributes": [], "description": ""}]
+    article = ready(client, llm, store)
+    llm.streams = [list(p) for p in PARTS]
+    generate(client, article)
+    facts = be.article_calls[-1]["facts"]
+    assert "Giá: 12.000đ" in facts and "Thùng carton 3 lớp" in facts
+
+
 def test_check_body_has_facts_and_terms(client, llm, store, be):
     article = ready(client, llm, store)
     llm.streams = [list(p) for p in PARTS]
