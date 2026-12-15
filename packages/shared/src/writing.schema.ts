@@ -74,6 +74,28 @@ export const ArticleFactsSchema = z.object({
 });
 export type ArticleFacts = z.infer<typeof ArticleFactsSchema>;
 
+/** The body of PUT /writing/articles/{id}/products: null = the tool chooses, a list = exactly these. */
+export const ArticleProductsSchema = z.object({
+  productIds: z
+    .array(z.number().int().positive())
+    .max(20)
+    .nullable()
+    .refine((ids) => ids === null || new Set(ids).size === ids.length, "Sản phẩm bị chọn trùng"),
+});
+export type ArticleProducts = z.infer<typeof ArticleProductsSchema>;
+
+/** GET /writing/articles/{id}/products: what the writer will give the AI for this article right now. */
+export const ArticleProductListSchema = z.object({
+  auto: z.boolean(),
+  items: z.array(z.object({
+    id: z.number().int(),
+    name: z.string(),
+    price: z.string().nullable().default(null),
+    syncedAt: z.string().nullable().default(null),
+  })),
+});
+export type ArticleProductList = z.infer<typeof ArticleProductListSchema>;
+
 export const EvidenceRecordSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(["web", "catalog", "company", "rewrite", "competitor"]),
@@ -246,6 +268,8 @@ const ArticleDetailObject = z.object({
   notes: z.string(),
   facts: z.string().max(2000),
   competitorRunId: z.number().int().nullable(),
+  /** null = the tool picks the site products; a list = the user's own choice. */
+  productIds: z.array(z.number().int()).nullable().default(null),
   style: WritingStyleSchema,
   status: ArticleStatusSchema,
   outline: OutlineDocSchema.nullable(),

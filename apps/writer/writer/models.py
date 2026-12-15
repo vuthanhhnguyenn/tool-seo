@@ -1,6 +1,6 @@
 """The same JSON as packages/shared/src/writing.schema.ts and rules.schema.ts."""
 
-from typing import ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 from urllib.parse import urlparse
@@ -404,6 +404,30 @@ class ArticleFacts(Camel):
     competitor_run_id: int | None = None
 
 
+class ArticleProducts(Camel):
+    """The body of PUT /writing/articles/{id}/products: null = the tool chooses, a list = exactly these."""
+    product_ids: list[Annotated[int, Field(gt=0, strict=True)]] | None = Field(max_length=20)
+
+    @model_validator(mode="after")
+    def _distinct(self):
+        if self.product_ids is not None and len(set(self.product_ids)) != len(self.product_ids):
+            raise ValueError("Sản phẩm bị chọn trùng")
+        return self
+
+
+class ProductBrief(Camel):
+    id: int
+    name: str
+    price: str | None = None
+    synced_at: str | None = None
+
+
+class ArticleProductList(Camel):
+    """What the writer will give the AI for this article right now."""
+    auto: bool
+    items: list[ProductBrief]
+
+
 class ArticleTypeBody(Camel):
     """The body of PUT /writing/articles/{id}/type: the kind of article and the research flag, changeable after creation."""
     page_type: PageType
@@ -455,6 +479,7 @@ class ArticleDetail(Camel):
     notes: str
     facts: str = ""
     competitor_run_id: int | None = None
+    product_ids: list[int] | None = None
     style: WritingStyle
     status: ArticleStatus
     outline: OutlineDoc | None

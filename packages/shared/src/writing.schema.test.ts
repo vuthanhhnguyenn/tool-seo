@@ -4,6 +4,8 @@ import {
   ArticleCreateSchema,
   ArticleDetailSchema,
   ArticleFactsSchema,
+  ArticleProductListSchema,
+  ArticleProductsSchema,
   DraftAiEditSchema,
   DraftDocSchema,
   LinkSuggestionsSchema,
@@ -142,6 +144,16 @@ describe("writing contract", () => {
   it("accepts the facts body of an article, within the length limit", () => {
     expect(ArticleFactsSchema.parse({ facts: "Giao trong 2 ngày", competitorRunId: 7 })).toMatchObject({ competitorRunId: 7 });
     expect(ArticleFactsSchema.safeParse({ facts: "x".repeat(2001) }).success).toBe(false);
+  });
+
+  it("keeps an old article detail without productIds working, and checks the product body", () => {
+    const { productIds: _omit, ...old } = fixture;
+    expect(ArticleDetailSchema.parse(old)).toMatchObject({ productIds: null });
+    expect(ArticleProductsSchema.parse({ productIds: null }).productIds).toBeNull();
+    expect(ArticleProductsSchema.parse({ productIds: [] }).productIds).toEqual([]);
+    for (const bad of [[1, 1], [0], [-1], Array.from({ length: 21 }, (_, i) => i + 1)])
+      expect(ArticleProductsSchema.safeParse({ productIds: bad }).success).toBe(false);
+    expect(ArticleProductListSchema.parse({ auto: true, items: [{ id: 1, name: "A" }] }).items[0]).toMatchObject({ price: null, syncedAt: null });
   });
 
   it("carries the facts, the competitor run and the FAQ schema", () => {

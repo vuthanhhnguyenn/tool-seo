@@ -36,6 +36,7 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
         "notes": a["notes"],
         "facts": a["facts"],
         "competitorRunId": a["competitor_run_id"],
+        "productIds": a["product_ids"],
         "style": style_of(a["style"]),
         "status": a["status"],
         "outline": outline and outline["content"],
