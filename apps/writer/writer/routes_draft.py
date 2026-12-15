@@ -207,9 +207,3 @@ def approve(request: Request, article_id: int, body: Approval, user: str = User)
 @router.get("/export")
 def export(request: Request, article_id: int, user: str = User) -> ExportPackage:
     return _exports(request).export(article_id, request.app.state.settings.external_links)
-
-
-@router.post("/images")
-def images(request: Request, article_id: int, user: str = User) -> ArticleDetail:
-    _held(request, article_id, lambda: _exports(request).suggest_images(article_id))
-    return views.detail(request.app.state.store, article_id)

@@ -6,30 +6,22 @@ from html import escape, unescape
 
 import nh3
 from markdown_it import MarkdownIt
-from pydantic import Field
 
 from writer import views
-from writer.context import tagged
 from writer.draft_service import current_draft, skipped
 from writer.evaluation import assess
 from writer.edit_service import EditService, _external_targets
 from writer.errors import ApiError
 from writer.group_repository import GroupRepository, content_hash
 from writer.links import apply_links, live_links
-from writer.llm import LlmError
-from writer.models import Camel, ExportPackage, ImageIdea
-from writer.outline_service import blocking, current_outline, dump
+from writer.models import ExportPackage
+from writer.outline_service import blocking, current_outline
 from writer.parts import INTRO
-from writer.prompts import load_prompt
 from writer.targeting import apply_skip_targets
 
 # What Rank Math and the WordPress editor need; nothing carries a class, style or id. Links come only from the links the user chose.
 TAGS = {"a", "h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "strong", "em"}
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
-
-
-class ImageList(Camel):
-    images: list[ImageIdea] = Field(min_length=3, max_length=6)
 
 
 _ANCHOR = re.compile(r'<a href="([^"]*)">')
@@ -173,16 +165,3 @@ class ExportService(EditService):
             "html": html, "faq": content["faq"], "faqHtml": faq_html, "faqSchema": faq_schema(content["faq"]),
             "images": article["images"],
         })
-
-    def suggest_images(self, article_id: int) -> None:
-        article = views.require_article(self.store, article_id)
-        draft = current_draft(self.store, article)["content"]["draft"]
-        outline = current_outline(self.store, article)["content"]
-        cached = self._cached(article, outline)
-        lines = [f"Từ khóa chính: {draft['focusKeyword']}", f"Tiêu đề: {draft['title']}",
-                 "Các mục: " + " | ".join(s["heading"] for s in draft["sections"])]
-        try:
-            got = self.llm.json_call("images", load_prompt("writer", task="images"), cached, tagged("du_lieu", "\n".join(lines)), ImageList, 800)
-        except LlmError as error:
-            raise ApiError(502, "AI_FAILED", str(error)) from error
-        self.store.update_article(article_id, images=[dump(i) for i in got.images])

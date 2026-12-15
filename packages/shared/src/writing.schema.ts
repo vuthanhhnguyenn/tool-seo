@@ -192,6 +192,9 @@ export const ImageIdeaSchema = z.object({
   shot: z.string(),
   alt: z.string(),
   filename: z.string().optional(),
+  sectionIndex: z.number().int().optional(),
+  generatedImageId: z.string().optional(),
+  referenceUrl: z.string().optional(),
 });
 export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() });
 
