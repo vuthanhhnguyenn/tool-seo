@@ -13,6 +13,7 @@ import type { ArticleCheckInput } from './structure.rules';
 
 const MAX_QUOTE_WORDS = 20;
 const MIN_INTERNAL_LINKS = 3;
+const SALES_PER_1000 = 4;
 
 const bare = (s: string) =>
   s
@@ -81,6 +82,17 @@ const phraseRule = (
     ),
   );
 
+/** The one lead-in sentence the intro may end with ("Bài viết dưới đây, Hupuna đi qua…"). */
+function introLeadIn(i: ArticleCheckInput): string {
+  return sentences(i.draft.intro).at(-1) ?? '';
+}
+
+/** The text without that lead-in: rules about talking about the article skip it once. */
+function withoutLeadIn(i: ArticleCheckInput, text: string): string {
+  const lead = introLeadIn(i);
+  return lead ? text.replace(lead, '') : text;
+}
+
 const PICTO = /[\p{Extended_Pictographic}✅✔✓★☆➤➜→⇒•◆■]/u;
 const SELF = ['chúng tôi', 'chúng mình', 'quý khách', 'các bạn'];
 const FILLER_HEDGES = ['có thể nói rằng', 'trên thực tế', 'khá'];
@@ -125,12 +137,17 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
     if (line) out.push({ quote: line[0].trim(), message: 'Có đường kẻ ngang' });
     return out;
   }),
-  phraseRule(
-    'WR-05',
-    'W',
-    (c) => c.selfReference,
-    'Câu nói về chính bài viết hoặc phần thừa',
-  ),
+  rule('WR-05', 'W', (i, cfg, full) => {
+    const text = withoutLeadIn(i, full);
+    return cfg.selfReference.flatMap((p) =>
+      findPhrase(text, p)
+        .slice(0, 1)
+        .map((idx) => ({
+          quote: quoteAt(text, idx),
+          message: `Câu nói về chính bài viết hoặc phần thừa: "${p}"`,
+        })),
+    );
+  }),
   rule('WR-06', 'W', (i, _c, text) => {
     const out: { quote?: string; message: string }[] = [];
     for (const p of paragraphs(i.draft)) {
@@ -145,7 +162,8 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
       });
     return out;
   }),
-  rule('WR-08', 'W', (i, cfg, text) => {
+  rule('WR-08', 'W', (i, cfg, full) => {
+    const text = withoutLeadIn(i, full);
     const out = cfg.banned.flatMap((p) =>
       findPhrase(text, p)
         .slice(0, 1)
@@ -173,7 +191,10 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
       : [];
   }),
   rule('WR-10', 'W', (_i, cfg, text) => {
-    const hits = cfg.contrasts.flatMap((p) => findPhrase(text, p));
+    const sales = new Set(cfg.salesPhrases);
+    const hits = cfg.contrasts
+      .filter((p) => !sales.has(p))
+      .flatMap((p) => findPhrase(text, p));
     return hits.length > 2
       ? [
           {
@@ -184,14 +205,16 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
       : [];
   }),
   rule('WR-14', 'W', (_i, cfg, text) =>
-    cfg.superlatives.flatMap((p) =>
-      findPhrase(text, p)
-        .slice(0, 1)
-        .map((idx) => ({
-          quote: quoteAt(text, idx),
-          message: `Từ tuyệt đối không có chứng minh: "${p}"`,
-        })),
-    ),
+    cfg.superlatives
+      .filter((p) => !cfg.salesPhrases.includes(p))
+      .flatMap((p) =>
+        findPhrase(text, p)
+          .slice(0, 1)
+          .map((idx) => ({
+            quote: quoteAt(text, idx),
+            message: `Từ tuyệt đối không có chứng minh: "${p}"`,
+          })),
+      ),
   ),
   rule('WR-16', 'W', (_i, _c, text) =>
     SELF.flatMap((p) =>
@@ -212,7 +235,9 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
       out.push({ message: 'Cân nhắc nêu từ khóa chính trong 100 từ đầu.' });
     const last = paragraphs(i.draft).at(-1) ?? '';
     if (!containsPhrase(last, i.draft.focusKeyword))
-      out.push({ message: 'Có thể nhắc lại từ khóa chính ở đoạn cuối nếu phù hợp.' });
+      out.push({
+        message: 'Có thể nhắc lại từ khóa chính ở đoạn cuối nếu phù hợp.',
+      });
     return out;
   }),
   rule('WR-23', 'W', (i) => {
@@ -239,14 +264,38 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
     }
     return out;
   }),
+  // Sales voice is allowed like Hupuna's top pages, up to 4 per 1,000 words.
+  rule('WR-74', 'W', (_i, cfg, text) => {
+    const count = words(text).length;
+    if (count < 300) return [];
+    const hits = cfg.salesPhrases
+      .flatMap((p) => findPhrase(text, p))
+      .sort((a, b) => a - b);
+    const density = (hits.length * 1000) / count;
+    if (density <= SALES_PER_1000) return [];
+    const over =
+      hits[
+        Math.min(hits.length - 1, Math.floor((SALES_PER_1000 * count) / 1000))
+      ];
+    return [
+      {
+        quote: quoteAt(text, over),
+        message: `Giọng bán hàng dày: ${density.toFixed(1)} lần/1.000 từ, tối đa ${SALES_PER_1000}`,
+      },
+    ];
+  }),
   phraseRule('WR-27', 'W', (c) => c.vagueAuthority, 'Viện dẫn mơ hồ'),
   rule('WR-31', 'W', (_i, _c, text) => {
-    const m = /(?<![@\w.-])(?:https?:\/\/|www\.|[\w.-]+\.(?:vn|com|net|org)\b)[^\s<>]*/i.exec(text);
+    const m =
+      /(?<![@\w.-])(?:https?:\/\/|www\.|[\w.-]+\.(?:vn|com|net|org)\b)[^\s<>]*/i.exec(
+        text,
+      );
     return m
       ? [
           {
             quote: m[0].replace(/[.,;:!?)]+$/, ''),
-            message: 'Cân nhắc gắn đường dẫn vào cụm từ mô tả nội dung trang đích.',
+            message:
+              'Cân nhắc gắn đường dẫn vào cụm từ mô tả nội dung trang đích.',
           },
         ]
       : [];

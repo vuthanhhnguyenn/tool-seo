@@ -3,12 +3,15 @@
 import hashlib
 import hmac
 import json
+import logging
 import re
 from uuid import uuid4
 
 from pymongo.errors import DuplicateKeyError
 
+from writer.autofix import auto_fixed
 from writer.errors import ApiError
+from writer.voice_cleanup import clean_voice
 from writer.group_repository import GroupRepository
 from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
@@ -169,7 +172,7 @@ class WritingJobService:
             "section_index": index,
             "output": {
                 "sectionId": body["sectionId"],
-                "text": f"[MOCK P6.3] Nội dung thử nghiệm cho mục “{heading}”. Chưa có nội dung tạo bằng AI.",
+                "text": f"[MOCK P6.3] (nội dung thử) Đây là mục “{heading}”. Đoạn này dùng để kiểm tra tiến độ viết và duyệt bài.",
             },
             "mode": "mock",
             "usage": dict(MOCK_USAGE),
@@ -250,7 +253,6 @@ class WritingJobService:
                 if current_snapshot and current_snapshot.get("snapshotId") != snapshot["snapshotId"]:
                     raise ApiError(409, "SNAPSHOT_MISMATCH", "Bản thảo đã đổi nguồn")
             finished = parts_of(current["content"]) if current else []
-            finished = finished if current else []
             written = [
                 (heading_of(doc, part.index), part.text)
                 for part in finished if part.complete and part.text and part.index < index
@@ -259,19 +261,13 @@ class WritingJobService:
                 for part in finished if part.complete and part.text
             ]
 
-            from writer.draft_service import DraftService, section_packet
+            from writer.draft_service import (DraftService, auto_fix_findings, invalid_measurement_quotes,
+                                               refine_packet, refine_protected, section_packet)
 
             drafts = DraftService(self.store, self.be, self.llm, knowledge_dir=settings.knowledge_dir)
             cached = drafts._cached(article, doc)
             prompt = load_prompt("writer", task=task)
-            protected_by_section = {}
-            evidence = {item["id"]: item["excerpt"] for item in doc.get("evidence", [])
-                        if item.get("id") and item.get("excerpt")}
-            for section_index, section in enumerate(doc.get("outline", {}).get("sections") or []):
-                protected_by_section[section_index] = list(section.get("secondary") or [])
-                for source_id in section.get("sourceIds") or []:
-                    if source_id in evidence:
-                        protected_by_section[section_index].append(evidence[source_id])
+            findings = []
             if task == "faq":
                 questions = list(doc.get("outline", {}).get("faq") or [])
                 if not questions:
@@ -288,9 +284,8 @@ class WritingJobService:
                 if any(isinstance(item, dict) and item.get("level") in ("H", "B")
                        for item in report["findings"]):
                     raise ApiError(422, "JOB_REFINE_BLOCKED", "Bản nháp còn lỗi chặn; bỏ qua refine tự động")
-                blocks = [f"[má»¥c {p.index}] {heading_of(doc, p.index)}\n{p.text}"
-                          for p in parts_of(current["content"]) if p.complete]
-                packet = "\n\n".join(blocks)
+                findings = auto_fix_findings(report)
+                packet = refine_packet(doc, parts_of(current["content"]), findings)
             else:
                 packet = section_packet(doc, index, written)
             request, prompt_version = self.llm.live_request(
@@ -315,11 +310,13 @@ class WritingJobService:
                 "article": article, "snapshot": snapshot, "index": index, "task": task,
                 "questions": list(doc.get("outline", {}).get("faq") or []),
                 "current": current,
-                "protectedBySection": protected_by_section,
+                "protectedBySection": refine_protected(doc) if task == "refine" else {},
+                "invalidMeasurements": invalid_measurement_quotes(findings),
                 "doc": doc, "grant": grant, "request": request, "promptVersion": prompt_version,
             }
         except ApiError as error:
-            if error.code == "JOB_NOT_DISPATCHED":
+            # The API reads JOB_REFINE_BLOCKED to stop offering a retry that would fail again.
+            if error.code in ("JOB_NOT_DISPATCHED", "JOB_REFINE_BLOCKED"):
                 raise
             raise self._not_dispatched(error.message) from None
         except Exception:
@@ -417,7 +414,8 @@ class WritingJobService:
                 original = parts_of(prepared["current"]["content"])
                 keyword = tuple(filter(None, [prepared["doc"]["outline"].get("focusKeyword")]))
                 revised, applied = apply_edits(original, edits, keyword,
-                                               protected_by_section=prepared["protectedBySection"])
+                                               protected_by_section=prepared["protectedBySection"],
+                                               invalid_measurements=prepared["invalidMeasurements"])
                 output = {"parts": [{"index": p.index, "text": p.text, "complete": p.complete} for p in revised],
                           "applied": len(applied)}
             except Exception:
@@ -481,14 +479,23 @@ class WritingJobService:
             head = current_content["draft"]
             links = current_content.get("links", [])
         else:
-            parts = {INTRO: Part(INTRO, "", False)}
+            mock_intro = "(nội dung thử) Đây là bài viết giả lập. Dùng bài này để thử xem và duyệt nội dung." \
+                if mode == "mock" and len(snapshot["sections"]) > 1 else ""
+            parts = {INTRO: Part(INTRO, mock_intro, bool(mock_intro))}
             parts.update({i: Part(i, "", False) for i in range(len(doc["outline"]["sections"]))})
             faq = [{"question": question, "answer": ""} for question in doc["outline"].get("faq", [])]
             head, links = None, []
 
+        if mode == "mock":
+            faq = [{"question": item["question"], "answer": "(nội dung thử) Đây là câu trả lời giả lập."}
+                   for item in faq]
         if section_index not in parts:
             raise ApiError(409, "SECTION_NOT_FOUND", "sectionId không khớp dàn ý đã lưu")
-        parts[section_index] = Part(section_index, output["text"], True)
+        keep = [article["focus_keyword"], *article.get("secondary", []),
+                *(word for section in doc["outline"]["sections"] for word in section.get("secondary") or [])]
+        text, changes = clean_voice(output["text"], keep)
+        output["cleaned"] = len(changes)
+        parts[section_index] = Part(section_index, text, True)
         content = assemble(doc, list(parts.values()), faq, head, links)
         content["snapshot"] = snapshot
         if mode == "mock":
@@ -527,7 +534,7 @@ class WritingJobService:
         checkpoint = {
             "mode": mode,
             "completedSectionIds": sorted(required.intersection(completed) | {row["section_id"]}),
-            "totalSections": 1 if mode == "mock" else len(required) + int(bool(snapshot.get("faq"))) + 1,
+            "totalSections": len(required) if mode == "mock" else len(required) + int(bool(snapshot.get("faq"))) + 1,
         }
         has_blockers = not isinstance(report, dict) or any(
             isinstance(item, dict) and (item.get("level") in ("H", "B")
@@ -642,8 +649,11 @@ class WritingJobService:
                 if int(row["output"].get("applied", 0)) == 0:
                     skip_reason = "Không có chỉnh sửa an toàn; giữ nguyên bản nháp hiện tại."
                 elif previous:
-                    from writer.draft_service import _new_blockers
-                    if _new_blockers(previous.get("report") or {}, report or {}):
+                    from writer.draft_service import _new_blockers, new_snapshot_blockers
+
+                    before_report, after_report = previous.get("report") or {}, report or {}
+                    if (_new_blockers(before_report, after_report)
+                            or new_snapshot_blockers(snapshot, previous["content"], content, before_report, after_report)):
                         skip_reason = "Refine tạo lỗi chặn mới; giữ nguyên bản nháp trước đó."
             if skip_reason:
                 version_id = article.get("draft_version_id")
@@ -652,17 +662,22 @@ class WritingJobService:
                 )
                 self.groups.update_variant_state(article["id"], previous_status, checkpoint=checkpoint)
             else:
+                if row["section_id"] == "refine" and previous and previous.get("report") and report:
+                    content["autoFixed"] = auto_fixed(previous["report"], report)
                 version_id = self.groups.commit_variant_draft(
                     article["id"], row.get("expected_version_id"), content, report, user,
                     job_output_id=body["outputId"],
                     note=(f"Mock P6.3 · {row['section_id']} · không gọi model" if mode == "mock"
-                          else f"Live P6 · {row['section_id']}"),
+                          else f"Live P6 · {row['section_id']}")
+                         + (f" · dọn văn {row['output']['cleaned']} chỗ" if row["output"].get("cleaned") else ""),
                     variant_status=variant_status,
                     checkpoint=checkpoint,
                 )
                 if version_id is None:
                     raise ApiError(409, "STALE_VERSION", "Bản viết đã đổi sau khi output được stage")
 
+        if article_complete:
+            self._store_link_suggestions(article["id"], version_id)
         result = {
             "status": "committed", "outputId": body["outputId"], "articleId": article["id"],
             "versionId": version_id, "mode": mode, "usage": usage,
@@ -674,3 +689,23 @@ class WritingJobService:
             {"$set": {"status": "committed", "result": result, "committed_at": now()}},
         )
         return result
+
+    def _store_link_suggestions(self, article_id: int, expected_version_id: int) -> None:
+        try:
+            from writer.edit_service import EditService
+            from writer.style import style_of
+
+            # A skipped refine commits the same version again: nothing new to suggest.
+            saved = self.store.get_version(expected_version_id)
+            if saved and saved["content"].get("linkSuggestions"):
+                return
+            article = self.store.get_article(article_id)
+            if (not article or article["draft_version_id"] != expected_version_id
+                    or not style_of(article["style"]).get("addLinks", True)):
+                return
+            service = EditService(self.store, self.be, self.llm)
+            result = service.deterministic_suggestions(article_id, getattr(self.settings, "external_links", "[]"))
+            if result and result["versionId"] == expected_version_id:
+                self.store.set_content_field(expected_version_id, "linkSuggestions", result)
+        except Exception:
+            logging.getLogger(__name__).warning("Không gợi ý được liên kết của lô", exc_info=True)

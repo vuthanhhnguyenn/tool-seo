@@ -43,7 +43,30 @@ def _preserves_measurements(quote: str, replacement: str) -> bool:
     return _measurements(quote) == _measurements(replacement)
 
 
-def is_safe(edit: ReviewEdit, article_text: str, protected: tuple[str, ...] = ()) -> bool:
+def safe_fill(target: str, replacement: str, fact: str, placeholder: str | None = None) -> bool:
+    marks = _PLACEHOLDER.findall(target)
+    remaining = _PLACEHOLDER.findall(replacement)
+    original = _PLACEHOLDER.sub("", target)
+    filled = _PLACEHOLDER.sub("", replacement)
+    original_numbers = Counter(_measurements(original))
+    filled_numbers = Counter(_measurements(filled))
+    available_numbers = original_numbers + Counter(_measurements(fact))
+    original_negations = Counter(_NEGATION.findall(original.casefold()))
+    filled_negations = Counter(_NEGATION.findall(filled.casefold()))
+    available_negations = original_negations + Counter(_NEGATION.findall(fact.casefold()))
+    return (
+        bool(marks) and len(remaining) == len(marks) - 1
+        and not (Counter(remaining) - Counter(marks))
+        and (placeholder is None or (Counter(marks) - Counter(remaining)) == Counter([placeholder]))
+        and original_numbers <= filled_numbers <= available_numbers
+        and _same_promises(original, filled)
+        and original_negations <= filled_negations <= available_negations
+        and not re.search(r"[\r\n]", replacement.strip())
+    )
+
+
+def is_safe(edit: ReviewEdit, article_text: str, protected: tuple[str, ...] = (),
+            invalid_measurements: tuple[str, ...] = ()) -> bool:
     """Accept only exact-quote edits that preserve factual tokens and protected spans."""
     if not edit.quote.strip() or not edit.replacement.strip() or edit.quote not in article_text:
         return False
@@ -52,11 +75,20 @@ def is_safe(edit: ReviewEdit, article_text: str, protected: tuple[str, ...] = ()
         unique = list(dict.fromkeys(sentences))
         if len(unique) < len(sentences) and " ".join(unique) == edit.replacement.strip():
             return all(value.casefold() in edit.replacement.casefold() for value in protected)
-    if not _preserves_measurements(edit.quote, edit.replacement):
+    old_marks = _PLACEHOLDER.findall(edit.quote)
+    new_marks = _PLACEHOLDER.findall(edit.replacement)
+    correction = (
+        edit.kind == "giong_van" and not old_marks and len(new_marks) == 1
+        and not _measurements(edit.replacement)
+        and len(_measurements(edit.quote)) == 1
+        and not re.search(r"[.!?]\s+\S", edit.quote.strip())
+        and any(edit.quote.strip().startswith(quote.strip()) for quote in invalid_measurements)
+    )
+    if not correction and not _preserves_measurements(edit.quote, edit.replacement):
         return False
     if not _has_same_negation(edit.quote, edit.replacement) or not _same_promises(edit.quote, edit.replacement):
         return False
-    if not _same_placeholders(edit.quote, edit.replacement):
+    if not correction and not _same_placeholders(edit.quote, edit.replacement):
         return False
     return all(value.casefold() in edit.replacement.casefold() for value in protected)
 
@@ -66,6 +98,7 @@ def apply_edits(
     edits: list[ReviewEdit],
     keep: tuple[str, ...] = (),
     protected_by_section: dict[int, list[str]] | None = None,
+    invalid_measurements: tuple[str, ...] = (),
 ) -> tuple[list[Part], list[ReviewEdit]]:
     """Apply unambiguous quote edits while retaining section facts and explicit protected spans."""
     texts = {p.index: p.text for p in parts}
@@ -85,7 +118,7 @@ def apply_edits(
                 for index, other in texts.items() if index != edit.section_index
             )
         )
-        if not repeated_elsewhere and not is_safe(edit, text, protected):
+        if not repeated_elsewhere and not is_safe(edit, text, protected, invalid_measurements):
             continue
         changed = re.sub(r"\n{3,}", "\n\n", text.replace(edit.quote, edit.replacement.strip(), 1)).strip()
         if not changed:

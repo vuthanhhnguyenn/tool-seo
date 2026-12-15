@@ -1,0 +1,39 @@
+"use client";
+
+import Link from "next/link";
+import { useLoad } from "@/lib/use-load";
+import { Card, primary, Problem, Spinner } from "../../_components/ui";
+import { batchStatuses, isBatchActive, WritingBatchListSchema, writingBatchListPath } from "../_utils/batch-api";
+
+const poll = ({ batches }: ReturnType<typeof WritingBatchListSchema.parse>) =>
+  batches.some(({ status }) => isBatchActive(status));
+
+export function BatchList() {
+  const { data, error, reload } = useLoad(WritingBatchListSchema, writingBatchListPath, poll, 5000);
+  if (error) return <Problem message={error} retry={reload} />;
+  if (!data) return <Spinner />;
+  if (!data.batches.length) return (
+    <Card title="Danh sách lô"><p>Chưa có lượt viết nào</p><Link className={primary} href="/writing/batches/new">Tạo lượt mới</Link></Card>
+  );
+  return (
+    <Card title="Lượt viết gần đây">
+      <ul className="divide-y divide-line">
+        {data.batches.map(batch => {
+          const keywords = batch.groups.map(group => group.keyword).join(", ");
+          const articles = batch.groups.flatMap(group => group.articles);
+          const ready = articles.filter(article => article.status === "ready").length;
+          const cost = batch.budget?.actualCost;
+          return <li key={batch.batchId}>
+            <Link className="grid gap-1 rounded px-3 py-2 hover:bg-raised" href={"/writing/batches/" + encodeURIComponent(batch.batchId)}>
+              <strong className="break-words">{keywords.length > 80 ? keywords.slice(0, 79) + "…" : keywords}</strong>
+              <span className="text-sm text-muted">
+                {batch.mode === "mock" ? "Mock" : "Live"} · {batchStatuses[batch.status]} · {ready}/{articles.length} bài cần duyệt hoặc đã duyệt
+                {batch.mode === "live" && (cost == null ? " · Chưa có chi phí thực tế" : " · " + cost.toLocaleString("vi-VN", { maximumFractionDigits: 8 }) + " USD")}
+              </span>
+            </Link>
+          </li>;
+        })}
+      </ul>
+    </Card>
+  );
+}

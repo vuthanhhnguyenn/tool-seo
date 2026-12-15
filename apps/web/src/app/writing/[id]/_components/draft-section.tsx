@@ -15,7 +15,7 @@ import { SelectionMenu, type EditAction, type Preview } from "./selection-menu";
 export type { LivePart };
 
 /** A passage to highlight: a WR-62 spec sentence (yellow) or a [CẦN BỔ SUNG] placeholder (red, click to fill). */
-export type Highlight = { quote: string; kind: "spec" | "missing" };
+export type Highlight = { quote: string; kind: "spec" | "missing"; offset?: number };
 
 type Props = {
   title: string;
@@ -44,7 +44,7 @@ type Props = {
   findings?: FindingDto[];
   findingActions?: (finding: FindingDto) => React.ReactNode;
   /** The user clicked a [CẦN BỔ SUNG] placeholder: ask for the missing fact and replace it. */
-  fill?: (quote: string) => void;
+  fill?: (quote: string, info: string, offset?: number) => Promise<boolean>;
   /** Ask the AI to rewrite the sentence without this missing fact. */
   drop?: (quote: string) => void;
   /** Extra controls under the heading, e.g. sapo ideas. */
@@ -88,16 +88,30 @@ function MarkedText({ text, marks }: { text: string; marks: InlineMark[] }) {
 }
 
 /** The sentences to check, one line each; a missing fact is a button that fills it in. */
-function Marks({ marks, fill, drop }: { marks: Highlight[]; fill: (quote: string) => void; drop?: (quote: string) => void }) {
+export function Marks({ marks, fill, drop, busy }: { marks: Highlight[]; fill: Props["fill"]; drop?: Props["drop"]; busy: boolean }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [info, setInfo] = useState("");
   return (
     <ul className="flex flex-col gap-1 text-sm">
       {marks.map((mark, i) => (
         <li key={i}>
           {mark.kind === "missing" ? (
-            <button type="button" className="rounded bg-danger/10 px-1 text-left font-medium text-danger underline decoration-dotted" title="Bấm để điền thông tin còn thiếu" onClick={() => fill(mark.quote)}>
+            <button type="button" className="rounded bg-danger/10 px-1 text-left font-medium text-danger underline decoration-dotted" title="Bấm để điền thông tin còn thiếu" disabled={!fill || busy} onClick={() => { setSelected(i); setInfo(""); }}>
               {mark.quote}
             </button>
           ) : null}
+          {selected === i && mark.kind === "missing" && (
+            <div className="mt-2 flex flex-col gap-2">
+              <textarea className={field} aria-label="Thông tin cần bổ sung" maxLength={500}
+                value={info} onChange={e => setInfo(e.target.value)} disabled={busy} />
+              <div className="flex gap-2">
+                <button type="button" className={primary} disabled={busy || !info.trim()} onClick={async () => {
+                  if (await fill?.(mark.quote, info.trim(), mark.offset)) setSelected(null);
+                }}>Điền</button>
+                <button type="button" className={button} onClick={() => setSelected(null)}>Hủy</button>
+              </div>
+            </div>
+          )}
           {mark.kind === "missing" && drop && (
             <button type="button" className="link ml-2" onClick={() => drop(mark.quote)}>
               Bỏ chỗ này
@@ -310,7 +324,7 @@ export function DraftSection(props: Props) {
           ))}
         </ul>
       )}
-      {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={(quote) => props.fill?.(quote)} drop={props.drop} />}
+      {!streaming && highlights && highlights.length > 0 && <Marks marks={highlights} fill={props.fill} drop={props.drop} busy={busy || !!preview} />}
       {fix && !live && (
         <div className="flex flex-col gap-2 rounded-lg bg-raised p-3 text-sm">
           <p className="font-medium">Đề xuất sửa lỗi (chưa lưu)</p>

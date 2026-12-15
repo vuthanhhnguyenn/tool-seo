@@ -184,3 +184,38 @@ def test_regenerating_one_section_preserves_mock_marker(client, llm):
     detail = client.get(f"/writing/articles/{article_id}", headers=HEADERS).json()
     assert detail["draft"]["generationMode"] == "mock"
     assert "Nội dung thay thế" in detail["draft"]["draft"]["sections"][0]["text"]
+
+def test_mock_commits_four_sections_and_two_faqs_through_the_version_fence(client, llm):
+    from writer.research_service import build_topic_snapshot
+    from fakes import outline
+
+    topic = {"focusKeyword": "thùng carton", "groupId": 36}
+    doc = {"outline": outline("Là gì và dùng khi nào", "So sánh các loại", "Cách chọn", "Lưu ý khi đặt hàng"),
+           "chosenTitle": 0, "brief": {"intent": "commercial", "pageType": "blog"}}
+    doc["outline"]["focusKeyword"] = topic["focusKeyword"]
+    doc["outline"]["faq"] = ["Khi nào dùng?", "Cần hỏi gì trước khi đặt?"]
+    for section in doc["outline"]["sections"]:
+        section["sourceIds"] = []
+    snapshot = build_topic_snapshot(topic, doc, [])
+    created = client.post("/writing/groups", headers=HEADERS, json={"batchId": "mock-four", "snapshot": snapshot})
+    assert created.status_code == 201, created.text
+    group = created.json()
+    article = client.post(f"/writing/groups/{group['id']}/variants", headers=HEADERS, json={"voice": "tu_van"}).json()["articleId"]
+    version = None
+    for index, section in enumerate(snapshot["sections"]):
+        body = job_request(group, article, job_id=f"mock-four-{index}") | {
+            "expectedVersionId": version, "sectionId": section["sectionId"],
+        }
+        staged = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
+        assert staged.status_code == 202, staged.text
+        committed = client.post(f"/internal/writing/jobs/{body['jobId']}/commit", headers=HEADERS,
+                                json={"attempt": 1, "leaseToken": body["leaseToken"], "outputId": staged.json()["outputId"]})
+        assert committed.status_code == 200, committed.text
+        version = committed.json()["versionId"]
+    draft = client.get(f"/writing/articles/{article}", headers=HEADERS).json()["draft"]
+    assert draft["generationMode"] == "mock"
+    assert draft["incomplete"] == []
+    assert len(draft["draft"]["sections"]) == 4
+    assert all("(nội dung thử)" in section["text"] for section in draft["draft"]["sections"])
+    assert len(draft["faq"]) == 2 and all(item["answer"] for item in draft["faq"])
+    assert llm.asked == []

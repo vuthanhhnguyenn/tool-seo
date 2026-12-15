@@ -2,6 +2,9 @@ import json
 
 from fakes import HEADERS
 from test_edit import post, put_links, read, written
+from test_draft import generate, ready
+
+from writer.llm import LlmError
 
 TARGETS = [
     {"id": "post:0", "title": "Hộp carton 5 lớp", "url": "https://x.vn/5-lop/", "kind": "post"},
@@ -191,3 +194,71 @@ def test_planned_saves_validate_new_links_but_keep_and_remove_legacy_links(clien
         f"/writing/articles/{article}/draft/links", json={"links": [valid]}, headers=HEADERS,
     )
     assert removed.status_code == 200 and [link["targetId"] for link in read(client, article)["draft"]["links"]] == ["post:0"]
+
+
+def stored_suggestions(store, article):
+    version = store.get_version(store.get_article(article)["draft_version_id"])
+    return version["id"], version["content"].get("linkSuggestions")
+
+
+def test_generate_stores_link_suggestions_on_the_final_version(client, llm, store, be):
+    article = ready(client, llm, store)
+    update_outline_targets(store, article, [None, None])
+    be.targets = TARGETS
+    llm.streams = [["Hộp dày 3 lớp. Bạn dễ đóng gói."], ["Mục hai."], ["Mở bài."]]
+    llm.answers = [{"links": [pick(0, "Hộp dày 3 lớp", "post:0")]}]
+    versions = len(store.list_versions(article))
+    got = generate(client, article)
+    assert any(n == "status" and "gợi ý liên kết" in d["message"] for n, d in got)
+    assert got[-1][0] == "done"
+    version_id, stored = stored_suggestions(store, article)
+    assert stored["versionId"] == version_id and len(stored["suggestions"]) >= 1
+    assert stored["suggestions"][0]["versionId"] == version_id
+    assert len(store.list_versions(article)) == versions + 1
+    assert read(client, article)["draft"]["linkSuggestions"]["versionId"] == version_id
+
+
+def test_a_failing_suggestion_step_never_fails_the_draft(client, llm, store, be):
+    article = ready(client, llm, store)
+    update_outline_targets(store, article, [None, None])
+    be.targets = TARGETS
+    llm.streams = [["Hộp dày 3 lớp. Bạn dễ đóng gói."], ["Mục hai."], ["Mở bài."]]
+    llm.answers = [LlmError("hỏng")]
+    got = generate(client, article)
+    assert got[-1][0] == "done" and not any(n == "error" for n, _ in got)
+    assert stored_suggestions(store, article)[1] is None
+    assert store.get_article(article)["draft_version_id"]
+
+
+def test_no_suggestions_are_computed_when_the_outline_turned_links_off(client, llm, store, be):
+    article = ready(client, llm, store)
+    update_outline_targets(store, article, [None, None])
+    store.update_article(article, style={"addLinks": False})
+    be.targets = TARGETS
+    llm.streams = [["Hộp dày 3 lớp. Bạn dễ đóng gói."], ["Mục hai."], ["Mở bài."]]
+    llm.answers = [{"links": [pick(0, "Hộp dày 3 lớp", "post:0")]}]
+    calls = len(be.link_calls)
+    got = generate(client, article)
+    assert got[-1][0] == "done"
+    assert stored_suggestions(store, article)[1] is None
+    assert len(be.link_calls) == calls and llm.answers
+
+
+def test_accepting_one_suggestion_keeps_the_others_for_the_new_version(client, llm, store, be):
+    article = ready(client, llm, store)
+    update_outline_targets(store, article, [None, None])
+    be.targets = TARGETS
+    llm.streams = [["Hộp dày 3 lớp. Bạn dễ đóng gói."], ["Mục hai."], ["Mở bài."]]
+    llm.answers = [{"links": [pick(0, "Hộp dày 3 lớp", "post:0")]}]
+    generate(client, article)
+    old_id, stored = stored_suggestions(store, article)
+    other = {**stored["suggestions"][0], "anchor": "Bạn dễ đóng gói", "url": "https://x.vn/khac/"}
+    store.set_content_field(old_id, "linkSuggestions", {**stored, "suggestions": [stored["suggestions"][0], other]})
+    accepted = stored["suggestions"][0]
+    link = {k: accepted[k] for k in accepted if k not in ("reason",)}
+    assert "versionId" in put_links(client, article, [link])
+    new_id, carried = stored_suggestions(store, article)
+    assert new_id != old_id
+    assert carried["versionId"] == new_id
+    assert [s["url"] for s in carried["suggestions"]] == ["https://x.vn/khac/"]
+    assert carried["suggestions"][0]["versionId"] == new_id

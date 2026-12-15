@@ -30,6 +30,16 @@ const fileSchema = z.object({
   baitHeadings: list,
   genericEndings: list,
   callToAction: list,
+  salesPhrases: list,
+  sourceTalk: list,
+  promiseWords: list,
+  plausibleRanges: z.array(z.object({
+    subject: z.string().min(1),
+    unit: z.string().min(1),
+    min: z.number(),
+    max: z.number(),
+    requires: z.string().min(1).optional(),
+  })),
 });
 
 export type RuleConfig = z.infer<typeof fileSchema> & {

@@ -205,7 +205,7 @@ def test_progress_is_reported_as_parts_finish(client, llm, store, be):
     llm.streams = [list(p) for p in PARTS]
     got = generate(client, article)
     messages = [d["message"] for n, d in got if n == "status"]
-    assert messages == ["AI đang viết 3 phần theo cụm, cụm sau biết các mục trước đã viết gì", "Đang viết cụm 1/2", "Đã xong 1/3 phần", "Đã xong 2/3 phần", "Đang viết cụm 2/2", "Đã xong 3/3 phần", "Đang chấm rule"]
+    assert messages == ["AI đang viết 3 phần theo cụm, cụm sau biết các mục trước đã viết gì", "Đang viết cụm 1/2", "Đã xong 1/3 phần", "Đã xong 2/3 phần", "Đang viết cụm 2/2", "Đã xong 3/3 phần", "Đang chấm rule", "Đang gợi ý liên kết…"]
     clusters = [(d["cluster"], d["clusters"]) for n, d in got if n == "status" and "cluster" in d]
     assert clusters == [(1, 2), (2, 2)]
     llm.streams = [["Mục một mới."]]
@@ -446,3 +446,48 @@ def test_a_one_intent_article_packet_has_no_intent_lines():
     for index in (0, 1, INTRO):
         packet = section_packet(doc, index)
         assert "Ý định" not in packet and "[transactional]" not in packet
+
+
+def test_written_parts_are_cleaned_and_the_note_says_so(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [["Bạn tiến hành đo hộp."], ["Hai."], ["Mở."]]
+    _, drafts = run_refine(llm, store, be, article, refine=False)
+    saved = store.get_version(drafts[0]["id"])["content"]
+    assert saved["draft"]["sections"][0]["text"] == "Bạn đo hộp."
+    assert drafts[0]["note"] == "AI viết bài · dọn văn 1 chỗ"
+
+
+def test_cleanup_keeps_the_focus_keyword(client, llm, store, be):
+    body = {"focusKeyword": "tiến hành đo thùng", "groupId": 36}
+    a = client.post("/writing/articles", json=body, headers=HEADERS).json()
+    llm.answers = [outline("Một", "Hai")]
+    client.post(f"/writing/articles/{a['id']}/outline/generate", headers=HEADERS)
+    client.post(f"/writing/articles/{a['id']}/outline/approve", headers=HEADERS)
+    llm.streams = [["Cách tiến hành đo thùng cho đúng."], ["Hai."], ["Mở."]]
+    _, drafts = run_refine(llm, store, be, a["id"], refine=False)
+    saved = store.get_version(drafts[0]["id"])["content"]
+    assert saved["draft"]["sections"][0]["text"] == "Cách tiến hành đo thùng cho đúng."
+
+def test_w_findings_reach_the_refine_pass(client, llm, store, be):
+    article = ready(client, llm, store)
+    be.article_reports = [
+        {"ruleSetVersion": "v1", "passed": True, "findings": [
+            {"ruleId": "WR-76", "level": "W", "message": "đuôi treo", "quote": "Hộp dày 3 lớp."},
+            {"ruleId": "WR-69", "level": "W", "message": "ít link"}]},
+        {"ruleSetVersion": "v1", "passed": True, "findings": [
+            {"ruleId": "WR-69", "level": "W", "message": "ít link"}]},
+    ]
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit()]}]
+    _, drafts = run_refine(llm, store, be, article)
+    refine_prompt = next(u for t, u, _ in llm.asked if t == "refine")
+    assert "<loi>" in refine_prompt and "WR-76" in refine_prompt and "WR-69" not in refine_prompt
+    content = store.get_version(drafts[0]["id"])["content"]
+    assert content["autoFixed"]["count"] == 1 and content["autoFixed"]["ruleIds"] == ["WR-76"]
+
+def test_no_findings_means_no_loi_block(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": []}]
+    run_refine(llm, store, be, article)
+    assert "<loi>" not in next(u for t, u, _ in llm.asked if t == "refine")

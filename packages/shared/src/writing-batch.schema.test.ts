@@ -16,7 +16,10 @@ describe("writing batch contract", () => {
       mode: "mock",
       voices: ["tu_van"],
     });
-    expect(WritingBatchSelectionSchema.safeParse({ ...selection, topics: [...selection.topics, { keyword: "màng PE" }, { keyword: "băng keo" }] }).success).toBe(false);
+    const topics = Array.from({ length: 21 }, (_, index) => ({ keyword: "chủ đề " + index }));
+    expect(WritingBatchSelectionSchema.safeParse({ ...selection, topics: topics.slice(0, 11) }).success).toBe(true);
+    expect(WritingBatchSelectionSchema.safeParse({ ...selection, topics }).success).toBe(false);
+    expect(WritingBatchSelectionSchema.safeParse({ ...selection, voices: ["tu_van", "chuyen_gia", "than_thien"] }).success).toBe(false);
     expect(WritingBatchSelectionSchema.safeParse({ ...selection, voices: ["tu_van", "tu_van"] }).success).toBe(false);
     expect(WritingBatchSelectionSchema.safeParse({ ...selection, topics: [selection.topics[0], { ...selection.topics[0], keyword: " HỘP CARTON " }] }).success).toBe(false);
   });

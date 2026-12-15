@@ -37,6 +37,7 @@ export const WritingStyleSchema = z.object({
 export type WritingStyle = z.infer<typeof WritingStyleSchema>;
 
 export const ArticleCreateSchema = z.object({
+  ideaLinkUrls: z.array(z.string().url()).max(7).optional(),
   focusKeyword: z.string().trim().min(1),
   secondaryKeywords: z.array(z.string()).max(30).default([]),
   questions: z.array(z.string()).max(10).default([]),
@@ -130,7 +131,10 @@ export const TopicSnapshotSchema = z.object({
 });
 export type TopicSnapshot = z.infer<typeof TopicSnapshotSchema>;
 
+const AutoFixedSchema = z.object({ count: z.number().int().nonnegative(), ruleIds: z.array(z.string()) });
+
 export const OutlineDocSchema = z.object({
+  autoFixed: AutoFixedSchema.nullish(),
   evidence: z.array(EvidenceRecordSchema).optional(),
   outline: OutlineSchema,
   chosenTitle: z.union([z.literal(0), z.literal(1), z.literal(2)]),
@@ -143,6 +147,7 @@ export const FaqItemSchema = z.object({ question: z.string(), answer: z.string()
 export type FaqItem = z.infer<typeof FaqItemSchema>;
 
 export const DraftDocSchema = z.object({
+  autoFixed: AutoFixedSchema.nullish(),
   draft: ArticleDraftSchema,
   faq: z.array(FaqItemSchema),
   generationMode: z.literal("mock").optional(),
@@ -150,6 +155,8 @@ export const DraftDocSchema = z.object({
   incomplete: z.array(z.number().int()),
   /** Links picked for the article, kept beside the text and joined into the HTML only on export. */
   links: z.array(DraftLinkSchema).default([]),
+  /** Suggestions made right after writing; usable only while `versionId` is the current draft version. */
+  linkSuggestions: z.lazy(() => LinkSuggestionsSchema.extend({ versionId: z.number().int().positive() })).optional(),
 });
 export type DraftDoc = z.infer<typeof DraftDocSchema>;
 
@@ -297,12 +304,15 @@ export const DraftAiEditSchema = z
   .object({
     sectionIndex: z.number().int().min(-1),
     selection: z.string().min(1).nullable(),
+    placeholder: z.string().min(1).optional(),
     range: DraftEditRangeSchema.optional(),
-    action: z.enum(["shorter", "longer", "simpler", "natural", "custom"]),
+    action: z.enum(["shorter", "longer", "simpler", "natural", "custom", "fill"]),
     instruction: z.string().nullable(),
   })
   .refine((e) => !e.range || e.selection !== null, { message: "Thiếu đoạn được chọn", path: ["selection"] })
-  .refine((e) => e.action !== "custom" || !!e.instruction?.trim(), { message: "Nhập yêu cầu cho AI", path: ["instruction"] });
+  .refine((e) => !["custom", "fill"].includes(e.action) || !!e.instruction?.trim(), { message: "Nhập yêu cầu cho AI", path: ["instruction"] })
+  .refine((e) => e.action !== "fill" || (e.selection !== null && (e.instruction?.length ?? 0) <= 500), { message: "Chọn câu cần điền và nhập tối đa 500 ký tự" })
+  .refine((e) => !e.placeholder || (e.action === "fill" && !!e.selection?.includes(e.placeholder)), { message: "Chỗ trống phải nằm trong câu được chọn" });
 export type DraftAiEdit = z.infer<typeof DraftAiEditSchema>;
 
 /** One whole-article review edit proposed by the model. */
@@ -311,7 +321,7 @@ export const ReviewEditSchema = z.object({
   quote: z.string(),
   replacement: z.string(),
   reason: z.string(),
-  kind: z.enum(["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]),
+  kind: z.enum(["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y", "giong_van"]),
 });
 export type ReviewEdit = z.infer<typeof ReviewEditSchema>;
 

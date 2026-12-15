@@ -5,11 +5,13 @@ import { useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { button, primary, Problem, TaskLoading } from "../../../_components/ui";
-import { acceptSuggestion, isStale, removeLink, textsOf } from "../_utils/links";
+import { acceptSuggestion, freshSuggestions, isStale, removeLink, textsOf } from "../_utils/links";
 
 type Props = {
   base: string;
   doc: DraftDoc;
+  /** Current draft version: suggestions stored by the writer count only when they were made for it. */
+  draftVersionId: number | null;
   /** Saves the text first so the server reads the same article the user sees. */
   flush: () => Promise<boolean>;
   busy: boolean;
@@ -18,8 +20,8 @@ type Props = {
 
 const KIND = { internal: "Nội bộ", external: "Link ngoài" } as const;
 
-export function LinkPanel({ base, doc, flush, busy, saveLinks }: Props) {
-  const [suggestions, setSuggestions] = useState<LinkSuggestion[]>([]);
+export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }: Props) {
+  const [suggestions, setSuggestions] = useState<LinkSuggestion[]>(() => freshSuggestions(doc, draftVersionId));
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

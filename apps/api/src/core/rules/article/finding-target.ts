@@ -11,7 +11,10 @@ export type FindingTargetResolution =
   | { kind: 'ambiguous'; candidates: FindingTarget[] }
   | { kind: 'missing' };
 
-function surfaces(draft: ArticleDraft, faq: { question: string; answer: string }[]): Surface[] {
+function surfaces(
+  draft: ArticleDraft,
+  faq: { question: string; answer: string }[],
+): Surface[] {
   const out: Surface[] = [
     { field: 'title', text: draft.title },
     { field: 'h1', text: draft.h1 ?? '' },
@@ -62,13 +65,19 @@ function contextAfter(text: string, end: number): string {
   return text.slice(end, to);
 }
 
-function makeTarget(surface: Surface, start: number, end: number): FindingTarget {
+function makeTarget(
+  surface: Surface,
+  start: number,
+  end: number,
+): FindingTarget {
   return {
     field: surface.field,
     ...(surface.index === undefined ? {} : { index: surface.index }),
     start,
     end,
-    fingerprint: createHash('sha256').update(surface.text, 'utf8').digest('hex'),
+    fingerprint: createHash('sha256')
+      .update(surface.text, 'utf8')
+      .digest('hex'),
     context: {
       before: contextBefore(surface.text, start),
       after: contextAfter(surface.text, end),
@@ -121,7 +130,8 @@ export function resolveFindingTarget(
 ): FindingTargetResolution {
   if (!finding.quote) return { kind: 'missing' };
   const candidates = findTargetCandidates(draft, faq, finding.quote);
-  if (candidates.length === 1) return { kind: 'located', target: candidates[0] };
+  if (candidates.length === 1)
+    return { kind: 'located', target: candidates[0] };
   return candidates.length
     ? { kind: 'ambiguous', candidates }
     : { kind: 'missing' };
@@ -133,7 +143,9 @@ export function attachFindingTargets(
   draft: ArticleDraft,
   faq: { question: string; answer: string }[],
 ): (Finding & { target?: FindingTarget })[] {
-  const out: (Finding & { target?: FindingTarget })[] = findings.map((finding) => ({ ...finding }));
+  const out: (Finding & { target?: FindingTarget })[] = findings.map(
+    (finding) => ({ ...finding }),
+  );
   const groups = new Map<string, number[]>();
   out.forEach((finding, index) => {
     if (!finding.quote) return;

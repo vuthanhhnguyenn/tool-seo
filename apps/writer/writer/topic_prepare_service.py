@@ -77,14 +77,8 @@ class TopicPrepareService:
         self.attempts.update_one(key, {"$set": {"state": "complete", "response": response, "updated_at": now()}})
         return response
 
-    def _prepare_once(self, body):
-        grant = body["grant"]
-        expected_model = self.llm.model_for("outline")
-        if (not self.settings.writing_batch_live_enabled or not self.settings.opencode_api_key
-                or not self.settings.writing_batch_provider_id
-                or grant["provider"] != self.settings.writing_batch_provider_id
-                or grant["model"] != expected_model):
-            raise NotDispatched("INVALID_GRANT")
+    def _build_request(self, body, grant):
+        """Everything needed before the provider is called."""
         topic = {"focusKeyword": body["keyword"], "notes": body["notes"], "researchMode": False}
         outline_service = OutlineService(self.store, self.be, self.llm, self.settings.knowledge_dir, self.settings)
         article = outline_service._topic_article(topic)
@@ -103,6 +97,23 @@ class TopicPrepareService:
             raise NotDispatched("INPUT_LIMIT_EXCEEDED")
         if request.get("max_tokens", 0) != grant["outputTokenLimit"]:
             raise NotDispatched("OUTPUT_LIMIT_MISMATCH")
+        return outline_service, article, brief, facts, catalog_text, evidence, request, prompt_version
+
+    def _prepare_once(self, body):
+        grant = body["grant"]
+        expected_model = self.llm.model_for("outline")
+        if (not self.settings.writing_batch_live_enabled or not self.settings.opencode_api_key
+                or not self.settings.writing_batch_provider_id
+                or grant["provider"] != self.settings.writing_batch_provider_id
+                or grant["model"] != expected_model):
+            raise NotDispatched("INVALID_GRANT")
+        # Anything failing before the provider call is not dispatched, never an unknown outcome.
+        try:
+            outline_service, article, brief, facts, catalog_text, evidence, request, prompt_version = self._build_request(body, grant)
+        except NotDispatched:
+            raise
+        except Exception:
+            raise NotDispatched("PREPARATION_ERROR") from None
         started = time.monotonic()
         result = self.llm.live_call(request)
         usage_raw = result.get("usage") or {}
@@ -152,7 +163,8 @@ class TopicPrepareService:
             elif not report.get("passed"):
                 reason = "CHECK_FAILED"
             if not reason:
-                snapshot = build_topic_snapshot(article, doc, evidence)
+                targets = outline_service._plan_outline_links(article, doc)
+                snapshot = build_topic_snapshot(article, doc, evidence, targets)
                 snapshot = self.store.save_topic_snapshot(validate_topic_snapshot(snapshot))
                 self.store.enable_live_topic_snapshot(snapshot["snapshotId"])
                 return {"status": "prepared", "outputId": str(uuid.uuid4()), "snapshot": snapshot, "usage": usage}

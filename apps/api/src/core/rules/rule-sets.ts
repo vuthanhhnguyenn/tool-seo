@@ -7,6 +7,7 @@ import {
 } from './article/structure.rules';
 import { styleRules } from './article/style.rules';
 import { surfaceRules } from './article/surface.rules';
+import { voiceRules } from './article/voice.rules';
 import { briefRules } from './outline/brief.rules';
 import { outlineRules } from './outline/outline.rules';
 import type { OutlineCheckInput } from './outline/outline.type';
@@ -17,6 +18,7 @@ export const articleRules: Rule<ArticleCheckInput>[] = [
   ...styleRules,
   ...structureRules,
   ...sourceRules,
+  ...voiceRules,
 ];
 
 /** Step 10. */

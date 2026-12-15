@@ -11,7 +11,7 @@ import {
 } from "@seo/shared";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
 import { trackWait } from "../../_utils/article-form";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
@@ -34,6 +34,7 @@ import { Ideas } from "./ideas";
 import { LinkPanel } from "./link-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SectionNav, type NavId, type NavItem } from "./section-nav";
+import { appendFact, factLine, samePlaceholders, sentenceAround } from "../_utils/fill";
 import { ScorePanel } from "./score-panel";
 import { SidePanel } from "../../../research/[id]/_components/side-panel";
 import { SkipActions } from "./skip-actions";
@@ -412,7 +413,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     setEditError(null);
   }
 
-  async function aiEdit(index: number, selection: string, action: EditAction, instruction: string | null, span?: Span) {
+  async function aiEdit(index: number, selection: string, action: EditAction | "fill", instruction: string | null, span?: Span, placeholder?: string) {
     const id = ++editId.current;
     const before = textAt(index);
     const textareaValue = before.replace(/\r\n?/g, "\n");
@@ -439,7 +440,8 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     if (version.current !== versionId || before !== textAt(index)) return fail(stale, true);
     setProposal({ index, before, versionId, text: "", claims: [], done: false });
     let finished = false;
-    await stream.run(`${base}/draft/ai-edit`, { sectionIndex: index, selection: span ? selection : null, range, action, instruction }, (name, data) => {
+    let proposed = false;
+    await stream.run(`${base}/draft/ai-edit`, { sectionIndex: index, selection: span ? selection : null, range, action, instruction, placeholder }, (name, data) => {
       if (id !== editId.current || finished) return;
       const p = data as { text?: string; claims?: Claims; message?: string; status?: number; code?: string };
       if (name === "delta") setProposal((old) => old && { ...old, text: old.text + (p.text ?? "") });
@@ -450,10 +452,12 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
           return fail("Đề xuất ảnh hưởng đến phần ngoài vùng chọn. Hãy thử lại.");
         }
         if (version.current !== versionId || textAt(index) !== before) return fail(stale, true);
+        proposed = true;
         setProposal({ index, before, versionId, text: p.text, claims: p.claims ?? [], done: true });
       }
     });
     if (!finished) fail("Kết nối bị ngắt. Hãy thử lại.");
+    return proposed;
   }
 
   function setText(index: number, text: string, claims?: Claims) {
@@ -691,7 +695,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
 
   function highlightsFor(text: string): Highlight[] {
     const marks: Highlight[] = specQuotes.filter((q) => text.includes(q)).map((q) => ({ quote: q, kind: "spec" }));
-    for (const m of text.matchAll(/\[CẦN BỔ SUNG[^\]]*\]/g)) marks.push({ quote: m[0], kind: "missing" });
+    for (const m of text.matchAll(/\[CẦN BỔ SUNG[^\]]*\]/g)) marks.push({ quote: m[0], kind: "missing", offset: m.index });
     return marks;
   }
 
@@ -700,10 +704,94 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     return (report?.findings ?? []).filter((f) => f.quote && f.ruleId !== "WR-62" && f.ruleId !== "WR-24" && text.includes(f.quote) && positions.get(f)?.length === 1 && positions.get(f)?.[0].part === index && !detail.skips.some((s) => sameSkip(f, s, report?.findings)));
   }
 
-  function fillMissing(index: number, quote: string) {
-    const answer = window.prompt(`Điền thông tin còn thiếu: ${quote}`)?.trim();
-    if (!answer) return;
-    setText(index, textAt(index).replace(quote, answer));
+  const fillPending = useRef(false);
+  const fillQueue = useRef(false);
+  const skippedFills = useRef(new Map<number, number>());
+  const fillSession = useRef<{ index: number; quote: string; info: string; remaining: number[] } | null>(null);
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillOffer, setFillOffer] = useState<{ index: number; quote: string; info: string; remaining: number[] } | null>(null);
+
+  function requestFill(index: number, quote: string, info: string, offset?: number) {
+    const text = textAt(index);
+    const at = offset ?? text.indexOf(quote);
+    if (at < 0 || text.slice(at, at + quote.length) !== quote) return;
+    const sentence = sentenceAround(text, quote, at);
+    const start = text.lastIndexOf(sentence, at);
+    if (start < 0 || start + sentence.length < at + quote.length) return;
+    const normalizedStart = text.slice(0, start).replace(/\r\n?/g, "\n").length;
+    const normalizedSentence = sentence.replace(/\r\n?/g, "\n");
+    return aiEdit(index, normalizedSentence, "fill", info, {
+      start: normalizedStart, end: normalizedStart + normalizedSentence.length,
+    }, quote);
+  }
+
+  async function fillMissing(index: number, quote: string, info: string, offset?: number) {
+    if (fillPending.current || stream.busy || proposal) return false;
+    fillPending.current = true;
+    setFillBusy(true);
+    setEditError(null);
+    setFillOffer(null);
+    const before = textAt(index);
+    try {
+      const latest = await callBe(ArticleDetailSchema, base);
+      if (textAt(index) !== before || !before.includes(quote)) {
+        setEditError({ index, message: "Mục đã đổi. Hãy chọn lại chỗ cần bổ sung." });
+        return false;
+      }
+      const facts = appendFact(latest.facts, factLine(quote, info));
+      if (facts === null) {
+        setEditError({ index, message: "Ô thông tin Hupuna đã đầy, hãy rút gọn trong mục Thông tin của Hupuna" });
+        return false;
+      }
+      if (facts !== latest.facts) {
+        await callBe(ArticleDetailSchema, base + "/facts", jsonBody("PUT", { facts, competitorRunId: latest.competitorRunId }));
+      }
+      patch({ facts });
+      fillQueue.current = false;
+      fillSession.current = { index, quote, info, remaining: [] };
+      const proposed = await requestFill(index, quote, info, offset);
+      if (!proposed) fillSession.current = null;
+      return !!proposed;
+    } catch (cause) {
+      fillSession.current = null;
+      setEditError({ index, message: errorMessage(cause) });
+      return false;
+    } finally {
+      fillPending.current = false;
+      setFillBusy(false);
+    }
+  }
+
+  async function nextFill(session: NonNullable<typeof fillSession.current>) {
+    const [index, ...remaining] = session.remaining;
+    if (index === undefined) return;
+    const text = textAt(index);
+    let offset = text.indexOf(session.quote);
+    for (let skip = skippedFills.current.get(index) ?? 0; skip > 0 && offset >= 0; skip--) {
+      offset = text.indexOf(session.quote, offset + session.quote.length);
+    }
+    if (offset < 0) return nextFill({ ...session, remaining });
+    fillSession.current = { ...session, index, remaining };
+    if (!(await requestFill(index, session.quote, session.info, offset))) fillSession.current = null;
+  }
+
+  function finishFill(index: number, accepted: boolean) {
+    const session = fillSession.current;
+    if (!session || session.index !== index) return;
+    fillSession.current = null;
+    if (session.remaining.length) {
+      if (!accepted) skippedFills.current.set(index, (skippedFills.current.get(index) ?? 0) + 1);
+      void nextFill(session);
+    } else if (accepted && !fillQueue.current && docRef.current) {
+      const current = docRef.current.draft;
+      const texts: Record<number, string> = { [INTRO]: current.intro };
+      current.sections.forEach((section, i) => { texts[i] = section.text; });
+      const remaining = samePlaceholders(texts, session.quote, index)
+        .flatMap(i => Array<number>(texts[i].split(session.quote).length - 1).fill(i));
+      if (remaining.length) setFillOffer({ ...session, remaining });
+    } else {
+      fillQueue.current = false;
+    }
   }
 
   function part(index: number) {
@@ -712,50 +800,57 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     const docText = index === INTRO ? (doc?.draft.intro ?? "") : (section?.text ?? "");
     const text = drafting ? (edited[index] ?? (livePart ? livePart.text : docText)) : docText;
     return (
-      <DraftSection
-        key={index}
-        title={section ? section.heading : "Sapo (mở bài)"}
-        badge={section ? `H${section.level}` : "Sapo"}
-        text={text.replace(/\r\n?/g, "\n")}
-        incomplete={doc?.incomplete.includes(index) ?? false}
-        live={livePart}
-        busy={stream.busy || !doc}
-        preview={proposal?.index === index ? {
-          ...proposal, before: proposal.before.replace(/\r\n?/g, "\n"), text: proposal.text.replace(/\r\n?/g, "\n"),
-        } : null}
-        fix={fixes[index] ?? null}
-        fixing={pending.some(id => id.startsWith(`${index}:`))}
-        acceptFix={() => acceptFix(index)}
-        discardFix={() => setFixes((all) => dropProposal(all, index))}
-        change={(t) => (drafting ? editLive(index, t) : setText(index, t))}
-        rewrite={() => window.confirm("Viết lại mục này? Bản hiện tại vẫn còn trong lịch sử.") && write(`draft/sections/${index}/regenerate`, {})}
-        edit={(selection, action, instruction, span) => aiEdit(index, selection, action, instruction, span)}
-        editError={editError?.index === index ? editError.message : null}
-        selectionConflict={editError?.index === index && editError.conflict}
-        undo={undo?.index === index && undo.after === doc ? () => {
-          if (docRef.current === undo.after) change(undo.before);
-        } : undefined}
-        accept={() => {
-          if (doc && proposal?.done && proposal.index === index && proposal.before === textAt(index) && version.current === proposal.versionId && doc === docRef.current) {
-            const after = withText(doc, index, proposal.text, proposal.claims);
-            setFixes(all => dropProposal(all, index));
-            change(after);
-            setUndo({ index, before: doc, after });
-          } else setEditError({ index, message: "Mục này đã thay đổi. Hãy yêu cầu AI sửa lại." });
-          setProposal(null);
-        }}
-        discard={cancelEdit}
-        highlights={drafting ? undefined : highlightsFor(text)}
-        findings={drafting ? undefined : findingsFor(text, index)}
-        findingActions={actions}
-        fill={(quote) => fillMissing(index, quote)}
-        drop={stream.busy || anyFix ? undefined : (quote) => runFixStream(`${base}/draft/drop-missing`, { quote }, "drop")}
-        extra={
-          index === INTRO && doc && !drafting ? (
-            <Ideas articleId={detail.id} field="sapo" before={autosave.flush} use={(o: IdeaOption) => setText(INTRO, o.text, o.claims)} />
-          ) : undefined
-        }
-      />
+      <Fragment key={index}>
+        {fillOffer?.index === index && fillPrompt}
+        <DraftSection
+          title={section ? section.heading : "Sapo (mở bài)"}
+          badge={section ? `H${section.level}` : "Sapo"}
+          text={text.replace(/\r\n?/g, "\n")}
+          incomplete={doc?.incomplete.includes(index) ?? false}
+          live={livePart}
+          busy={stream.busy || !doc}
+          preview={proposal?.index === index ? {
+            ...proposal, before: proposal.before.replace(/\r\n?/g, "\n"), text: proposal.text.replace(/\r\n?/g, "\n"),
+          } : null}
+          fix={fixes[index] ?? null}
+          fixing={pending.some(id => id.startsWith(`${index}:`))}
+          acceptFix={() => acceptFix(index)}
+          discardFix={() => setFixes((all) => dropProposal(all, index))}
+          change={(t) => (drafting ? editLive(index, t) : setText(index, t))}
+          rewrite={() => window.confirm("Viết lại mục này? Bản hiện tại vẫn còn trong lịch sử.") && write(`draft/sections/${index}/regenerate`, {})}
+          edit={(selection, action, instruction, span) => { void aiEdit(index, selection, action, instruction, span); }}
+          editError={editError?.index === index ? editError.message : null}
+          selectionConflict={editError?.index === index && editError.conflict}
+          undo={undo?.index === index && undo.after === doc ? () => {
+            if (docRef.current === undo.after) change(undo.before);
+          } : undefined}
+          accept={() => {
+            if (doc && proposal?.done && proposal.index === index && proposal.before === textAt(index) && version.current === proposal.versionId && doc === docRef.current) {
+              const after = withText(doc, index, proposal.text, proposal.claims);
+              setFixes(all => dropProposal(all, index));
+              change(after);
+              setUndo({ index, before: doc, after });
+              setProposal(null);
+              finishFill(index, true);
+            } else {
+              fillSession.current = null;
+              setEditError({ index, message: "Mục này đã thay đổi. Hãy yêu cầu AI sửa lại." });
+              setProposal(null);
+            }
+          }}
+          discard={() => { cancelEdit(); finishFill(index, false); }}
+          highlights={drafting ? undefined : highlightsFor(text)}
+          findings={drafting ? undefined : findingsFor(text, index)}
+          findingActions={actions}
+          fill={fillBusy || stream.busy ? undefined : (quote, info, offset) => fillMissing(index, quote, info, offset)}
+          drop={stream.busy || anyFix ? undefined : (quote) => runFixStream(`${base}/draft/drop-missing`, { quote }, "drop")}
+          extra={
+            index === INTRO && doc && !drafting ? (
+              <Ideas articleId={detail.id} field="sapo" before={autosave.flush} use={(o: IdeaOption) => setText(INTRO, o.text, o.claims)} />
+            ) : undefined
+          }
+        />
+      </Fragment>
     );
   }
 
@@ -772,8 +867,20 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
   );
   const statusText = pending.length ? `Đang sửa ${pending.length} đoạn` : stream.busy || anyFix ? "AI đang chạy" : doc ? SAVE_LABEL[autosave.state] : "";
 
+  const fillPrompt = fillOffer && (
+    <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+      <span>Còn {fillOffer.remaining.length} chỗ giống vậy. Điền luôn?</span>
+      <button type="button" className="link" disabled={stream.busy || fillBusy} onClick={() => {
+        setFillOffer(null);
+        fillQueue.current = true;
+        skippedFills.current.clear();
+        void nextFill(fillOffer);
+      }}>Điền luôn</button>
+      <button type="button" className="link" onClick={() => setFillOffer(null)}>Thôi</button>
+    </div>
+  );
   const scorePanel = doc && (
-    <ScorePanel controls={controls} items={seoItems} report={report} skips={detail.skips}
+    <ScorePanel autoFixed={doc.autoFixed} controls={controls} items={seoItems} report={report} skips={detail.skips}
       words={draftStats(doc)?.words ?? 0}
       plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
       keywords={keywords} jump={(id) => { setChecksOpen(false); requestAnimationFrame(() => jump(id)); }}
@@ -1023,7 +1130,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
             </section>
           )}
           </article>
-          {doc && !drafting && <LinkPanel base={base} doc={doc} flush={autosave.flush} busy={stream.busy || anyFix} saveLinks={saveLinks} />}
+          {doc && !drafting && <LinkPanel base={base} doc={doc} draftVersionId={detail.draftVersionId} flush={autosave.flush} busy={stream.busy || anyFix} saveLinks={saveLinks} />}
         </div>
         {workspace && doc && (
           <div ref={panel} tabIndex={-1} className="draft-score-panel">

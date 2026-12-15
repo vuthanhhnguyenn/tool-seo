@@ -95,7 +95,7 @@ class TopicSnapshotTarget(Camel):
 
 
 class OutlineSection(Camel):
-    omit_when_none = ("covers", "differentiator", "format", "intent", "link_targets")
+    omit_when_none = ("covers", "differentiator", "format", "intent", "link_targets", "link_target_ids")
     drop_always = ("goal",)
     heading: str
     level: Literal[2, 3] = 2
@@ -117,6 +117,7 @@ class OutlineSection(Camel):
     # Legacy inputs of outlines saved before the angle; accepted, dropped on dump.
     goal: str | None = None
     source_ids: list[str] = Field(default_factory=list)
+    link_target_ids: list[str] | None = Field(default=None, max_length=2)
     link_targets: list[TopicSnapshotTarget] | None = Field(default=None, max_length=2)
 
     @field_validator("source_ids", mode="before")
@@ -253,7 +254,8 @@ class TopicSnapshot(Camel):
 
 
 class OutlineDoc(Camel):
-    omit_when_none = ("snapshot",)
+    omit_when_none = ("snapshot", "auto_fixed")
+    auto_fixed: dict | None = None
     evidence: list[EvidenceRecord] = Field(default_factory=list)
     outline: Outline
     chosen_title: Literal[0, 1, 2]
@@ -315,12 +317,15 @@ class DraftLink(Camel):
 
 
 class DraftDoc(Camel):
-    omit_when_none = ("generation_mode",)
+    auto_fixed: dict | None = None
+    omit_when_none = ("generation_mode", "link_suggestions", "auto_fixed")
     draft: ArticleDraft
     faq: list[FaqItem]
     incomplete: list[int]
     links: list[DraftLink] = Field(default_factory=list)
     generation_mode: Literal["mock"] | None = None
+    # Link suggestions made right after writing; valid only for the version they name.
+    link_suggestions: dict | None = None
 
 
 class Skip(Camel):
@@ -355,6 +360,7 @@ class WritingStyle(Camel):
 
 
 class ArticleCreate(Camel):
+    idea_link_urls: list[str] | None = Field(default=None, max_length=7)
     focus_keyword: str = Field(min_length=1)
     secondary_keywords: list[str] = Field(default=[], max_length=30)
     questions: list[str] = Field(default=[], max_length=10)
@@ -482,19 +488,24 @@ class DraftEditRange(Camel):
 
 
 class DraftAiEdit(Camel):
-    omit_when_none = ("range",)
+    omit_when_none = ("range", "placeholder")
+    placeholder: str | None = Field(default=None, min_length=1)
     section_index: int = Field(ge=-1)
     selection: str | None = Field(min_length=1)
     range: DraftEditRange | None = None
-    action: Literal["shorter", "longer", "simpler", "natural", "custom"]
+    action: Literal["shorter", "longer", "simpler", "natural", "custom", "fill"]
     instruction: str | None
 
     @model_validator(mode="after")
     def _custom_needs_instruction(self):
         if "range" in self.model_fields_set and (self.range is None or self.selection is None):
             raise ValueError("Cần vùng chọn và đoạn được chọn")
-        if self.action == "custom" and not (self.instruction or "").strip():
+        if self.action in ("custom", "fill") and not (self.instruction or "").strip():
             raise ValueError("Nhập yêu cầu cho AI")
+        if self.action == "fill" and (not self.selection or len(self.instruction or "") > 500):
+            raise ValueError("Chọn câu cần điền và nhập tối đa 500 ký tự")
+        if self.placeholder is not None and (self.action != "fill" or self.placeholder not in (self.selection or "")):
+            raise ValueError("Chỗ trống phải nằm trong câu được chọn")
         return self
 
 
@@ -504,12 +515,12 @@ class ReviewEdit(Camel):
     quote: str
     replacement: str
     reason: str
-    kind: Literal["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]
+    kind: Literal["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y", "giong_van"]
 
 
 class ReviewEdits(Camel):
     """The answer of POST writing/articles/{id}/draft/review."""
-    edits: list[ReviewEdit] = Field(max_length=12)
+    edits: list[ReviewEdit] = Field(max_length=20)
 
 
 class ExportPackage(Camel):

@@ -36,6 +36,7 @@ const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    WRITING_BATCH_MAX_TOPICS: z.coerce.number().int().min(1).max(20).default(10),
     WRITING_BATCH_PRICING_JSON: z.string().default(''),
     GEEKFLARE_API_KEY: z.string().default(''),
     // Other SERP providers, tried before Geekflare. Empty key = skipped.

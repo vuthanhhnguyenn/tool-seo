@@ -90,7 +90,7 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
   ['WR-09', 'Mã PE-50 khổ 10-20 cm.', false],
   [
     'WR-10',
-    'Màng không chỉ dai mà còn trong. Nó không những rẻ mà còn bền. Lõi không chỉ chắc mà còn nhẹ.',
+    'Đây không phải là màng PE. Nó chứ không phải loại rẻ. Lõi không phải là giấy. Thùng không phải là nhựa.',
     true,
   ],
   [
@@ -98,7 +98,18 @@ const cases: [string, string | SurfaceCaseInput, boolean][] = [
     'Màng không chỉ dai mà còn trong. Nó không những rẻ mà còn bền.',
     false,
   ],
-  ['WR-14', 'Đây là loại màng tốt nhất.', true],
+  ['WR-14', 'Đây là loại màng số 1.', true],
+  [
+    'WR-74',
+    'Màng PE vượt trội, chất lượng cao, mang đến độ bền tốt nhất. '.repeat(40),
+    true,
+  ],
+  [
+    'WR-74',
+    'Màng PE dày 17 µm, khổ 50 cm. '.repeat(60) +
+      'Loại này vượt trội về độ dai.',
+    false,
+  ],
   ['WR-14', 'Nên mua ít nhất 3 cuộn. Màng nhất định phải kín.', false],
   ['WR-16', 'Chúng tôi giao hàng.', true],
   ['WR-16', 'Hupuna giao hàng cho bạn.', false],
@@ -298,6 +309,32 @@ describe('surface rules', () => {
   });
 });
 
+describe('sales voice: allowed like top pages, capped by density', () => {
+  const extra: [string, string | SurfaceCaseInput, boolean][] = [
+    [
+      'WR-10',
+      'Màng không chỉ dai mà còn trong. Nó không những rẻ mà còn bền. Lõi không chỉ chắc mà còn nhẹ.',
+      false,
+    ],
+    ['WR-14', 'Đây là loại màng tốt nhất.', false],
+    ['WR-74', 'Màng vượt trội, chất lượng cao, tốt nhất, hoàn hảo.', false],
+    [
+      'WR-05',
+      {
+        draft: {
+          intro:
+            'Màng PE quấn tay dày 17 µm.\n\nTrong bài viết này, Hupuna đi qua cách chọn màng.',
+        },
+      },
+      false,
+    ],
+  ];
+  it.each(extra)('%s case %# → findings=%s', async (id, input, expected) => {
+    const r = await runRules(onlyRule(id), inputFrom(input), cfgWithCompetitor);
+    expect([id, r.findings.length > 0]).toEqual([id, expected]);
+  });
+});
+
 describe('WR-14: only listed superlatives, no bare "nhất"', () => {
   const run = async (text: string) =>
     (
@@ -316,15 +353,15 @@ describe('WR-14: only listed superlatives, no bare "nhất"', () => {
     'Nhất là khi hàng dễ vỡ, bạn nên quấn hai lớp.',
   ])('allows %s', async (text) => expect(await run(text)).toEqual([]));
 
-  it('flags "tốt nhất" as advice (W), not a block', async () => {
-    const r = await run('Đây là loại màng tốt nhất.');
+  it('flags "số 1" as advice (W), not a block', async () => {
+    const r = await run('Đây là loại màng số 1.');
     expect(r).toHaveLength(1);
     expect(r[0]?.level).toBe('W');
     expect(
       (
         await runRules(
           surfaceRules.filter((x) => x.id === 'WR-14'),
-          inputFrom('Đây là loại màng tốt nhất.'),
+          inputFrom('Đây là loại màng số 1.'),
           cfg,
         )
       ).passed,
@@ -535,5 +572,23 @@ describe('link rules (W): WR-69 few internal links, WR-70 repeated URL, WR-71 em
         )
       ).findings,
     ).toHaveLength(1);
+  });
+});
+
+describe('intro lead-in exemption covers only the last intro sentence', () => {
+  it('still flags a banned opener before the lead-in', async () => {
+    const r = await runRules(
+      onlyRule('WR-08'),
+      inputFrom({
+        draft: {
+          intro:
+            'Trong thời đại ngày nay, túi giấy rất cần. Bài viết dưới đây đi qua cách chọn.',
+        },
+      }),
+      cfgWithCompetitor,
+    );
+    const messages = r.findings.map((f) => f.message).join(' ');
+    expect(messages).toContain('trong thời đại ngày nay');
+    expect(messages).not.toContain('bài viết dưới đây');
   });
 });

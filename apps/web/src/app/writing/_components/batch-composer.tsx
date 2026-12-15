@@ -13,6 +13,7 @@ type Cluster = { id: number; keyword: string };
 type Props = {
   clusters: readonly Cluster[];
   mode?: "mock" | "live";
+  maxTopics?: number;
   modePicker?: React.ReactNode;
   initialVoice?: Voice;
   clusterPicker?: React.ReactNode;
@@ -20,7 +21,7 @@ type Props = {
   onStart: (selection: WritingBatchSelection, estimate: WritingBatchPreview) => Promise<void>;
 };
 
-export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoice = "tu_van", clusterPicker, onPreview, onStart }: Props) {
+export function BatchComposer({ clusters, maxTopics = 10, mode = "mock", modePicker, initialVoice = "tu_van", clusterPicker, onPreview, onStart }: Props) {
   const [input, setInput] = useState("");
   const [chosen, setChosen] = useState<Cluster[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -71,10 +72,9 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
 
   function requestPreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selection.success) {
-      setError(live
-        ? "Nhập 1–2 từ khóa khác nhau (mỗi dòng một từ khóa) và chọn 1–2 giọng văn."
-        : "Nhập 1–2 chủ đề khác nhau, từ khóa tối đa 200 ký tự và chọn 1–2 giọng văn.");
+    if (topics.length > maxTopics || !selection.success) {
+      setError(topics.length > maxTopics ? "Tối đa " + maxTopics + " chủ đề mỗi lượt."
+        : "Nhập chủ đề khác nhau, từ khóa tối đa 200 ký tự và chọn 1–2 giọng văn.");
       return;
     }
     void run("preview", async () => {
@@ -93,7 +93,7 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
           {live && <p className="hint">Hệ thống sẽ chuẩn bị dàn ý cho từng từ khóa trong lượt viết. Live có thể phát sinh chi phí, hãy xem dự toán và xác nhận trước khi chạy.</p>}
           <>
             <label className="grid gap-1">
-              <span className="font-medium">{live ? "Từ khóa chính, mỗi dòng một từ khóa (tối đa 2)" : "Từ khóa chính, mỗi dòng một chủ đề"}</span>
+              <span className="font-medium">{live ? "Từ khóa chính, mỗi dòng một từ khóa (tối đa " + maxTopics + ")" : "Từ khóa chính, mỗi dòng một chủ đề"}</span>
               <textarea className={field} value={input} rows={3} onChange={(e) => update(() => setInput(e.target.value))} />
             </label>
             {!live && clusterPicker}
@@ -101,7 +101,7 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
           {!live && availableClusters.length > 0 && (
             <label className="grid gap-1">
               <span className="font-medium">Thêm từ cụm từ khóa</span>
-              <select className={field} value="" disabled={topics.length >= 2} onChange={(e) => {
+              <select className={field} value="" disabled={topics.length >= maxTopics} onChange={(e) => {
                 const cluster = availableClusters.find(({ id }) => id === Number(e.target.value));
                 if (cluster) update(() => setChosen([...chosen, cluster]));
               }}>
@@ -142,7 +142,7 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
             ))}
           </fieldset>
         </fieldset>
-        {topics.length > 2 && <Problem message="Chọn tối đa hai chủ đề cho một lượt." />}
+        {topics.length > maxTopics && <Problem message={"Tối đa " + maxTopics + " chủ đề mỗi lượt."} />}
         <div className="sticky bottom-0 z-10 grid gap-2 border-t border-line bg-surface py-3">
           <p className="font-semibold">
             {preview?.estimate.topicCount ?? topics.length} chủ đề · {preview?.estimate.articleCount ?? topics.length * voices.length} bản
@@ -155,7 +155,7 @@ export function BatchComposer({ clusters, mode = "mock", modePicker, initialVoic
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {!started && <button type="submit" className={preview ? button : primary} disabled={topics.length < 1 || topics.length > 2 || voices.length < 1 || pending !== null}>
+            {!started && <button type="submit" className={preview ? button : primary} disabled={topics.length < 1 || topics.length > maxTopics || voices.length < 1 || pending !== null}>
               {pending === "preview" ? "Đang lấy dự toán…" : preview ? "Tính lại dự toán" : "Xem dự toán"}
             </button>}
             {preview && canConfirm && !started && (
