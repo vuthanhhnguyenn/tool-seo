@@ -48,21 +48,38 @@ describe('parseApiProduct', () => {
     permalink: 'https://x.test/hop-c',
     status: 'publish',
     price: '5000',
+    short_description: '<p>Sóng B</p>',
     categories: [{ id: 36, name: 'Hộp carton', slug: 'hop-carton' }],
     attributes: [{ name: 'Khổ', values: ['40x30x20'] }],
-    description: '<p>Giấy kraft</p>',
+    description: '<p>Giấy kraft</p><table><tr><td>Lớp</td><td>3</td></tr></table>',
     seo: { focus_keyword: 'hộp c', robots: ['index'] },
   };
 
-  it('reads the product API shape without the price', () => {
+  it('reads the product API shape: price, short text, focus keyword and table rows', () => {
     expect(parseApiProduct(raw)).toEqual({
       id: 3,
       name: 'Hộp – C',
       url: 'https://x.test/hop-c',
       groupIds: [36],
       attributes: [{ name: 'Khổ', values: ['40x30x20'] }],
-      description: 'Giấy kraft',
+      description: 'Giấy kraft\nLớp | 3',
+      price: '5000',
+      shortDescription: 'Sóng B',
+      focusKeyword: 'hộp c',
     });
+  });
+
+  it.each(['', '0', 'liên hệ'])('drops the price %j', (price) => {
+    expect(parseApiProduct({ ...raw, price })).not.toHaveProperty('price');
+  });
+
+  it('has no focus keyword when the plugin sends none', () => {
+    expect(parseApiProduct({ ...raw, seo: {} })).not.toHaveProperty(
+      'focusKeyword',
+    );
+    expect(
+      parseApiProduct({ ...raw, seo: { focus_keyword: '' } }),
+    ).not.toHaveProperty('focusKeyword');
   });
 
   it('marks a Rank Math noindex product', () => {

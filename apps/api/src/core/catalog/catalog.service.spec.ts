@@ -58,10 +58,12 @@ const apiProducts = {
       name: 'Hộp API',
       permalink: 'https://x.test/hop-api',
       status: 'publish',
+      price: '12000',
+      short_description: '<p>Sóng B</p>',
       categories: [{ id: 36, name: 'Hộp carton', slug: 'hop-carton' }],
       attributes: [{ name: 'Khổ', values: ['60x40x40'] }],
       description: 'Sóng B',
-      seo: { robots: ['index'] },
+      seo: { robots: ['index'], focus_keyword: 'hộp api' },
     },
     {
       id: 6,
@@ -192,6 +194,8 @@ describe('CatalogService', () => {
     svc.fetchImpl = async (input, init) => {
       const url = new URL(String(input));
       paths.push(url.pathname);
+      // Read only: nothing may ever be written to the site.
+      expect(init?.method ?? 'GET').toBe('GET');
       if (url.pathname === '/wp-json/sp-api/v1/products') {
         expect(url.searchParams.get('full')).toBe('1');
         expect(init?.headers).toEqual({ 'X-API-Key': 'sp_secret' });
@@ -210,6 +214,18 @@ describe('CatalogService', () => {
     expect(svc.products()[0].attributes).toEqual([
       { name: 'Khổ', values: ['60x40x40'] },
     ]);
+    expect(svc.products()[0]).toMatchObject({
+      price: '12000',
+      shortDescription: 'Sóng B',
+      focusKeyword: 'hộp api',
+    });
+    const restarted = new CatalogService(mongo.db, mongo.client, keyed);
+    await restarted.onModuleInit();
+    expect(restarted.products()[0]).toMatchObject({
+      price: '12000',
+      shortDescription: 'Sóng B',
+      focusKeyword: 'hộp api',
+    });
     expect(svc.linkTargets(['hộp']).map((t) => t.url)).toEqual([
       'https://x.test/hop-api',
     ]);

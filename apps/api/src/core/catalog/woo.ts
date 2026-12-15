@@ -1,6 +1,6 @@
 // Reads the public WordPress / WooCommerce endpoints of the company website. Read only.
 import { z } from 'zod';
-import { toPlainText } from './html';
+import { toPlainText, toStructuredText } from './html';
 
 export type CatalogProduct = {
   id: number;
@@ -11,6 +11,11 @@ export type CatalogProduct = {
   description: string;
   /** Rank Math noindex (product API only): never a link target. */
   noindex?: boolean;
+  /** Current price in VND as the site shows it; product API only, absent when the site has none. */
+  price?: string;
+  shortDescription?: string;
+  /** Rank Math focus keyword (product API only). */
+  focusKeyword?: string;
 };
 export type ProductGroup = {
   id: number;
@@ -26,7 +31,7 @@ export type SitePost = {
 };
 
 const text = z.string().default('');
-// Prices are deliberately not in the schema, so they are never stored.
+// The Woo Store branch reads no price; only the company product API (rawApiProduct) does.
 const rawProduct = z.object({
   id: z.number(),
   name: text,
@@ -44,12 +49,17 @@ const rawProduct = z.object({
 });
 // The company product plugin (sp-api/v1): same product, attributes already flattened.
 const rawApiProduct = rawProduct.extend({
+  price: text,
+  short_description: text,
   attributes: z
     .array(z.object({ name: text, values: z.array(text).default([]) }))
     .default([]),
   seo: z
-    .object({ robots: z.array(z.string()).default([]) })
-    .default({ robots: [] }),
+    .object({
+      robots: z.array(z.string()).default([]),
+      focus_keyword: text,
+    })
+    .default({ robots: [], focus_keyword: '' }),
 });
 const rawGroup = z.object({
   id: z.number(),
@@ -90,7 +100,14 @@ export function parseApiProduct(raw: unknown): CatalogProduct {
       name: toPlainText(a.name),
       values: a.values.map(toPlainText).filter(Boolean),
     })),
-    description: toPlainText(p.description),
+    description: toStructuredText(p.description),
+    ...(Number(p.price) > 0 ? { price: p.price } : {}),
+    ...(p.short_description
+      ? { shortDescription: toPlainText(p.short_description) }
+      : {}),
+    ...(p.seo.focus_keyword
+      ? { focusKeyword: toPlainText(p.seo.focus_keyword) }
+      : {}),
     ...(p.seo.robots.includes('noindex') ? { noindex: true } : {}),
   };
 }

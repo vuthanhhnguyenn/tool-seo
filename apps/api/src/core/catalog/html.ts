@@ -21,6 +21,25 @@ const decode = (s: string) =>
       : m;
   });
 
+/**
+ * Website HTML to plain NFC text that keeps its lines: a table row is one line
+ * with its cells joined by " | ", so a spec table stays readable.
+ */
+export function toStructuredText(html: string): string {
+  return decode(
+    html
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<\/t[dh]>\s*(?=<t[dh]\b)/gi, ' | ')
+      .replace(/<\/(?:tr|p|li|div|h[1-6])>|<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, ' '),
+  )
+    .normalize('NFC')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
 /** Website HTML to one line of plain NFC text. */
 export function toPlainText(html: string): string {
   return decode(

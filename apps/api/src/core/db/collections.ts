@@ -45,6 +45,9 @@ export type ProductDoc = {
   attributes: { name: string; values: string[] }[];
   description: string;
   noindex?: boolean;
+  price?: string;
+  shortDescription?: string;
+  focusKeyword?: string;
   syncedAt: string;
 };
 
