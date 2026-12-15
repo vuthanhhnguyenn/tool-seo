@@ -52,10 +52,10 @@ export function TargetCard({ cluster, send, loading = false, error = null, retry
   };
   const label = targetLabel(target);
   return (
-    <section className="card flex flex-col gap-2" aria-label="Trang đích của cụm">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Trang đích</h3>
-        <div className="flex gap-2">
+    <section className="flex flex-col gap-2 rounded-lg border border-line bg-raised/50 px-3 py-2" aria-label="Trang đích của cụm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="font-semibold text-text">Trang đích</span>
           <span
             className={[
               "badge",
@@ -71,34 +71,31 @@ export function TargetCard({ cluster, send, loading = false, error = null, retry
             {label.tag}
           </span>
           {edited && <span className="badge">Đã sửa</span>}
+          {target?.kind === "existing" && (
+            <a className="truncate font-medium text-accent hover:underline" href={target.url} target="_blank" rel="noreferrer" title={target.url}>
+              {target.title || target.url}
+            </a>
+          )}
+          {target?.kind === "new" && <span className="font-medium text-text">{target.title}</span>}
+          {target?.kind === "later" && <span className="text-muted">Chưa quyết định trang đích.</span>}
+          {!target && <span className="text-muted">AI chưa ghép cụm này với trang nào.</span>}
         </div>
-      </div>
-      {target?.kind === "existing" && (
-        <div>
-          <a className="font-medium underline" href={target.url} target="_blank" rel="noreferrer">
-            {target.title}
-          </a>
-          <p className="break-all text-xs text-muted">{target.url}</p>
-        </div>
-      )}
-      {target?.kind === "new" && <p className="font-medium">{target.title}</p>}
-      {target?.kind === "later" && <p className="text-sm text-muted">Chưa quyết định trang đích.</p>}
-      {!target && <p className="text-sm text-muted">AI chưa ghép cụm này với trang nào.</p>}
-      {target && <p className="text-sm text-muted">{target.reason}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} onClick={() => setEditing((v) => !v)}>
-          Sửa
-        </button>
-        {edited && (
-          <button
-            type="button"
-            className={button}
-            onClick={() => send("research/clusters/" + cluster.id + "/target", "PATCH", { target: null })}
-          >
-            Quay về bản AI
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <button type="button" className={`${button} h-7 px-2.5 text-xs`} onClick={() => setEditing((v) => !v)}>
+            {editing ? "Đóng" : "Sửa"}
           </button>
-        )}
+          {edited && (
+            <button
+              type="button"
+              className={`${button} h-7 px-2.5 text-xs`}
+              onClick={() => send("research/clusters/" + cluster.id + "/target", "PATCH", { target: null })}
+            >
+              Quay về bản AI
+            </button>
+          )}
+        </div>
       </div>
+      {target?.reason && <p className="text-xs text-muted">{target.reason}</p>}
       {editing && (
         <div className="flex flex-col gap-2 rounded-md border p-3">
           <label className="text-sm">
