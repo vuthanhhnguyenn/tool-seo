@@ -6,6 +6,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { button, field, Problem, Spinner, TaskLoading } from "../../../_components/ui";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
+import { ProductPicker } from "./product-picker";
 
 type Props = {
   detail: ArticleDetail;
@@ -97,6 +98,8 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
             </div>
           )}
           {!brief && <p className="text-sm text-muted">Dàn ý đầu tiên sẽ dựng brief từ các thông tin dưới đây.</p>}
+
+          {!detail.researchMode && <ProductPicker detail={detail} patch={patch} />}
 
           {detail.pageType === "rewrite" && detail.source && (
             <div className="grid gap-2 rounded-lg border border-line bg-raised/50 p-3 text-sm">
