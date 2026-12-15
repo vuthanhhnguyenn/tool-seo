@@ -5,14 +5,19 @@ import { type ArticleCheckInput, sourceRules } from './source.rules';
 const cfg = loadRuleConfig();
 
 function input(
-  over: { text?: string; facts?: string; catalogText?: string } = {},
+  over: {
+    text?: string;
+    facts?: string;
+    catalogText?: string;
+    focusKeyword?: string;
+  } = {},
 ): ArticleCheckInput {
   return {
     draft: {
-      title: 'Thùng carton',
+      title: over.focusKeyword ?? 'Thùng carton',
       meta: '',
       slug: 'thung-carton',
-      focusKeyword: 'thùng carton',
+      focusKeyword: over.focusKeyword ?? 'thùng carton',
       secondary: {},
       intro: '',
       sections: [{ heading: 'Thông số', level: 2, text: over.text ?? '' }],
@@ -174,6 +179,59 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
       }),
     );
     expect(okFacts.findings.filter((f) => f.ruleId === 'WR-62')).toEqual([]);
+  });
+
+  it('WR-85 highlights percentages and ranges the catalog and facts do not carry', async () => {
+    const text = 'Màng dẻo khi kéo giãn 150–200% mà không đứt.';
+    const flagged = await report(input({ text }));
+    expect(flagged.passed).toBe(true);
+    expect(flagged.findings).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'WR-85',
+        level: 'W',
+        message: expect.stringContaining('"150%", "200%"'),
+      }),
+    );
+    for (const backing of [
+      { catalogText: 'Màng kéo giãn 150% đến 200%.' },
+      { facts: 'Độ kéo giãn: 150% - 200%.' },
+    ])
+      expect(
+        (await report(input({ text, ...backing }))).findings.filter(
+          (f) => f.ruleId === 'WR-85',
+        ),
+      ).toEqual([]);
+    const none = await report(input({ text: 'Thùng carton dày 5 mm.' }));
+    expect(none.findings.filter((f) => f.ruleId === 'WR-85')).toEqual([]);
+  });
+
+  it('WR-86 blocks a per-box order threshold in an article about another product', async () => {
+    const text =
+      'Hupuna áp dụng cho đơn hàng từ trên 300 hộp hoặc khi cần độ dày khác biệt.';
+    const flagged = await report(
+      input({ text, focusKeyword: 'màng PE quấn pallet bằng tay' }),
+    );
+    expect(flagged.passed).toBe(false);
+    expect(flagged.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-86', level: 'H' }),
+    );
+    for (const focusKeyword of [
+      'thùng carton',
+      'hộp giấy cứng',
+      'box packaging',
+    ])
+      expect(
+        (await report(input({ text, focusKeyword }))).findings.filter(
+          (f) => f.ruleId === 'WR-86',
+        ),
+      ).toEqual([]);
+    const other = await report(
+      input({
+        text: 'Đơn từ 20 cuộn được giao trong ngày.',
+        focusKeyword: 'màng PE quấn pallet bằng tay',
+      }),
+    );
+    expect(other.findings.filter((f) => f.ruleId === 'WR-86')).toEqual([]);
   });
 
   it('G-01 takes commitments from the facts only, never from the catalog', async () => {

@@ -655,6 +655,16 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'FAQ bổ sung thông tin mới',
     description: 'Cảnh báo khi ít nhất một nửa cụm bốn từ trong câu trả lời hoặc câu trả lời trực tiếp đầu tiên lặp lại thân bài.',
   },
+  'WR-85': {
+    title: 'Tỷ lệ phần trăm cần người duyệt kiểm',
+    description:
+      'Số phần trăm hoặc khoảng phần trăm (như 150–200%) không có trong catalog tham khảo hay thông tin sẽ được tô vàng để người duyệt kiểm.',
+  },
+  'WR-86': {
+    title: 'Ngưỡng số lượng tính theo hộp chỉ dành cho bài về hộp',
+    description:
+      'Chặn câu có ngưỡng như "từ 300 hộp" khi từ khóa chính và tiêu đề không nói về hộp, thùng hay carton. Chính sách đặt hộp theo kích thước không áp dụng cho màng, băng keo hay túi.',
+  },
   // Edit & Export
   'EX-05': {
     title: 'HTML xuất bản sạch & hợp lệ',

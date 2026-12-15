@@ -8,6 +8,7 @@ import {
   normalizeNumbers,
   sentences,
 } from '../text/normalize';
+import { deaccent } from '../text/deaccent';
 import { fullText } from './article.type';
 import type { ArticleCheckInput } from './structure.rules';
 
@@ -112,6 +113,25 @@ function specTokens(text: string): string[] {
   return out;
 }
 
+/** A percentage or a range of them, in canonical form ("150–200%" -> "150%", "200%"). */
+const PERCENT =
+  /(?<![\d.,])(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|—|đến|tới)\s*(\d+(?:[.,]\d+)?))?\s*%/giu;
+
+function percentTokens(text: string): string[] {
+  const out: string[] = [];
+  for (const m of nfc(text).matchAll(PERCENT))
+    for (const n of [m[1], m[2]]) if (n) out.push(`${n.replace(',', '.')}%`);
+  return out;
+}
+
+/**
+ * "từ 300 hộp" is Hupuna's rule for ordering made-to-size boxes. It says nothing
+ * about film, tape or bags, which are not counted in boxes.
+ */
+const BOX_THRESHOLD =
+  /(?:trên|từ|tối thiểu|ít nhất|hơn|vượt)\s+\d+(?:[.,]\d{3})*\s+hộp(?![\p{L}])/iu;
+const BOX_TOPIC = /(?<![a-z])(hop|thung|carton|box)(?![a-z])/;
+
 /** Sales phrases that do not praise Hupuna by themselves. */
 const NOT_PRAISE = new Set([
   'đặc biệt',
@@ -198,6 +218,40 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
         message: `Thông số cần người duyệt kiểm (không có trong catalog tham khảo): ${tokens
           .map((t) => `"${t}"`)
           .join(', ')}`,
+      });
+    }
+    return out;
+  }),
+  rule('WR-85', 'W', ({ draft, facts, catalogText }) => {
+    const allowed = new Set([
+      ...percentTokens(facts),
+      ...percentTokens(catalogText),
+    ]);
+    const out: Out[] = [];
+    for (const s of sentences(fullText(draft))) {
+      const tokens = percentTokens(s).filter((t) => !allowed.has(t));
+      if (tokens.length === 0) continue;
+      out.push({
+        quote: short(s),
+        message: `Tỷ lệ phần trăm cần người duyệt kiểm (không có trong catalog tham khảo hay thông tin): ${[
+          ...new Set(tokens),
+        ]
+          .map((t) => `"${t}"`)
+          .join(', ')}`,
+      });
+    }
+    return out;
+  }),
+  rule('WR-86', 'H', ({ draft }) => {
+    if (BOX_TOPIC.test(deaccent(`${draft.focusKeyword} ${draft.title}`)))
+      return [];
+    const out: Out[] = [];
+    for (const s of sentences(fullText(draft))) {
+      const found = BOX_THRESHOLD.exec(nfc(s));
+      if (!found) continue;
+      out.push({
+        quote: short(s),
+        message: `Ngưỡng "${found[0].trim()}" là chính sách tính theo hộp, không áp dụng cho bài về "${draft.focusKeyword}". Bỏ ngưỡng này hoặc ghi [CẦN BỔ SUNG: …]`,
       });
     }
     return out;
