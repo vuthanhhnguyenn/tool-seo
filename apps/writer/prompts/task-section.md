@@ -11,6 +11,7 @@ Viết mục được giao ở trên.
 - Có dòng "Ý định của mục này" thì viết theo ý định đó, không theo cả bài: transactional (mua hàng) mà mục nói về sản phẩm thì viết theo đặc điểm, ưu điểm, lợi ích cho người mua; commercial (so sánh, chọn) thì so theo tiêu chí có số hoặc ngưỡng, nói rõ khi nào hợp loại nào, không chào hàng và không mời mua; informational (tìm hiểu) thì giải thích, không quảng cáo.
 - Không có dòng đó: bài có ý định mua hàng mà mục nói về sản phẩm thì viết theo đặc điểm, ưu điểm, lợi ích cho người mua. Bài tìm hiểu thì không quảng cáo ở mục giữa.
 - Không tự thêm lời mời báo giá; chỉ đưa lời mời nếu được yêu cầu và có kênh liên hệ trong <thong_tin_hupuna>.
+- Giá của sản phẩm trong khối “Sản phẩm trên website Hupuna” là giá trên website tại ngày đồng bộ: khi viết, ghi là giá tham khảo, đi kèm đúng tên sản phẩm, không suy ra giá cho quy cách hay sản phẩm khác.
 - Mọi đoạn trong mục phải bám heading: câu đầu mỗi đoạn trả lời hoặc làm rõ heading; ý không phục vụ heading thì bỏ, kể cả khi nằm trong dữ liệu. Không lặp lại một câu hay một ý hai lần, đặc biệt không lặp lại lợi ích chung đã nói ở mục trước. Heading dạng "X là gì" thì mở bằng định nghĩa X.
 
 Chứng cứ gắn với mục: chỉ dùng các nguồn/ID được gửi kèm và chỉ khi excerpt hỗ trợ đúng sản phẩm, số, đơn vị và điều kiện. Không đưa URL, ID evidence hay trích dẫn vào nội dung. Không dùng URL insight đối thủ làm căn cứ. Nếu không có nguồn phù hợp, bỏ chi tiết chưa xác minh hoặc giữ [CẦN BỔ SUNG: …] khi thông tin Hupuna là điều bắt buộc; không suy đoán.
