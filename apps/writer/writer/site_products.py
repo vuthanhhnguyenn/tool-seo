@@ -22,6 +22,29 @@ def match_products(products: list[dict], keywords: list[str], limit: int = 3) ->
     return [item[3] for item in matches[:limit]]
 
 
+def _same_topic(keyword: str, focus: str) -> bool:
+    """Equal, or one contains the other as whole words."""
+    a, b = f" {fold(keyword)} ", f" {fold(focus)} "
+    return a.strip() != "" and b.strip() != "" and (a in b or b in a)
+
+
+def select_products(products: list[dict], keywords: list[str], product_ids: list[int] | None, limit: int = 3) -> list[dict]:
+    """The products an article may use: the user's own list, else focus keyword matches, then name matches."""
+    if product_ids is not None:
+        by_id = {p.get("id"): p for p in products}
+        return [by_id[i] for i in product_ids if i in by_id]
+    main = keywords[0] if keywords else ""
+    by_focus = sorted(
+        (p for p in products if p.get("focusKeyword") and _same_topic(main, str(p["focusKeyword"]))),
+        key=lambda p: p.get("id") or 0,
+    )
+    chosen: list[dict] = []
+    for product in [*by_focus, *match_products(products, keywords, limit)]:
+        if not any(product is other for other in chosen):
+            chosen.append(product)
+    return chosen[:limit]
+
+
 def render_product(product: dict) -> dict:
     name = str(product.get("name") or "")
     url = str(product.get("url") or "")
