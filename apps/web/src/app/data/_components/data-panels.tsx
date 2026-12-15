@@ -20,6 +20,7 @@ import { StatusBadge } from "../../_components/status";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
 import { statusInfo } from "../../_utils/status.util";
 import { CatalogSummarySchema, catalogContentTotal } from "../_utils/catalog-summary";
+import { KnowledgePanel } from "./knowledge-panel";
 
 const Groups = ProductGroupSchema.array();
 // The catalog endpoint includes syncedAt; the shared product DTO currently strips it.
@@ -96,6 +97,7 @@ export function DataPanels() {
 
       <PostsPanel version={postVersion} empty={summary.data ? catalogContentTotal(summary.data) === 0 : false} />
       <CompanyForm />
+      <KnowledgePanel />
     </>
   );
 }

@@ -1,15 +1,180 @@
 "use client";
+
 import Link from "next/link";
-import { RunSchema } from "@seo/shared";
+import { CompetitorRunsResponseSchema, RunSchema } from "@seo/shared";
+import { z } from "zod";
 import { useLoad } from "@/lib/use-load";
 import { EmptyState, button, Card, Problem } from "./ui";
 import { StatusBadge } from "./status";
 import { statusInfo } from "../_utils/status.util";
 import { WritingSummarySchema } from "../writing/_utils/article-contract";
 
+const BatchListSchema = z.object({
+  batches: z.array(
+    z.object({
+      batchId: z.string(),
+      status: z.string(),
+      mode: z.string().optional(),
+    }),
+  ),
+});
+
+const RUNNING_BATCH = new Set(["preparing", "queued", "running"]);
+
 export function HomeDashboard() {
-  const articles = useLoad(WritingSummarySchema.array(), "writing/articles"); const runs = useLoad(RunSchema.array(), "research/runs"); const list = articles.data ?? [];
-  const recent = [...list].sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt)).slice(0, 5);
-  const metric = (label: string, value: number) => <div className="card"><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl font-semibold text-navy">{value}</p></div>;
-  return <div className="flex flex-col gap-5">{(articles.error || runs.error) && <Problem message={articles.error ?? runs.error ?? "Không tải được dữ liệu"} retry={() => { articles.reload(); runs.reload(); }} />}<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{metric("Tổng số bài", list.length)}{metric("Bản nháp", list.filter((a) => a.status === "draft").length)}{metric("Đã duyệt", list.filter((a) => a.status === "approved").length)}{metric("Lượt nghiên cứu", runs.data?.length ?? 0)}</div><Card title="Bước tiếp theo"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-medium">Bắt đầu với một từ khóa chính</p><p className="text-sm text-muted">Viết bài từ một từ khóa hoặc tìm thêm từ khóa để nghiên cứu.</p></div><div className="flex gap-2"><Link href="/writing/new" className={button}>Viết bài mới</Link><Link href="/research" className="btn btn-primary">Nghiên cứu từ khóa</Link></div></div></Card><Card title="Bài viết gần đây">{recent.length === 0 ? <EmptyState title="Chưa có bài viết" description="Bài viết mới sẽ xuất hiện tại đây." /> : <div className="overflow-x-auto"><table className="table"><thead><tr><th>Từ khóa</th><th>Tiêu đề</th><th>Trạng thái</th><th /></tr></thead><tbody>{recent.map((a) => <tr key={a.id}><td className="font-medium">{a.focusKeyword}</td><td>{a.title ?? <span className="text-muted">Chưa có tiêu đề</span>}</td><td><StatusBadge {...statusInfo("article", a.status)} /></td><td className="text-right"><Link href={'/writing/' + a.id} className="text-accent hover:underline">Mở</Link></td></tr>)}</tbody></table></div>}</Card></div>;
+  const articles = useLoad(WritingSummarySchema.array(), "writing/articles");
+  const runs = useLoad(RunSchema.array(), "research/runs");
+  const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=5&offset=0");
+  const batches = useLoad(BatchListSchema, "writing-batches");
+
+  const list = articles.data ?? [];
+  const draftCount = list.filter((a) => a.status === "draft").length;
+  const approvedCount = list.filter((a) => a.status === "approved").length;
+  const recentArticles = [...list]
+    .sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))
+    .slice(0, 5);
+
+  const researchList = runs.data ?? [];
+  const researchDone = researchList.filter((r) => r.status === "done").length;
+
+  const competitorTotal = competitors.data?.total ?? 0;
+  const recentCompetitors = competitors.data?.items ?? [];
+
+  const batchList = batches.data?.batches ?? [];
+  const runningBatches = batchList.filter((b) => RUNNING_BATCH.has(b.status)).length;
+
+  const topError = articles.error ?? runs.error;
+
+  return (
+    <div className="flex flex-col gap-5">
+      {topError && (
+        <Problem
+          message={topError}
+          retry={() => {
+            articles.reload();
+            runs.reload();
+            competitors.reload();
+            batches.reload();
+          }}
+        />
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          href="/writing"
+          label="Bài viết SEO"
+          value={list.length}
+          detail={`${draftCount} bản nháp · ${approvedCount} đã duyệt`}
+        />
+        <MetricCard
+          href="/research"
+          label="Nghiên cứu từ khóa"
+          value={researchList.length}
+          detail={`${researchDone} lượt hoàn tất`}
+        />
+        <MetricCard
+          href="/competitors"
+          label="Nghiên cứu đối thủ"
+          value={competitorTotal}
+          detail={
+            competitors.error
+              ? "Không tải được số liệu"
+              : `${recentCompetitors.filter((r) => r.status === "done").length}/${recentCompetitors.length} lượt gần nhất xong`
+          }
+        />
+        <MetricCard
+          href="/writing/batches"
+          label="Lô viết bài"
+          value={batchList.length}
+          detail={
+            batches.error
+              ? "Xem ở mục Viết theo lô"
+              : runningBatches > 0
+                ? `${runningBatches} lô đang chạy`
+                : "Viết nhiều bài cùng lúc"
+          }
+        />
+      </div>
+
+      <Card title="Bước tiếp theo">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-medium">Đi theo quy trình chuẩn SEO của Hupuna</p>
+            <p className="text-sm text-muted">
+              Tìm từ khóa, đối chiếu đối thủ rồi tạo bài viết chuẩn thông số sản xuất.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/research" className="btn btn-primary">
+              Nghiên cứu từ khóa
+            </Link>
+            <Link href="/competitors" className={button}>
+              Nghiên cứu đối thủ
+            </Link>
+            <Link href="/writing/new" className={button}>
+              Viết bài mới
+            </Link>
+            <Link href="/writing/batches" className={button}>
+              Viết theo lô
+            </Link>
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Bài viết gần đây">
+        {recentArticles.length === 0 ? (
+          <EmptyState title="Chưa có bài viết" description="Bài viết mới sẽ xuất hiện tại đây." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Từ khóa</th>
+                  <th>Tiêu đề</th>
+                  <th>Trạng thái</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {recentArticles.map((a) => (
+                  <tr key={a.id}>
+                    <td className="font-medium">{a.focusKeyword}</td>
+                    <td>{a.title ?? <span className="text-muted">Chưa có tiêu đề</span>}</td>
+                    <td>
+                      <StatusBadge {...statusInfo("article", a.status)} />
+                    </td>
+                    <td className="text-right">
+                      <Link href={`/writing/${a.id}`} className="text-accent hover:underline">
+                        Mở
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function MetricCard({
+  href,
+  label,
+  value,
+  detail,
+}: {
+  href: string;
+  label: string;
+  value: number;
+  detail: string;
+}) {
+  return (
+    <Link href={href} className="card flex flex-col gap-1 transition hover:border-accent/50">
+      <p className="text-sm text-muted">{label}</p>
+      <p className="text-2xl font-semibold tabular-nums text-navy">{value.toLocaleString("vi-VN")}</p>
+      <p className="text-xs text-muted">{detail}</p>
+    </Link>
+  );
 }
