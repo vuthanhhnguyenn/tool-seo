@@ -381,11 +381,96 @@ describe('competitor-research rules', () => {
       cfg,
     );
     expect(res.passed).toBe(false);
+    expect(res.findings.some((f) => f.ruleId === 'G-09' && f.level === 'H')).toBe(
+      true,
+    );
     expect(
       res.findings.some((f) => f.message.includes('dizota.vn')),
     ).toBe(true);
     expect(
       res.findings.some((f) => f.message.includes('dizota')),
     ).toBe(true);
+  });
+
+  it('review rules G-09 and CO-08 block approving competitor-brand/SKU and conflicting-subtype keywords', async () => {
+    const res = await runRules(
+      reviewRules,
+      {
+        seedKeyword: 'Hộp xé mở nhanh',
+        competitorDomains: ['dizota.vn', 'vuabaobigiay.vn'],
+        candidates: [
+          {
+            id: 31,
+            keyword: 'Hộp carton Dizota giá sỉ',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+          {
+            id: 32,
+            keyword: 'Hộp giấy cứng nắp mở HS123 RECOLOR',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+          {
+            id: 33,
+            keyword: 'Hộp carton nắp rời',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+          {
+            id: 34,
+            keyword: 'Hộp carton dây kéo xé mở',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+          {
+            id: 35,
+            keyword: 'So sánh hộp xé mở nhanh và hộp nắp rời',
+            hasMetrics: false,
+            evidenceIds: ['ev-1'],
+          },
+        ],
+        items: [
+          {
+            candidateId: 31,
+            verdict: 'fit',
+            reason: 'Từ khóa chứa tên thương hiệu đối thủ nhưng vẫn thử duyệt (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+          {
+            candidateId: 32,
+            verdict: 'fit',
+            reason: 'Từ khóa sản phẩm có mã SKU và hãng khác (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+          {
+            candidateId: 33,
+            verdict: 'fit',
+            reason: 'Từ khóa hộp nắp rời khác dòng sản phẩm (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+          {
+            candidateId: 34,
+            verdict: 'fit',
+            reason: 'Khớp trực tiếp dòng hộp carton dây kéo xé mở (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+          {
+            candidateId: 35,
+            verdict: 'fit',
+            reason: 'Bài so sánh đúng chủ đề hộp xé mở nhanh với hộp nắp rời (ev-1).',
+            evidenceIds: ['ev-1'],
+          },
+        ],
+      },
+      cfg,
+    );
+    expect(res.passed).toBe(false);
+    const byId = res.findings.map((f) => [f.ruleId, f.quote]);
+    expect(byId).toContainEqual(['G-09', '31']);
+    expect(byId).toContainEqual(['G-09', '32']);
+    expect(byId).toContainEqual(['CO-08', '33']);
+    expect(res.findings.some((f) => f.quote === '34')).toBe(false);
+    expect(res.findings.some((f) => f.quote === '35')).toBe(false);
   });
 });

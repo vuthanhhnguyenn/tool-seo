@@ -498,6 +498,31 @@ function hasConflictingBoxSubtype(
   return false;
 }
 
+/**
+ * Returns the conflicting packaging subtype name (e.g. "nap roi", "am duong") when a keyword
+ * targets a different box subtype than the seed without mentioning the seed's core qualifier.
+ */
+export function detectConflictingBoxSubtype(
+  keyword: string,
+  seedKeyword: string,
+  secondaryKeywords: string[] = [],
+): string | null {
+  const seedKey = normalizeCandidateKey(seedKeyword);
+  if (!seedKey) return null;
+  const profile = buildSeedQualifierProfile(seedKeyword, secondaryKeywords);
+  if (profile.allQualifiers.size === 0) return null;
+  const cleaned = cleanCandidatePhrase(keyword, false);
+  const key = normalizeCandidateKey(cleaned);
+  if (!key) return null;
+  if (hasStrongQualifierMatch(cleaned, key, profile)) return null;
+  const paddedKey = ` ${key} `;
+  for (const sub of CONFLICTING_BOX_SUBTYPES) {
+    if (profile.allowedSubtypes.has(sub)) continue;
+    if (paddedKey.includes(` ${sub} `)) return sub;
+  }
+  return null;
+}
+
 function isRelatedPhraseTopical(
   cleaned: string,
   key: string,

@@ -324,6 +324,13 @@ export class MultiAiReviewService {
               continue;
             }
 
+            const batchDomains = [
+              ...new Set(
+                batch
+                  .flatMap((c) => c.evidence.map((e) => e.domain))
+                  .filter((d): d is string => Boolean(d)),
+              ),
+            ];
             const ruleCheck = await runRules(
               reviewRules,
               {
@@ -333,6 +340,7 @@ export class MultiAiReviewService {
                     : run.focusKeyword,
                 secondaryKeywords:
                   run.researchMode === 'domain' ? [] : run.secondaryKeywords,
+                competitorDomains: batchDomains,
                 candidates: batch.map((c) => ({
                   id: c.id,
                   keyword: effective(c.keyword),

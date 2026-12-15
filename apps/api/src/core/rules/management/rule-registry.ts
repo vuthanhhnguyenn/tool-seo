@@ -187,24 +187,29 @@ const RULE_META: Record<string, { title: string; description: string }> = {
       'Loại trang phải thuộc 8 nhóm chuẩn; trang không liên quan bắt buộc intent = null.',
   },
   'CO-01': {
-    title: 'Đủ bằng chứng đối thủ',
+    title: 'URL nguồn dàn ý phải thuộc trang đã đọc',
     description:
-      'Mỗi phương án dàn ý tham khảo phải viện dẫn được dữ liệu/từ khóa thực tế từ đối thủ.',
+      'Mỗi mục trong dàn ý tham khảo chỉ được gắn evidenceUrls nằm trong danh sách trang đối thủ đã crawl, không bịa URL ngoài.',
   },
   'CO-05': {
-    title: 'Không sao chép nguyên văn tiêu đề đối thủ',
+    title: 'Không bịa candidateId trong dàn ý tham khảo',
     description:
-      'Chặn tiêu đề dàn ý giống hệt tiêu đề của một trang đối thủ trên SERP.',
+      'Chặn dàn ý gán candidateId không tồn tại trong danh sách từ khóa ứng viên đã trích xuất của lượt chạy.',
   },
   'CO-06': {
-    title: 'Độ phủ từ khóa chính trong dàn ý',
+    title: 'Đủ tối thiểu 3 trang đối thủ trước khi gán mục bắt buộc',
     description:
-      'Từ khóa chính phải xuất hiện tự nhiên trong tiêu đề/H1 và các mục trọng tâm.',
+      'Khi chỉ đọc được dưới 3 trang đối thủ, cảnh báo ở bước preflight và không cho phép gán mục nhóm "mandatory" trong dàn ý tham khảo.',
   },
   'CO-07': {
     title: 'Không đưa từ khóa gắn địa điểm cục bộ',
     description:
       'Chặn từ khóa đề xuất gắn tên tỉnh/thành phố/quận/huyện (TPHCM, Hà Nội, Bình Chánh, Cần Giờ, Nhà Bè, Quận 1–12…) khi từ khóa gốc không yêu cầu địa điểm đó.',
+  },
+  'CO-08': {
+    title: 'Không duyệt từ khóa lệch dòng sản phẩm đối lập',
+    description:
+      'Chặn AI đánh giá "fit" cho từ khóa thuộc dòng bao bì khác (ví dụ hộp nắp rời, hộp âm dương, hộp giấy cứng khi đang tìm hộp xé mở nhanh) mà không nhắc đặc trưng của từ khóa gốc.',
   },
   // Outline (code)
   'OL-01': {
