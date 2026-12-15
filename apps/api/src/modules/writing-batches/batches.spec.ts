@@ -247,7 +247,10 @@ describe('writing batches', () => {
     await expect(service.capabilities()).resolves.toMatchObject({ maxTopics: 3 });
   });
 
-  async function createInput(requestId: string, value = selection) {
+  async function createInput(
+    requestId: string,
+    value: { topics: { keyword: string; clusterId?: number; notes?: string }[]; voices: string[] } = selection,
+  ) {
     const estimate = await service.preview(value);
     return {
       ...value,
