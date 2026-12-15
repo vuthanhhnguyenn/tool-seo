@@ -74,5 +74,14 @@ def clean_voice(text: str, keep: list[str] | tuple[str, ...] = ()) -> tuple[str,
     changes: list[str] = []
     keep = tuple(keep)
     lines = strip_invisible(text).split("\n")
-    cleaned = [line if line.lstrip().startswith("|") else _clean_line(line, changes, keep) for line in lines]
+    cleaned = []
+    for line in lines:
+        trimmed = line.lstrip()
+        if trimmed.startswith("|"):
+            cleaned.append(line)
+            continue
+        if trimmed and trimmed != line and not trimmed.startswith(("-", "*")) and not re.match(r"^\d+[.)]\s", trimmed):
+            line = trimmed
+            changes.append("khoảng trắng đầu dòng")
+        cleaned.append(_clean_line(line, changes, keep))
     return "\n".join(cleaned), changes

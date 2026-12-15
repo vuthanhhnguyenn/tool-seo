@@ -99,6 +99,7 @@ def apply_edits(
     keep: tuple[str, ...] = (),
     protected_by_section: dict[int, list[str]] | None = None,
     invalid_measurements: tuple[str, ...] = (),
+    link_leads: set[str] | None = None,
 ) -> tuple[list[Part], list[ReviewEdit]]:
     """Apply unambiguous quote edits while retaining section facts and explicit protected spans."""
     texts = {p.index: p.text for p in parts}
@@ -118,7 +119,13 @@ def apply_edits(
                 for index, other in texts.items() if index != edit.section_index
             )
         )
-        if not repeated_elsewhere and not is_safe(edit, text, protected, invalid_measurements):
+        isolated_link_lead = (
+            edit.kind == "dai_dong" and not edit.replacement.strip() and edit.quote in (link_leads or ())
+            and not _PLACEHOLDER.search(edit.quote)
+            and not _measurements(edit.quote) and not _NEGATION.search(edit.quote) and not _PROMISE.search(edit.quote)
+            and any(edit.quote == paragraph.strip() for paragraph in re.split(r"\n\s*\n", text))
+        )
+        if not repeated_elsewhere and not isolated_link_lead and not is_safe(edit, text, protected, invalid_measurements):
             continue
         changed = re.sub(r"\n{3,}", "\n\n", text.replace(edit.quote, edit.replacement.strip(), 1)).strip()
         if not changed:

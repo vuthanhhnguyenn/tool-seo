@@ -39,6 +39,17 @@ export const outlineRules: Rule<Outline>[] = [
       message: 'Heading hứa "' + promise + '" nhưng mục này thiếu dữ liệu đó. Đổi heading sang câu hỏi trả lời được.',
     }] : [];
   })),
+  rule('OL-29', (o, cfg) => o.sections.flatMap(({ heading, mustCover, terms }) => {
+    const normalizedHeading = deaccent(heading);
+    const choice = /\bhay\b(?!\s+(?:gặp|mắc|dùng|xảy ra)\b)/iu.test(nfc(heading));
+    const comparison = /\b(khac nhau|so sanh)\b/.test(normalizedHeading) || choice ||
+      (/\bva\b/.test(normalizedHeading) &&
+        /\b(?:loai|kieu|cai|ben|chon) nao\b|\bnao (?:tot|ben|re|phu hop)(?: hon)?\b/.test(normalizedHeading));
+    if (!comparison) return [];
+    const contents = deaccent([...(mustCover ?? []), ...(terms ?? [])].join('\n'));
+    if (cfg.measurableTerms.some((term) => containsPhrase(contents, deaccent(term)))) return [];
+    return [{ quote: heading, message: 'Mục so sánh chưa có tiêu chí đo được (sóng, độ dày, tải trọng…)' }];
+  })),
   rule('OL-01', (o) =>
     [...new Set(o.titles)].flatMap((title) => {
       const text = title.trim();

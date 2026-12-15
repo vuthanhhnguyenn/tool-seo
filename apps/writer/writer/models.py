@@ -546,6 +546,7 @@ class ReviewEdit(Camel):
 class ReviewEdits(Camel):
     """The answer of POST writing/articles/{id}/draft/review."""
     edits: list[ReviewEdit] = Field(max_length=20)
+    remove_faq: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ExportPackage(Camel):

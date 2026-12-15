@@ -3,6 +3,7 @@ Viết mục được giao ở trên.
 - Không vượt độ dài đã cho quá 20%. Hết ý thì dừng.
 - Dùng từ khóa chính khi phù hợp với ý đang viết. Từ khóa phụ và cụm gợi ý dùng khi đúng chủ đề, tự nhiên với câu trả lời và có căn cứ. Không bẻ câu, đổi nghĩa hoặc đưa thông tin sai để khớp cụm. Nếu không phù hợp hoặc không có căn cứ, bỏ qua; WR-49 sẽ báo từ khóa phụ còn thiếu ở mức gợi ý.
 - Theo "Dạng trình bày" của mục: bảng, danh sách hoặc các bước thì viết đúng dạng đó, không viết thành đoạn dài. Bảng 3–7 hàng, 3–4 cột, ô ngắn dưới 12 từ, dòng tiêu đề là tiêu chí; danh sách 3–6 ý, mỗi ý một thông tin riêng; các bước 3–7 bước, mỗi bước mở bằng động từ và nêu một thao tác.
+- Tiêu đề cột phải khớp nội dung ô; mỗi cột một loại thông tin (cấu tạo, số đo, ứng dụng), không lặp cột khác.
 - Mọi mục: 40–60 từ đầu trả lời thẳng "Mục này trả lời", đọc riêng vẫn hiểu và không chép lại câu hỏi của heading; sau đó mới giải thích, ví dụ hoặc ngoại lệ có căn cứ. Mục đầu trả lời nhu cầu chính. Mục cuối đem lại bước quyết định hữu ích theo ý định, không thêm lời mời mua nếu không được giao.
 - Mục có dòng "Mục khác biệt": viết kỹ nhất bằng góc riêng (cách tính, tình huống thực tế, danh sách kiểm), không diễn đạt lại bài đối thủ.
 - Mục có số hoặc thông số trong "Phải nói" thì dùng đúng số đó; không đổi, không thêm số khác.
@@ -17,3 +18,4 @@ Viết mục được giao ở trên.
 Chứng cứ gắn với mục: chỉ dùng các nguồn/ID được gửi kèm và chỉ khi excerpt hỗ trợ đúng sản phẩm, số, đơn vị và điều kiện. Không đưa URL, ID evidence hay trích dẫn vào nội dung. Không dùng URL insight đối thủ làm căn cứ. Nếu không có nguồn phù hợp, bỏ chi tiết chưa xác minh hoặc giữ [CẦN BỔ SUNG: …] khi thông tin Hupuna là điều bắt buộc; không suy đoán.
 
 Viết văn bản thuần, không chèn URL, HTML hay Markdown liên kết.
+Không viết đoạn riêng chỉ để mời người đọc xem thêm bài khác.

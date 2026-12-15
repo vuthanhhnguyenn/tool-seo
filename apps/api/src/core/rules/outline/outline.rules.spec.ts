@@ -54,6 +54,8 @@ const withSections = (sections: OutlineSection[]): Outline => ({
 const cases: [string, Outline, boolean][] = [
   ['OL-28', { ...good, sections: [sec('Kích thước hộp', { needsData: ['kích thước'] })] }, true],
   ['OL-28', good, false],
+  ['OL-29', withSections([sec('Carton 3 lớp và 5 lớp khác nhau thế nào?', { mustCover: ['Chọn theo hàng'], terms: [] })]), true],
+  ['OL-29', withSections([sec('Carton 3 lớp và 5 lớp khác nhau thế nào?', { mustCover: ['Sóng B, sóng C'] })]), false],
   ['OL-01', good, false],
   [
     'OL-01',
@@ -117,6 +119,24 @@ const cases: [string, Outline, boolean][] = [
   ['OL-23', good, false],
   ['OL-23', { ...good, entities: ['sóng B', 'định lượng giấy'] }, true],
 ];
+
+it('OL-29 reads planned terms and ignores a heading about one type of carton', async () => {
+  expect(await run('OL-29', withSections([
+    sec('Carton 3 lớp hay 5 lớp', { mustCover: ['Chọn theo hàng'], terms: ['tải trọng'] }),
+    sec('Carton 3 lớp dùng để làm gì?', { mustCover: ['Chọn theo hàng'] }),
+    sec('Các lỗi hay gặp khi đóng hàng', { mustCover: ['Chọn theo hàng'] }),
+    sec('Hãy chọn mẫu phù hợp với hàng', { mustCover: ['Chọn theo hàng'] }),
+  ]))).toEqual([]);
+});
+
+it('OL-29 needs a choice question, not just "và" with "nào"', async () => {
+  expect(await run('OL-29', withSections([
+    sec('Bảo quản và vận chuyển hộp carton thế nào?', { mustCover: ['Chọn theo hàng'] }),
+  ]))).toEqual([]);
+  expect((await run('OL-29', withSections([
+    sec('Carton 3 lớp và 5 lớp loại nào bền hơn?', { mustCover: ['Chọn theo hàng'], terms: [] }),
+  ]))).length).toBe(1);
+});
 
 describe('outline rules', () => {
   it.each(cases)('%s case %# → findings=%s', async (id, o, expected) =>

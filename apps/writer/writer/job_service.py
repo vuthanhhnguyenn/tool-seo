@@ -262,7 +262,7 @@ class WritingJobService:
             ]
 
             from writer.draft_service import (DraftService, auto_fix_findings, invalid_measurement_quotes,
-                                               refine_packet, refine_protected, section_packet)
+                                               refine_packet, refine_protected, section_packet, warning_quotes)
 
             drafts = DraftService(self.store, self.be, self.llm, knowledge_dir=settings.knowledge_dir)
             cached = drafts._cached(article, doc)
@@ -285,7 +285,7 @@ class WritingJobService:
                        for item in report["findings"]):
                     raise ApiError(422, "JOB_REFINE_BLOCKED", "Bản nháp còn lỗi chặn; bỏ qua refine tự động")
                 findings = auto_fix_findings(report)
-                packet = refine_packet(doc, parts_of(current["content"]), findings)
+                packet = refine_packet(doc, parts_of(current["content"]), findings, current["content"].get("faq", []))
             else:
                 packet = section_packet(doc, index, written)
             request, prompt_version = self.llm.live_request(
@@ -312,6 +312,8 @@ class WritingJobService:
                 "current": current,
                 "protectedBySection": refine_protected(doc) if task == "refine" else {},
                 "invalidMeasurements": invalid_measurement_quotes(findings),
+                "linkLeads": warning_quotes(findings, "WR-83"),
+                "findings": findings,
                 "doc": doc, "grant": grant, "request": request, "promptVersion": prompt_version,
             }
         except ApiError as error:
@@ -408,6 +410,8 @@ class WritingJobService:
                 output = None
         elif task == "refine" and complete:
             try:
+                from writer.draft_service import refine_faq
+
                 parsed = (ReviewEdits.model_validate(tool_input, strict=True) if isinstance(tool_input, dict)
                           else ReviewEdits.model_validate_json(raw_text, strict=True))
                 edits = parsed.edits
@@ -415,9 +419,14 @@ class WritingJobService:
                 keyword = tuple(filter(None, [prepared["doc"]["outline"].get("focusKeyword")]))
                 revised, applied = apply_edits(original, edits, keyword,
                                                protected_by_section=prepared["protectedBySection"],
-                                               invalid_measurements=prepared["invalidMeasurements"])
+                                               invalid_measurements=prepared["invalidMeasurements"],
+                                               link_leads=prepared["linkLeads"])
+                faq = prepared["current"]["content"].get("faq", [])
+                kept_faq = refine_faq(faq, parsed.remove_faq, prepared["findings"])
                 output = {"parts": [{"index": p.index, "text": p.text, "complete": p.complete} for p in revised],
-                          "applied": len(applied)}
+                          "applied": len(applied) + len(faq) - len(kept_faq)}
+                if kept_faq != faq:
+                    output["faq"] = kept_faq
             except Exception:
                 output = None
         else:
@@ -513,7 +522,8 @@ class WritingJobService:
             parts = [Part(item["index"], item["text"], item["complete"])
                      for item in row["output"]["parts"]]
             doc = self._outline_doc(article, snapshot)
-            rebuilt = assemble(doc, parts, content.get("faq", []), content.get("draft"), content.get("links", []))
+            revised_faq = row["output"].get("faq", content.get("faq", []))
+            rebuilt = assemble(doc, parts, revised_faq, content.get("draft"), content.get("links", []))
             content = rebuilt
         else:
             raise ApiError(409, "SECTION_NOT_FOUND", "Tác vụ đặc biệt không hợp lệ")

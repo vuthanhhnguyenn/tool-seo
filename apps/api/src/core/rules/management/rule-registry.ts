@@ -329,6 +329,10 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'Heading không hứa dữ liệu không có',
     description: 'Chỉ cảnh báo, AI tự sửa: đổi heading nếu mục thiếu dữ liệu đã hứa.',
   },
+  'OL-29': {
+    title: 'Mục so sánh có tiêu chí đo được',
+    description: 'Cảnh báo khi mục so sánh thiếu tiêu chí đo được trong phần phải nói và cụm liên quan.',
+  },
   'OL-27': {
     title: 'Mục theo đúng các ý định đã chọn',
     description:
@@ -535,7 +539,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-50': {
     title: 'Không nhồi từ khóa và cụm liên quan',
     description:
-      'Từ khóa chính, phụ, cụm liên quan và từ khóa dài lặp quá 2 lần một đoạn; cụm liên quan và từ khóa dài quá 4 lần cả bài.',
+      'Bỏ qua bảng. Trong một đoạn, cảnh báo khi từ khóa chính từ 3 âm tiết hoặc cụm khác từ 2 âm tiết lặp quá 2 lần. Cả bài, cảnh báo cụm liên quan và từ khóa dài lặp quá 4 lần nếu chúng không chứa từ khóa chính.',
   },
   'WR-60': {
     title: 'Giá phải có trong "Thông tin của Hupuna cho bài này"',
@@ -575,12 +579,12 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-68': {
     title: 'Không đoạn bọc gió',
     description:
-      'Chỉ cảnh báo: đoạn từ 60 từ mà không có số, tên riêng, viết tắt hay ví dụ nào là nói chung chung.',
+      'Cảnh báo đoạn dài thiếu số, tên riêng, chữ viết tắt hoặc ví dụ. Bỏ qua đoạn đầu mở bài, mục định nghĩa, bảng và danh sách.',
   },
   'WR-65': {
     title: 'Mật độ từ khóa chính 0,5–1,5%',
     description:
-      'Mật độ từ khóa chính tách khỏi WR-17 thành rule riêng; chỉ gợi ý.',
+      'Chỉ gợi ý về mật độ khi từ khóa chính có ít nhất 3 âm tiết. Không tính nội dung bảng.',
   },
   'WR-69': {
     title: 'Có ít nhất 3 link nội bộ',
@@ -637,6 +641,14 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'Không kể chuyện nguồn với người đọc',
     description:
       'Chỉ cảnh báo: câu như "một tài liệu ghi", "chưa được xác nhận"; thiếu dữ liệu thì ghi [CẦN BỔ SUNG].',
+  },
+  'WR-83': {
+    title: 'Không viết câu chỉ để dẫn link',
+    description: 'Cảnh báo khi câu mời đọc hoặc tham khảo đứng một mình thành đoạn.',
+  },
+  'WR-84': {
+    title: 'FAQ bổ sung thông tin mới',
+    description: 'Cảnh báo khi ít nhất một nửa cụm bốn từ trong câu trả lời hoặc câu trả lời trực tiếp đầu tiên lặp lại thân bài.',
   },
   // Edit & Export
   'EX-05': {

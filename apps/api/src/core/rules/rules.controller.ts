@@ -42,7 +42,7 @@ function parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
  * Outlines saved before v2 carry `goal` and `sourceIds`; the shared schema has
  * already copied `goal` into `angle`, so only the legacy fields get dropped.
  */
-function forRules(outline: z.infer<typeof OutlineSchema>): RulesOutline {
+export function forRules(outline: z.infer<typeof OutlineSchema>): RulesOutline {
   return {
     ...outline,
     sections: outline.sections.map((s) => ({
@@ -92,6 +92,7 @@ export class RulesController {
       longTail: req.longTail,
       competitorTexts: req.competitorTexts,
       links: req.links,
+      faq: req.faq,
     };
     const code = await runRules(articleRules, input, cfg);
     const findings = [...code.findings];

@@ -13,6 +13,12 @@ def _rendered(name, task=None):
     return "\n".join(part for part in (prompt.text, prompt.task) if part)
 
 
+def test_quality_prompts_cover_faq_table_and_comparison():
+    assert "Chỉ hỏi điều thân bài chưa trả lời" in _rendered("writer", "faq")
+    assert "Tiêu đề cột phải khớp nội dung ô" in _rendered("writer", "section")
+    assert "Mục so sánh phải liệt kê trong mustCover ít nhất một tiêu chí đo được" in _rendered("planner", "outline")
+
+
 def test_writer_reads_current_levels_and_disabled_rules():
     from types import SimpleNamespace
 
