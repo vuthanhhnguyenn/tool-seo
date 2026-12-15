@@ -350,49 +350,58 @@ type HeadProps = { row: ClusterRow; done: boolean; others: ClusterRow[]; competi
 function ClusterHead({ row, done, others, competitorRun, edit, merge, write, send }: HeadProps) {
   const c = row.cluster;
   const kind = effective(c.intent);
+  const showTopic = row.topic.trim().toLowerCase() !== row.title.trim().toLowerCase();
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
-      <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-        <h2 className="text-base font-semibold break-words">{row.title}</h2>
-        {row.topic !== row.title && <p className="text-sm text-muted break-words">Chủ đề: {row.topic}</p>}
-        <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
-          <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
-          {!done && <span className="badge">Cụm dự kiến</span>}
-          {c.flagged && !isEdited(c.name) && <StatusBadge tone="wait" label="Cần đặt tên" />}
-          {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
-        </p>
-        {c.reason && <p className="text-sm text-muted break-words">{c.reason}</p>}
-        <TargetCard cluster={c} send={send} />
-      </div>
-      {done && (
-        <div className="flex items-center gap-2">
-          <button type="button" className={`${primary} whitespace-nowrap`} onClick={write}>
-            Viết bài cho cụm này
-          </button>
-          <details className="menu">
-            <summary className={`${button} whitespace-nowrap`}>Thêm</summary>
-            <div>
-              <button type="button" onClick={edit}>
-                Sửa cụm
-              </button>
-              {others.length > 0 && (
-                <select aria-label="Gộp cụm này vào cụm khác" className={`${field} w-full`} value="" onChange={(e) => e.target.value && merge(Number(e.target.value))}>
-                  <option value="">Gộp vào…</option>
-                  {others.map((r) => (
-                    <option key={r.cluster.id} value={r.cluster.id}>
-                      {r.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <div className="px-2.5 py-1">
-                <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
-              </div>
-            </div>
-          </details>
+    <header className="flex flex-col gap-2.5 border-b pb-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold break-words">{row.title}</h2>
+            {kind && <span className="badge badge-blue">{INTENT[kind]}</span>}
+            {!done && <span className="badge">Cụm dự kiến</span>}
+            {c.flagged && !isEdited(c.name) && <StatusBadge tone="wait" label="Cần đặt tên" />}
+            {(isEdited(c.name) || isEdited(c.intent) || isEdited(c.headKeywordId)) && <span className="badge">Đã sửa</span>}
+          </div>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+            {showTopic && <span>Chủ đề: {row.topic} ·</span>}
+            <span>Tổng lượt tìm: {row.volume !== null ? row.volume.toLocaleString("vi-VN") : "chưa có số"}</span>
+          </p>
         </div>
+        {done && (
+          <div className="flex items-center gap-2">
+            <button type="button" className={`${primary} whitespace-nowrap`} onClick={write}>
+              Viết bài cho cụm này
+            </button>
+            <details className="menu">
+              <summary className={`${button} whitespace-nowrap`}>Thêm</summary>
+              <div>
+                <button type="button" onClick={edit}>
+                  Sửa cụm
+                </button>
+                {others.length > 0 && (
+                  <select aria-label="Gộp cụm này vào cụm khác" className={`${field} w-full`} value="" onChange={(e) => e.target.value && merge(Number(e.target.value))}>
+                    <option value="">Gộp vào…</option>
+                    {others.map((r) => (
+                      <option key={r.cluster.id} value={r.cluster.id}>
+                        {r.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div className="px-2.5 py-1">
+                  <CompetitorButton start={() => startFromCluster(c.id)} existing={competitorRun} />
+                </div>
+              </div>
+            </details>
+          </div>
+        )}
+      </div>
+      {c.reason && (
+        <p className="line-clamp-2 text-xs text-muted break-words" title={c.reason}>
+          {c.reason}
+        </p>
       )}
+      <TargetCard cluster={c} send={send} />
     </header>
   );
 }

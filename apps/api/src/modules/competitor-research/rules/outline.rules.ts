@@ -196,46 +196,76 @@ const competitorSpecificRules: Rule<ReferenceOutlineRuleInput>[] = [
           });
         }
       }
+    }
+    return out;
+  }),
 
-      // Block competitor domain or competitor brand names in Title, Meta, Slug, H1, and H2/H3
-      const domains = (i.competitorDomains ?? []).filter(Boolean);
-      if (domains.length > 0) {
-        const seedNorm = deaccent(i.seedKeyword)
+  rule('G-09', 'H', (i, cfg) => {
+    const out: { quote?: string; message: string }[] = [];
+    const domains = (i.competitorDomains ?? []).filter(Boolean);
+    const seedNorm = deaccent(i.seedKeyword)
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    const paddedSeed = ` ${seedNorm} `;
+    const brandSlugs = extractDomainBrandSlugs(domains, seedNorm);
+    const cleanDomains = domains
+      .map((d) => d.toLowerCase().replace(/^www\./, '').trim())
+      .filter((d) => d.length >= 4 && !d.includes('hupuna'));
+    const configuredBrands = cfg.competitors
+      .map((b) =>
+        deaccent(b)
+          .replace(/[^a-z0-9]+/g, ' ')
+          .trim(),
+      )
+      .filter((b) => b.length >= 3 && !paddedSeed.includes(` ${b} `));
+
+    if (
+      cleanDomains.length === 0 &&
+      brandSlugs.size === 0 &&
+      configuredBrands.length === 0
+    ) {
+      return out;
+    }
+
+    for (const opt of i.options) {
+      const textsToScan = [
+        ...opt.titleOptions,
+        opt.metaDescription ?? '',
+        opt.slug ?? '',
+        opt.suggestedH1 ?? '',
+        ...opt.sections.map((s) => s.heading),
+      ].filter(Boolean);
+      for (const text of textsToScan) {
+        const lower = text.toLowerCase();
+        const domainHit = cleanDomains.find((d) => lower.includes(d));
+        if (domainHit) {
+          out.push({
+            quote: text.slice(0, 80),
+            message: `[${opt.angle}] Không được gắn tên miền đối thủ ("${domainHit}") vào dàn ý của Hupuna`,
+          });
+          continue;
+        }
+        const normText = deaccent(text)
           .replace(/[^a-z0-9]+/g, ' ')
           .trim();
-        const brandSlugs = extractDomainBrandSlugs(domains, seedNorm);
-        const cleanDomains = domains
-          .map((d) => d.toLowerCase().replace(/^www\./, '').trim())
-          .filter((d) => d.length >= 4 && !d.includes('hupuna'));
-        const textsToScan = [
-          ...opt.titleOptions,
-          opt.metaDescription ?? '',
-          opt.slug ?? '',
-          opt.suggestedH1 ?? '',
-          ...opt.sections.map((s) => s.heading),
-        ].filter(Boolean);
-        for (const text of textsToScan) {
-          const lower = text.toLowerCase();
-          const domainHit = cleanDomains.find((d) => lower.includes(d));
-          if (domainHit) {
-            out.push({
-              quote: text.slice(0, 80),
-              message: `[${opt.angle}] Không được gắn tên miền đối thủ ("${domainHit}") vào dàn ý của Hupuna`,
-            });
-            continue;
-          }
-          const tokens = deaccent(text)
-            .replace(/[^a-z0-9]+/g, ' ')
-            .trim()
-            .split(/\s+/)
-            .filter(Boolean);
-          const slugHit = tokens.find((t) => brandSlugs.has(t));
-          if (slugHit) {
-            out.push({
-              quote: text.slice(0, 80),
-              message: `[${opt.angle}] Không được gắn tên thương hiệu đối thủ ("${slugHit}") vào dàn ý của Hupuna`,
-            });
-          }
+        const paddedText = ` ${normText} `;
+        const cfgHit = configuredBrands.find((b) =>
+          paddedText.includes(` ${b} `),
+        );
+        if (cfgHit) {
+          out.push({
+            quote: text.slice(0, 80),
+            message: `[${opt.angle}] Không được gắn tên thương hiệu đối thủ ("${cfgHit}") vào dàn ý của Hupuna`,
+          });
+          continue;
+        }
+        const tokens = normText.split(/\s+/).filter(Boolean);
+        const slugHit = tokens.find((t) => brandSlugs.has(t));
+        if (slugHit) {
+          out.push({
+            quote: text.slice(0, 80),
+            message: `[${opt.angle}] Không được gắn tên thương hiệu đối thủ ("${slugHit}") vào dàn ý của Hupuna`,
+          });
         }
       }
     }
