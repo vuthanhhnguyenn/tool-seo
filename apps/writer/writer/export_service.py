@@ -163,5 +163,5 @@ class ExportService(EditService):
             "title": draft["title"], "h1": h1, "meta": draft["meta"], "slug": draft["slug"],
             "focusKeyword": draft["focusKeyword"], "secondaryKeywords": article["secondary"],
             "html": html, "faq": content["faq"], "faqHtml": faq_html, "faqSchema": faq_schema(content["faq"]),
-            "images": article["images"],
+            "images": [image for image in article["images"] if image.get("selected", True)],
         })

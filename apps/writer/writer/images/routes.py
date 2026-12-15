@@ -24,6 +24,10 @@ class ImageSelection(Camel):
     images: list[ImageIdea]
 
 
+class ImageSelected(Camel):
+    selected: bool
+
+
 class PreviewRequest(Camel):
     draft_version_id: int
 
@@ -44,6 +48,13 @@ def generate_text(request: Request, article_id: int, index: int, body: PreviewRe
 @router.put("/images")
 def save_images(request: Request, article_id: int, body: ImageSelection, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _images(request).save(article_id, body.images))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.patch("/images/{index}/selection")
+def select_image(request: Request, article_id: int, index: int, body: ImageSelected,
+                 user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).select(article_id, index, body.selected))
     return views.detail(request.app.state.store, article_id)
 
 

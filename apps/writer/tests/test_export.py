@@ -109,6 +109,30 @@ def test_image_ideas_are_saved_on_the_article(client, llm, store, be):
     assert llm.asked[-1][0] == "images"
 
 
+def test_image_can_be_unselected_and_restored_without_regeneration(client, llm, store, be):
+    article = written(client, llm, store, be, final=report())
+    llm.answers = [{"images": [{"shot": f"ảnh {i}", "alt": f"alt {i}"} for i in range(3)]}]
+    post(client, article, "images")
+    images = read(client, article)["images"]
+    images[0]["generatedImageId"] = "existing-image-id"
+    client.put(f"/writing/articles/{article}/images", json={"images": images}, headers=HEADERS)
+    original = read(client, article)["images"][0]
+    approve(client, article)
+    url = f"/writing/articles/{article}/images/0/selection"
+    export_url = f"/writing/articles/{article}/export"
+
+    hidden = client.patch(url, json={"selected": False}, headers=HEADERS)
+    assert hidden.status_code == 200
+    assert hidden.json()["images"][0]["selected"] is False
+    assert len(client.get(export_url, headers=HEADERS).json()["images"]) == 2
+
+    restored = client.patch(url, json={"selected": True}, headers=HEADERS)
+    assert restored.status_code == 200
+    assert restored.json()["images"][0]["generatedImageId"] == original["generatedImageId"]
+    assert restored.json()["images"][0]["selected"] is True
+    assert len(client.get(export_url, headers=HEADERS).json()["images"]) == 3
+
+
 DRAFT = {
     "intro": "Mở bài về hộp carton.",
     "sections": [{"heading": "Một", "level": 2, "text": "Chọn hộp carton nắp gài hoặc hộp 5 lớp."}],

@@ -1,4 +1,5 @@
 from pathlib import Path
+from random import choice
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -23,6 +24,9 @@ from writer.prompts import load_prompt
 
 class ImageList(Camel):
     images: list[ImageIdea] = Field(min_length=3, max_length=6)
+
+
+IMAGE_SOURCES = ("gpt-image-2", "grok-imagine-image", "gemini-3.1-flash-image", "muse")
 
 
 class ImageService(DraftService):
@@ -53,6 +57,7 @@ class ImageService(DraftService):
         else:
             self._validate_reference(self.http, reference_url)
         images[index].generated_image_id = None
+        images[index].generated_model = None
         images[index].reference_url = reference_url
         self.save(article_id, images)
 
@@ -78,6 +83,7 @@ class ImageService(DraftService):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{image_id}.{suffix}").write_bytes(data)
         images[index].generated_image_id = image_id
+        images[index].generated_model = None
         images[index].reference_url = None
         self.save(article_id, images)
 
@@ -95,6 +101,7 @@ class ImageService(DraftService):
             raise ApiError(502, "AI_FAILED", str(error)) from error
         for image in got.images:
             image.generated_image_id = None
+            image.generated_model = None
             image.reference_url = None
         self.save(article_id, got.images)
 
@@ -109,6 +116,14 @@ class ImageService(DraftService):
         ):
             raise ApiError(400, "INVALID_IMAGES", "Ảnh cần có cảnh, alt và vị trí mục hợp lệ")
         self.store.update_article(article_id, images=[dump(image) for image in images])
+
+    def select(self, article_id: int, index: int, selected: bool) -> None:
+        article = views.require_article(self.store, article_id)
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        if not 0 <= index < len(images):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        images[index].selected = selected
+        self.save(article_id, images)
 
     def auto_preview(self, article_id: int, draft_version_id: int) -> None:
         article = self._approved_article(article_id, draft_version_id)
@@ -128,15 +143,25 @@ class ImageService(DraftService):
         text_provider = self.image_settings.text_image_provider.lower()
         if text_provider not in ("opencode", "muse2api", "hhtech"):
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là opencode, muse2api hoặc hhtech")
-        if text_provider == "muse2api":
+        selected_source = None
+        if text_provider == "hhtech":
+            if not self.image_settings.hhtech_image_api_key or not self.image_settings.muse2api_api_key:
+                raise ApiError(409, "IMAGE_KEYS_MISSING", "Cần HHTECH_IMAGE_API_KEY và MUSE2API_API_KEY để tạo ảnh ngẫu nhiên")
+            selected_source = choice(IMAGE_SOURCES)
+            if selected_source == "muse":
+                image, mime = generate_muse2api_image(
+                    self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
+                    images[index].shot, client=self.http,
+                )
+            else:
+                image, mime = generate_hhtech_image(
+                    self.image_settings.hhtech_image_api_key, self.image_settings.hhtech_image_base_url,
+                    selected_source, images[index].shot, self.http,
+                )
+        elif text_provider == "muse2api":
             image, mime = generate_muse2api_image(
                 self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
                 images[index].shot, client=self.http,
-            )
-        elif text_provider == "hhtech":
-            image, mime = generate_hhtech_image(
-                self.image_settings.hhtech_image_api_key, self.image_settings.hhtech_image_base_url,
-                self.image_settings.hhtech_image_model, images[index].shot, self.http,
             )
         else:
             image, mime = generate_opencode_image(
@@ -155,6 +180,7 @@ class ImageService(DraftService):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{image_id}.{suffix}").write_bytes(image)
         images[index].generated_image_id = image_id
+        images[index].generated_model = selected_source
         images[index].reference_url = None
         self.save(article_id, images)
 
@@ -243,6 +269,7 @@ class ImageService(DraftService):
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[generated_mime]
         (folder / f"{image_id}.{suffix}").write_bytes(generated)
         images[index].generated_image_id = image_id
+        images[index].generated_model = None
         images[index].reference_url = reference_url
         self.save(article_id, images)
 

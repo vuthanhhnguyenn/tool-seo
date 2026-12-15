@@ -34,10 +34,15 @@ def generate_image(key: str, base_url: str, model: str, prompt: str,
         raise ApiError(502, "HHTECH_NO_IMAGE", "HH Tech không trả ảnh PNG, JPEG hoặc WebP")
     except ApiError:
         raise
+    except httpx.HTTPStatusError as error:
+        raise ApiError(502, "HHTECH_UPSTREAM_ERROR",
+                       f"HH Tech trả HTTP {error.response.status_code} cho model {model}") from error
     except httpx.TimeoutException as error:
         raise ApiError(504, "HHTECH_TIMEOUT", "HH Tech tạo ảnh quá lâu") from error
-    except (httpx.HTTPError, ValueError, IndexError, TypeError) as error:
-        raise ApiError(502, "HHTECH_IMAGE_FAILED", "Không đọc được ảnh từ HH Tech") from error
+    except httpx.HTTPError as error:
+        raise ApiError(502, "HHTECH_CONNECTION_FAILED", f"Không kết nối được HH Tech khi dùng model {model}") from error
+    except (ValueError, IndexError, TypeError) as error:
+        raise ApiError(502, "HHTECH_IMAGE_FAILED", f"Không đọc được ảnh từ HH Tech cho model {model}") from error
     finally:
         if own_client:
             client.close()

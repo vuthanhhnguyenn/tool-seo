@@ -1,37 +1,74 @@
-# Module ảnh
+# Module ảnh của Writer
 
-Module này xử lý gợi ý ảnh và lưu lựa chọn ảnh cho một bài viết. Nó dùng chung tiến trình FastAPI, MongoDB và cơ chế khóa bài của `apps/writer`.
+Module này tạo gợi ý ảnh cho bài viết, tạo ảnh từ mô tả hoặc chỉnh ảnh dựa trên ảnh sản phẩm thật. Nó chạy trong dịch vụ Writer, dùng chung MongoDB với bài viết và lưu file ảnh tại `apps/writer/data/generated-images/<article_id>/` trên máy chạy Writer. Bản ghi bài viết chỉ lưu thông tin ảnh và ID file, không lưu base64.
 
-- `routes.py`: API `POST` và `PUT /writing/articles/{article_id}/images`.
-- `service.py`: tạo gợi ý từ nội dung bài, kiểm tra và lưu lựa chọn.
-- `writer/models.py` giữ hợp đồng `ImageIdea` dùng chung với chi tiết bài và bản xuất.
+## Cấu hình
 
-## Thử tạo ảnh bằng Gemini
+Tạo `apps/writer/writer/images/.env` từ [`.env.example`](.env.example). Chỉ đặt key thật trong `.env`; file này không được commit. Writer đọc cấu hình khi khởi động, nên sau mỗi lần sửa `.env` cần khởi động lại Writer (`npm run writer` từ thư mục gốc nếu đang chạy riêng dịch vụ này).
 
-`gemini.py` gọi Gemini để chỉnh một ảnh sản phẩm thật lấy từ URL HTTPS trên `hupuna.com`. Cấu hình `GEMINI_API_KEY` trong `apps/writer/writer/images/.env`; model mặc định là `gemini-2.5-flash-image`. Ảnh thử lưu trong `apps/writer/data/generated-images/` trên máy chạy writer và được xem qua API có xác thực. Đây là file local phục vụ bản thử, chưa phải nơi lưu bền vững cho nhiều máy. Không lưu dữ liệu ảnh base64 trong bản ghi bài viết.
+Hai biến chọn hai luồng khác nhau:
 
-Luồng hiện tại: gợi ý ảnh bằng chữ → nhập URL ảnh sản phẩm thật → tạo một ảnh thử → xem và đối chiếu trong web. Gemini có thể thay đổi chi tiết sản phẩm hoặc logo dù prompt yêu cầu giữ nguyên; người dùng phải duyệt bằng mắt. Ảnh thử chưa được chèn vào HTML xuất hoặc tải lên WordPress.
+| Biến | Dùng cho | Giá trị hỗ trợ |
+| --- | --- | --- |
+| `TEXT_IMAGE_PROVIDER` | Tạo ảnh từ mô tả của từng gợi ý trong tab **Duyệt và xuất** | `muse2api`, `hhtech`, `opencode` |
+| `IMAGE_PROVIDER` | Chỉnh ảnh dựa trên URL ảnh sản phẩm Hupuna qua API Writer | `muse2api`, `gemini`, `muapi`, `openai` |
 
-## Tạo ảnh qua MuAPI
+**Không điền URL vào `TEXT_IMAGE_PROVIDER`.** Biến này nhận tên provider. URL của HH Tech đặt ở `HHTECH_IMAGE_BASE_URL`; URL gateway Muse đặt ở `MUSE2API_BASE_URL`.
 
-Đặt `IMAGE_PROVIDER=muapi`, `MUAPI_API_KEY` và `MUAPI_IMAGE_MODEL=seedream-5.0-flash-edit` trong `apps/writer/writer/images/.env`, sau đó khởi động lại writer. Key được tạo trong Dashboard MuAPI → API Keys. API tạo ảnh tính credit; có thể dùng sandbox key để kiểm tra luồng nhưng sandbox trả ảnh giả. Model Seedream edit có giá niêm yết khoảng $0.027/lượt tại thời điểm tích hợp; hãy kiểm tra giá trong Dashboard trước khi tạo.
+### Chỉ tạo ảnh bằng Muse qua muse2api
 
-Provider tải ảnh tham chiếu lên MuAPI, gọi endpoint Seedream edit bất đồng bộ, chờ kết quả rồi lưu ảnh về thư mục local như provider Gemini. MuAPI yêu cầu tài khoản có số dư credit lớn hơn 0 kể cả để upload file. Ảnh tham chiếu được gửi cho dịch vụ bên thứ ba; chỉ dùng ảnh sản phẩm phù hợp để chia sẻ.
+Chạy gateway muse2api và đăng nhập tài khoản Muse trong gateway trước. Writer cần truy cập được gateway trong suốt quá trình tạo ảnh. Nếu cả hai chạy trên cùng máy, cấu hình:
 
-## Tạo ảnh qua OpenAI API
+```env
+TEXT_IMAGE_PROVIDER=muse2api
+MUSE2API_BASE_URL=http://127.0.0.1:18610/v1
+MUSE2API_API_KEY=<api-key-cua-gateway-muse2api>
+```
 
-Đặt `IMAGE_PROVIDER=openai`, `OPENAI_API_KEY` và tùy chọn `OPENAI_IMAGE_MODEL=gpt-image-2.5-sunburst` trong `apps/writer/writer/images/.env`, sau đó khởi động lại writer. Provider dùng endpoint Images Edits để gửi ảnh sản phẩm tham chiếu và tải kết quả về cùng luồng xem trước. OpenAI API tính phí riêng với ChatGPT; tùy tài khoản có thể cần xác minh Organization trước khi dùng GPT Image. Kiểm tra hạn mức và chi phí ở Platform trước khi tạo.
+`MUSE2API_API_KEY` là **API key dùng để gọi gateway**, không phải admin key dùng để quản trị tài khoản trong extension. Với thiết lập muse2api hiện tại, có thể lấy API key từ `D:\muse2api\data\api_key`. Nếu Writer ở máy khác, thay `127.0.0.1` bằng địa chỉ gateway mà máy Writer truy cập được. Base URL phải có `/v1` và không thêm `/images/generations`.
 
-## Tạo ảnh qua muse2api
+Khi `TEXT_IMAGE_PROVIDER=muse2api`, mỗi gợi ý tạo một request `POST /v1/images/generations` với `prompt` là mô tả cảnh và `response_format=b64_json`. Module cũng chấp nhận URL ảnh trong phản hồi, tải ảnh về và kiểm tra định dạng PNG, JPEG hoặc WebP.
 
-Chạy muse2api trên cùng máy với writer và đặt `MUSE2API_DRIVER=browser` trong `D:\muse2api\.env`. Trong `apps/writer/writer/images/.env`, đặt `TEXT_IMAGE_PROVIDER=muse2api` cho ảnh tạo từ mô tả và `IMAGE_PROVIDER=muse2api` cho ảnh chỉnh từ ảnh sản phẩm. Đặt `MUSE2API_BASE_URL=http://127.0.0.1:18610/v1` và `MUSE2API_API_KEY` bằng key của gateway (`D:\muse2api\data\api_key`). Khởi động lại writer sau khi đổi cấu hình. Ở tab Duyệt và xuất, nút Gợi ý ảnh cần chụp lưu các cảnh và tự xếp job tạo ảnh cho từng cảnh; ảnh hoàn tất thay ô alt bên trái. Không cần duyệt bài trước khi tạo ảnh. Ảnh kết quả vẫn được lưu ở `apps/writer/data/generated-images/`; muse2api cần chạy trong suốt lúc tạo ảnh. Nếu writer chạy trên máy khác, dùng URL mà máy đó truy cập được thay cho `127.0.0.1`.
+### Chọn ngẫu nhiên GPT, Grok, Gemini và Muse
 
-## Tạo ảnh qua HH Tech
+Đây là cấu hình cho luồng đang dùng khi muốn mỗi gợi ý có **một ảnh** từ một nguồn được chọn ngẫu nhiên:
 
-Đặt `TEXT_IMAGE_PROVIDER=hhtech`, `HHTECH_IMAGE_API_KEY`, `HHTECH_IMAGE_BASE_URL=https://hhtechapi.com/v1` và `HHTECH_IMAGE_MODEL` trong `apps/writer/writer/images/.env`, rồi khởi động lại writer. Một key dùng chung cho các model đã thử: `gpt-image-2`, `grok-imagine-image`, `gemini-3.1-flash-image`. Mỗi lần tạo ảnh dùng model đang đặt trong `.env`; chọn model khác bằng cách đổi biến và khởi động lại writer. Luồng này chỉ tạo ảnh từ mô tả chữ. Các yêu cầu tạo ảnh thành công có thể trừ credit của HH Tech.
+```env
+TEXT_IMAGE_PROVIDER=hhtech
+HHTECH_IMAGE_BASE_URL=https://hhtechapi.com/v1
+HHTECH_IMAGE_API_KEY=<api-key-hh-tech>
+MUSE2API_BASE_URL=http://127.0.0.1:18610/v1
+MUSE2API_API_KEY=<api-key-cua-gateway-muse2api>
+```
 
-## Cấu hình riêng của module ảnh
+Với cấu hình này, Writer chọn một trong bốn nguồn cho **mỗi gợi ý**: `gpt-image-2`, `grok-imagine-image`, `gemini-3.1-flash-image` hoặc `muse`. Ba model đầu gọi HH Tech; `muse` gọi gateway muse2api. Các gợi ý có thể chọn trùng nguồn. Cần cả hai API key và gateway Muse đang chạy vì bất kỳ gợi ý nào cũng có thể chọn Muse. HH Tech nhận `POST /v1/images/generations` với `model`, `prompt`, `n: 1`; ảnh được đọc từ `data[0].b64_json`.
 
-Module ảnh dùng `apps/writer/writer/images/.env` cho key, provider, model và base URL của các dịch vụ tạo ảnh. File này được Git bỏ qua; xem `.env.example` cùng thư mục. Các biến ảnh trong `apps/writer/.env` không còn được đọc. Writer vẫn dùng chung tiến trình, database và key nội bộ với module ảnh.
+### Chỉnh ảnh sản phẩm thật bằng Muse
 
-Luồng tạo ảnh từ mô tả chữ sau khi duyệt dùng `OPENCODE_IMAGE_API_KEY`, `OPENCODE_IMAGE_BASE_URL` và `OPENCODE_IMAGE_MODEL`. Thay đổi `.env` cần khởi động lại writer.
+Luồng này độc lập với `TEXT_IMAGE_PROVIDER`. Nếu dùng API chỉnh ảnh tham chiếu, đặt thêm:
+
+```env
+IMAGE_PROVIDER=muse2api
+MUSE2API_BASE_URL=http://127.0.0.1:18610/v1
+MUSE2API_API_KEY=<api-key-cua-gateway-muse2api>
+```
+
+Endpoint `POST /writing/articles/{article_id}/images/{index}/generate` nhận `referenceUrl` là URL HTTPS trên `hupuna.com` hoặc `www.hupuna.com` trỏ tới ảnh PNG/JPEG dưới 5 MB. Writer tải ảnh tham chiếu rồi gọi `POST /v1/images/edits` của muse2api. Đây là luồng API riêng; nút **Gợi ý ảnh cần chụp** trên giao diện hiện dùng luồng tạo ảnh từ chữ.
+
+## Sử dụng trên giao diện
+
+1. Hoàn thành các bước **Dàn ý → Viết → Kiểm tra**, rồi mở **Duyệt và xuất**.
+2. Bấm **Gợi ý ảnh cần chụp**. Writer tạo các mô tả cảnh và xếp job tạo một ảnh cho mỗi gợi ý. Không cần duyệt bài trước khi tạo ảnh.
+3. Chờ ảnh xuất hiện. Hover ảnh để đọc alt; bấm ảnh để xem lớn. Ở cửa sổ xem lớn, bấm **Bỏ chọn ảnh** nếu không dùng. Bấm **Hoàn tác** trong khung đã bỏ chọn để khôi phục đúng ảnh cũ.
+4. Ảnh bỏ chọn không nằm trong danh sách ảnh của gói xuất. Ảnh chưa được tự chèn vào HTML bài viết hoặc tải lên WordPress.
+
+Nếu tạo ảnh lỗi, khung gợi ý có nút **Tạo ảnh AI** để thử lại riêng ảnh đó. Bấm **Gợi ý lại** sẽ tạo lại danh sách gợi ý và các job ảnh tương ứng.
+
+## Kiểm tra và xử lý lỗi
+
+- `MUSE2API_NOT_CONFIGURED` hoặc `IMAGE_KEYS_MISSING`: kiểm tra `MUSE2API_API_KEY` trong `images/.env`; chế độ ngẫu nhiên còn cần `HHTECH_IMAGE_API_KEY`.
+- `MUSE2API_TIMEOUT` hoặc `MUSE2API_IMAGE_FAILED`: kiểm tra gateway đang chạy, tài khoản Muse trong gateway còn dùng được và Writer truy cập được `MUSE2API_BASE_URL`.
+- `HHTECH_ACCESS_DENIED`, `HHTECH_QUOTA` hoặc `HHTECH_UPSTREAM_ERROR`: kiểm tra key, quyền dùng model, credit và phản hồi HTTP từ HH Tech.
+- Ảnh có ID nhưng không mở được: file ảnh nằm trên ổ đĩa của máy Writer. Nếu chuyển máy hoặc xóa `apps/writer/data/generated-images/`, cần tạo lại ảnh.
+
+Không dán API key hoặc cookie tài khoản vào log, ảnh chụp màn hình hay commit Git.

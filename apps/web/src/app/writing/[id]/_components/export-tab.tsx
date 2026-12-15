@@ -32,6 +32,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [error, setError] = useState<string | null>(null);
   const [imageJobs, setImageJobs] = useState<string[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const approvalLock = useRef(false);
   const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
   const approved = group ? groupSelected && group.approvedArticleId === detail.id && group.approvedVersionId !== null
@@ -40,6 +41,13 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+
+  useEffect(() => {
+    if (zoomIndex === null) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setZoomIndex(null); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [zoomIndex]);
 
   const report = detail.draftReport;
   const open = openBlocking(report, detail.skips);
@@ -102,6 +110,24 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
       body: JSON.stringify({ articleId: detail.id, draftVersionId, index }),
     });
     return job.jobId;
+  }
+
+  async function selectImage(index: number, selected: boolean) {
+    setBusy("image-selection");
+    setImageError(null);
+    try {
+      const next = await callBe(ArticleDetailSchema, `${base}/images/${index}/selection`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ selected }),
+      });
+      patch({ images: next.images });
+      if (!selected) setZoomIndex(null);
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
   }
 
   async function approve() {
@@ -215,38 +241,43 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
             Đang tạo gợi ý ảnh và alt…
           </div>
         )}
-        <ul className="flex flex-col gap-2 text-sm">
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {detail.images.map((image, i) => (
-            <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
-              <div className="flex h-28 w-40 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-slate-50 text-center text-xs text-muted">
-                {image.generatedImageId ? (
+            <li key={i} className="relative aspect-[4/3] overflow-hidden rounded-lg border border-line bg-slate-50">
+              {image.selected === false ? (
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
+                  <span>Đã bỏ chọn ảnh</span>
+                  <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Hoàn tác</button>
+                </div>
+              ) : image.generatedImageId ? (
+                <button type="button" className="group relative block h-full w-full cursor-zoom-in text-left" title={image.alt}
+                  aria-label={`Phóng to ảnh ${i + 1}: ${image.alt}`} onClick={() => setZoomIndex(i)}>
                   <img className="h-full w-full object-cover" src={`/api/be/writing/articles/${detail.id}/images/generated/${image.generatedImageId}`} alt={image.alt} />
-                ) : <span className="px-2">{image.alt}</span>}
-              </div>
-              <span className="flex-1">
-                {image.shot}
-                <span className="block text-muted">Alt: {image.alt}</span>
-                {image.filename && (
-                  <span className="block font-mono text-xs text-muted">
-                    Tên file: {image.filename}
-                  </span>
-                )}
-              </span>
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                {!image.generatedImageId && (
-                  <button type="button" className={button} disabled={imageJobs.length > 0} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>
-                    Tạo ảnh AI
-                  </button>
-                )}
-                <Copy text={image.alt} label="Copy alt" />
-                {image.filename && (
-                  <Copy text={image.filename} label="Copy tên file" />
-                )}
-              </div>
+                  <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-sm text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
+                </button>
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
+                  <span>{imageJobs.length ? "Đang tạo ảnh…" : "Chưa có ảnh"}</span>
+                  {!imageJobs.length && <button type="button" className={button} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>Tạo ảnh AI</button>}
+                </div>
+              )}
             </li>
           ))}
         </ul>
       </section>
+
+      {zoomIndex !== null && detail.images[zoomIndex]?.generatedImageId && detail.images[zoomIndex].selected !== false && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
+          <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(zoomIndex, false)}>Bỏ chọn ảnh</button>
+              <button type="button" className={button} onClick={() => setZoomIndex(null)}>Đóng</button>
+            </div>
+            <img className="max-h-[75vh] w-full rounded-lg object-contain" src={`/api/be/writing/articles/${detail.id}/images/generated/${detail.images[zoomIndex].generatedImageId}`} alt={detail.images[zoomIndex].alt} />
+            <p className="text-sm text-white">{detail.images[zoomIndex].alt}{detail.images[zoomIndex].generatedModel ? ` · ${detail.images[zoomIndex].generatedModel}` : ""}</p>
+          </div>
+        </div>
+      )}
 
       {approved && (pack ? <Package pack={pack} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
     </div>

@@ -26,3 +26,12 @@ def test_missing_key_or_model_does_not_call_provider():
     with pytest.raises(ApiError) as error:
         generate_image("", "https://hhtechapi.com/v1", "gpt-image-2", "A box")
     assert error.value.code == "HHTECH_NOT_CONFIGURED"
+
+
+def test_upstream_http_error_names_status_and_model():
+    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(503))) as client:
+        with pytest.raises(ApiError) as error:
+            generate_image("shared-key", "https://hhtechapi.com/v1", "gpt-image-2", "A box", client)
+    assert error.value.code == "HHTECH_UPSTREAM_ERROR"
+    assert "HTTP 503" in error.value.message
+    assert "gpt-image-2" in error.value.message

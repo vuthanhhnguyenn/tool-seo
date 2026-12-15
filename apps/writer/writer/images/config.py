@@ -22,5 +22,4 @@ class ImageSettings(BaseSettings):
     muse2api_base_url: str = 'http://127.0.0.1:18610/v1'
     hhtech_image_api_key: str = ''
     hhtech_image_base_url: str = 'https://hhtechapi.com/v1'
-    hhtech_image_model: str = ''
     text_image_provider: str = 'opencode'
