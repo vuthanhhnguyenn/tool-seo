@@ -18,6 +18,7 @@ const GROUPS = [
 
 type Props = {
   report: RuleReportDto | null;
+  autoFixed?: { count: number; ruleIds: string[] } | null;
   judge: () => Promise<void>;
   /** Buttons for one finding, e.g. "AI sửa" and "Cho qua". */
   actions?: (finding: FindingDto) => React.ReactNode;
@@ -31,7 +32,7 @@ type Props = {
 };
 
 
-export function RulePanel({ report, judge, actions, skips = [], navigate, positions, active, choices, navigation }: Props) {
+export function RulePanel({ report, autoFixed, judge, actions, skips = [], navigate, positions, active, choices, navigation }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({ block: true, advice: false });
@@ -62,14 +63,21 @@ export function RulePanel({ report, judge, actions, skips = [], navigate, positi
       {error && <Problem message={error} />}
       {!report && <StatusBadge tone="idle" label="Chưa chấm" />}
       {report && report.findings.length === 0 && <StatusBadge {...statusInfo("rule", "pass")} />}
-      {report &&
-        GROUPS.map((group) => {
+      {GROUPS.map((group) => {
+          const summary = group.id === "advice" && !!autoFixed?.count && (
+            <details>
+              <summary className="cursor-pointer text-sm">AI đã tự sửa {autoFixed.count} chỗ</summary>
+              <ul className="mt-1 text-sm text-muted">{autoFixed.ruleIds.map(id => <li key={id}>{id}</li>)}</ul>
+            </details>
+          );
+          if (!report) return summary || null;
           const found = report.findings.filter((f) => (group.levels as readonly string[]).includes(f.level) && (group.id === "skipped") === skips.some((s) => sameSkip(f, s, report.findings)));
-          if (found.length === 0) return null;
+          if (found.length === 0) return summary || null;
           const status = statusInfo("rule", group.levels[0]);
           return (
+            <div key={group.id}>
+            {summary}
             <details
-              key={group.id}
               open={open[group.id]}
               onToggle={(e) => {
                 const value = e.currentTarget.open;
@@ -77,9 +85,9 @@ export function RulePanel({ report, judge, actions, skips = [], navigate, positi
               }}
             >
               <summary className="cursor-pointer text-sm">
-                <StatusBadge tone={group.id === "skipped" ? "done" : status.tone} label={`${group.id === "skipped" ? "Đã cho qua" : status.label} (${found.length})`} />
+                <StatusBadge tone={group.id === "block" ? status.tone : "idle"} label={`${group.id === "skipped" ? "Đã cho qua" : group.id === "advice" ? "Gợi ý thêm" : status.label} (${found.length})`} />
               </summary>
-              <ul className="mt-2 flex flex-col gap-2">
+              {(group.id === "block" || open[group.id]) && <ul className="mt-2 flex flex-col gap-2">
                 {found.map((f, i) => {
                   const hits = positions?.get(f);
                   const isActive = active === f;
@@ -107,8 +115,9 @@ export function RulePanel({ report, judge, actions, skips = [], navigate, positi
                     </li>
                   );
                 })}
-              </ul>
+              </ul>}
             </details>
+            </div>
           );
         })}
     </section>

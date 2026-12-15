@@ -1,4 +1,5 @@
 // Editorial SEO targets are suggestions. Content safeguards live in brief.rules.ts.
+import type { RuleConfig } from '../config/rule-config';
 import type { Finding, Level, Rule } from '../engine/types';
 import { deaccent } from '../text/deaccent';
 import { containsPhrase, nfc, words } from '../text/normalize';
@@ -7,13 +8,13 @@ import type { Outline } from './outline.type';
 type Out = { quote?: string; message: string };
 const rule = (
   id: string,
-  check: (o: Outline) => Out[],
+  check: (o: Outline, cfg: RuleConfig) => Out[],
   level: Level = 'W',
 ): Rule<Outline> => ({
   id,
   level,
   enforce: ['C'],
-  check: (o): Finding[] => check(o).map((f) => ({ ruleId: id, level, ...f })),
+  check: (o, cfg): Finding[] => check(o, cfg).map((f) => ({ ruleId: id, level, ...f })),
 });
 
 const PICTO = /[\p{Extended_Pictographic}✅✔✓★☆➤➜→⇒•◆■]/u;
@@ -28,6 +29,16 @@ const startsWithKw = (s: string, kw: string) =>
   nfc(s).toLowerCase().startsWith(nfc(kw).toLowerCase());
 
 export const outlineRules: Rule<Outline>[] = [
+  rule('OL-28', (o, cfg) => o.sections.flatMap(({ heading, needsData }) => {
+    const promise = cfg.promiseWords.find((term) =>
+      containsPhrase(deaccent(heading), deaccent(term)) &&
+      (needsData ?? []).some((item) => containsPhrase(deaccent(item), deaccent(term))),
+    );
+    return promise ? [{
+      quote: heading,
+      message: 'Heading hứa "' + promise + '" nhưng mục này thiếu dữ liệu đó. Đổi heading sang câu hỏi trả lời được.',
+    }] : [];
+  })),
   rule('OL-01', (o) =>
     [...new Set(o.titles)].flatMap((title) => {
       const text = title.trim();

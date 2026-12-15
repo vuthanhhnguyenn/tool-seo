@@ -14,6 +14,7 @@ from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
 from writer.links import LinkPicks, Target, check_picks, deterministic_picks, live_links, position_for_anchor
 from writer.models import DraftAiEdit, DraftDoc, DraftLink, ReviewEdits
+from writer.refine import safe_fill
 from writer.outline_service import current_outline, dump, findings_text, fixable
 from writer.parts import INTRO, Part, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
@@ -236,7 +237,11 @@ class EditService(DraftService):
         ]
         self.store.set_content_field(new_version, "linkSuggestions", {**stored, "suggestions": left, "versionId": new_version})
 
-    def suggest_links(self, article_id: int, external_links: str = "[]") -> dict:
+    def deterministic_suggestions(self, article_id: int, external_links: str = "[]") -> dict | None:
+        result = self.suggest_links(article_id, external_links, allow_ai=False)
+        return result if result.get("versionId") else None
+
+    def suggest_links(self, article_id: int, external_links: str = "[]", *, allow_ai: bool = True) -> dict:
         """Suggests section-assigned links; deterministic title matches come first, and nothing is saved."""
         try:
             article = views.require_article(self.store, article_id)
@@ -251,6 +256,13 @@ class EditService(DraftService):
             existing = [DraftLink.model_validate(link) for link in live_links(
                 parts, [dump(link) for link in existing], section_ids,
             )]
+            frozen = (outline.get("snapshot") or {}).get("sections", [])
+            if not allow_ai and (content.get("generationMode") == "mock" or any(section.get("targets") for section in frozen)):
+                sections = outline["outline"]["sections"]
+                if len(frozen) == len(sections):
+                    outline = {**outline, "outline": {**outline["outline"], "sections": [
+                        {**section, "linkTargets": item.get("targets", [])} for section, item in zip(sections, frozen)
+                    ]}}
             targets_by_section = _planned_targets(outline, external_links)
             if targets_by_section is None:
                 targets = [Target.model_validate(target) for target in self.be.link_targets(
@@ -322,7 +334,7 @@ class EditService(DraftService):
             )
 
             ai_pairs = []
-            if can_call_ai:
+            if can_call_ai and allow_ai:
                 body = "\n\n".join(
                     f"[mục {i}] {'Mở bài' if i == INTRO else draft['sections'][i]['heading']}\n{text}"
                     for i, text in parts.items() if text
@@ -378,7 +390,11 @@ class EditService(DraftService):
                 if section_ids.get(pick.section_index):
                     suggestion["sectionId"] = section_ids[pick.section_index]
                 suggestions.append(suggestion)
-            return {"suggestions": suggestions, "note": "" if suggestions else "AI không thấy chỗ hợp lý để link"}
+            return {
+                "suggestions": suggestions,
+                "note": "" if suggestions else ("AI không thấy chỗ hợp lý để link" if allow_ai else "Chưa có cụm từ khớp trang đích."),
+                **({} if allow_ai else {"versionId": draft_version["id"]}),
+            }
         except (LlmError, BeError) as error:
             raise ApiError(502, "LINKS_FAILED", str(error)) from None
 
@@ -443,14 +459,23 @@ class EditService(DraftService):
             question = tagged("du_lieu", "\n".join(lines))
             if body.action == "custom":
                 question += "\n" + tagged("yeu_cau", body.instruction or "")
+            if body.action == "fill":
+                question = tagged("du_lieu", target) + "\n" + tagged("thong_tin_dan", body.instruction or "")
+                if body.placeholder:
+                    question += "\n" + tagged("cho_trong_can_dien", body.placeholder)
             raw = ""
             limit = len(target.split()) * 6 + 400
-            for chunk in self.llm.stream_text("edit", load_prompt("writer", task="edit"), cached, question, limit):
+            for chunk in self.llm.stream_text("edit", load_prompt("writer", task="fill" if body.action == "fill" else "edit"), cached, question, limit):
                 raw += chunk
                 yield event("delta", {"index": index, "text": chunk})
             if views.require_article(self.store, article_id)["draft_version_id"] != version_id:
                 raise ApiError(409, "STALE_SELECTION", "Bài đã đổi, hãy chọn lại đoạn cần sửa")
             replacement = raw if body.range else raw.strip()
+            if body.action == "fill":
+                if replacement.strip() == target.strip():
+                    raise ApiError(422, "FILL_UNANSWERED", "Thông tin đã dán chưa trả lời được chỗ trống")
+                if not safe_fill(target, replacement, body.instruction or "", body.placeholder):
+                    raise ApiError(422, "INVALID_FILL", "Đề xuất thay đổi dữ kiện ngoài thông tin đã dán")
             new_text = text[:start] + replacement + text[end:]
             yield event("proposal", {"sectionIndex": index, "text": new_text, "claims": []})
         except LlmIncomplete:

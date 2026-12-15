@@ -260,7 +260,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
 
               <aside className="flex flex-col gap-4">
                 <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
-                <RulePanel report={report} judge={judge} skips={detail.skips} navigate={goToIssue} active={issue} choices={choices} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
+                <RulePanel autoFixed={detail.outline?.autoFixed} report={report} judge={judge} skips={detail.skips} navigate={goToIssue} active={issue} choices={choices} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
               </aside>
             </div>
           </>

@@ -85,3 +85,24 @@ def test_a_voice_edit_drops_a_dangling_clause():
     parts = [Part(0, "Chọn túi dày, giúp quà chắc hơn.", True)]
     parts, applied = apply_edits(parts, [edit(0, "Chọn túi dày, giúp quà chắc hơn.", "Chọn túi dày.", kind="giong_van")])
     assert parts[0].text == "Chọn túi dày." and len(applied) == 1
+
+def test_only_flagged_measurement_can_be_replaced_by_a_placeholder():
+    quote = "Bóng khí có đường kính 60 cm."
+    proposal = edit(0, quote, "Đường kính bóng khí là [CẦN BỔ SUNG: đường kính bóng khí].", "giong_van")
+    original = [Part(0, quote)]
+    assert not apply_edits(original, [proposal])[1]
+    assert apply_edits(original, [proposal], invalid_measurements=(quote,))[1]
+
+def test_fill_cannot_replace_a_different_placeholder_in_the_same_row():
+    from writer.refine import safe_fill
+
+    target = "| [CẦN BỔ SUNG: giá] | [CẦN BỔ SUNG: số lượng] |"
+    wrong = "| [CẦN BỔ SUNG: giá] | 500 cái |"
+    assert not safe_fill(target, wrong, "500 cái", "[CẦN BỔ SUNG: giá]")
+
+def test_fill_preserves_measurements_already_in_the_sentence():
+    from writer.refine import safe_fill
+
+    target = "Hộp dày 3 lớp, giá [CẦN BỔ SUNG: giá]."
+    assert not safe_fill(target, "Giá 10.000đ.", "10.000đ")
+    assert safe_fill(target, "Hộp dày 3 lớp, giá 10.000đ.", "10.000đ")

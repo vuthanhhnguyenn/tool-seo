@@ -104,3 +104,28 @@ Máy tắt hoặc đóng cửa sổ tunnel thì web trên Vercel không gọi đ
 
 Chuyển sang named tunnel, tạo Cloudflare Access application cho hostname kèm service token,
 rồi điền `CF_ACCESS_CLIENT_ID` và `CF_ACCESS_CLIENT_SECRET` trên Vercel. Khi đó `BE_URL` cố định.
+
+## Viết theo lô
+
+- **Mock.** Bật `WRITING_BATCH_MOCK_ENABLED=true` trong `apps/api/.env`, chạy Redis và khởi động lại API. Mở **Viết theo lô** ở thanh bên để tạo lượt hoặc xem lô trước đó. Mock không gọi model và không xuất WordPress.
+- **Live.** Đặt `WRITING_BATCH_LIVE_ENABLED=true` trong cả `apps/api/.env` và `apps/writer/.env`. Đặt `WRITING_BATCH_PROVIDER_ID` ở Writer và `WRITING_BATCH_PRICING_JSON` ở API. Provider và model trong bảng giá phải khớp `liveProvider` và `liveModel` của `GET /internal/writing/jobs/health`. Bảng giá mẫu dưới đây mô tả cấu trúc. Thay chuỗi hướng dẫn bằng giá và giới hạn dạng số đã xác nhận trước khi dùng.
+- Chạy `npm run batch:doctor -w @seo/api` để kiểm tra Redis, Writer, các cờ và bảng giá. Lệnh thoát với mã 1 nếu Live chưa sẵn sàng. Có thể chạy Live khi mock tắt.
+- `WRITING_BATCH_MAX_TOPICS` mặc định 10 và nhận số nguyên từ 1 đến 20. Mỗi chủ đề có tối đa hai giọng. Worker dùng tối đa hai slot gọi AI. Hệ thống từ chối lô vượt giới hạn chủ đề hoặc vượt dự toán đã xác nhận. Nếu không rõ phí thực trả, lô dừng để đối soát.
+
+```json
+{
+  "provider": "<liveProvider của Writer>",
+  "model": "<liveModel của Writer>",
+  "currency": "USD",
+  "effectiveDate": "YYYY-MM-DD",
+  "inputTokenLimit": "<giới hạn đầu vào đã xác nhận>",
+  "outputTokenLimit": "<giới hạn đầu ra đã xác nhận>",
+  "maxBatchCost": "<trần USD đã xác nhận>",
+  "usdPerMillion": {
+    "input": "<giá đầu vào từ nhà cung cấp>",
+    "output": "<giá đầu ra từ nhà cung cấp>",
+    "cacheRead": "<giá đọc cache từ nhà cung cấp>",
+    "cacheWrite": "<giá ghi cache từ nhà cung cấp>"
+  }
+}
+```

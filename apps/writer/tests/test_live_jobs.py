@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import mongomock
+import pytest
 from fakes import HEADERS, KEY, FakeBe, report
 from fastapi.testclient import TestClient
 
@@ -347,11 +348,13 @@ def test_live_refine_skips_blocked_draft_without_dispatching_provider(tmp_path):
     body = live_body(group, article_id, "refine", "blocked-refine", section["versionId"])
     blocked = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
     assert blocked.status_code == 422
-    assert blocked.json()["code"] == "JOB_NOT_DISPATCHED"
+    assert blocked.json()["code"] == "JOB_REFINE_BLOCKED"
     assert len(llm.calls) == 2
 
 
-def test_live_refine_keeps_previous_version_if_candidate_adds_blocker(tmp_path, monkeypatch):
+@pytest.mark.parametrize("snapshot_only", [False, True])
+def test_live_refine_keeps_previous_version_if_candidate_adds_blocker(tmp_path, monkeypatch, snapshot_only):
+    from writer import draft_service
     from writer.draft_service import DraftService
 
     client, store, _be, llm, group, article_id = make_live_client(
@@ -366,9 +369,15 @@ def test_live_refine_keeps_previous_version_if_candidate_adds_blocker(tmp_path, 
     section_id = group["snapshot"]["sections"][0]["sectionId"]
     section = _commit_job(client, group, article_id, section_id, "unsafe-refine-section", intro["versionId"])
     previous = store.get_version(section["versionId"])
-    monkeypatch.setattr(DraftService, "check", lambda *args, **kwargs: {
-        "passed": False, "findings": [{"level": "H", "ruleId": "WR-68", "quote": "Nội dung mới."}],
-    })
+    if snapshot_only:
+        monkeypatch.setattr(draft_service, "assess", lambda doc, *_: {
+            "reasons": [{"code": "missing_required_idea", "blocking": True}]
+            if doc["draft"]["sections"][0]["text"] == "Nội dung mới." else [],
+        })
+    else:
+        monkeypatch.setattr(DraftService, "check", lambda *args, **kwargs: {
+            "passed": False, "findings": [{"level": "H", "ruleId": "WR-68", "quote": "Nội dung mới."}],
+        })
 
     body = live_body(group, article_id, "refine", "unsafe-refine", section["versionId"])
     staged = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
@@ -493,6 +502,10 @@ def test_live_refine_applies_safe_edits_preserves_links_and_cas_rejects_stale_ma
     article = store.get_article(article_id)
     version = store.get_version(written["versionId"])
     version["content"]["links"] = [{"url": "https://hupuna.com/page", "anchor": "liên quan"}]
+    version["report"]["findings"] = [
+        {"ruleId": "WR-76", "level": "W", "message": "đuôi treo", "quote": "Nội dung cũ."},
+        {"ruleId": "WR-69", "level": "W", "message": "ít link"},
+    ]
     store.versions.replace_one({"_id": version["id"]}, version)
     body = live_body(group, article_id, "refine", "refine-safe", written["versionId"])
     staged = client.post("/internal/writing/jobs", json=body, headers=HEADERS)
@@ -509,6 +522,9 @@ def test_live_refine_applies_safe_edits_preserves_links_and_cas_rejects_stale_ma
     assert final["links"] == version["content"]["links"]
     assert final["snapshot"]["snapshotId"] == group["snapshotId"]
     assert len(llm.calls) == 3
+    assert final["autoFixed"]["ruleIds"] == ["WR-69", "WR-76"]
+    assert "WR-76" in str(llm.calls[-1]) and "<loi>" in str(llm.calls[-1])
+    assert "WR-69" not in str(llm.calls[-1])
 
     stale = live_body(group, article_id, "refine", "refine-stale", committed.json()["versionId"])
     llm.responses.append(response('{"edits":[]}'))
@@ -561,3 +577,27 @@ def test_llm_live_adapter_uses_one_request_and_exact_output_cap():
         "inputTokens": 20, "outputTokens": 8, "cacheReadTokens": 3, "cacheWriteTokens": 2,
     }
     assert len(messages.requests) == 1
+
+def test_writer_sources_have_no_mojibake():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    suspicious = ("má»", "Ã£", "Ä‘", "á»")
+    paths = [*root.joinpath("writer").rglob("*.py"), *root.joinpath("prompts").rglob("*.md")]
+    assert not [str(path.relative_to(root)) for path in paths
+                if any(fragment in path.read_text(encoding="utf8") for fragment in suspicious)]
+
+def test_batch_commit_cleans_text_and_stores_links_without_an_ai_call(tmp_path):
+    client, store, be, llm, group, article_id = make_live_client(
+        tmp_path, [response("Mở đầu."), response("Bạn tiến hành đo hộp. Đọc cách chọn thùng carton khi cần.")],
+    )
+    be.targets = [{"id": "post:1", "kind": "post", "title": "Cách chọn thùng carton",
+                   "url": "https://hupuna.com/cach-chon-thung-carton/"}]
+    intro = _commit_job(client, group, article_id, "intro", "quality-intro", None)
+    section = group["snapshot"]["sections"][0]["sectionId"]
+    final = _commit_job(client, group, article_id, section, "quality-section", intro["versionId"])
+    document = store.get_version(final["versionId"])["content"]
+    assert document["draft"]["sections"][0]["text"].startswith("Bạn đo hộp.")
+    assert document["linkSuggestions"]["versionId"] == final["versionId"]
+    assert document["linkSuggestions"]["suggestions"][0]["url"] == be.targets[0]["url"]
+    assert len(llm.calls) == 2

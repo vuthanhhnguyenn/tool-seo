@@ -141,3 +141,17 @@ def test_provider_usage_or_response_mismatch_is_saved_for_settlement(monkeypatch
     assert result["reason"] == expected
     assert result["usage"]["inputTokens"] == input_tokens
     assert subject.read("job", 1, "lease") == result
+
+
+def test_a_failure_before_the_provider_call_is_not_an_unknown_outcome(monkeypatch):
+    import writer.topic_prepare_service as module
+
+    class BrokenOutlineService:
+        def __init__(self, *args): pass
+        def _topic_article(self, topic): return {"focus_keyword": topic["focusKeyword"]}
+        def _context(self, article, locked): raise ConnectionError("BE down")
+
+    monkeypatch.setattr(module, "OutlineService", BrokenOutlineService)
+    got = service().prepare(payload())
+    assert got["status"] == "needs_review" and got["reason"].startswith("NOT_DISPATCHED")
+    assert got["usage"]["inputTokens"] == 0

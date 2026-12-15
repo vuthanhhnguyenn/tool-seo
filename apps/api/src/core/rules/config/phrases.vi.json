@@ -298,6 +298,13 @@
     "chất lượng cao",
     "sở hữu"
   ],
+  "promiseWords": ["kích thước", "cỡ", "size", "bảng", "giá", "báo giá", "chi phí", "địa chỉ", "ở đâu", "top", "thông số", "quy cách"],
+  "plausibleRanges": [
+    {"subject": "bóng khí", "unit": "cm", "min": 0.3, "max": 3, "requires": "đường kính"},
+    {"subject": "màng PE", "unit": "micron", "min": 8, "max": 50},
+    {"subject": "băng keo", "unit": "micron", "min": 30, "max": 80},
+    {"subject": "lớp", "unit": "lớp", "min": 2, "max": 7, "requires": "carton"}
+  ],
   "sourceTalk": [
     "một tài liệu ghi",
     "tài liệu khác ghi",

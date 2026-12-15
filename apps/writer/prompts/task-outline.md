@@ -17,3 +17,6 @@ Trước khi trả, tự soát và sửa nếu sai:
 12. Dữ kiện mâu thuẫn: không chọn một con số. Giữ hai phát biểu riêng với nguồn phù hợp hoặc bỏ chi tiết đó khỏi dàn ý và ghi nhu cầu kiểm tra trong needsData.
 13. Mục cũ có `sourceIds` thiếu được xem như danh sách rỗng; không tự đoán ID. Khi facts thiếu hoặc yếu, vẫn lập cấu trúc đáp ứng nhu cầu người đọc nhưng không khẳng định chi tiết chưa được chứng minh.
 14. Khi có `lien_ket_du_kien`, đọc các trang đích trước khi chia H2/H3. Với từng trang phù hợp, thiết kế một ý trong `mustCover` giúp người đọc hiểu khi nào cần xem trang đó. Ghi mã trang vào `linkTargetIds` của đúng mục, mỗi mã dùng một lần. Ví dụ, trang hướng dẫn đo kích thước phù hợp với ý đo chiều dài, rộng và cao trước khi chọn thùng. Bỏ qua trang lệch ý định hoặc sai quy cách. Không tự tạo URL hay `linkTargets`.
+
+- Mỗi heading phải trả lời được bằng dữ liệu đang có. Nếu thiếu bảng kích thước, giá, địa chỉ hoặc dữ liệu mà heading hứa cung cấp, đổi sang câu hỏi trả lời được.
+- Chọn khung theo ý định và dữ liệu của bài này. Tránh lặp thứ tự khung của các bài gần đây đã gửi kèm.

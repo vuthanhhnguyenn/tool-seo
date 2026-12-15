@@ -18,7 +18,7 @@ import { BatchComposer } from "./batch-composer";
 const Runs = RunSchema.array();
 type Cluster = { id: number; keyword: string };
 
-export function BatchCreate({ mock, live }: { mock: boolean; live: boolean }) {
+export function BatchCreate({ mock, live, maxTopics }: { mock: boolean; live: boolean; maxTopics?: number }) {
   const router = useRouter();
   const [selected, setSelected] = useState<"mock" | "live">("mock");
   const mode = !mock ? "live" : !live ? "mock" : selected;
@@ -41,13 +41,13 @@ export function BatchCreate({ mock, live }: { mock: boolean; live: boolean }) {
       </select>
     </label>
   );
-  const props = { modePicker, onPreview: previewWritingBatch, onStart: start };
+  const props = { modePicker, maxTopics, onPreview: previewWritingBatch, onStart: start };
   return mode === "live"
     ? <BatchComposer mode="live" clusters={[]} {...props} />
     : <MockBatchComposer {...props} />;
 }
 
-function MockBatchComposer(props: Pick<React.ComponentProps<typeof BatchComposer>, "modePicker" | "onPreview" | "onStart">) {
+function MockBatchComposer(props: Pick<React.ComponentProps<typeof BatchComposer>, "modePicker" | "maxTopics" | "onPreview" | "onStart">) {
   const runs = useLoad(Runs, "research/runs");
   const [runId, setRunId] = useState("");
   const [clusters, setClusters] = useState<Cluster[]>([]);

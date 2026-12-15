@@ -21,6 +21,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "llm:smoke": "ts-node --transpile-only scripts/llm-smoke.ts",
+    "batch:doctor": "ts-node --transpile-only scripts/batch-doctor.ts",
     "judge:eval": "ts-node --transpile-only scripts/judge-eval.ts",
     "db:import-sqlite": "ts-node --transpile-only scripts/sqlite-to-mongo.ts"
   },

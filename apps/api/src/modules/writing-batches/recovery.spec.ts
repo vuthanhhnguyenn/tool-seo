@@ -143,7 +143,7 @@ describe('writing batch lease and recovery', () => {
 
   it('stages, accepts and commits one real section with the exact P6.3 lease contract', async () => {
     const batch = await create();
-    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId });
+    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId, sectionOrder: 0 });
     await process({ workId: String(work!._id), attempt: 1, phase: 'stage' });
 
     const accepted = await mongo.db.collection('writing_batch_jobs').findOne({ _id: work!._id });
@@ -164,17 +164,19 @@ describe('writing batch lease and recovery', () => {
     expect(completed).toMatchObject({ status: 'completed', versionId: 73, mode: 'mock' });
     const detail = await service.get(batch.batchId, OWNER);
     expect(detail).toMatchObject({
-      status: 'completed',
+      status: 'queued',
       mode: 'mock',
-      groups: [{ articles: [{ status: 'ready', completedSections: 1, totalSections: 1, openUrl: '/writing/61' }] }],
+      groups: [{ articles: [{ status: 'queued', completedSections: 1, totalSections: 4, openUrl: '/writing/61' }] }],
     });
+    expect(await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId, sectionOrder: 1 }))
+      .toMatchObject({ status: 'queued', expectedVersionId: 73 });
     expect(seen.filter(({ path }) => path === '/internal/writing/jobs/health')).toHaveLength(2);
     expect(seen.some(({ path }) => path.includes('wp-json') || path.includes('/outline'))).toBe(false);
   });
 
   it('discards a staged response when cancellation wins before lease acceptance', async () => {
     const batch = await create();
-    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId });
+    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId, sectionOrder: 0 });
     let signalStarted!: () => void;
     let signalRelease!: () => void;
     const started = new Promise<void>((resolve) => { signalStarted = resolve; });
@@ -277,7 +279,7 @@ describe('writing batch lease and recovery', () => {
 
   it('keeps an accepted commit terminal during cancel and retries it idempotently', async () => {
     const batch = await create();
-    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId });
+    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId, sectionOrder: 0 });
     await process({ workId: String(work!._id), attempt: 1, phase: 'stage' });
     await service.cancel(batch.batchId, OWNER);
     const accepted = await mongo.db.collection('writing_batch_jobs').findOne({ _id: work!._id });
@@ -289,7 +291,7 @@ describe('writing batch lease and recovery', () => {
 
   it('stops commit retries when a manual save has replaced the expected draft', async () => {
     const batch = await create();
-    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId });
+    const work = await mongo.db.collection('writing_batch_jobs').findOne({ batchId: batch.batchId, sectionOrder: 0 });
     const job = { workId: String(work!._id), attempt: 1, phase: 'stage' as const };
     await process(job);
     staleCommit = true;
@@ -302,7 +304,7 @@ describe('writing batch lease and recovery', () => {
   it('recovers the next paid section after a crash between commit and enqueue', async () => {
     const batch = await create();
     const jobs = mongo.db.collection<{ _id: string; [key: string]: unknown }>('writing_batch_jobs');
-    const first = (await jobs.findOne({ batchId: batch.batchId }))!;
+    const first = (await jobs.findOne({ batchId: batch.batchId, sectionOrder: 0 }))!;
     await jobs.updateOne({ _id: first._id }, { $set: { mode: 'live', status: 'completed', sectionOrder: 0, versionId: 73 } });
     await jobs.insertOne({ ...first, _id: 'paid-next', mode: 'live', status: 'waiting', sectionOrder: 1, sectionId: 'next-section' });
     await service['recover']();

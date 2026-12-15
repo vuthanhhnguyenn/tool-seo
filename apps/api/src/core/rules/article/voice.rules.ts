@@ -58,6 +58,33 @@ function stdev(xs: number[]): number {
 }
 
 export const voiceRules: Rule<ArticleCheckInput>[] = [
+  rule('WR-80', ({ draft }, cfg) => sentences(prose(fullText(draft))).flatMap((sentence) => {
+    const ranges = cfg.plausibleRanges.filter(({ subject, requires }) =>
+      findPhrase(sentence, subject).length && (!requires || findPhrase(sentence, requires).length),
+    );
+    return Array.from(sentence.matchAll(/(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s*(cm|mm|micron|µm|μm|lớp)(?![\p{L}\p{N}])/giu))
+      .flatMap(([, raw, unit]) => {
+        const value = Number(raw.replace(',', '.'));
+        const range = ranges.find((r) => r.unit === unit.toLowerCase().replace('μm', 'micron').replace('µm', 'micron')
+          && (value < r.min || value > r.max));
+        return range ? [{ quote: short(sentence), message: 'Số liệu vô lý: ' + raw + ' ' + unit + ' cho ' + range.subject }] : [];
+      });
+  })),
+  rule('WR-81', ({ draft }) => {
+    const keyword = nfc(draft.focusKeyword).toLowerCase().trim();
+    const tokens = words(keyword);
+    if (!tokens.length) return [];
+    return sentences(prose(fullText(draft))).flatMap((sentence) => {
+      const clean = sentence.replace(/\*\*/g, '').toLowerCase();
+      const start = keyword + ' là ';
+      if (!clean.startsWith(start) || /\d/.test(clean)) return [];
+      const defined = sentence.replace(/\*\*/g, '').slice(start.length);
+      if (words(defined).some((token) => /^\p{Lu}/u.test(token) && !tokens.includes(token.toLowerCase()))) return [];
+      const tail = new Set(words(defined.toLowerCase()).slice(0, 12));
+      return tokens.filter((token) => tail.has(token)).length / tokens.length >= 0.7
+        ? [{ quote: sentence, message: 'Định nghĩa vòng tròn: câu chỉ nhắc lại các chữ của từ khóa' }] : [];
+    });
+  }),
   rule('WR-75', ({ draft }) => {
     const ps = paragraphs(draft).map(prose);
     if (ps.length < MIN_PARAGRAPHS || words(ps.join(' ')).length < MIN_WORDS)

@@ -21,7 +21,7 @@ export const WritingBatchTopicSchema = z.object({
 
 export const WritingBatchSelectionSchema = z.object({
   mode: z.enum(["mock", "live"]).default("mock"),
-  topics: z.array(WritingBatchTopicSchema).min(1).max(2),
+  topics: z.array(WritingBatchTopicSchema).min(1).max(20),
   voices: z.array(WritingBatchToneSchema).min(1).max(2).default(["tu_van"]),
 }).superRefine((selection, ctx) => {
   if (new Set(selection.voices).size !== selection.voices.length) {
@@ -56,10 +56,11 @@ export const WritingBatchCreateSchema = WritingBatchSelectionSchema.extend({
 });
 
 export const WritingBatchRetrySchema = z.object({
-  articleIds: z.array(z.number().int().positive()).min(1).max(4),
+  articleIds: z.array(z.number().int().positive()).min(1).max(40),
 });
 
 export const WritingBatchCapabilitiesSchema = z.object({
+  maxTopics: z.number().int().min(1).max(20).optional(),
   mode: z.literal("mock"),
   canRun: z.boolean(),
   reason: z.string().nullable().optional(),

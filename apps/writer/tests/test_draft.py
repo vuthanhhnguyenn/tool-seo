@@ -467,3 +467,27 @@ def test_cleanup_keeps_the_focus_keyword(client, llm, store, be):
     _, drafts = run_refine(llm, store, be, a["id"], refine=False)
     saved = store.get_version(drafts[0]["id"])["content"]
     assert saved["draft"]["sections"][0]["text"] == "Cách tiến hành đo thùng cho đúng."
+
+def test_w_findings_reach_the_refine_pass(client, llm, store, be):
+    article = ready(client, llm, store)
+    be.article_reports = [
+        {"ruleSetVersion": "v1", "passed": True, "findings": [
+            {"ruleId": "WR-76", "level": "W", "message": "đuôi treo", "quote": "Hộp dày 3 lớp."},
+            {"ruleId": "WR-69", "level": "W", "message": "ít link"}]},
+        {"ruleSetVersion": "v1", "passed": True, "findings": [
+            {"ruleId": "WR-69", "level": "W", "message": "ít link"}]},
+    ]
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": [edit()]}]
+    _, drafts = run_refine(llm, store, be, article)
+    refine_prompt = next(u for t, u, _ in llm.asked if t == "refine")
+    assert "<loi>" in refine_prompt and "WR-76" in refine_prompt and "WR-69" not in refine_prompt
+    content = store.get_version(drafts[0]["id"])["content"]
+    assert content["autoFixed"]["count"] == 1 and content["autoFixed"]["ruleIds"] == ["WR-76"]
+
+def test_no_findings_means_no_loi_block(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [[REPEATED], ["Hai."], ["Mở."]]
+    llm.answers = [{"edits": []}]
+    run_refine(llm, store, be, article)
+    assert "<loi>" not in next(u for t, u, _ in llm.asked if t == "refine")

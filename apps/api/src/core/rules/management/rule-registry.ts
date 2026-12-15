@@ -325,6 +325,10 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Chỉ cảnh báo: meta dùng "khám phá ngay", "tìm hiểu thêm", "click ngay", "xem ngay"... thay cho thông tin cụ thể.',
   },
+  'OL-28': {
+    title: 'Heading không hứa dữ liệu không có',
+    description: 'Chỉ cảnh báo, AI tự sửa: đổi heading nếu mục thiếu dữ liệu đã hứa.',
+  },
   'OL-27': {
     title: 'Mục theo đúng các ý định đã chọn',
     description:
@@ -620,6 +624,14 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     title: 'Nhịp câu có ngắn có dài',
     description:
       'Chỉ cảnh báo: mục từ 5 câu mà độ dài câu gần như đều nhau (lệch dưới 4 từ) hoặc không có câu nào từ 10 từ trở xuống.',
+  },
+  'WR-80': {
+    title: 'Số liệu nằm trong khoảng hợp lý',
+    description: 'Chỉ cảnh báo, AI tự sửa: kiểm tra lại thông số nằm ngoài khoảng thường gặp.',
+  },
+  'WR-81': {
+    title: 'Không định nghĩa vòng tròn',
+    description: 'Chỉ cảnh báo, AI tự sửa: nêu đặc điểm hoặc công dụng cụ thể thay vì nhắc lại từ khóa.',
   },
   'WR-78': {
     title: 'Không kể chuyện nguồn với người đọc',

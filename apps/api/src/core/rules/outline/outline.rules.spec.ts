@@ -52,6 +52,8 @@ const withSections = (sections: OutlineSection[]): Outline => ({
 });
 
 const cases: [string, Outline, boolean][] = [
+  ['OL-28', { ...good, sections: [sec('Kích thước hộp', { needsData: ['kích thước'] })] }, true],
+  ['OL-28', good, false],
   ['OL-01', good, false],
   [
     'OL-01',
@@ -191,4 +193,12 @@ describe('outline rules', () => {
     };
     expect(await run('OL-23', covered)).toEqual([]);
   });
+});
+
+test.each([
+  ['Kích thước hộp phổ biến', ['bảng kích thước hộp'], 1],
+  ['Kích thước hộp phổ biến', [], 0],
+  ['Cách chọn hộp', ['giá'], 0],
+] as const)('OL-28 kiểm tra lời hứa trong %s', async (heading, needsData, count) => {
+  expect(await run('OL-28', { ...good, sections: [sec(heading, { needsData: [...needsData] })] })).toHaveLength(count);
 });

@@ -1,60 +1,14 @@
 "use client";
 
-import { WritingBatchToneSchema } from "@seo/shared";
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
 import { errorMessage } from "@/lib/be-client";
 import { useLoad } from "@/lib/use-load";
 import { button, Card, Problem, Spinner } from "../../_components/ui";
-import { cancelWritingBatch, retryWritingBatchArticle, writingBatchPath } from "../_utils/batch-api";
+import { BatchStatusSchema, batchStatuses as statuses, isBatchActive as active, cancelWritingBatch, retryWritingBatchArticle, writingBatchPath, type BatchDetail } from "../_utils/batch-api";
 import { BatchTopics, type BatchTopicRow } from "./batch-topics";
 import { TONES } from "./style-fields";
 
-const statuses = {
-  preparing: "Đang chuẩn bị",
-  queued: "Đang chờ",
-  running: "Đang viết",
-  ready: "Cần duyệt",
-  completed: "Đã hoàn tất",
-  partial: "Hoàn tất một phần",
-  failed: "Lỗi",
-  cancelled: "Đã hủy",
-} as const;
-
-const BatchState = z.enum(["preparing", "queued", "running", "completed", "partial", "failed", "cancelled"]);
-const ArticleState = z.enum(["preparing", "queued", "running", "ready", "failed", "cancelled"]);
-
-const BatchStatusSchema = z.object({
-  batchId: z.string(),
-  mode: z.enum(["mock", "live"]),
-  status: BatchState,
-  reason: z.string().nullable(),
-  canCancel: z.boolean(),
-  budget: z.object({
-    currency: z.literal("USD"),
-    actualCost: z.number().nonnegative().nullish(),
-    costCap: z.number().nonnegative(),
-  }).optional(),
-  groups: z.array(z.object({
-    groupId: z.string(),
-    keyword: z.string(),
-    approvedArticleId: z.number().int().positive().nullable(),
-    articles: z.array(z.object({
-      articleId: z.number().int().positive(),
-      tone: WritingBatchToneSchema,
-      status: ArticleState,
-      completedSections: z.number().int().nonnegative(),
-      totalSections: z.number().int().nonnegative(),
-      reason: z.string().optional(),
-      openUrl: z.string(),
-      canRetry: z.boolean(),
-    })),
-  })),
-});
-
-export type BatchDetail = z.infer<typeof BatchStatusSchema>;
-
-const active = (status: keyof typeof statuses) => status === "preparing" || status === "queued" || status === "running";
+export { BatchStatusSchema, type BatchDetail };
 const batchRunning = (batch: BatchDetail) => active(batch.status);
 
 export function batchTopicRows(batch: BatchDetail): BatchTopicRow[] {

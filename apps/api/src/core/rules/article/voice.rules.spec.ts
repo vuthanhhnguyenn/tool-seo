@@ -116,3 +116,19 @@ describe('voice rules', () => {
     expect(f[0].level).toBe('W');
   });
 });
+
+test.each([
+  ['Xốp nổ có bóng khí đường kính 60 cm.', 1],
+  ['Cuộn bóng khí khổ 60 cm.', 0],
+  ['Bóng khí đường kính 1 cm.', 0],
+])('WR-80 kiểm tra %s', async (text, count) => {
+  expect(await run('WR-80', one(text))).toHaveLength(count);
+});
+
+test.each([
+  ['Túi giấy đựng quà Tết là túi làm từ giấy, dùng để đựng quà Tết.', 1],
+  ['Túi giấy đựng quà Tết là loại túi Kraft hoặc Ivory 250 gsm có quai.', 0],
+  ['Túi giấy đựng quà Tết là túi giấy đựng quà Tết làm từ Kraft.', 0],
+])('WR-81 kiểm tra %s', async (text, count) => {
+  expect(await run('WR-81', one(text))).toHaveLength(count);
+});

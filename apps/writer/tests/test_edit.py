@@ -9,7 +9,7 @@ from fakes import HEADERS, events, outline, report
 from test_draft import generate, ready
 
 from writer.edit_service import EditService
-from writer.llm import LlmIncomplete
+from writer.llm import LlmError, LlmIncomplete
 from writer.routes_draft import FindingRef, fix_draft
 from writer.targeting import find_target_candidates
 
@@ -245,7 +245,7 @@ def test_hard_findings_can_be_passed_with_a_reason(client, llm, store, be):
 
 def test_an_outline_finding_can_be_passed_before_any_draft(client, llm, store, be):
     a = client.post("/writing/articles", json={"focusKeyword": "thùng carton", "groupId": 36}, headers=HEADERS).json()["id"]
-    llm.answers = [outline()]
+    llm.answers = [outline(), LlmError("không sửa được")]
     be.outline_reports = [report("H")]
     client.post(f"/writing/articles/{a}/outline/generate", headers=HEADERS)
     assert post(client, a, "outline/approve").json()["code"] == "OUTLINE_BLOCKED"
@@ -505,3 +505,15 @@ def test_changing_links_needs_a_new_approval(client, llm, store, be):
     put_links(client, article, [LINK])
     after = read(client, article)
     assert (after["approvedVersionId"], after["status"]) == (None, "draft")
+
+def test_fill_uses_only_the_selected_sentence_and_supplied_fact(client, llm, store, be):
+    selected = "Giá in là [CẦN BỔ SUNG: giá in túi]."
+    article = written(client, llm, store, be, parts=[[selected + " Đặt trước."], ["Hai."], ["Mở."]])
+    body = {"sectionIndex": 0, "selection": selected, "action": "fill", "instruction": "15.000đ/cái từ 500 cái"}
+    llm.streams = [["Giá in là 15.000đ/cái từ 500 cái."]]
+    got = events(post(client, article, "draft/ai-edit", body))
+    assert got[-1][0] == "proposal" and got[-1][1]["text"] == "Giá in là 15.000đ/cái từ 500 cái. Đặt trước."
+    assert "<thong_tin_dan>" in llm.asked[-1][1] and "15.000đ/cái từ 500 cái" in llm.asked[-1][1]
+    assert post(client, article, "draft/ai-edit", body | {"instruction": ""}).status_code == 422
+    llm.streams = [["Giá in là 9.000đ/cái và miễn phí giao hàng."]]
+    assert events(post(client, article, "draft/ai-edit", body))[-1][0] == "error"

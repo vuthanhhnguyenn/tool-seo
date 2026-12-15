@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  UnprocessableEntityException,
   ConflictException,
   Inject,
   Injectable,
@@ -37,6 +38,7 @@ const WORK = 'writing_batch_jobs';
 const PREPARATIONS = 'writing_batch_preparations';
 const MAX_ATTEMPTS = 2;
 const LEASE_MS = 30_000;
+const UNVERIFIED_OUTLINE = 'Kết quả tạo dàn ý chưa xác minh, cần đối soát.';
 const LIVE_LEASE_MS = 160_000;
 const LIVE_REQUEST_MS = 140_000;
 const SLOT_RETRY_MS = 1_000;
@@ -170,7 +172,7 @@ function slugify(value: string): string {
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mock-topic';
 }
 
-export function buildMockTopicSnapshot(keyword: string): TopicSnapshot {
+export function buildMockTopicSnapshot(keyword: string, full = false): TopicSnapshot {
   const heading = `Tổng quan về ${keyword}`;
   const angle = `Mục mô phỏng để kiểm thử quy trình viết cho chủ đề ${keyword}.`;
   const titles = [
@@ -200,6 +202,11 @@ export function buildMockTopicSnapshot(keyword: string): TopicSnapshot {
     sourceIds: [],
     targetWords: 120,
   };
+  const headings = ['Là gì và dùng khi nào', 'So sánh các loại', 'Cách chọn', 'Lưu ý khi đặt hàng'];
+  const sections = full ? headings.map((heading, index) => ({
+    ...section, heading, sectionId: 'sec_' + sha256(JSON.stringify([2, heading, angle, index])).slice(0, 16),
+  })) : [section];
+  const faq = full ? ['Khi nào nên chọn loại này?', 'Cần chuẩn bị gì trước khi đặt hàng?'] : [];
   const base = TopicSnapshotSchema.parse({
     snapshotId: `snap_${'0'.repeat(32)}`,
     digest: '0'.repeat(64),
@@ -220,9 +227,9 @@ export function buildMockTopicSnapshot(keyword: string): TopicSnapshot {
     h1: titles[0],
     metaDescription: `Bản mô phỏng cho chủ đề ${keyword}.`,
     slug: slugify(keyword),
-    faq: [],
+    faq,
     conclusion: angle,
-    limits: { targetWords: 120 },
+    limits: { targetWords: 120 * sections.length },
     sourceUrl: null,
     sourceSnapshot: null,
     outline: {
@@ -230,8 +237,8 @@ export function buildMockTopicSnapshot(keyword: string): TopicSnapshot {
       meta: `Bản mô phỏng cho chủ đề ${keyword}.`,
       slug: slugify(keyword),
       focusKeyword: keyword,
-      sections: [outlineSection],
-      faq: [],
+      sections: sections.map(item => ({ ...outlineSection, heading: item.heading })),
+      faq,
       reader: '',
       articleGoal: 'Bản mô phỏng để kiểm thử; không phải nội dung AI đã xác minh.',
       entities: [],
@@ -253,7 +260,7 @@ export function buildMockTopicSnapshot(keyword: string): TopicSnapshot {
       facts: '',
       references: [],
     },
-    sections: [section],
+    sections,
     evidence: [],
   });
   const digest = sha256(stableJson(snapshotDigestValue(base)));
@@ -328,16 +335,28 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
                 : 'Provider hoặc model của Writer không khớp bảng giá.';
     return {
       mode: 'mock' as const,
+      maxTopics: this.maxTopics,
       canRun,
       reason: canRun ? null : !mockEnabled ? 'Mock batch đang tắt trên máy chủ.' : 'Cần chạy Redis và Writer mock worker trước khi tạo lượt.',
       live: { canRun: liveReady, reason: liveReason },
     };
   }
 
+  private get maxTopics(): number {
+    return this.env.WRITING_BATCH_MAX_TOPICS ?? 10;
+  }
+
+  private checkTopicLimit(selection: WritingBatchSelection): void {
+    if (selection.topics.length > this.maxTopics) {
+      throw new UnprocessableEntityException("Tối đa " + this.maxTopics + " chủ đề mỗi lượt");
+    }
+  }
+
   async preview(input: unknown): Promise<WritingBatchPreview> {
     const parsed = WritingBatchSelectionSchema.safeParse(input);
     if (!parsed.success) throw this.badRequest(parsed.error);
     const selection = parsed.data;
+    this.checkTopicLimit(selection);
     const ready = await this.capabilities();
     const clusterTopics = selection.topics.filter((topic) => topic.clusterId !== undefined).length;
     const counts = {
@@ -488,6 +507,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
         ...('budget' in detail ? { budget: detail.budget } : {}),
       };
     }
+    if (!existing) this.checkTopicLimit(selection);
     const capability = await this.capabilities();
     const live = selection.mode === 'live' ? await this.livePlan(selection) : null;
     const estimateVersion = live
@@ -558,25 +578,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     }
     if (batch.status === 'preparing' && mode === 'live' && live?.pendingTopics.length) {
       const existingPreparations = await this.preparations.find({ batchId: batch._id }).toArray();
-      for (const topicIndex of live.pendingTopics) {
-        const topic = selection.topics[topicIndex];
-        const prepId = `wbp_${sha256(`${batch._id}\n${topicIndex}\n${topic.keyword}`).slice(0, 32)}`;
-        await this.preparations.updateOne({ _id: prepId }, { $setOnInsert: {
-          _id: prepId,
-          batchId: batch._id,
-          topicIndex,
-          topicId: `topic_${sha256(`${batch._id}\n${topicIndex}`).slice(0, 24)}`,
-          keyword: topic.keyword,
-          notes: topic.notes,
-          status: 'queued',
-          attempt: 1,
-          leaseToken: null,
-          leaseUntil: null,
-          callId: `wbp_call_${sha256(`${prepId}\n1`).slice(0, 24)}`,
-          createdAt: stamp,
-          updatedAt: stamp,
-        } }, { upsert: true });
-      }
+      await this.ensurePreparationRecords(batch, live.pendingTopics);
       if (existingPreparations.some((record) => ['needs_review', 'failed'].includes(record.status))) {
         await this.batches.updateOne({ _id: batch._id }, { $set: { status: 'failed', stopReason: 'Tạo dàn ý cần người duyệt hoặc đã thất bại.' } });
       } else {
@@ -814,8 +816,8 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
         result = await this.writerRequest(`/internal/writing/batches/topics/attempts/${encodeURIComponent(claimed._id)}/${claimed.attempt}`, 'GET', undefined, undefined, 5_000, { 'x-writing-lease': leaseToken });
       } catch {
         await this.budget.markUncertain(claimed.callId);
-        await this.preparations.updateOne({ _id: claimed._id, status: 'running', leaseToken }, { $set: { reconciliationRequired: true, reason: 'Kết quả tạo dàn ý chưa xác minh, cần đối soát.', updatedAt: new Date().toISOString() } });
-        await this.batches.updateOne({ _id: batch._id }, { $set: { stopReason: 'Kết quả tạo dàn ý chưa xác minh, cần đối soát.' } });
+        await this.preparations.updateOne({ _id: claimed._id, status: 'running', leaseToken }, { $set: { reconciliationRequired: true, reason: UNVERIFIED_OUTLINE, updatedAt: new Date().toISOString() } });
+        await this.batches.updateOne({ _id: batch._id }, { $set: { stopReason: UNVERIFIED_OUTLINE } });
         return { status: 'reconciliation_required' };
       }
     }
@@ -824,17 +826,8 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     const snapshot = finalized.snapshot;
     const records = await this.preparations.find({ batchId: batch._id }).toArray();
     const selection = batch.selection;
-    const basePlan = await this.livePlan(selection);
-    const byIndex = new Map(records.filter((item) => item.status === 'prepared' && item.snapshot).map((item) => [item.topicIndex, item.snapshot!]));
-    const snapshots = selection.topics.map((topic, index) => topic.snapshotId
-      ? basePlan.snapshots.find((item) => item.snapshotId === topic.snapshotId)
-      : byIndex.get(index)).filter((item): item is TopicSnapshot => Boolean(item));
-    if (records.some((item) => item.status !== 'prepared') || snapshots.length !== selection.topics.length) return { status: 'prepared' };
-    const snapshotDigests = Object.fromEntries(snapshots.map((item) => [item.snapshotId, item.digest]));
-    await this.batches.updateOne({ _id: batch._id, cancelRequested: false }, { $set: { snapshotDigests, updatedAt: new Date().toISOString() } });
-    const latest = await this.batches.findOne({ _id: batch._id });
-    if (latest && !latest.cancelRequested) await this.initializeBatch(latest, snapshots);
-    await this.enqueuePending(batch._id);
+    if (records.some((item) => item.status !== 'prepared')) return { status: 'prepared' };
+    if (!await this.startPreparedBatch(batch, records)) return { status: 'prepared' };
     return { status: 'prepared', snapshotId: snapshot.snapshotId };
   }
 
@@ -869,9 +862,34 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     }
     const saved = await this.preparations.updateOne({ _id: row._id, status: 'running', attempt: row.attempt, leaseToken: row.leaseToken }, { $set: {
       status: 'prepared', outputId: result.outputId, snapshot: snapshot.data, usage, updatedAt: new Date().toISOString(),
-    }, $unset: { leaseToken: '', leaseUntil: '' } });
+    }, $unset: { leaseToken: '', leaseUntil: '', reconciliationRequired: '', reason: '' } });
     if (saved.modifiedCount !== 1) return { status: 'ignored' as const };
+    // A stop set because this outline was unverified no longer holds; keep it while another one still is.
+    if (!await this.preparations.countDocuments({ batchId: row.batchId, reconciliationRequired: true })) {
+      await this.batches.updateOne(
+        { _id: row.batchId, stopReason: UNVERIFIED_OUTLINE },
+        { $unset: { stopReason: '' } },
+      );
+    }
     return { status: 'prepared' as const, snapshot: snapshot.data };
+  }
+
+  /** Freezes every topic's outline on the batch and queues its sections; false when one is still missing. */
+  private async startPreparedBatch(batch: BatchDoc, records: PreparationDoc[]): Promise<boolean> {
+    const plan = await this.livePlan(batch.selection);
+    const byIndex = new Map(records.filter((item) => item.status === 'prepared' && item.snapshot).map((item) => [item.topicIndex, item.snapshot!]));
+    const snapshots = batch.selection.topics.map((topic, index) => topic.snapshotId
+      ? plan.snapshots.find((item) => item.snapshotId === topic.snapshotId)
+      : byIndex.get(index)).filter((item): item is TopicSnapshot => Boolean(item));
+    if (snapshots.length !== batch.selection.topics.length) return false;
+    const snapshotDigests = Object.fromEntries(snapshots.map((item) => [item.snapshotId, item.digest]));
+    await this.batches.updateOne({ _id: batch._id, cancelRequested: false }, { $set: { snapshotDigests, updatedAt: new Date().toISOString() } });
+    const latest = await this.batches.findOne({ _id: batch._id });
+    if (latest && !latest.cancelRequested) {
+      await this.initializeBatch(latest, snapshots);
+      await this.enqueuePending(batch._id);
+    }
+    return true;
   }
 
   private async initializeBatch(batch: BatchDoc, initialSnapshots?: TopicSnapshot[]): Promise<void> {
@@ -884,7 +902,10 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     }
     const groups: BatchGroup[] = [];
     for (const [topicIndex, topic] of batch.selection.topics.entries()) {
-      const snapshot = mode === 'mock' ? buildMockTopicSnapshot(topic.keyword) : snapshots?.[topicIndex];
+      const previousGroup = batch.groups[topicIndex];
+      const snapshot = mode === 'mock'
+        ? buildMockTopicSnapshot(topic.keyword, !previousGroup || buildMockTopicSnapshot(topic.keyword).snapshotId !== previousGroup.snapshotId)
+        : snapshots?.[topicIndex];
       if (!snapshot || (mode === 'live' && batch.snapshotDigests?.[snapshot.snapshotId] !== snapshot.digest)) {
         throw new ConflictException('Snapshot live đã đổi sau khi xác nhận.');
       }
@@ -909,7 +930,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
             sectionOrder: index + 1,
           })), ...(snapshot.faq.length ? [{ sectionId: 'faq', sectionOrder: snapshot.sections.length + 1 }] : []),
           { sectionId: 'refine', sectionOrder: snapshot.sections.length + (snapshot.faq.length ? 2 : 1) }]
-          : [{ sectionId: snapshot.sections[0].sectionId, sectionOrder: 0 }];
+          : snapshot.sections.map(({ sectionId }, sectionOrder) => ({ sectionId, sectionOrder }));
         const workIds = sections.map(({ sectionId }) => mode === 'mock'
           ? `wbw_${sha256(`${batch._id}\n${topic.keyword}\n${tone}\n${sectionId}`).slice(0, 32)}`
           : `wbw_${sha256(`${batch._id}\n${variant.articleId}\n${sectionId}`).slice(0, 32)}`);
@@ -917,7 +938,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
           articleId: variant.articleId,
           tone,
           workId: workIds[0],
-          ...(mode === 'live' ? { workIds } : {}),
+          workIds,
         });
       }
       groups.push({
@@ -933,7 +954,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     await this.batches.updateOne({ _id: batch._id }, { $set: { groups, updatedAt: stamp } });
     for (const group of groups) {
       const snapshot = mode === 'mock'
-        ? buildMockTopicSnapshot(group.keyword)
+        ? buildMockTopicSnapshot(group.keyword, buildMockTopicSnapshot(group.keyword).snapshotId !== group.snapshotId)
         : snapshots!.find((item) => item.snapshotId === group.snapshotId)!;
       for (const article of group.articles) {
         const sections = mode === 'live'
@@ -942,7 +963,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
             sectionOrder: index + 1,
           })), ...(snapshot.faq.length ? [{ sectionId: 'faq', sectionOrder: snapshot.sections.length + 1 }] : []),
           { sectionId: 'refine', sectionOrder: snapshot.sections.length + (snapshot.faq.length ? 2 : 1) }]
-          : [{ sectionId: snapshot.sections[0].sectionId, sectionOrder: 0 }];
+          : snapshot.sections.map(({ sectionId }, sectionOrder) => ({ sectionId, sectionOrder }));
         for (const [index, section] of sections.entries()) {
           const workId = article.workIds?.[index] ?? article.workId;
           await this.work.updateOne(
@@ -959,7 +980,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
                 sectionOrder: section.sectionOrder,
                 expectedVersionId: null,
                 mode,
-                status: mode === 'live' && index > 0 ? 'waiting' : 'preparing',
+                status: index > 0 ? 'waiting' : 'preparing',
                 attempt: 1,
                 leaseToken: null,
                 leaseUntil: null,
@@ -1338,7 +1359,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     if (!response.ok || result.status !== 'committed' || !Number.isSafeInteger(result.versionId)) {
       throw new Error('Writer commit response is invalid.');
     }
-    await this.work.updateOne(
+    const committed = await this.work.updateOne(
       commitFilter,
       {
         $set: {
@@ -1351,7 +1372,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
         },
       },
     );
-    if ((row.mode ?? 'mock') === 'live') {
+    if (committed.modifiedCount === 1) {
       const next = await this.work.findOne({
         batchId: row.batchId,
         articleId: row.articleId,
@@ -1364,7 +1385,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
           reason: typeof result.reason === 'string' ? result.reason : 'Bản nháp còn lỗi chặn; bỏ qua refine tự động.',
           updatedAt: new Date().toISOString(),
         } });
-      } else if (next && await this.activateLiveSection(next, result.versionId)) {
+      } else if (next && await this.activateNextSection(next, result.versionId)) {
         await this.enqueueStage(next);
       }
     }
@@ -1372,8 +1393,8 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     return { status: 'completed', versionId: result.versionId, mode: row.mode ?? 'mock' };
   }
 
-  private async activateLiveSection(row: WorkDoc, versionId: number): Promise<boolean> {
-    if (!this.env.WRITING_BATCH_LIVE_ENABLED) return false;
+  private async activateNextSection(row: WorkDoc, versionId: number): Promise<boolean> {
+    if ((row.mode ?? 'mock') === 'live' ? !this.env.WRITING_BATCH_LIVE_ENABLED : !this.env.WRITING_BATCH_MOCK_ENABLED) return false;
     const batch = await this.batches.findOne({ _id: row.batchId });
     if (!batch || batch.cancelRequested || batch.stopReason) return false;
     const activated = await this.work.updateOne(
@@ -1430,7 +1451,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
           status: 'failed', reconciliationRequired: true, reason: 'Kết quả tạo dàn ý chưa xác minh sau khi worker dừng, cần đối soát.',
           leaseToken: null, leaseUntil: null, updatedAt: new Date().toISOString(),
         } });
-        await this.batches.updateOne({ _id: prep.batchId }, { $set: { status: 'failed', stopReason: 'Kết quả tạo dàn ý chưa xác minh, cần đối soát.' } });
+        await this.batches.updateOne({ _id: prep.batchId }, { $set: { status: 'failed', stopReason: UNVERIFIED_OUTLINE } });
       }
     }
     const preparedBatches = await this.preparations.distinct('batchId', { status: 'prepared' });
@@ -1438,20 +1459,7 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
       const pending = await this.preparations.countDocuments({ batchId, status: { $ne: 'prepared' } });
       const batch = await this.batches.findOne({ _id: batchId, status: 'preparing', cancelRequested: false });
       if (!batch || pending) continue;
-      const plan = await this.livePlan(batch.selection);
-      const prepared = await this.preparations.find({ batchId, status: 'prepared' }).toArray();
-      const byIndex = new Map(prepared.filter((item) => item.snapshot).map((item) => [item.topicIndex, item.snapshot!]));
-      const snapshots = batch.selection.topics.map((topic, index) => topic.snapshotId
-        ? plan.snapshots.find((item) => item.snapshotId === topic.snapshotId)
-        : byIndex.get(index)).filter((item): item is TopicSnapshot => Boolean(item));
-      if (snapshots.length !== batch.selection.topics.length) continue;
-      const snapshotDigests = Object.fromEntries(snapshots.map((item) => [item.snapshotId, item.digest]));
-      await this.batches.updateOne({ _id: batchId }, { $set: { snapshotDigests } });
-      const latest = await this.batches.findOne({ _id: batchId });
-      if (latest && !latest.cancelRequested) {
-        await this.initializeBatch(latest, snapshots);
-        await this.enqueuePending(batchId);
-      }
+      await this.startPreparedBatch(batch, await this.preparations.find({ batchId, status: 'prepared' }).toArray());
     }
     const preparing = await this.batches.find({ status: 'preparing' }).toArray();
     for (const batch of preparing) {
@@ -1511,13 +1519,13 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
         }
       }
     }
-    if (this.env.WRITING_BATCH_LIVE_ENABLED) {
-      for await (const row of this.work.find({ mode: 'live', status: 'waiting' })) {
+    if (this.env.WRITING_BATCH_LIVE_ENABLED || this.env.WRITING_BATCH_MOCK_ENABLED) {
+      for await (const row of this.work.find({ status: 'waiting' })) {
         const predecessor = await this.work.findOne({
           batchId: row.batchId, articleId: row.articleId, sectionOrder: (row.sectionOrder ?? 0) - 1,
           status: 'completed',
         });
-        if (predecessor?.versionId) await this.activateLiveSection(row, predecessor.versionId);
+        if (predecessor?.versionId) await this.activateNextSection(row, predecessor.versionId);
       }
     }
     if (this.env.WRITING_BATCH_MOCK_ENABLED || this.env.WRITING_BATCH_LIVE_ENABLED) await this.enqueuePending();

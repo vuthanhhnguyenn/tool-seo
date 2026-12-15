@@ -11,7 +11,7 @@ const path = "writing-batches/capabilities";
 export function BatchEntry() {
   const capability = useLoad(WritingBatchCapabilitiesSchema, path);
   if (capability.error || (!capability.data?.canRun && !capability.data?.live?.canRun)) return null;
-  return <Link href="/writing/batches" className={button}>
+  return <Link href="/writing/batches/new" className={button}>
     {capability.data.live?.canRun ? "Viết theo lô" : "Viết theo lô (mock)"}
   </Link>;
 }
@@ -22,5 +22,5 @@ export function BatchAccess() {
   if (capability.error || (!capability.data?.canRun && !capability.data?.live?.canRun)) {
     return <Problem message={capability.error || capability.data?.live?.reason || capability.data?.reason || "Chưa thể viết theo lô."} retry={capability.reload} />;
   }
-  return <BatchCreate mock={capability.data.canRun} live={capability.data.live?.canRun === true} />;
+  return <BatchCreate maxTopics={capability.data.maxTopics} mock={capability.data.canRun} live={capability.data.live?.canRun === true} />;
 }

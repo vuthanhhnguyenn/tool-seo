@@ -110,6 +110,7 @@ describe("writing contract", () => {
 
   it("gives the outline and the brief their new planning fields", () => {
     const doc = OutlineDocSchema.parse({
+      autoFixed: null,
       outline: { titles: ["A", "B", "C"], meta: "mô tả", slug: "a", focusKeyword: "thùng carton", sections: [], faq: [] },
       chosenTitle: 0,
       brief: { intent: "informational", pageType: "blog" },
@@ -172,7 +173,7 @@ describe("draft links", () => {
     expect(DraftDocSchema.parse({ draft, faq: [], incomplete: [], generationMode: "mock" }).generationMode).toBe("mock");
   });
   it("defaults to no links so older drafts and checks still parse", () => {
-    expect(DraftDocSchema.parse({ draft, faq: [], incomplete: [] }).links).toEqual([]);
+    expect(DraftDocSchema.parse({ draft, faq: [], incomplete: [], autoFixed: null }).links).toEqual([]);
     expect(ArticleCheckRequestSchema.parse({ draft }).links).toEqual([]);
   });
   it("keeps a link with its section, anchor, url and kind", () => {

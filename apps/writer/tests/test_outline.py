@@ -128,8 +128,8 @@ def test_outline_plans_internal_and_allowed_external_links_before_writing(client
     assert [target["kind"] for target in first["linkTargets"]] == ["external", "post"]
     assert second["linkTargets"] == []
     packet = section_packet(doc, 0)
-    assert "Liên kết nội bộ — Cách đo thùng carton" in packet
-    assert "Liên kết ngoài — Hướng dẫn đo thùng carton" in packet
+    assert "Liên kết nội bộ — Cách đo thùng carton" not in packet
+    assert "Liên kết ngoài — Hướng dẫn đo thùng carton" not in packet
     assert "example.org" not in packet and "Băng keo in logo" not in packet
     first["linkTargets"] = []
     saved = client.put(f"/writing/articles/{article['id']}/outline", headers=HEADERS, json=doc)
@@ -146,9 +146,9 @@ def test_create_trims_lines_and_survives_a_missing_post_search(client, be, llm):
     assert create(client)["similarTitles"] == be.posts
 
 
-def test_outline_one_call_no_judge_no_fix(client, be, llm):
+def test_outline_keeps_original_when_auto_fix_fails(client, be, llm):
     a = create(client)
-    llm.answers = [outline("Mục một")]
+    llm.answers = [outline("Mục một"), LlmError("không sửa được")]
     be.outline_reports = [report("H")]
     got = generate(client, a["id"])
     assert got[-1][0] == "done"
@@ -157,9 +157,9 @@ def test_outline_one_call_no_judge_no_fix(client, be, llm):
     assert detail["outline"]["outline"]["sections"][0]["heading"] == "Mục một"
     assert detail["outline"]["brief"]["keywordSet"] == {"longTail": [], "lsi": [], "semantic": []}
     assert detail["outlineReport"]["passed"] is False
-    # Một lần gọi AI với 2.500 token, không judge, không vòng tự sửa dù còn lỗi.
-    assert [t for t, _, _ in llm.asked] == ["outline"]
-    assert llm.budgets == [("outline", 2500)]
+    # Tối đa một lượt tự sửa, giữ bản gốc nếu lượt sửa lỗi.
+    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
+    assert llm.budgets == [("outline", 2500), ("outline-fix", 2500)]
     body = be.outline_calls[-1]
     assert body["useJudge"] is False
     assert "sources" not in body
@@ -251,7 +251,7 @@ def test_unreadable_competitor_run_is_a_status_event(client, be, llm):
 
 def test_outline_fix_on_demand_saves_version(client, be, llm, store):
     a = create(client)
-    llm.answers = [outline("Gốc một", "Gốc hai")]
+    llm.answers = [outline("Gốc một", "Gốc hai"), LlmError("không sửa được")]
     be.outline_reports = [report("H")]
     generate(client, a["id"])
     # Nút "Sửa lỗi bằng AI": một lần outline-fix trên các lỗi đang có, lưu thành phiên bản mới.
@@ -260,8 +260,8 @@ def test_outline_fix_on_demand_saves_version(client, be, llm, store):
     assert got[-1][0] == "done"
     detail = got[-1][1]["detail"]
     assert detail["outline"]["outline"]["sections"][0]["heading"] == "Đã sửa một"
-    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
-    assert "R-0" in llm.asked[1][1]  # các lỗi đang có đi theo vào câu hỏi
+    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix", "outline-fix"]
+    assert "R-0" in llm.asked[2][1]  # các lỗi đang có đi theo vào câu hỏi
     assert be.outline_calls[-1]["useJudge"] is False
     versions = store.list_versions(a["id"])
     assert len(versions) == 2
@@ -270,7 +270,7 @@ def test_outline_fix_on_demand_saves_version(client, be, llm, store):
     llm.answers = []
     got = fix_outline(client, a["id"])
     assert got[-1][0] == "error"
-    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
+    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix", "outline-fix"]
     assert len(store.list_versions(a["id"])) == 2
 
 
@@ -354,7 +354,7 @@ def test_list_duplicate_and_delete(client, llm):
 
 def test_keyword_card_edits_survive_save_ai_edit_fix_and_regenerate(client, be, llm):
     a = create(client)
-    llm.answers = [outline("Mục một")]
+    llm.answers = [outline("Mục một"), LlmError("không sửa được")]
     be.outline_reports = [report("H")]
     detail = generate(client, a["id"])[-1][1]["detail"]
     doc = detail["outline"]
@@ -417,8 +417,8 @@ def test_user_can_plan_an_allowed_external_link_with_a_reading_purpose(client, l
     assert response.status_code == 200, response.text
     saved = client.get(f"/writing/articles/{detail['id']}", headers=HEADERS).json()["outline"]
     packet = section_packet(saved, 0)
-    assert "Liên kết ngoài — Hướng dẫn đóng gói" in packet
-    assert link["purpose"] in packet
+    assert "Liên kết ngoài — Hướng dẫn đóng gói" not in packet
+    assert link["purpose"] not in packet
 
 
 def test_asking_the_ai_for_links_gives_the_section_matching_pages(client, llm, be):
@@ -440,3 +440,58 @@ def test_no_links_are_planned_when_the_user_turned_them_off(client, llm, be):
     llm.answers = [outline("Cách đo thùng carton")]
     detail = generate(client, article["id"])[-1][1]["detail"]
     assert detail["outline"]["outline"]["sections"][0]["linkTargets"] == []
+
+def test_outline_auto_fixes_ol28_once_and_keeps_both_versions(client, llm, be, store):
+    a = create(client)
+    be.outline_reports = [
+        {"ruleSetVersion": "v1", "passed": True, "findings": [
+            {"ruleId": "OL-28", "level": "W", "message": "hứa", "quote": "Kích thước phổ biến"}]},
+        {"ruleSetVersion": "v1", "passed": True, "findings": []},
+    ]
+    llm.answers = [outline("Kích thước phổ biến"), outline("Chọn cỡ theo hàng")]
+    got = generate(client, a["id"])
+    assert any(n == "status" and "tự sửa dàn ý" in d["message"] for n, d in got)
+    versions = store.list_versions(a["id"])
+    assert [v["note"] for v in versions][:2] == ["AI tự sửa dàn ý: 1 lỗi", "AI lập dàn ý"]
+    doc = got[-1][1]["detail"]["outline"]
+    assert doc["outline"]["sections"][0]["heading"] == "Chọn cỡ theo hàng"
+    assert doc["autoFixed"]["count"] == 1
+
+def test_no_auto_fix_call_when_nothing_to_fix(client, llm, be, store):
+    a = create(client)
+    llm.answers = [outline("Một")]
+    generate(client, a["id"])
+    assert [t for t, *_ in llm.asked].count("outline-fix") == 0
+    assert len(store.list_versions(a["id"])) == 1
+
+def test_a_fix_that_adds_a_blocker_keeps_the_original(client, llm, be, store):
+    a = create(client)
+    be.outline_reports = [
+        {"ruleSetVersion": "v1", "passed": True, "findings": [{"ruleId": "OL-28", "level": "W", "message": "x", "quote": "Giá"}]},
+        {"ruleSetVersion": "v1", "passed": False, "findings": [{"ruleId": "OL-01", "level": "H", "message": "y"}]},
+    ]
+    llm.answers = [outline("Giá"), outline("Mới")]
+    got = generate(client, a["id"])
+    assert got[-1][1]["detail"]["outline"]["outline"]["sections"][0]["heading"] == "Giá"
+
+def test_recent_frames_of_the_same_group_are_sent(client, llm, be, store):
+    first = create(client); llm.answers = [outline("Là gì", "So sánh")]; generate(client, first["id"])
+    second = create(client); llm.answers = [outline("Khác")]; generate(client, second["id"])
+    assert "Là gì → So sánh" in llm.asked[-1][1]
+
+def test_outline_headings_get_spelling_fixes(client, llm, be, store):
+    a = create(client); llm.answers = [outline("Địa chỉ uy tin")]
+    doc = generate(client, a["id"])[-1][1]["detail"]["outline"]
+    assert doc["outline"]["sections"][0]["heading"] == "Địa chỉ uy tín"
+
+
+def test_a_locked_heading_is_never_reworded(client, llm, be):
+    d = ready(client, llm, "Một", "Hai")
+    doc = d["outline"]
+    heading = "Cách bảo quản thùng carton một cách hiệu quả"
+    doc["outline"]["sections"][1]["heading"] = heading
+    path = f"/writing/articles/{d['id']}/outline"
+    assert client.put(path, json=doc, headers=HEADERS).status_code == 200
+    llm.answers = [outline("Một", heading)]
+    got = generate(client, d["id"])[-1][1]["detail"]["outline"]
+    assert got["outline"]["sections"][1]["heading"] == heading

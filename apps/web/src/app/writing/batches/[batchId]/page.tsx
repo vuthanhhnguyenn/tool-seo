@@ -5,7 +5,7 @@ import { BatchStatus } from "../../_components/batch-status";
 export default async function WritingBatchStatusPage({ params }: { params: Promise<{ batchId: string }> }) {
   const { batchId } = await params;
   return (
-    <Shell title="Lượt viết theo lô" actions={<Link href="/writing/batches" className={button}>Tạo lượt viết</Link>}>
+    <Shell title="Lượt viết theo lô" actions={<Link href="/writing/batches" className={button}>Danh sách lô</Link>}>
       <BatchStatus key={batchId} batchId={batchId} />
     </Shell>
   );

@@ -22,6 +22,7 @@ const GROUPS = [
     items: [
       { href: "/writing/new", label: "Viết bài", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" },
       { href: "/writing", label: "Bài viết", icon: "M6 4h12M6 8h12M6 12h8M6 16h12M4 4h.01M4 8h.01M4 12h.01M4 16h.01" },
+      { href: "/writing/batches", label: "Viết theo lô", icon: "M4 6h16M4 12h16M4 18h16" },
     ],
   },
   {
@@ -39,8 +40,10 @@ const GROUPS = [
   },
 ];
 
-function isActive(href: string, path: string): boolean {
+export function isActive(href: string, path: string): boolean {
   if (href === "/") return path === "/";
+  if (href === "/writing/batches") return path === href || path.startsWith(href + "/");
+  if (href === "/writing" && isActive("/writing/batches", path)) return false;
   if (href === "/writing") return path === "/writing" || (/^\/writing\/[^/]+/.test(path) && path !== "/writing/new");
   return path.startsWith(href);
 }

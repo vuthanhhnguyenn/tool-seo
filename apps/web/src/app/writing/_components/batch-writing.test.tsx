@@ -27,7 +27,7 @@ describe("batch writing", () => {
     useLoad.mockImplementation((_schema, path) => ({
       data: path === "writing-batches/capabilities" ? { mode: "mock", canRun: true } : [], error: null,
     }));
-    expect(renderToStaticMarkup(<BatchEntry />)).toContain('href="/writing/batches"');
+    expect(renderToStaticMarkup(<BatchEntry />)).toContain('href="/writing/batches/new"');
     const html = renderToStaticMarkup(<BatchAccess />);
     expect(html).toContain("Tạo lượt viết thử (mock)");
     expect(html).not.toContain("Live (tính phí)");
@@ -43,7 +43,7 @@ describe("batch writing", () => {
         ]),
       error: null,
     }));
-    expect(renderToStaticMarkup(<BatchEntry />)).toContain('href="/writing/batches"');
+    expect(renderToStaticMarkup(<BatchEntry />)).toContain('href="/writing/batches/new"');
     const html = renderToStaticMarkup(<BatchAccess />);
     expect(html).toContain("Hệ thống sẽ chuẩn bị dàn ý");
     expect(html).toContain("Từ khóa chính, mỗi dòng một từ khóa");
@@ -143,4 +143,9 @@ describe("batch writing", () => {
     expect(html).toContain("Trần 0.5 USD");
     expect(html).not.toContain("(mock)");
   });
+});
+
+it("batch creation entry opens the new route", () => {
+  useLoad.mockReturnValue({ data: { mode: "mock", canRun: true }, error: null });
+  expect(renderToStaticMarkup(<BatchEntry />)).toContain('href="/writing/batches/new"');
 });

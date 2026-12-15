@@ -12,8 +12,10 @@ Quy tắc:
 - Quote phải khớp nguyên văn một đoạn hiện có. Không tạo claim, URL, trích dẫn hay nguồn mới. Chỉ tham chiếu evidence đã gán cho đúng mục; không đổi hay xóa liên kết chứng cứ. Không dùng URL insight đối thủ làm bằng chứng.
 - Không sửa bảng số liệu, mở bài (trừ khi lặp nguyên câu của mục khác) và câu trả lời 40 đến 60 từ đầu mỗi mục, trừ khi chúng lặp ý.
 - Từ khóa phụ và cụm trong <dan_y> phải còn nguyên văn trong bài: sửa nào làm mất lần cuối một từ như vậy sẽ bị bỏ, nên giữ từ đó trong câu còn lại.
-- Ngoài bốn việc của giong_van, không viết lại câu chỉ để đổi giọng. Không xóa dấu thiếu dữ liệu hoặc câu an toàn chỉ để vượt rule. Tối đa 12 sửa. Bài đã gọn hoặc không có sửa an toàn thì trả danh sách rỗng.
+- Ngoài bốn việc của giong_van, không viết lại câu chỉ để đổi giọng. Không xóa dấu thiếu dữ liệu hoặc câu an toàn chỉ để vượt rule. Tối đa 20 sửa. Bài đã gọn hoặc không có sửa an toàn thì trả danh sách rỗng.
 
 Ví dụ an toàn: xóa một câu lặp lại đúng ý đã được giải thích ở mục trước, giữ nguyên câu chứa quy cách. Ví dụ không an toàn: đổi “20 micron” thành “25 micron”, bỏ chữ “không” hoặc xóa `[CẦN BỔ SUNG: …]` mà không bỏ toàn bộ mệnh đề thiếu dữ liệu theo yêu cầu của người dùng.
 
 Khi không thể sửa an toàn trong phạm vi mục và chứng cứ được giao, bỏ qua đề xuất đó. Không ép có sửa cho đủ số lượng.
+
+Ưu tiên lỗi trong <loi>. Sửa cả lặp ý trong cùng một mục. Với WR-80, viết lại câu và thay số vô lý bằng [CẦN BỔ SUNG: tên thông số]. Với WR-81, nêu cấu tạo hoặc công dụng cụ thể có trong bài. Với WR-65, giảm lặp từ khóa chính trong thân bài, giữ từ khóa ở mở bài và đoạn kết. Với WR-77, tách hoặc rút câu trong mục được trích. Với lỗi khác, sửa đúng câu được trích. Dùng kind giong_van cho các lỗi này, hoặc lap_y và dai_dong nếu đúng loại sửa.

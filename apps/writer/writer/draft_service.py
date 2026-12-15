@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pydantic import BaseModel
 
 from writer import views
+from writer.autofix import auto_fixed
+from writer.outline_service import findings_text
 from writer.be_client import BeClient, BeError
 from writer.voice_cleanup import clean_voice
 from writer.evaluation import assess
@@ -49,6 +51,21 @@ def current_draft(store: Store, article: dict) -> dict:
 def require_writable(article: dict) -> None:
     if article["status"] not in WRITABLE:
         raise ApiError(409, "OUTLINE_NOT_APPROVED", "Hãy duyệt dàn ý trước khi viết")
+
+
+def new_snapshot_blockers(snapshot: dict | None, before: dict, after: dict,
+                          before_report: dict, after_report: dict) -> bool:
+    if not snapshot:
+        return False
+
+    def blockers(content: dict, report: dict) -> set[tuple]:
+        return {
+            (reason["code"], reason.get("sectionId"), reason.get("quote"))
+            for reason in assess(content, snapshot, report)["reasons"]
+            if reason["blocking"] and reason["code"] != "rule_blocking"
+        }
+
+    return bool(blockers(after, after_report) - blockers(before, before_report))
 
 
 def _new_blockers(before: dict, after: dict) -> bool:
@@ -156,14 +173,6 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
     frozen = frozen_sections[index] if index < len(frozen_sections) else None
     sources = set((frozen or {}).get("evidenceIds") or []) if frozen is not None else set(s.get("sourceIds") or [])
     evidence = snapshot.get("evidence", []) if frozen is not None else doc.get("evidence", [])
-    planned = frozen.get("targets", []) if frozen is not None else s.get("linkTargets") or []
-    destinations = [
-        " — ".join(value for value in (
-            "Liên kết ngoài" if target["kind"] == "external" else "Liên kết nội bộ",
-            target.get("title"), target.get("summary"), target.get("purpose"),
-        ) if value)
-        for target in planned if target.get("title")
-    ]
     position = "đầu" if index == 0 else "cuối" if index == len(sections) - 1 else "giữa"
     lines = [
         f"Viết mục: {s['heading']}",
@@ -177,7 +186,6 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
         *[f"Chứng cứ cho mục [{e['id']}]: {e['excerpt']}" for e in evidence if e["id"] in sources],
-        *[f"Trang đích đã chọn cho mục này: {destination}" for destination in destinations],
         f"Độ dài: khoảng {s['targetWords']} từ",
         f"Thông tin còn thiếu (chỉ ghi [CẦN BỔ SUNG: <gì>] nếu buộc phải nhắc): {'; '.join(s.get('needsData') or []) or '(không có)'}",
         *seen,
@@ -185,6 +193,47 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *others,
     ]
     return tagged("du_lieu", "\n".join(lines))
+
+
+AUTO_FIX_DRAFT = {"WR-08", "WR-10", "WR-14", "WR-34", "WR-35", "WR-41", "WR-44", "WR-45", "WR-48",
+                  "WR-65", "WR-73", "WR-74", "WR-75", "WR-76", "WR-77", "WR-78", "WR-80", "WR-81"}
+
+
+def auto_fix_findings(report: dict) -> list[dict]:
+    return [f for f in report["findings"] if f["level"] == "W" and f["ruleId"] in AUTO_FIX_DRAFT]
+
+
+def invalid_measurement_quotes(findings: Sequence[dict]) -> tuple[str, ...]:
+    return tuple(f["quote"] for f in findings if f["ruleId"] == "WR-80" and f.get("quote"))
+
+
+def refine_protected(doc: dict) -> dict[int, list[str]]:
+    evidence = {item["id"]: item["excerpt"] for item in doc.get("evidence", [])}
+    return {
+        i: [*(section.get("secondary") or []),
+            *(evidence[source_id] for source_id in (section.get("sourceIds") or []) if source_id in evidence)]
+        for i, section in enumerate(doc["outline"]["sections"])
+    }
+
+
+def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict]) -> str:
+    sections = doc["outline"]["sections"]
+    blocks = []
+    for p in parts:
+        if p.index == INTRO:
+            blocks.append(f"[mục -1] Mở bài (đang {len(p.text.split())} từ)\n{p.text}")
+        else:
+            s = sections[p.index]
+            blocks.append(f"[mục {p.index}] {s['heading']} (dự kiến {s['targetWords']} từ, đang {len(p.text.split())} từ)\n{p.text}")
+    evidence = {e["id"]: e["excerpt"] for e in doc.get("evidence", [])}
+    for index, section in enumerate(sections):
+        for source_id in section.get("sourceIds") or []:
+            if source_id in evidence:
+                blocks.append(f"Chứng cứ mục {index} [{source_id}]: {evidence[source_id]}")
+    data = tagged("du_lieu", "\n\n".join(blocks))
+    if findings:
+        data += "\n\n" + tagged("loi", findings_text(findings))
+    return data
 
 
 class DraftService:
@@ -333,28 +382,14 @@ class DraftService:
         self.store.update_article(article_id, draft_version_id=version, status="draft", approved_version_id=None)
         return version
 
-    def _refine(self, article: dict, doc: dict, parts: list[Part], cached: list[str]) -> tuple[list[Part], list[ReviewEdit]]:
+    def _refine(self, article: dict, doc: dict, parts: list[Part], cached: list[str],
+                findings: list[dict] | tuple = ()) -> tuple[list[Part], list[ReviewEdit]]:
         """Một lượt đọc cả bài, sửa thẳng chỗ lặp ý, lạc đề, dài dòng; code bỏ các sửa không an toàn."""
-        sections = doc["outline"]["sections"]
-        blocks = []
-        for p in parts:
-            if p.index == INTRO:
-                blocks.append(f"[mục -1] Mở bài (đang {len(p.text.split())} từ)\n{p.text}")
-            else:
-                s = sections[p.index]
-                blocks.append(f"[mục {p.index}] {s['heading']} (dự kiến {s['targetWords']} từ, đang {len(p.text.split())} từ)\n{p.text}")
-        evidence = {e["id"]: e["excerpt"] for e in doc.get("evidence", [])}
-        protected_by_section: dict[int, list[str]] = {}
-        for index, section in enumerate(sections):
-            protected_by_section[index] = list(section.get("secondary") or [])
-            for source_id in section.get("sourceIds") or []:
-                if source_id in evidence:
-                    protected_by_section[index].append(evidence[source_id])
-                    blocks.append(f"Chứng cứ mục {index} [{source_id}]: {evidence[source_id]}")
-        data = tagged("du_lieu", "\n\n".join(blocks))
+        data = refine_packet(doc, parts, findings)
         edits = self.llm.json_call("refine", load_prompt("writer", task="refine"), cached, data, ReviewEdits, 2500).edits
         keep = tuple(filter(None, [doc["outline"].get("focusKeyword")]))
-        return apply_edits(parts, edits, keep, protected_by_section=protected_by_section)
+        return apply_edits(parts, edits, keep, protected_by_section=refine_protected(doc),
+                           invalid_measurements=invalid_measurement_quotes(findings))
 
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         parts: dict[int, Part] = {}
@@ -436,20 +471,13 @@ class DraftService:
             if self.refine and not check_failed and all(part.complete for part in ordered):
                 yield event("status", {"message": "AI đang biên tập cả bài"})
                 try:
-                    candidate, applied = self._refine(article, doc, ordered, cached)
+                    findings = auto_fix_findings(report)
+                    candidate, applied = self._refine(article, doc, ordered, cached, findings)
                     if applied:
                         revised = assemble(doc, candidate, faq)
                         checked = self.check(article, doc, revised)
-                        new_fact_blockers = False
-                        if snapshot:
-                            def blockers(candidate_doc, candidate_report):
-                                return {
-                                    (reason["code"], reason.get("sectionId"), reason.get("quote"))
-                                    for reason in assess(candidate_doc, snapshot, candidate_report)["reasons"]
-                                    if reason["blocking"] and reason["code"] != "rule_blocking"
-                                }
-                            before = assemble(doc, ordered, faq)
-                            new_fact_blockers = bool(blockers(revised, checked) - blockers(before, report))
+                        before = assemble(doc, ordered, faq)
+                        new_fact_blockers = new_snapshot_blockers(snapshot, before, revised, report, checked)
                         if _new_blockers(report, checked) or new_fact_blockers:
                             applied = []
                             yield event("status", {"message": "Bản biên tập có lỗi mới, đã giữ bản trước."})
@@ -457,6 +485,7 @@ class DraftService:
                     applied = []
                     yield event("status", {"message": f"Không biên tập được, giữ bản AI viết: {error}"})
                 if applied:
+                    revised["autoFixed"] = auto_fixed(report, checked)
                     report = checked
                     self._save(article_id, revised, report, "ai", f"AI biên tập: {len(applied)} chỗ", user)
                     yield event("refined", {"applied": len(applied), "edits": [

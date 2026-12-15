@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from urllib.parse import urlsplit
 
 from writer import views
+from writer.autofix import auto_fixed, finding_keys
+from writer.voice_cleanup import clean_voice
 from writer.be_client import BeClient, BeError
 from writer.brief import CompetitorOutlineHandoff, build_brief
 from writer.context import render_facts, render_reference, request_data, tagged
@@ -43,6 +45,15 @@ def blocking(report: dict) -> list[dict]:
 def fixable(report: dict) -> list[dict]:
     # A finding the judge could not check is not something rewriting can repair.
     return [f for f in blocking(report) if not f["message"].startswith("CHECK_ERROR")]
+
+
+AUTO_FIX_OUTLINE = {"OL-28"}
+
+
+def auto_fixable(report: dict, rule_ids: set[str]) -> list[dict]:
+    return fixable(report) + [
+        f for f in report["findings"] if f["level"] == "W" and f["ruleId"] in rule_ids
+    ]
 
 
 def findings_text(findings: list[dict]) -> str:
@@ -126,6 +137,19 @@ class OutlineService:
 
     def _question(self, article: dict, brief: dict, competitor_insights: CompetitorOutlineHandoff | None = None) -> str:
         parts = [request_data(article, brief)]
+        frames = []
+        for recent in self.store.list_articles(None, None):
+            if recent["id"] == article["id"] or recent["group_id"] != article["group_id"]:
+                continue
+            version = views.version_of(self.store, recent["outline_version_id"])
+            if version:
+                headings = [s["heading"] for s in version["content"]["outline"]["sections"] if s.get("level", 2) == 2]
+                if headings:
+                    frames.append(" → ".join(headings))
+            if len(frames) == 3:
+                break
+        if frames:
+            parts.append(tagged("du_lieu", "Khung các bài gần đây cùng nhóm (đừng lặp thứ tự khung):\n" + "\n".join(frames)))
         if style_of(article["style"]).get("addLinks", True):
             if article.get("idea_links") is None:
                 article["idea_links"] = self.idea_links(
@@ -229,6 +253,14 @@ class OutlineService:
     ) -> dict:
         data = dump(outline) | {"focusKeyword": article["focus_keyword"]}
         snapshot = verified_evidence_records(evidence) if evidence is not None else evidence_snapshot(article)
+        keep = [article["focus_keyword"]]
+        data["titles"] = [clean_voice(title, keep)[0] for title in data["titles"]]
+        data["meta"] = clean_voice(data["meta"], keep)[0]
+        # A heading the user wrote or edited is locked (G-07): never reword it.
+        locked = {" ".join(h.casefold().split()) for h in brief.get("lockedHeadings") or []}
+        for section in data["sections"]:
+            if " ".join(section["heading"].casefold().split()) not in locked:
+                section["heading"] = clean_voice(section["heading"], keep)[0]
         allowed = {item["id"] for item in snapshot}
         prior_by_heading: dict[str, list[str]] = {}
         if previous_outline:
@@ -739,6 +771,26 @@ class OutlineService:
             yield event("status", {"message": "Đang chấm rule"})
             report = self._check(article, doc, facts, catalog_text)
             self._save(article, doc, report, "ai", "AI lập dàn ý", user)
+            problems = auto_fixable(report, AUTO_FIX_OUTLINE)
+            if problems:
+                yield event("status", {"message": "AI đang tự sửa dàn ý"})
+                try:
+                    repair_question = "\n\n".join([
+                        question, tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
+                        tagged("loi", findings_text(problems)),
+                    ])
+                    fixed = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"),
+                                               cached, repair_question, Outline, MAX_TOKENS)
+                    drop_faq_sections(fixed)
+                    revised = self._doc(article, fixed, brief, evidence=evidence, previous_outline=doc["outline"])
+                    self._plan_outline_links(article, revised, doc["outline"])
+                    checked = self._check(article, revised, facts, catalog_text)
+                    if not (finding_keys(checked, {"H", "B"}) - finding_keys(report, {"H", "B"})):
+                        revised["autoFixed"] = summary = auto_fixed(report, checked)
+                        if summary["count"]:
+                            self._save(article, revised, checked, "ai", f"AI tự sửa dàn ý: {summary['count']} lỗi", user)
+                except (LlmError, BeError):
+                    yield event("status", {"message": "Không tự sửa được dàn ý, giữ bản AI lập"})
             self.store.update_article(article_id, status="outline_review")
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError, ResearchError) as error:

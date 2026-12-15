@@ -1,4 +1,4 @@
-import { TopicSnapshotSchema, WritingBatchPreviewSchema, type WritingBatchPreview, type WritingBatchSelectionSchema } from "@seo/shared";
+import { WritingBatchToneSchema, TopicSnapshotSchema, WritingBatchPreviewSchema, type WritingBatchPreview, type WritingBatchSelectionSchema } from "@seo/shared";
 import { z } from "zod";
 import { callBe } from "@/lib/be-client";
 import { anything, jsonBody } from "@/lib/use-load";
@@ -59,3 +59,52 @@ export function cancelWritingBatch(batchId: string) {
 export function retryWritingBatchArticle(batchId: string, articleId: number) {
   return callBe(anything, `${writingBatchPath(batchId)}/retry`, jsonBody("POST", { articleIds: [articleId] }));
 }
+
+export const batchStatuses = {
+  preparing: "Đang chuẩn bị",
+  queued: "Đang chờ",
+  running: "Đang viết",
+  ready: "Cần duyệt",
+  completed: "Đã hoàn tất",
+  partial: "Hoàn tất một phần",
+  failed: "Lỗi",
+  cancelled: "Đã hủy",
+} as const;
+
+const BatchState = z.enum(["preparing", "queued", "running", "completed", "partial", "failed", "cancelled"]);
+const ArticleState = z.enum(["preparing", "queued", "running", "ready", "failed", "cancelled"]);
+
+export const BatchStatusSchema = z.object({
+  batchId: z.string(),
+  mode: z.enum(["mock", "live"]),
+  status: BatchState,
+  reason: z.string().nullable(),
+  canCancel: z.boolean(),
+  budget: z.object({
+    currency: z.literal("USD"),
+    actualCost: z.number().nonnegative().nullish(),
+    costCap: z.number().nonnegative(),
+  }).optional(),
+  groups: z.array(z.object({
+    groupId: z.string(),
+    keyword: z.string(),
+    approvedArticleId: z.number().int().positive().nullable(),
+    articles: z.array(z.object({
+      articleId: z.number().int().positive(),
+      tone: WritingBatchToneSchema,
+      status: ArticleState,
+      completedSections: z.number().int().nonnegative(),
+      totalSections: z.number().int().nonnegative(),
+      reason: z.string().optional(),
+      openUrl: z.string(),
+      canRetry: z.boolean(),
+    })),
+  })),
+});
+
+export type BatchDetail = z.infer<typeof BatchStatusSchema>;
+
+
+export const WritingBatchListSchema = z.object({ batches: z.array(BatchStatusSchema) });
+export const writingBatchListPath = "writing-batches";
+export const isBatchActive = (status: string) => ["preparing", "queued", "running"].includes(status);
