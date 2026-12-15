@@ -453,7 +453,8 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   },
   'WR-31': {
     title: 'Đường dẫn viết trực tiếp trong bài',
-    description: 'Gợi ý gắn đường dẫn vào cụm từ có nghĩa. Email do quy tắc liên hệ kiểm tra riêng.',
+    description:
+      'Gợi ý gắn đường dẫn vào cụm từ có nghĩa. Email do quy tắc liên hệ kiểm tra riêng.',
   },
   'WR-32': {
     title: 'Câu đầu mục không lặp heading',
@@ -593,13 +594,37 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   },
   'WR-72': {
     title: 'Đoạn mở đầu trả lời thẳng',
-    description:
-      'Gợi ý xem lại đoạn mở đầu dưới 25 hoặc trên 90 từ.',
+    description: 'Gợi ý xem lại đoạn mở đầu dưới 25 hoặc trên 90 từ.',
   },
   'WR-73': {
     title: 'Không rào đón chồng lớp trong một câu',
     description:
       'Chỉ cảnh báo: một câu chứa nhiều cụm rào đón liền nhau ("có thể nói rằng", "trên thực tế", "có thể", "thường", "khá", "tương đối").',
+  },
+  'WR-74': {
+    title: 'Giọng bán hàng không quá dày',
+    description:
+      'Chỉ cảnh báo: các cụm bán hàng (vượt trội, mang đến, chất lượng cao…) quá 4 lần mỗi 1.000 từ.',
+  },
+  'WR-75': {
+    title: 'Không lặp cụm từ khắp bài',
+    description:
+      'Chỉ cảnh báo: từ khóa chính nguyên văn ở quá nửa số đoạn, hoặc một cụm 4–5 từ ở quá 40% số đoạn (bài từ 6 đoạn).',
+  },
+  'WR-76': {
+    title: 'Không treo đuôi câu bằng "giúp/nhằm"',
+    description:
+      'Chỉ cảnh báo: câu kết bằng ", giúp…", ", nhằm…", ", góp phần…" quá 2 lần mỗi 1.000 từ.',
+  },
+  'WR-77': {
+    title: 'Nhịp câu có ngắn có dài',
+    description:
+      'Chỉ cảnh báo: mục từ 5 câu mà độ dài câu gần như đều nhau (lệch dưới 4 từ) hoặc không có câu nào từ 10 từ trở xuống.',
+  },
+  'WR-78': {
+    title: 'Không kể chuyện nguồn với người đọc',
+    description:
+      'Chỉ cảnh báo: câu như "một tài liệu ghi", "chưa được xác nhận"; thiếu dữ liệu thì ghi [CẦN BỔ SUNG].',
   },
   // Edit & Export
   'EX-05': {
@@ -614,6 +639,18 @@ export const PHRASE_GROUP_META: PhraseGroupMeta[] = [
     key: 'banned',
     label: 'Từ / cụm từ cấm tuyệt đối',
     description: 'Các cụm từ không được phép xuất hiện trong bài viết.',
+  },
+  {
+    key: 'salesPhrases',
+    label: 'Cụm bán hàng (giới hạn mật độ)',
+    description:
+      'Được dùng như trang top của Hupuna, tối đa 4 lần mỗi 1.000 từ.',
+  },
+  {
+    key: 'sourceTalk',
+    label: 'Kể chuyện nguồn',
+    description:
+      'Câu giải thích nguồn tài liệu cho người đọc (một tài liệu ghi…).',
   },
   {
     key: 'openingOnly',

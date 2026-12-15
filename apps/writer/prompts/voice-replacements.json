@@ -1,0 +1,7 @@
+[
+  {"pattern": "tiến hành việc ", "replacement": "", "label": "tiến hành việc"},
+  {"pattern": "thực hiện việc ", "replacement": "", "label": "thực hiện việc"},
+  {"pattern": "\\s*một cách hiệu quả(?!\\s+(?:hơn|nhất|như))", "replacement": "", "label": "một cách hiệu quả"},
+  {"pattern": "trong quá trình sử dụng", "replacement": "khi dùng", "label": "trong quá trình sử dụng"},
+  {"pattern": "tiến hành (đo|kiểm tra|đóng gói|đóng|dán|quấn|gấp|in)\\b", "replacement": "\\1", "label": "tiến hành + động từ"}
+]

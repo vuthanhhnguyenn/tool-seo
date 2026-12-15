@@ -65,8 +65,10 @@ const VAGUE_OPENERS = [
 ];
 
 function* shingles(text: string) {
-  const tokens = [...text.matchAll(/\S+/gu)].filter(m => /[\p{L}\p{N}]/u.test(m[0]));
-  const normalized = tokens.map(m => words(m[0])[0].toLowerCase());
+  const tokens = [...text.matchAll(/\S+/gu)].filter((m) =>
+    /[\p{L}\p{N}]/u.test(m[0]),
+  );
+  const normalized = tokens.map((m) => words(m[0])[0].toLowerCase());
   for (let i = 0; i + SHINGLE <= tokens.length; i++) {
     const last = tokens[i + SHINGLE - 1];
     yield {
@@ -129,14 +131,21 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
       for (const sh of shingles(s.text))
         if (theirs.has(sh.key))
           return [
-            { quote: s.text.slice(sh.start, sh.end), message: 'Trùng ít nhất 16 từ liên tiếp với bài đối thủ. Hãy kiểm tra đoạn này.' },
+            {
+              quote: s.text.slice(sh.start, sh.end),
+              message:
+                'Trùng ít nhất 16 từ liên tiếp với bài đối thủ. Hãy kiểm tra đoạn này.',
+            },
           ];
     return [];
   }),
   rule('WR-24', 'H', ({ draft }) =>
     [draft.intro, ...draft.sections.map((s) => s.text)]
       .flatMap((t) => [...t.matchAll(/\[CẦN BỔ SUNG[^\]\n]*(?:\]|$)/gm)])
-      .map((m) => ({ quote: m[0], message: 'Còn thông tin cần bổ sung trước khi duyệt.' })),
+      .map((m) => ({
+        quote: m[0],
+        message: 'Còn thông tin cần bổ sung trước khi duyệt.',
+      })),
   ),
   rule('WR-32', 'W', ({ draft }) =>
     draft.sections.flatMap((s) => {

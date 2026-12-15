@@ -31,7 +31,7 @@ from writer.targeting import (
 USER_ONLY = {"WR-24"}
 KIND_LABELS = {
     "lap_y": "Lặp ý", "lac_de": "Lạc đề", "dai_dong": "Dài dòng",
-    "mau_thuan": "Mâu thuẫn", "loi_chan": "Lỗi chặn", "thieu_y": "Thiếu ý",
+    "mau_thuan": "Mâu thuẫn", "loi_chan": "Lỗi chặn", "thieu_y": "Thiếu ý", "giong_van": "Giọng văn",
 }
 
 
@@ -141,6 +141,8 @@ class EditService(DraftService):
         draft["claims"] = []
         # Links belong to the saved version: the client cannot change them here, only through set_links.
         incoming["links"] = old.get("links", [])
+        # Suggestions belong to the version they were made for; a new version starts without them.
+        incoming.pop("linkSuggestions", None)
         texts = {-1: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
         before = {-1: old["draft"]["intro"], **{i: s["text"] for i, s in enumerate(old["draft"]["sections"])}}
         # A part stays unfinished until someone writes it: AI or the user.
@@ -216,10 +218,23 @@ class EditService(DraftService):
             validated.append(raw)
 
         kept = live_links(texts, validated, section_ids)
-        incoming = {**content, "links": kept}
+        incoming = {key: value for key, value in content.items() if key != "linkSuggestions"}
+        incoming["links"] = kept
         report = self.check(article, outline, incoming)
         version = self._save(article_id, incoming, report, "user", f"Chọn link: {len(kept)}", user)
+        self._carry_suggestions(content.get("linkSuggestions"), draft_version["id"], kept, version)
         return {"versionId": version, "report": report}
+
+    def _carry_suggestions(self, stored: dict | None, old_version: int, kept: list[dict], new_version: int) -> None:
+        """Choosing links leaves the text unchanged, so suggestions not taken stay valid on the new version."""
+        if not stored or stored.get("versionId") != old_version:
+            return
+        taken = {(l.get("sectionIndex"), l.get("anchor"), l.get("url")) for l in kept}
+        left = [
+            {**s, "versionId": new_version} for s in stored.get("suggestions", [])
+            if (s.get("sectionIndex"), s.get("anchor"), s.get("url")) not in taken
+        ]
+        self.store.set_content_field(new_version, "linkSuggestions", {**stored, "suggestions": left, "versionId": new_version})
 
     def suggest_links(self, article_id: int, external_links: str = "[]") -> dict:
         """Suggests section-assigned links; deterministic title matches come first, and nothing is saved."""

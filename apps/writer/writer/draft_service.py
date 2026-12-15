@@ -1,6 +1,7 @@
 """Bước 11 (đặc tả §6.4): các phần của bài được viết song song, chấm bằng code rồi lưu."""
 
 import json
+import logging
 import queue
 import threading
 import time
@@ -12,6 +13,7 @@ from pydantic import BaseModel
 
 from writer import views
 from writer.be_client import BeClient, BeError
+from writer.voice_cleanup import clean_voice
 from writer.evaluation import assess
 from writer.brief import reference
 from writer.context import intents_of, render_reference, request_data, safe, tagged
@@ -24,6 +26,7 @@ from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_par
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
+from writer.style import style_of
 
 WRITABLE = ("writing", "draft", "approved")
 FAQ = "faq"
@@ -186,8 +189,9 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
 
 class DraftService:
     def __init__(self, store: Store, be: BeClient, llm: Llm, concurrency: int = 4, knowledge_dir: str = "./data/knowledge", cluster: int = 2,
-                 refine: bool = True):
+                 refine: bool = True, external_links: str = "[]"):
         self.store, self.be, self.llm = store, be, llm
+        self.external_links = external_links
         self.knowledge_dir = knowledge_dir
         self.concurrency = max(1, concurrency)
         self.cluster = max(1, cluster)
@@ -414,11 +418,18 @@ class DraftService:
                 raise failures[0]
             faq = faq_job.result()
             yield event("status", {"message": "Đang chấm rule"})
+            cleaned = 0
+            keep = [article["focus_keyword"], *article.get("secondary", []),
+                    *(k for s in doc["outline"]["sections"] for k in s.get("secondary") or [])]
+            for part in parts.values():
+                part.text, changes = clean_voice(part.text, keep)
+                cleaned += len(changes)
             ordered = [parts[i] for i in order]
             # Code rules only: the judge runs on "Chấm kỹ (AI)" and rewriting is not done here.
             report = self.check(article, doc, assemble(doc, ordered, faq))
             saved = True
-            self._save(article_id, assemble(doc, ordered, faq), report, "ai", "AI viết bài", user,
+            note = f"AI viết bài · dọn văn {cleaned} chỗ" if cleaned else "AI viết bài"
+            self._save(article_id, assemble(doc, ordered, faq), report, "ai", note, user,
                        preserve_generation_mode=False)
             snapshot = doc.get("snapshot")
             check_failed = any(str(f.get("message", "")).startswith("CHECK_ERROR") for f in report["findings"])
@@ -450,6 +461,9 @@ class DraftService:
                     self._save(article_id, revised, report, "ai", f"AI biên tập: {len(applied)} chỗ", user)
                     yield event("refined", {"applied": len(applied), "edits": [
                         {"sectionIndex": e.section_index, "kind": e.kind, "reason": e.reason} for e in applied]})
+            if style_of(article["style"]).get("addLinks", True) and hasattr(self, "suggest_links"):
+                yield event("status", {"message": "Đang gợi ý liên kết…"})
+                self._store_link_suggestions(article_id)
             yield event("report", {"report": report})
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError) as error:
@@ -460,6 +474,16 @@ class DraftService:
             if pool:
                 pool.shutdown(wait=False, cancel_futures=True)
             rescue()
+
+    def _store_link_suggestions(self, article_id: int) -> None:
+        """Suggestions ride on the final version; any failure leaves the draft as it is."""
+        try:
+            version_id = self.store.get_article(article_id)["draft_version_id"]
+            got = self.suggest_links(article_id, self.external_links)
+            if version_id and got["suggestions"]:
+                self.store.set_content_field(version_id, "linkSuggestions", {**got, "versionId": version_id})
+        except Exception:
+            logging.getLogger(__name__).warning("Không gợi ý được liên kết tự động", exc_info=True)
 
     def regenerate(self, article_id: int, index: int, user: str) -> Iterator[str]:
         try:

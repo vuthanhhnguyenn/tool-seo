@@ -11,7 +11,7 @@ ARTICLE_DEFAULTS = {
     "research_mode": False, "notes": "", "facts": "", "research": None, "competitor_run_id": None,
     "status": "new", "outline_version_id": None, "draft_version_id": None, "approved_version_id": None,
     "outline_approval_version_id": None,
-    "skips": [], "images": [], "style": {},
+    "idea_links": None, "skips": [], "images": [], "style": {},
 }
 
 
@@ -143,6 +143,10 @@ class Store:
 
     def set_report(self, version_id: int, report: dict) -> None:
         self.versions.update_one({"_id": version_id}, {"$set": {"report": _plain(report)}})
+
+    def set_content_field(self, version_id: int, key: str, value) -> None:
+        """Sets one top-level field of a saved version's content in place; it does not create a version."""
+        self.versions.update_one({"_id": version_id}, {"$set": {f"content.{key}": _plain(value)}})
 
     def list_versions(self, article_id: int) -> list[dict]:
         docs = self.versions.find({"article_id": article_id}, {"content": 0, "report": 0}).sort("_id", DESCENDING)

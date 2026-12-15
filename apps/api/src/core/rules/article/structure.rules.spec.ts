@@ -83,8 +83,15 @@ const cases: [string, ArticleCheckInput, boolean][] = [
   ['WR-01', input({ extra: true }), true],
   ['WR-03', input({ text: body(6) }), false],
   ['WR-03', input({ text: body(20) }), true],
-  ['WR-18', input({ text: 'Màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa nhé.',
-    competitor: 'Họ nói màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa.' }), false],
+  [
+    'WR-18',
+    input({
+      text: 'Màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa nhé.',
+      competitor:
+        'Họ nói màng quấn pallet giúp giữ hàng chắc chắn khi vận chuyển xa.',
+    }),
+    false,
+  ],
   [
     'WR-18',
     input({

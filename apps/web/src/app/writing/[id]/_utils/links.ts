@@ -1,4 +1,4 @@
-import type { DraftLink, LinkSuggestion } from "@seo/shared";
+import type { DraftDoc, DraftLink, LinkSuggestion } from "@seo/shared";
 
 /** Text of the intro (-1) and of every section, the places a link anchor can sit. */
 export function textsOf(doc: { draft: { intro: string; sections: { text: string }[] } }): Record<number, string> {
@@ -37,3 +37,12 @@ export function acceptSuggestion(links: DraftLink[], s: LinkSuggestion): DraftLi
 }
 
 export const removeLink = (links: DraftLink[], index: number): DraftLink[] => links.filter((_, i) => i !== index);
+
+/** Stored suggestions of the current version that are not already accepted (same page, anchor and section). */
+export function freshSuggestions(doc: DraftDoc, draftVersionId: number | null): LinkSuggestion[] {
+  const stored = doc.linkSuggestions;
+  if (!stored || draftVersionId === null || stored.versionId !== draftVersionId) return [];
+  return stored.suggestions.filter((s) => !doc.links.some(
+    (l) => l.url === s.url && l.anchor === s.anchor && l.sectionIndex === s.sectionIndex,
+  ));
+}

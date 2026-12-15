@@ -79,6 +79,17 @@ def list_articles(request: Request, q: str | None = None, status: str | None = N
     return [views.summary(store, a) for a in store.list_articles(q, status)]
 
 
+class IdeaLinkRequest(Camel):
+    focus_keyword: str = Field(min_length=1, max_length=500)
+    secondary_keywords: list[str] = Field(default_factory=list, max_length=50)
+    source_url: str | None = None
+
+
+@router.post("/idea-links")
+def idea_links(request: Request, body: IdeaLinkRequest, user: str = User) -> list[dict]:
+    return _outlines(request).idea_links(" ".join(body.focus_keyword.split()), _lines(body.secondary_keywords), body.source_url)
+
+
 @router.post("")
 def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDetail:
     store, be = request.app.state.store, request.app.state.be
@@ -88,7 +99,16 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     if body.page_type == "rewrite":
         try: SourceReader(request.app.state.settings)._check(body.source_url or "")
         except SourceReadError as e: raise ApiError(422, "BAD_REQUEST", str(e)) from None
+    links = []
+    if body.style.add_links and body.idea_link_urls != []:
+        links = _outlines(request).idea_links(focus, _lines(body.secondary_keywords),
+                                              body.source_url if body.page_type == "rewrite" else None)
+        if body.idea_link_urls is not None:
+            links = [link for link in links if link["url"] in body.idea_link_urls]
+            if len(links) != len(set(body.idea_link_urls)):
+                raise ApiError(409, "LINKS_CHANGED", "Danh sách liên kết đã thay đổi. Hãy tải lại gợi ý.")
     article_id = store.create_article({
+        "idea_links": links,
         "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
         "group_id": body.group_id, "intent": body.intent, "intents": body.intents or [body.intent],
         "intent_layout": body.intent_layout, "page_type": body.page_type, "research_mode": body.research_mode, "notes": body.notes.strip(),
@@ -172,7 +192,7 @@ def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str 
 def duplicate(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     store = request.app.state.store
     a = views.require_article(store, article_id)
-    keys = ("focus_keyword", "secondary", "questions", "group_id", "intent", "intents", "intent_layout", "page_type", "research_mode", "notes", "style", "source_url", "source_json",
+    keys = ("idea_links", "focus_keyword", "secondary", "questions", "group_id", "intent", "intents", "intent_layout", "page_type", "research_mode", "notes", "style", "source_url", "source_json",
             "facts", "competitor_run_id")
     copy = store.create_article({k: a[k] for k in keys}, user)
     outline = views.version_of(store, a["outline_version_id"])

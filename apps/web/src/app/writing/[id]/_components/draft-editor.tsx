@@ -1023,7 +1023,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
             </section>
           )}
           </article>
-          {doc && !drafting && <LinkPanel base={base} doc={doc} flush={autosave.flush} busy={stream.busy || anyFix} saveLinks={saveLinks} />}
+          {doc && !drafting && <LinkPanel base={base} doc={doc} draftVersionId={detail.draftVersionId} flush={autosave.flush} busy={stream.busy || anyFix} saveLinks={saveLinks} />}
         </div>
         {workspace && doc && (
           <div ref={panel} tabIndex={-1} className="draft-score-panel">

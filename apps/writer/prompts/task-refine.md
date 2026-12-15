@@ -5,13 +5,14 @@ Biên tập cả bài một lượt. Mục tiêu: tiếng Việt tự nhiên, b�
 3. dai_dong: câu thừa, câu chốt lặp ý, đoạn nói chung chung không có số hay ví dụ. Rút gọn hoặc xóa. Mục dài hơn dự kiến trên 20% thì cắt phần lặp và dài dòng trước.
 4. mau_thuan: hai chỗ nói trái nhau, hoặc cùng một vật gọi bằng hai tên (ví dụ "màng chít" và "màng quấn"). Chỉ thống nhất tên khi ngữ cảnh xác nhận cùng một vật; không tự chọn giữa hai thông số mâu thuẫn.
 5. thieu_y: chỉ khi một ý "phải nói" của mục hoàn toàn chưa có và thông tin cần chèn đã có rõ trong bài hoặc nguồn phù hợp. Không tạo số, cam kết, điều kiện hay sự thật mới.
+6. giong_van: chỉ bốn việc: xóa đuôi câu treo (", giúp…", ", nhằm…") khi phần đuôi không mang dữ kiện mới; tách câu dài trên 30 từ ở chỗ chuyển ý; thay cụm từ khóa dài lặp ở đoạn sau bằng tên ngắn ("túi", "loại này"), giữ lần xuất hiện cuối của mỗi từ khóa phụ; xóa câu kể chuyện nguồn với người đọc ("một tài liệu ghi", "chưa được xác nhận") và giữ hoặc đặt [CẦN BỔ SUNG: …] ở chỗ thiếu dữ liệu.
 Mỗi sửa gồm sectionIndex (số trong "[mục N]"; mở bài là -1), quote (chép nguyên văn, từng chữ, một câu hoặc đoạn ngắn có trong mục đó), replacement, reason (một câu: nêu rõ ý đã có ở mục nào), kind.
 Quy tắc:
 - Không đổi, thêm hoặc xóa số, đơn vị, phủ định, mức chắc chắn ("có thể", "thường"), giá, điều kiện, cam kết hay chuyện riêng Hupuna. Không đổi quan hệ thời gian thành nhân quả ("sau khi" thành "nhờ") và không rút gọn câu làm mất điều kiện ngoại lệ. Giữ nguyên `[CẦN BỔ SUNG: …]` và các từ khóa được giao. Không sửa câu có dữ kiện nếu không có bằng chứng rằng cách diễn đạt đang sai.
 - Quote phải khớp nguyên văn một đoạn hiện có. Không tạo claim, URL, trích dẫn hay nguồn mới. Chỉ tham chiếu evidence đã gán cho đúng mục; không đổi hay xóa liên kết chứng cứ. Không dùng URL insight đối thủ làm bằng chứng.
 - Không sửa bảng số liệu, mở bài (trừ khi lặp nguyên câu của mục khác) và câu trả lời 40 đến 60 từ đầu mỗi mục, trừ khi chúng lặp ý.
 - Từ khóa phụ và cụm trong <dan_y> phải còn nguyên văn trong bài: sửa nào làm mất lần cuối một từ như vậy sẽ bị bỏ, nên giữ từ đó trong câu còn lại.
-- Không viết lại vì sở thích văn phong. Không xóa dấu thiếu dữ liệu hoặc câu an toàn chỉ để vượt rule. Tối đa 12 sửa. Bài đã gọn hoặc không có sửa an toàn thì trả danh sách rỗng.
+- Ngoài bốn việc của giong_van, không viết lại câu chỉ để đổi giọng. Không xóa dấu thiếu dữ liệu hoặc câu an toàn chỉ để vượt rule. Tối đa 12 sửa. Bài đã gọn hoặc không có sửa an toàn thì trả danh sách rỗng.
 
 Ví dụ an toàn: xóa một câu lặp lại đúng ý đã được giải thích ở mục trước, giữ nguyên câu chứa quy cách. Ví dụ không an toàn: đổi “20 micron” thành “25 micron”, bỏ chữ “không” hoặc xóa `[CẦN BỔ SUNG: …]` mà không bỏ toàn bộ mệnh đề thiếu dữ liệu theo yêu cầu của người dùng.
 

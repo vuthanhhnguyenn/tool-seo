@@ -3,6 +3,7 @@
 import {
   ClusterHandoffSchema,
   ProductGroupSchema,
+  TopicSnapshotTargetSchema,
   RewritePreviewSchema,
   WritingStyleSchema,
   type Intent,
@@ -147,6 +148,37 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
   const [created, setCreated] = useState<ArticleDetail | null>(null);
   const previewRequest = useRef(0);
 
+  const linkQuery = style.addLinks && focusKeyword.trim() ? JSON.stringify({
+    focusKeyword: focusKeyword.trim(),
+    secondaryKeywords: parseLines(secondaryText),
+    sourceUrl: pageType === "rewrite" ? sourceUrl.trim() : null,
+  }) : "";
+  const [excludedLinks, setExcludedLinks] = useState<{ focus: string; urls: string[] }>({ focus: "", urls: [] });
+  const excluded = excludedLinks.focus === focusKeyword.trim() ? excludedLinks.urls : [];
+  const [linkPlan, setLinkPlan] = useState<{
+    query: string;
+    targets: Array<ReturnType<typeof TopicSnapshotTargetSchema.parse>>;
+    error?: string;
+  }>();
+  const currentPlan = linkQuery && linkPlan?.query === linkQuery ? linkPlan : undefined;
+  const selectedLinks = currentPlan?.targets.map(target => target.url).filter(url => !excluded.includes(url));
+  const [linkAttempt, setLinkAttempt] = useState(0);
+  useEffect(() => {
+    if (!linkQuery) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const targets = await callBe(TopicSnapshotTargetSchema.array(), "writing/articles/idea-links", {
+          method: "POST", headers: { "content-type": "application/json" }, body: linkQuery,
+        });
+        if (active) setLinkPlan({ query: linkQuery, targets });
+      } catch (cause) {
+        if (active) setLinkPlan({ query: linkQuery, targets: [], error: errorMessage(cause) });
+      }
+    }, 400);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [linkQuery, linkAttempt]);
+
   const form: ArticleForm = {
     focusKeyword,
     secondaryKeywords: parseLines(secondaryText),
@@ -167,6 +199,10 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (submitLock.current || busy) return;
+    if (linkQuery && excluded.length && (!currentPlan || currentPlan.error)) {
+      setError("Chờ tải xong danh sách liên kết hoặc tắt chọn liên kết để tạo bài.");
+      return;
+    }
     if (!prepared.ok) {
       if (prepared.field === "sourceUrl") setSourceError(prepared.message);
       setError(prepared.message);
@@ -177,7 +213,10 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
     setBusy(true);
     setError(null);
     try {
-      const detail = await callBe(ArticleDetailSchema, "writing/articles", jsonBody("POST", prepared.data));
+      const detail = await callBe(ArticleDetailSchema, "writing/articles", jsonBody("POST", {
+        ...prepared.data,
+        ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks,
+      }));
       if (!mounted.current) return;
       if (detail.similarTitles.length > 0) {
         setCreated(detail);
@@ -299,9 +338,36 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
       <div className="grid gap-1 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={style.addLinks} onChange={(e) => onStyleChange({ ...style, addLinks: e.target.checked })} />
-          <span>Gợi ý liên kết trong dàn ý</span>
+          <span>Chọn liên kết trước khi lập dàn ý</span>
         </label>
-        <p className="text-xs text-muted">Sau khi tạo dàn ý, mở mục Liên kết ở từng H2 hoặc H3 để chọn trang sẽ dẫn tới trước khi AI viết.</p>
+        {linkQuery && !currentPlan && <p role="status" className="text-xs text-muted">Đang tìm trang liên quan…</p>}
+        {currentPlan && (
+          <div className="grid gap-2 pl-5">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+              <span>{currentPlan.error ? "Chưa tải được liên kết." : currentPlan.targets.length
+                ? `Đã chọn ${selectedLinks?.length} trang. AI sẽ bố trí ý dẫn vào H2 hoặc H3 phù hợp.`
+                : "Chưa tìm thấy trang liên quan."}</span>
+              <button type="button" className="link" disabled={busy} onClick={() => setLinkAttempt(n => n + 1)}>Tải lại</button>
+            </div>
+            {currentPlan.targets.map(target => (
+              <div key={target.url} className="flex items-start gap-2">
+                <label className="flex min-w-0 items-start gap-2">
+                  <input type="checkbox" className="mt-1" disabled={busy}
+                    checked={!excluded.includes(target.url)}
+                    onChange={event => setExcludedLinks({
+                      focus: focusKeyword.trim(),
+                      urls: event.target.checked ? excluded.filter(url => url !== target.url)
+                        : [...excluded, target.url],
+                    })} />
+                  <span className="break-words">{target.title}
+                    <span className="block break-all text-xs text-muted">{target.url}</span>
+                  </span>
+                </label>
+                <a href={target.url} className="link shrink-0 text-xs" target="_blank" rel="noreferrer">Xem trang</a>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {busy && <ArticleWait step="Đang tạo bài" />}
       {error && <Problem message={error} />}

@@ -61,3 +61,13 @@ def test_add_version_for_a_missing_article_fails():
 def test_connect_needs_a_uri():
     with pytest.raises(ValueError):
         Store.connect("", "seo")
+
+
+def test_a_content_field_can_be_set_without_a_new_version():
+    s = new_store()
+    a = s.create_article({"focus_keyword": "x", "group_id": 1}, "u")
+    v = s.add_version(a, "draft", {"draft": {"intro": "i"}}, None, "ai", "n", "u")
+    s.set_content_field(v, "linkSuggestions", {"suggestions": [], "note": "", "versionId": v})
+    content = s.get_version(v)["content"]
+    assert content["linkSuggestions"]["versionId"] == v and content["draft"] == {"intro": "i"}
+    assert len(s.list_versions(a)) == 1

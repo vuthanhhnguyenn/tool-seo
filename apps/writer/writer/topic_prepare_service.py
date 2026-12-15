@@ -152,7 +152,8 @@ class TopicPrepareService:
             elif not report.get("passed"):
                 reason = "CHECK_FAILED"
             if not reason:
-                snapshot = build_topic_snapshot(article, doc, evidence)
+                targets = outline_service._plan_outline_links(article, doc)
+                snapshot = build_topic_snapshot(article, doc, evidence, targets)
                 snapshot = self.store.save_topic_snapshot(validate_topic_snapshot(snapshot))
                 self.store.enable_live_topic_snapshot(snapshot["snapshotId"])
                 return {"status": "prepared", "outputId": str(uuid.uuid4()), "snapshot": snapshot, "usage": usage}

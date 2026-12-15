@@ -72,6 +72,46 @@ def test_freezes_only_current_approved_outline_for_batch_without_another_model_c
     assert rejected.json()["code"] == "OUTLINE_NOT_APPROVED"
 
 
+def test_idea_links_are_selected_before_outline_and_bound_by_id(client, be, llm):
+    be.targets = [
+        {"id": "post:1", "title": "Đo kích thước", "url": "https://hupuna.com/do", "kind": "post"},
+        {"id": "post:2", "title": "Trang đã bỏ", "url": "https://hupuna.com/bo", "kind": "post"},
+    ]
+    preview = client.post("/writing/articles/idea-links", json={"focusKeyword": "thùng carton"}, headers=HEADERS)
+    assert [t["targetId"] for t in preview.json()] == ["post:1", "post:2"]
+    article = create(client, ideaLinkUrls=["https://hupuna.com/do"])
+    be.targets = []
+    answer = outline("Chọn bao bì", "Kiểm tra độ vừa vặn")
+    answer["sections"][0]["linkTargetIds"] = ["post:2"]
+    answer["sections"][1]["linkTargetIds"] = ["post:1"]
+    llm.answers = [answer]
+    detail = generate(client, article["id"])[-1][1]["detail"]
+    question = llm.asked[0][1]
+    assert "Đo kích thước" in question and "linkTargetIds" in question and "Trang đã bỏ" not in question
+    first, second = detail["outline"]["outline"]["sections"]
+    assert first["linkTargets"] == []
+    assert second["linkTargets"][0]["url"] == "https://hupuna.com/do"
+    assert "linkTargetIds" not in second
+    second["linkTargets"] = []
+    saved = client.put(f"/writing/articles/{article['id']}/outline", headers=HEADERS, json=detail["outline"])
+    assert saved.status_code == 200
+    llm.answers = [outline("Đo kích thước khác")]
+    regenerated = generate(client, article["id"])[-1][1]["detail"]
+    assert "post:1" not in llm.asked[-1][1]
+    assert regenerated["outline"]["outline"]["sections"][0]["linkTargets"] == []
+
+
+def test_model_cannot_assign_a_different_carton_specification(client, be, llm):
+    be.targets = [{"id": "product:5", "title": "Thùng carton 5 lớp",
+                   "url": "https://hupuna.com/5-lop", "kind": "product"}]
+    article = create(client)
+    answer = outline("Thùng carton 3 lớp")
+    answer["sections"][0]["linkTargetIds"] = ["product:5"]
+    llm.answers = [answer]
+    detail = generate(client, article["id"])[-1][1]["detail"]
+    assert detail["outline"]["outline"]["sections"][0]["linkTargets"] == []
+
+
 def test_outline_plans_internal_and_allowed_external_links_before_writing(client, be, llm, settings):
     from writer.draft_service import section_packet
 

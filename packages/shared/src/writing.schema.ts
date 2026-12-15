@@ -37,6 +37,7 @@ export const WritingStyleSchema = z.object({
 export type WritingStyle = z.infer<typeof WritingStyleSchema>;
 
 export const ArticleCreateSchema = z.object({
+  ideaLinkUrls: z.array(z.string().url()).max(7).optional(),
   focusKeyword: z.string().trim().min(1),
   secondaryKeywords: z.array(z.string()).max(30).default([]),
   questions: z.array(z.string()).max(10).default([]),
@@ -150,6 +151,8 @@ export const DraftDocSchema = z.object({
   incomplete: z.array(z.number().int()),
   /** Links picked for the article, kept beside the text and joined into the HTML only on export. */
   links: z.array(DraftLinkSchema).default([]),
+  /** Suggestions made right after writing; usable only while `versionId` is the current draft version. */
+  linkSuggestions: z.lazy(() => LinkSuggestionsSchema.extend({ versionId: z.number().int().positive() })).optional(),
 });
 export type DraftDoc = z.infer<typeof DraftDocSchema>;
 
@@ -311,7 +314,7 @@ export const ReviewEditSchema = z.object({
   quote: z.string(),
   replacement: z.string(),
   reason: z.string(),
-  kind: z.enum(["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]),
+  kind: z.enum(["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y", "giong_van"]),
 });
 export type ReviewEdit = z.infer<typeof ReviewEditSchema>;
 

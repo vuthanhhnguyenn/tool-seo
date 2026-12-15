@@ -112,6 +112,15 @@ function specTokens(text: string): string[] {
   return out;
 }
 
+/** Sales phrases that do not praise Hupuna by themselves. */
+const NOT_PRAISE = new Set([
+  'đặc biệt',
+  'không chỉ',
+  'không những',
+  'mang đến',
+  'sở hữu',
+]);
+
 export const sourceRules: Rule<ArticleCheckInput>[] = [
   needsBacking(
     'G-01',
@@ -162,7 +171,8 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
         const owned = pattern.exec(low);
         if (owned) hits.add(owned[1]);
       }
-      for (const p of cfg.superlatives) if (containsPhrase(low, p)) hits.add(p);
+      for (const p of [...cfg.superlatives, ...cfg.salesPhrases])
+        if (!NOT_PRAISE.has(p) && containsPhrase(low, p)) hits.add(p);
       for (const h of hits)
         if (!containsPhrase(facts, h))
           out.push({

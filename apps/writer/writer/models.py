@@ -95,7 +95,7 @@ class TopicSnapshotTarget(Camel):
 
 
 class OutlineSection(Camel):
-    omit_when_none = ("covers", "differentiator", "format", "intent", "link_targets")
+    omit_when_none = ("covers", "differentiator", "format", "intent", "link_targets", "link_target_ids")
     drop_always = ("goal",)
     heading: str
     level: Literal[2, 3] = 2
@@ -117,6 +117,7 @@ class OutlineSection(Camel):
     # Legacy inputs of outlines saved before the angle; accepted, dropped on dump.
     goal: str | None = None
     source_ids: list[str] = Field(default_factory=list)
+    link_target_ids: list[str] | None = Field(default=None, max_length=2)
     link_targets: list[TopicSnapshotTarget] | None = Field(default=None, max_length=2)
 
     @field_validator("source_ids", mode="before")
@@ -315,12 +316,14 @@ class DraftLink(Camel):
 
 
 class DraftDoc(Camel):
-    omit_when_none = ("generation_mode",)
+    omit_when_none = ("generation_mode", "link_suggestions")
     draft: ArticleDraft
     faq: list[FaqItem]
     incomplete: list[int]
     links: list[DraftLink] = Field(default_factory=list)
     generation_mode: Literal["mock"] | None = None
+    # Link suggestions made right after writing; valid only for the version they name.
+    link_suggestions: dict | None = None
 
 
 class Skip(Camel):
@@ -355,6 +358,7 @@ class WritingStyle(Camel):
 
 
 class ArticleCreate(Camel):
+    idea_link_urls: list[str] | None = Field(default=None, max_length=7)
     focus_keyword: str = Field(min_length=1)
     secondary_keywords: list[str] = Field(default=[], max_length=30)
     questions: list[str] = Field(default=[], max_length=10)
@@ -504,7 +508,7 @@ class ReviewEdit(Camel):
     quote: str
     replacement: str
     reason: str
-    kind: Literal["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y"]
+    kind: Literal["lap_y", "lac_de", "dai_dong", "mau_thuan", "loi_chan", "thieu_y", "giong_van"]
 
 
 class ReviewEdits(Camel):

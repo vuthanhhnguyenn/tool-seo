@@ -30,6 +30,8 @@ const fileSchema = z.object({
   baitHeadings: list,
   genericEndings: list,
   callToAction: list,
+  salesPhrases: list,
+  sourceTalk: list,
 });
 
 export type RuleConfig = z.infer<typeof fileSchema> & {

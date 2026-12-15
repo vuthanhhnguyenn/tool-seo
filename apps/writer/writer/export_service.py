@@ -22,6 +22,7 @@ from writer.outline_service import blocking, current_outline, dump
 from writer.parts import INTRO
 from writer.prompts import load_prompt
 from writer.targeting import apply_skip_targets
+from writer.voice_cleanup import strip_invisible
 
 # What Rank Math and the WordPress editor need; nothing carries a class, style or id. Links come only from the links the user chose.
 TAGS = {"a", "h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "strong", "em"}
@@ -58,7 +59,9 @@ def to_html(draft: dict, faq: list[dict], links: list[dict] | None = None) -> tu
         blocks.append(f"<h{level}>{escape(section['heading'])}</h{level}>\n" + _MARKDOWN.render(text[i]))
     answers = [f"<h3>{escape(f['question'])}</h3>\n" + _MARKDOWN.render(f["answer"]) for f in faq]
     external = frozenset(l["url"] for l in live if l["kind"] == "external")
-    return _clean("\n".join(blocks), external), _clean("\n".join(answers), links=False)
+    # Only invisible characters go here: rewording would move the saved link positions.
+    return (strip_invisible(_clean("\n".join(blocks), external)),
+            strip_invisible(_clean("\n".join(answers), links=False)))
 
 
 def faq_schema(faq: list[dict]) -> str:

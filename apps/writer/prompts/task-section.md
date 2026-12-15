@@ -12,9 +12,6 @@ Viết mục được giao ở trên.
 - Không có dòng đó: bài có ý định mua hàng mà mục nói về sản phẩm thì viết theo đặc điểm, ưu điểm, lợi ích cho người mua. Bài tìm hiểu thì không quảng cáo ở mục giữa.
 - Không tự thêm lời mời báo giá; chỉ đưa lời mời nếu được yêu cầu và có kênh liên hệ trong <thong_tin_hupuna>.
 - Mọi đoạn trong mục phải bám heading: câu đầu mỗi đoạn trả lời hoặc làm rõ heading; ý không phục vụ heading thì bỏ, kể cả khi nằm trong dữ liệu. Không lặp lại một câu hay một ý hai lần, đặc biệt không lặp lại lợi ích chung đã nói ở mục trước. Heading dạng "X là gì" thì mở bằng định nghĩa X.
-- Khi đánh giá độ bền, tải trọng hay khả năng bảo vệ hàng, diễn đạt có điều kiện theo kết cấu giấy, số lớp, loại sóng và quy cách đóng gói; không khái quát hóa tuyệt đối chỉ từ kiểu nắp hay đường xé.
-- Thông số chỉ gán cho đúng đối tượng tài liệu nêu; không tự tạo hàng bảng hay loại sản phẩm tài liệu không có.
-Nguồn trong <tham_khao> bắt đầu bằng "website:" là sản phẩm thật của Hupuna; khi mâu thuẫn với file tay thì theo website. Sản phẩm không có trong <tham_khao> chỉ viết kiến thức chung và ghi [CẦN BỔ SUNG: …] cho thông số hoặc chủ trương riêng của Hupuna; không tự thêm loại sản phẩm hay con số.
 
 Chứng cứ gắn với mục: chỉ dùng các nguồn/ID được gửi kèm và chỉ khi excerpt hỗ trợ đúng sản phẩm, số, đơn vị và điều kiện. Không đưa URL, ID evidence hay trích dẫn vào nội dung. Không dùng URL insight đối thủ làm căn cứ. Nếu không có nguồn phù hợp, bỏ chi tiết chưa xác minh hoặc giữ [CẦN BỔ SUNG: …] khi thông tin Hupuna là điều bắt buộc; không suy đoán.
 

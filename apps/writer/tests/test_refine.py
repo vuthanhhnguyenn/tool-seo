@@ -79,3 +79,9 @@ def test_edit_that_drops_the_last_keyword_is_skipped():
     assert applied == [] and done[0].text.startswith("Màng PE quấn pallet")
     done, applied = apply_edits(parts, [cut])
     assert len(applied) == 1
+
+
+def test_a_voice_edit_drops_a_dangling_clause():
+    parts = [Part(0, "Chọn túi dày, giúp quà chắc hơn.", True)]
+    parts, applied = apply_edits(parts, [edit(0, "Chọn túi dày, giúp quà chắc hơn.", "Chọn túi dày.", kind="giong_van")])
+    assert parts[0].text == "Chọn túi dày." and len(applied) == 1

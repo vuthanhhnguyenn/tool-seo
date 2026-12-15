@@ -39,6 +39,7 @@ def install_outline_double(monkeypatch):
         def _evidence_packet(self, evidence): return ""
         def _doc(self, article, outline, brief, chosen, evidence): return {"outline": {"sections": [{"heading": "Section"}]}, "brief": brief}
         def _check(self, *args): return {"passed": True, "findings": []}
+        def _plan_outline_links(self, article, doc): return {0: [{"targetId": "post:1"}]}
 
     monkeypatch.setattr(module, "OutlineService", OutlineService)
 
@@ -93,7 +94,9 @@ def test_fake_outline_call_saves_ready_snapshot(monkeypatch):
     install_outline_double(monkeypatch)
     monkeypatch.setattr(module, "drop_faq_sections", lambda outline: None)
     monkeypatch.setattr(module, "fill_semantic", lambda brief, outline: None)
-    monkeypatch.setattr(module, "build_topic_snapshot", lambda *args: {"snapshotId": "snap_test"})
+    monkeypatch.setattr(module, "build_topic_snapshot", lambda article, doc, evidence, targets: {
+        "snapshotId": "snap_test", "targets": targets[0],
+    })
     monkeypatch.setattr(module, "validate_topic_snapshot", lambda snapshot: snapshot)
     subject.store.save_topic_snapshot = lambda snapshot: snapshot
     enabled = []
@@ -102,6 +105,7 @@ def test_fake_outline_call_saves_ready_snapshot(monkeypatch):
     assert result.get("reason") is None, result
     assert result["status"] == "prepared"
     assert result["snapshot"]["snapshotId"] == "snap_test"
+    assert result["snapshot"]["targets"] == [{"targetId": "post:1"}]
     assert enabled == ["snap_test"]
     assert result["usage"]["inputTokens"] == 10
 

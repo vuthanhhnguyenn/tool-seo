@@ -243,3 +243,20 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
       expect(ids).not.toContain(id);
   });
 });
+
+describe('WR-61 also reads quality sales phrases about Hupuna', () => {
+  it('blocks "Hupuna mang đến túi chất lượng cao vượt trội" without facts', async () => {
+    const r = await report(
+      input({ text: 'Hupuna mang đến túi chất lượng cao vượt trội.' }),
+    );
+    expect(r.findings).toContainEqual(
+      expect.objectContaining({ ruleId: 'WR-61', level: 'H' }),
+    );
+  });
+  it('lets "đặc biệt" about Hupuna pass', async () => {
+    const r = await report(
+      input({ text: 'Hupuna đặc biệt lưu ý khâu đóng gói.' }),
+    );
+    expect(r.findings.filter((f) => f.ruleId === 'WR-61')).toEqual([]);
+  });
+});
