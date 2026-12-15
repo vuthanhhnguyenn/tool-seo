@@ -592,3 +592,30 @@ describe('intro lead-in exemption covers only the last intro sentence', () => {
     expect(messages).not.toContain('bài viết dưới đây');
   });
 });
+
+describe('intro lead-in exemption needs an actual lead-in', () => {
+  const run = async (intro: string) =>
+    (
+      await runRules(
+        onlyRule('WR-08'),
+        inputFrom({ draft: { intro } }),
+        cfgWithCompetitor,
+      )
+    ).findings
+      .map((f) => f.message)
+      .join(' ');
+
+  it('still flags a banned phrase in an ordinary last sentence', async () => {
+    expect(await run('Túi giấy quan trọng hơn bao giờ hết.')).toContain(
+      'hơn bao giờ hết',
+    );
+  });
+
+  it('exempts only the opener, not the rest of the lead-in', async () => {
+    const messages = await run(
+      'Túi giấy có nhiều cỡ. Bài viết dưới đây, Hupuna nói vì sao túi quan trọng hơn bao giờ hết.',
+    );
+    expect(messages).toContain('hơn bao giờ hết');
+    expect(messages).not.toContain('bài viết dưới đây');
+  });
+});

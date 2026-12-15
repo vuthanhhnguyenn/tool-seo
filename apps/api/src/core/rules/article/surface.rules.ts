@@ -82,15 +82,17 @@ const phraseRule = (
     ),
   );
 
-/** The one lead-in sentence the intro may end with ("Bài viết dưới đây, Hupuna đi qua…"). */
-function introLeadIn(i: ArticleCheckInput): string {
-  return sentences(i.draft.intro).at(-1) ?? '';
-}
+/** Openers of the one lead-in sentence the intro may end with ("Bài viết dưới đây, Hupuna đi qua…"). */
+const LEAD_IN = /^(?:(?:trong )?bài viết (?:này|dưới đây|sau đây)|dưới đây(?: là)?|sau đây(?: là)?)/iu;
 
-/** The text without that lead-in: rules about talking about the article skip it once. */
+/**
+ * The text without that opener, so rules about talking about the article skip it once.
+ * The rest of the sentence is still checked. Intro paragraphs come first in the full text.
+ */
 function withoutLeadIn(i: ArticleCheckInput, text: string): string {
-  const lead = introLeadIn(i);
-  return lead ? text.replace(lead, '') : text;
+  const lead = sentences(i.draft.intro).at(-1) ?? '';
+  const opener = LEAD_IN.exec(lead)?.[0];
+  return opener ? nfc(text).replace(lead, lead.slice(opener.length)) : text;
 }
 
 const PICTO = /[\p{Extended_Pictographic}✅✔✓★☆➤➜→⇒•◆■]/u;

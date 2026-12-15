@@ -40,12 +40,14 @@ const GROUPS = [
   },
 ];
 
+const HREFS = GROUPS.flatMap((group) => group.items.map((item) => item.href));
+
+/** Only the longest matching href is active, so a nested page never lights its parent too. */
 export function isActive(href: string, path: string): boolean {
   if (href === "/") return path === "/";
-  if (href === "/writing/batches") return path === href || path.startsWith(href + "/");
-  if (href === "/writing" && isActive("/writing/batches", path)) return false;
-  if (href === "/writing") return path === "/writing" || (/^\/writing\/[^/]+/.test(path) && path !== "/writing/new");
-  return path.startsWith(href);
+  const own = (h: string) => path === h || path.startsWith(h + "/");
+  const best = HREFS.filter(own).sort((a, b) => b.length - a.length)[0];
+  return best === href;
 }
 
 export function Sidebar() {
