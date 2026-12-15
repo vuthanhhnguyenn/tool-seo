@@ -48,7 +48,6 @@ def select_products(products: list[dict], keywords: list[str], product_ids: list
 
 
 PRODUCT_LIMIT = 4000
-SECTION_LIMIT = 10000
 
 
 def _attribute_text(attrs) -> str:
@@ -73,43 +72,40 @@ def _price_text(price) -> str:
     return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".") + "đ"
 
 
-def _product_block(product: dict, room: int) -> str:
-    """One product; only the description is cut, at a line, so a table row is never split."""
-    head = [f"- Tên: {product.get('name') or ''}", f"  URL: {product.get('url') or ''}"]
-    if price := _price_text(product.get("price")):
-        head.append(f"  Giá: {price}")
-    if attributes := _attribute_text(product.get("attributes")):
-        head.append(f"  Quy cách: {attributes}")
-    if short := str(product.get("shortDescription") or "").strip():
-        head.append(f"  Tóm tắt: {short}")
-    text = "\n".join(head)
-    lines = [line for line in str(product.get("description") or "").splitlines() if line.strip()]
-    if not lines:
-        return text
-    text += "\n  Mô tả:"
-    budget = min(PRODUCT_LIMIT, room)
-    for line in lines:
-        if len(text) + len(line) + 5 > budget:
-            break
-        text += "\n    " + line
-    return text
-
-
 def render_products_section(products: list[dict]) -> str:
-    """The "Sản phẩm trên website" block of the Hupuna facts: prices and specs the writer may cite."""
+    """The "Sản phẩm trên website" block of the Hupuna facts: only name, URL and price, which the writer may cite.
+
+    Specs and descriptions stay in the reference, so site copy never backs a commitment."""
     if not products:
         return ""
     synced = max((str(p.get("syncedAt") or "")[:10] for p in products), default="")
     when = f" (đồng bộ ngày {synced[8:10]}/{synced[5:7]}/{synced[:4]})" if len(synced) == 10 else ""
-    blocks = [f"Sản phẩm trên website Hupuna{when}:"]
-    used = len(blocks[0])
+    lines = [f"Sản phẩm trên website Hupuna{when}:"]
     for product in products:
-        block = _product_block(product, SECTION_LIMIT - used - 1)
-        if used + 1 + len(block) > SECTION_LIMIT:
-            break
-        blocks.append(block)
-        used += 1 + len(block)
-    return "\n".join(blocks)
+        lines += [f"- Tên: {product.get('name') or ''}", f"  URL: {product.get('url') or ''}"]
+        if price := _price_text(product.get("price")):
+            lines.append(f"  Giá: {price}")
+    return "\n".join(lines)
+
+
+def render_product_doc(product: dict) -> dict:
+    """A product as a reference document (level 2): specs and description, never the price.
+
+    Only the description is cut, at a line, so a table row is never split."""
+    head = [f"Tên: {product.get('name') or ''}", f"URL: {product.get('url') or ''}"]
+    if attributes := _attribute_text(product.get("attributes")):
+        head.append(f"Quy cách: {attributes}")
+    if short := str(product.get("shortDescription") or "").strip():
+        head.append(f"Tóm tắt: {short}")
+    text = "\n".join(head)
+    lines = [line for line in str(product.get("description") or "").splitlines() if line.strip()]
+    if lines:
+        text += "\nMô tả:"
+        for line in lines:
+            if len(text) + len(line) + 1 > PRODUCT_LIMIT:
+                break
+            text += "\n" + line
+    return {"name": f"website: {product.get('name') or ''}", "text": text}
 
 
 def selected_products(be, article: dict) -> list[dict]:

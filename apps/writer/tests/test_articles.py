@@ -194,17 +194,23 @@ def test_the_product_route_shows_what_the_writer_will_use(client, be):
     made = _article(client)
     auto = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS).json()
     assert auto == {"auto": True, "items": [
-        {"id": 1, "name": "Thùng carton 3 lớp", "price": "12000", "syncedAt": "2026-12-14T08:00:00Z"}]}
+        {"id": 1, "name": "Thùng carton 3 lớp", "price": "12000", "syncedAt": "2026-12-14T08:00:00Z"}],
+        "storedIds": None}
     _products(client, made["id"], [2])
     chosen = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS).json()
     assert chosen["auto"] is False and [i["id"] for i in chosen["items"]] == [2]
-    assert chosen["items"][0]["price"] is None
+    assert chosen["items"][0]["price"] is None and chosen["storedIds"] == [2]
+    assert auto["storedIds"] is None
 
 
-def test_the_product_route_is_empty_not_an_error_when_the_catalog_is_down(client, be):
+def test_the_product_route_fails_instead_of_showing_an_empty_list_when_the_catalog_is_down(client, be):
     from writer.be_client import BeError
 
-    be.products_error = BeError("down")
+    be.products_data = [{"id": 1, "name": "Thùng carton", "url": "u"}]
     made = _article(client)
-    got = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS)
-    assert got.status_code == 200 and got.json() == {"auto": True, "items": []}
+    _products(client, made["id"], [1, 7])
+    be.products_error = BeError("down")
+    assert client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS).status_code == 502
+    be.products_error = None
+    got = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS).json()
+    assert got["storedIds"] == [1, 7] and [i["id"] for i in got["items"]] == [1]  # 7 left the catalog but stays saved

@@ -455,7 +455,7 @@ class OutlineService:
                 products = self.be.products()
             except BeError:
                 products = []
-            for item in match_products(products, terms, limit=20):
+            for item in match_products([p for p in products if not p.get("noindex")], terms, limit=20):
                 add(item | {"kind": "product"}, fallback=True)
         try:
             external = json.loads(getattr(self._settings, "external_links", "[]"))

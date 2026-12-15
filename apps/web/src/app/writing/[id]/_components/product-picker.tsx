@@ -28,7 +28,7 @@ export function ProductPicker({ detail, patch }: Props) {
     if (!list) return;
     setSaving(true); setActionError(null);
     try {
-      const next = await callBe(ArticleDetailSchema, base, jsonBody("PUT", { productIds: nextProductIds(list.items.map((i) => i.id), action) }));
+      const next = await callBe(ArticleDetailSchema, base, jsonBody("PUT", { productIds: nextProductIds(list.storedIds ?? list.items.map((i) => i.id), action) }));
       patch({ productIds: next.productIds });
       setChanged(true);
       setQuery("");

@@ -157,7 +157,7 @@ export class CatalogService implements OnModuleInit {
     const items = apiKey
       ? await fetchAll(
           base,
-          '/wp-json/sp-api/v1/products?full=1',
+          '/wp-json/sp-api/v1/products?full=1&status=publish',
           parseApiProduct,
           this.fetchImpl,
           { 'X-API-Key': apiKey },

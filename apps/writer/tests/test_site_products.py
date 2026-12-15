@@ -71,21 +71,18 @@ def product(**extra):
             "syncedAt": "2026-12-14T08:00:00.000Z"} | extra
 
 
-def test_section_lists_the_product_with_price_attributes_and_dated_header():
+def test_section_lists_only_name_url_and_price_under_a_dated_header():
     from writer.site_products import render_products_section
 
     text = render_products_section([product(price="12000")])
-    lines = text.splitlines()
-    assert lines[0] == "Sản phẩm trên website Hupuna (đồng bộ ngày 14/12/2026):"
-    assert lines[1:7] == [
+    assert text.splitlines() == [
+        "Sản phẩm trên website Hupuna (đồng bộ ngày 14/12/2026):",
         "- Tên: Hộp carton 3 lớp",
         "  URL: https://hupuna.com/hop-3-lop/",
         "  Giá: 12.000đ",
-        "  Quy cách: Phân loại: 3 lớp, 5 lớp",
-        "  Tóm tắt: Sóng B",
-        "  Mô tả:",
     ]
-    assert "Khổ | 40x30" in text and "Lớp | 3" in text
+    # Site copy must never reach the level-3 facts: it could back a commitment.
+    assert "Sóng B" not in text and "40x30" not in text and "Quy cách" not in text
 
 
 def test_section_has_no_price_line_for_a_product_without_price():
@@ -107,18 +104,27 @@ def test_each_price_stays_under_its_own_product_name():
     assert "2.000đ" in second and "1.000đ" not in second
 
 
-def test_a_long_description_is_cut_at_a_line_and_keeps_the_facts_that_matter():
-    from writer.site_products import PRODUCT_LIMIT, SECTION_LIMIT, render_products_section
+def test_the_reference_doc_has_specs_and_description_but_never_the_price():
+    from writer.site_products import render_product_doc
+
+    doc = render_product_doc(product(price="12000"))
+    assert doc["name"] == "website: Hộp carton 3 lớp"
+    assert doc["text"].splitlines() == [
+        "Tên: Hộp carton 3 lớp", "URL: https://hupuna.com/hop-3-lop/", "Quy cách: Phân loại: 3 lớp, 5 lớp",
+        "Tóm tắt: Sóng B", "Mô tả:", "Khổ | 40x30", "Lớp | 3",
+    ]
+    assert "12" not in doc["text"].split("Mô tả:")[0]
+
+
+def test_a_long_description_is_cut_at_a_line_and_keeps_the_specs():
+    from writer.site_products import PRODUCT_LIMIT, render_product_doc
 
     rows = "\n".join(f"Dòng bảng {i} | " + "x" * 60 for i in range(300))
-    text = render_products_section([product(price="12000", description=rows)])
-    assert "Giá: 12.000đ" in text and "Quy cách: Phân loại" in text and "Tóm tắt: Sóng B" in text
-    assert len(text) <= PRODUCT_LIMIT + 200
-    kept = [line for line in text.splitlines() if line.startswith("    Dòng bảng")]
+    text = render_product_doc(product(description=rows))["text"]
+    assert "Quy cách: Phân loại" in text and "Tóm tắt: Sóng B" in text
+    assert len(text) <= PRODUCT_LIMIT
+    kept = [line for line in text.splitlines() if line.startswith("Dòng bảng")]
     assert kept and all(line.endswith("x" * 60) for line in kept)
-
-    many = render_products_section([product(id=i, name=f"Hộp {i}", description=rows) for i in range(10)])
-    assert len(many) <= SECTION_LIMIT
 
 
 def test_selected_products_are_empty_in_research_mode_and_when_the_catalog_fails(be):

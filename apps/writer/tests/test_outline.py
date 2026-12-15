@@ -507,16 +507,18 @@ def _hupuna_block(llm):
     return next(item for item in cached if item.startswith("<thong_tin_hupuna>"))
 
 
-def test_site_products_and_prices_go_into_the_hupuna_facts_not_the_reference(client, be, llm):
+def test_site_prices_go_into_the_hupuna_facts_and_specs_into_the_reference(client, be, llm):
     be.products_data = [{"id": 9, "name": "Thùng carton 3 lớp", "url": "https://hupuna.com/thung-3-lop/",
                          "price": "12000", "syncedAt": "2026-12-14T08:00:00.000Z",
-                         "attributes": [], "description": "Khổ | 40x30"}]
+                         "attributes": [], "description": "Khổ | 40x30\nBảo hành 12 tháng"}]
     article = create(client)
     llm.answers = [outline("Thùng carton 3 lớp")]
     generate(client, article["id"])
     block = _hupuna_block(llm)
     assert "Giá: 12.000đ" in block and "Thùng carton 3 lớp" in block
-    assert not any("website:" in item for item in llm.asked[-1][2])
+    assert "Khổ | 40x30" not in block and "Bảo hành" not in block  # site copy is reference, never a Hupuna commitment
+    reference = next(item for item in llm.asked[-1][2] if item.startswith("<tham_khao>"))
+    assert "website: Thùng carton 3 lớp" in reference and "Khổ | 40x30" in reference and "12.000" not in reference
 
 
 def test_an_article_with_no_catalog_still_gets_an_outline(client, be, llm):

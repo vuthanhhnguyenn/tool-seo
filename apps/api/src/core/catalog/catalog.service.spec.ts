@@ -198,6 +198,8 @@ describe('CatalogService', () => {
       expect(init?.method ?? 'GET').toBe('GET');
       if (url.pathname === '/wp-json/sp-api/v1/products') {
         expect(url.searchParams.get('full')).toBe('1');
+        // Never drafts or private products, even if the plugin default changes.
+        expect(url.searchParams.get('status')).toBe('publish');
         expect(init?.headers).toEqual({ 'X-API-Key': 'sp_secret' });
         return new Response(JSON.stringify(apiProducts), {
           headers: { 'x-wp-totalpages': '1' },

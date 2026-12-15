@@ -25,7 +25,7 @@ from writer.models import (
     ArticleTypeBody,
 )
 from writer.outline_service import OutlineService, dump
-from writer.site_products import selected_products
+from writer.site_products import select_products
 from writer.sse import acquire, locked_sse
 from writer.source_reader import SourceReader, SourceReadError
 
@@ -202,11 +202,15 @@ def save_products(request: Request, article_id: int, body: ArticleProducts, user
 @router.get("/{article_id}/products")
 def list_products(request: Request, article_id: int, user: str = User) -> ArticleProductList:
     article = views.require_article(request.app.state.store, article_id)
-    items = [
-        {"id": p["id"], "name": p.get("name") or "", "price": p.get("price"), "synced_at": p.get("syncedAt")}
-        for p in selected_products(request.app.state.be, article)
-    ]
-    return ArticleProductList(auto=article["product_ids"] is None, items=items)
+    try:
+        products = request.app.state.be.products()
+    except BeError as error:  # an empty list here would let the picker overwrite the saved choice
+        raise ApiError(502, "BE_ERROR", str(error)) from None
+    chosen = [] if article.get("research_mode") else select_products(
+        products, [article["focus_keyword"], *article["secondary"]], article.get("product_ids"))
+    items = [{"id": p["id"], "name": p.get("name") or "", "price": p.get("price"), "synced_at": p.get("syncedAt")}
+             for p in chosen]
+    return ArticleProductList(auto=article["product_ids"] is None, items=items, stored_ids=article["product_ids"])
 
 
 @router.post("/{article_id}/duplicate")

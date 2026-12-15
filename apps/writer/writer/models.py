@@ -426,6 +426,8 @@ class ArticleProductList(Camel):
     """What the writer will give the AI for this article right now."""
     auto: bool
     items: list[ProductBrief]
+    # The saved choice as stored, including ids no longer in the catalog; None while the tool chooses.
+    stored_ids: list[int] | None = None
 
 
 class ArticleTypeBody(Camel):

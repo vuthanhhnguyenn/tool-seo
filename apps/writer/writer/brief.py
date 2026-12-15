@@ -14,9 +14,9 @@ from pydantic.alias_generators import to_camel
 from writer.be_client import BeError
 from writer.context import intents_of, render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent
-from writer.knowledge import load_knowledge
+from writer.knowledge import MAX_CHARS, load_knowledge
 from writer.research_service import evidence_snapshot, fact_text_supported
-from writer.site_products import selected_products
+from writer.site_products import render_product_doc, selected_products
 
 COMPETITOR_HEADINGS_LIMIT = 40
 UNREADABLE = "Không đọc được phân tích đối thủ, dàn ý chỉ dựa trên từ khóa"
@@ -99,8 +99,17 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
             docs.append({"name": f"web [{record['id']}]: {record['title']}", "text": text, "evidenceId": record["id"]})
         return docs, "\n".join(d["text"] for d in docs), ""
     docs = load_knowledge(knowledge_dir, [article["focus_keyword"], *article["secondary"]])
+    products = selected_products(be, article)
+    remaining = max(0, MAX_CHARS - sum(len(doc["name"]) + 1 + len(doc["text"]) for doc in docs))
+    for doc in map(render_product_doc, products):
+        room = remaining - len(doc["name"]) - 1
+        if room <= 0:
+            break
+        doc = {**doc, "text": doc["text"][:room]}
+        docs.append(doc)
+        remaining -= len(doc["name"]) + 1 + len(doc["text"])
     text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in docs)
-    return docs, text, render_facts(article, be.company(), selected_products(be, article))
+    return docs, text, render_facts(article, be.company(), products)
 
 
 def _required_ideas(handoff: CompetitorOutlineHandoff | None) -> list[dict]:

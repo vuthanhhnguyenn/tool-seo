@@ -87,6 +87,8 @@ export type ArticleProducts = z.infer<typeof ArticleProductsSchema>;
 /** GET /writing/articles/{id}/products: what the writer will give the AI for this article right now. */
 export const ArticleProductListSchema = z.object({
   auto: z.boolean(),
+  /** The saved choice as stored, including ids no longer in the catalog; null while the tool chooses. */
+  storedIds: z.array(z.number().int()).nullable().default(null),
   items: z.array(z.object({
     id: z.number().int(),
     name: z.string(),
