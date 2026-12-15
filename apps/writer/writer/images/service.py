@@ -1,0 +1,314 @@
+from pathlib import Path
+from random import choice
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+import httpx
+from pydantic import Field
+
+from writer import views
+from writer.context import tagged
+from writer.draft_service import DraftService, current_draft
+from writer.errors import ApiError
+from writer.images.gemini import generate_image
+from writer.images.hhtech import generate_image as generate_hhtech_image
+from writer.images.muapi import generate_image as generate_muapi_image
+from writer.images.muse2api import generate_image as generate_muse2api_image
+from writer.images.openai import generate_image as generate_openai_image
+from writer.images.opencode import generate_image as generate_opencode_image
+from writer.llm import LlmError
+from writer.models import Camel, ImageIdea
+from writer.outline_service import current_outline, dump
+from writer.prompts import load_prompt
+
+
+class ImageList(Camel):
+    images: list[ImageIdea] = Field(min_length=3, max_length=6)
+
+
+IMAGE_SOURCES = ("gpt-image-2", "grok-imagine-image", "gemini-3.1-flash-image", "muse")
+
+
+class ImageService(DraftService):
+    image_dir = Path(__file__).resolve().parents[2] / "data" / "generated-images"
+
+    def __init__(self, store, be, llm, settings, image_settings, http: httpx.Client | None = None):
+        super().__init__(store, be, llm, settings.writer_concurrency)
+        self.settings = settings
+        self.image_settings = image_settings
+        self.http = http
+
+    def use_real_image(self, article_id: int, index: int, reference_url: str) -> None:
+        article = views.require_article(self.store, article_id)
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        if not 0 <= index < len(images):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        try:
+            parsed = urlsplit(reference_url)
+            port = parsed.port
+        except ValueError:
+            raise ApiError(400, "INVALID_REFERENCE", "URL ảnh không hợp lệ") from None
+        if (parsed.scheme != "https" or parsed.hostname not in ("hupuna.com", "www.hupuna.com")
+                or parsed.username or parsed.password or port):
+            raise ApiError(400, "INVALID_REFERENCE", "Chỉ nhận URL ảnh HTTPS trên website Hupuna")
+        if self.http is None:
+            with httpx.Client(timeout=20, follow_redirects=False) as client:
+                self._validate_reference(client, reference_url)
+        else:
+            self._validate_reference(self.http, reference_url)
+        images[index].generated_image_id = None
+        images[index].generated_model = None
+        images[index].reference_url = reference_url
+        self.save(article_id, images)
+
+    def upload_real_image(self, article_id: int, index: int, content_type: str, data: bytes) -> None:
+        article = views.require_article(self.store, article_id)
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        if not 0 <= index < len(images):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        if content_type not in ("image/png", "image/jpeg", "image/webp") or not data:
+            raise ApiError(400, "INVALID_IMAGE", "Chỉ nhận ảnh PNG, JPEG hoặc WebP")
+        if len(data) > 5_000_000:
+            raise ApiError(400, "IMAGE_TOO_LARGE", "Ảnh phải nhỏ hơn 5 MB")
+        signatures = {
+            "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
+            "image/jpeg": data.startswith(b"\xff\xd8"),
+            "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+        }
+        if not signatures[content_type]:
+            raise ApiError(400, "INVALID_IMAGE", "Định dạng ảnh không khớp nội dung file")
+        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[content_type]
+        image_id = uuid4().hex
+        folder = self.image_dir / str(article_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{image_id}.{suffix}").write_bytes(data)
+        images[index].generated_image_id = image_id
+        images[index].generated_model = None
+        images[index].reference_url = None
+        self.save(article_id, images)
+
+    def suggest(self, article_id: int) -> None:
+        article = views.require_article(self.store, article_id)
+        draft = current_draft(self.store, article)["content"]["draft"]
+        outline = current_outline(self.store, article)["content"]
+        cached = self._cached(article, outline)
+        lines = [f"Từ khóa chính: {draft['focusKeyword']}", f"Tiêu đề: {draft['title']}",
+                 "Các mục: " + " | ".join(section["heading"] for section in draft["sections"])]
+        try:
+            got = self.llm.json_call("images", load_prompt("writer", task="images"), cached,
+                                     tagged("du_lieu", "\n".join(lines)), ImageList, 800)
+        except LlmError as error:
+            raise ApiError(502, "AI_FAILED", str(error)) from error
+        for image in got.images:
+            image.generated_image_id = None
+            image.generated_model = None
+            image.reference_url = None
+        self.save(article_id, got.images)
+
+    def save(self, article_id: int, images: list[ImageIdea]) -> None:
+        article = views.require_article(self.store, article_id)
+        draft = current_draft(self.store, article)["content"]["draft"]
+        count = len(draft["sections"])
+        if len(images) > 6 or sum(image.section_index == -1 for image in images) > 1 or any(
+            image.section_index is not None and not -1 <= image.section_index < count
+            or not image.shot.strip() or not image.alt.strip() or len(image.alt) > 125
+            for image in images
+        ):
+            raise ApiError(400, "INVALID_IMAGES", "Ảnh cần có cảnh, alt và vị trí mục hợp lệ")
+        self.store.update_article(article_id, images=[dump(image) for image in images])
+
+    def select(self, article_id: int, index: int, selected: bool) -> None:
+        article = views.require_article(self.store, article_id)
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        if not 0 <= index < len(images):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        images[index].selected = selected
+        self.save(article_id, images)
+
+    def auto_preview(self, article_id: int, draft_version_id: int) -> None:
+        article = self._approved_article(article_id, draft_version_id)
+        if not article["images"]:
+            self.suggest(article_id)
+            article = self._approved_article(article_id, draft_version_id)
+        if article["images"] and not article["images"][0].get("generatedImageId"):
+            self.generate_text(article_id, 0, draft_version_id)
+
+    def generate_text(self, article_id: int, index: int, draft_version_id: int) -> None:
+        article = views.require_article(self.store, article_id)
+        if article["draft_version_id"] != draft_version_id:
+            raise ApiError(409, "IMAGE_CHANGED", "Bản bài viết đã thay đổi; hãy tạo lại gợi ý ảnh")
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        if not 0 <= index < len(images):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        text_provider = self.image_settings.text_image_provider.lower()
+        if text_provider not in ("opencode", "muse2api", "hhtech"):
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là opencode, muse2api hoặc hhtech")
+        selected_source = None
+        if text_provider == "hhtech":
+            if not self.image_settings.hhtech_image_api_key or not self.image_settings.muse2api_api_key:
+                raise ApiError(409, "IMAGE_KEYS_MISSING", "Cần HHTECH_IMAGE_API_KEY và MUSE2API_API_KEY để tạo ảnh ngẫu nhiên")
+            selected_source = choice(IMAGE_SOURCES)
+            if selected_source == "muse":
+                image, mime = generate_muse2api_image(
+                    self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
+                    images[index].shot, client=self.http,
+                )
+            else:
+                image, mime = generate_hhtech_image(
+                    self.image_settings.hhtech_image_api_key, self.image_settings.hhtech_image_base_url,
+                    selected_source, images[index].shot, self.http,
+                )
+        elif text_provider == "muse2api":
+            image, mime = generate_muse2api_image(
+                self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
+                images[index].shot, client=self.http,
+            )
+        else:
+            image, mime = generate_opencode_image(
+                self.image_settings.opencode_image_api_key, self.image_settings.opencode_image_model,
+                images[index].shot, self.http, self.image_settings.opencode_image_base_url,
+            )
+        latest = views.require_article(self.store, article_id)
+        if latest["draft_version_id"] != draft_version_id or index >= len(latest["images"]):
+            raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
+        if latest["images"][index].get("shot") != images[index].shot:
+            raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
+        images = [ImageIdea.model_validate(image) for image in latest["images"]]
+        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
+        image_id = uuid4().hex
+        folder = self.image_dir / str(article_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{image_id}.{suffix}").write_bytes(image)
+        images[index].generated_image_id = image_id
+        images[index].generated_model = selected_source
+        images[index].reference_url = None
+        self.save(article_id, images)
+
+    def _approved_article(self, article_id: int, draft_version_id: int) -> dict:
+        article = views.require_article(self.store, article_id)
+        if (article["status"] != "approved" or article["draft_version_id"] != draft_version_id
+                or article["approved_version_id"] != draft_version_id):
+            raise ApiError(409, "NOT_APPROVED", "Bài hoặc phiên bản này chưa được duyệt")
+        return article
+
+    def generate(self, article_id: int, index: int, reference_url: str) -> None:
+        article = views.require_article(self.store, article_id)
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        if not 0 <= index < len(images):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        provider = self.image_settings.image_provider.lower()
+        if provider not in ("gemini", "muapi", "openai", "muse2api", "real", "url"):
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là gemini, muapi, openai hoặc real")
+        if provider in ("real", "url"):
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "Ảnh thật cần dùng endpoint use-real")
+        if provider == "gemini" and not self.image_settings.gemini_api_key:
+            raise ApiError(409, "GEMINI_NOT_CONFIGURED", "Thiếu GEMINI_API_KEY trong apps/writer/.env")
+        if provider == "muapi" and not self.image_settings.muapi_api_key:
+            raise ApiError(409, "MUAPI_NOT_CONFIGURED", "Thiếu MUAPI_API_KEY trong apps/writer/.env")
+        if provider == "openai" and not self.image_settings.openai_api_key:
+            raise ApiError(409, "OPENAI_NOT_CONFIGURED", "Thiếu OPENAI_API_KEY trong apps/writer/.env")
+        if provider == "muse2api" and not self.image_settings.muse2api_api_key:
+            raise ApiError(409, "MUSE2API_NOT_CONFIGURED", "Thiếu MUSE2API_API_KEY trong images/.env")
+        try:
+            parsed = urlsplit(reference_url)
+            port = parsed.port
+        except ValueError:
+            raise ApiError(400, "INVALID_REFERENCE", "URL ảnh tham chiếu không hợp lệ") from None
+        if (parsed.scheme != "https" or parsed.hostname not in ("hupuna.com", "www.hupuna.com")
+                or parsed.username or parsed.password or port):
+            raise ApiError(400, "INVALID_REFERENCE", "Chỉ nhận URL ảnh HTTPS trên website Hupuna")
+        client = self.http or httpx.Client(timeout=130, follow_redirects=False)
+        content = bytearray()
+        try:
+            with client.stream("GET", reference_url) as response:
+                response.raise_for_status()
+                mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if mime not in ("image/png", "image/jpeg"):
+                    raise ApiError(400, "INVALID_REFERENCE", "Ảnh tham chiếu phải là PNG hoặc JPEG")
+                for chunk in response.iter_bytes():
+                    content.extend(chunk)
+                    if len(content) > 5_000_000:
+                        raise ApiError(400, "IMAGE_TOO_LARGE", "Ảnh tham chiếu phải nhỏ hơn 5 MB")
+        except httpx.HTTPError as error:
+            raise ApiError(502, "REFERENCE_UNAVAILABLE", "Không đọc được ảnh từ website Hupuna") from error
+        finally:
+            if self.http is None:
+                client.close()
+        if not (content.startswith(b"\x89PNG\r\n\x1a\n") if mime == "image/png" else content.startswith(b"\xff\xd8")):
+            raise ApiError(400, "INVALID_REFERENCE", "Nội dung URL không phải ảnh PNG hoặc JPEG hợp lệ")
+        if provider == "muapi":
+            generated, generated_mime = generate_muapi_image(
+                self.image_settings.muapi_api_key, self.image_settings.muapi_image_model,
+                bytes(content), mime, images[index].shot, self.http,
+            )
+        elif provider == "openai":
+            generated, generated_mime = generate_openai_image(
+                self.image_settings.openai_api_key, self.image_settings.openai_image_model,
+                bytes(content), mime, images[index].shot, self.http,
+            )
+        elif provider == "muse2api":
+            prompt = (
+                "Create a realistic product marketing image using the attached real Hupuna product photo. "
+                "Preserve its shape, color, texture, printed text and logo. Change the background "
+                "and lighting to fit this scene: " + images[index].shot
+            )
+            generated, generated_mime = generate_muse2api_image(
+                self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
+                prompt, bytes(content), mime, self.http,
+            )
+        else:
+            generated, generated_mime = generate_image(
+                self.image_settings.gemini_api_key, self.image_settings.gemini_image_model,
+                bytes(content), mime, images[index].shot, self.http,
+            )
+        if not generated or len(generated) > 10_000_000:
+            raise ApiError(502, "IMAGE_GENERATION_FAILED", "Nhà cung cấp trả ảnh trống hoặc quá lớn")
+        image_id = uuid4().hex
+        folder = self.image_dir / str(article_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[generated_mime]
+        (folder / f"{image_id}.{suffix}").write_bytes(generated)
+        images[index].generated_image_id = image_id
+        images[index].generated_model = None
+        images[index].reference_url = reference_url
+        self.save(article_id, images)
+
+    @staticmethod
+    def _validate_reference(client: httpx.Client, reference_url: str) -> None:
+        try:
+            with client.stream("GET", reference_url) as response:
+                response.raise_for_status()
+                mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if mime not in ("image/png", "image/jpeg"):
+                    raise ApiError(400, "INVALID_REFERENCE", "Ảnh tham chiếu phải là PNG hoặc JPEG")
+                size = 0
+                signature = bytearray()
+                for chunk in response.iter_bytes():
+                    if len(signature) < 8:
+                        signature.extend(chunk[:8 - len(signature)])
+                    size += len(chunk)
+                    if size > 5_000_000:
+                        raise ApiError(400, "IMAGE_TOO_LARGE", "Ảnh tham chiếu phải nhỏ hơn 5 MB")
+                valid = signature.startswith(b"\x89PNG\r\n\x1a\n") if mime == "image/png" else signature.startswith(b"\xff\xd8")
+                if not valid:
+                    raise ApiError(400, "INVALID_REFERENCE", "Nội dung URL không phải ảnh PNG hoặc JPEG hợp lệ")
+        except httpx.HTTPError as error:
+            raise ApiError(502, "REFERENCE_UNAVAILABLE", "Không đọc được ảnh từ website Hupuna") from error
+
+    def file(self, article_id: int, image_id: str) -> tuple[Path, str]:
+        article = views.require_article(self.store, article_id)
+        if not any(image.get("generatedImageId") == image_id for image in article["images"]):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có ảnh này trong bài")
+        if len(image_id) != 32 or any(char not in "0123456789abcdef" for char in image_id):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có ảnh này trong bài")
+        folder = self.image_dir / str(article_id)
+        for suffix, mime in (("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp")):
+            path = folder / f"{image_id}.{suffix}"
+            if path.is_file():
+                return path, mime
+        raise ApiError(404, "IMAGE_NOT_FOUND", "File ảnh không còn trên máy writer")
+
+    def inline_data(self, article_id: int, image_id: str) -> str:
+        path, mime = self.file(article_id, image_id)
+        import base64
+        return f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"

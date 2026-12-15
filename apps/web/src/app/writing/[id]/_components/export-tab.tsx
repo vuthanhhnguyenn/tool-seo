@@ -8,6 +8,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
+import { z } from "zod";
+
+const ImageJobSchema = z.object({ jobId: z.string() });
+const ImageJobStatusSchema = z.object({ state: z.string(), error: z.string().nullable() });
 
 type Props = {
   detail: ArticleDetail;
@@ -26,6 +30,9 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [pack, setPack] = useState<ExportPackage | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [imageJobs, setImageJobs] = useState<string[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const approvalLock = useRef(false);
   const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
   const approved = group ? groupSelected && group.approvedArticleId === detail.id && group.approvedVersionId !== null
@@ -34,6 +41,13 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+
+  useEffect(() => {
+    if (zoomIndex === null) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setZoomIndex(null); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [zoomIndex]);
 
   const report = detail.draftReport;
   const open = openBlocking(report, detail.skips);
@@ -61,6 +75,59 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   async function reread() {
     const next = await callBe(ArticleDetailSchema, base);
     patch({ status: next.status, approvedVersionId: next.approvedVersionId, draftReport: next.draftReport, images: next.images });
+  }
+
+  useEffect(() => {
+    if (imageJobs.length === 0) return;
+    const timer = setInterval(async () => {
+      const results = await Promise.allSettled(imageJobs.map((id) => callBe(ImageJobStatusSchema, `article-image-jobs/${id}`)));
+      const finished: string[] = [];
+      let refresh = false;
+      results.forEach((result, index) => {
+        if (result.status === "rejected") {
+          setImageError(errorMessage(result.reason));
+          finished.push(imageJobs[index]);
+        } else if (result.value.state === "completed") {
+          refresh = true;
+          finished.push(imageJobs[index]);
+        } else if (result.value.state === "failed") {
+          setImageError(result.value.error || "Không tạo được ảnh. Hãy thử lại.");
+          finished.push(imageJobs[index]);
+        }
+      });
+      if (refresh) await reread();
+      if (finished.length) setImageJobs((current) => current.filter((id) => !finished.includes(id)));
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [imageJobs, base]);
+
+  async function startImage(index: number, draftVersionId: number | null) {
+    if (draftVersionId === null) return null;
+    setImageError(null);
+    const job = await callBe(ImageJobSchema, "article-image-jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ articleId: detail.id, draftVersionId, index }),
+    });
+    return job.jobId;
+  }
+
+  async function selectImage(index: number, selected: boolean) {
+    setBusy("image-selection");
+    setImageError(null);
+    try {
+      const next = await callBe(ArticleDetailSchema, `${base}/images/${index}/selection`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ selected }),
+      });
+      patch({ images: next.images });
+      if (!selected) setZoomIndex(null);
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
   }
 
   async function approve() {
@@ -99,9 +166,16 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   async function images() {
     setBusy("images");
     setError(null);
+    setImageError(null);
     try {
       const next = await callBe(ArticleDetailSchema, `${base}/images`, { method: "POST" });
       patch({ images: next.images });
+      if (next.draftVersionId !== null) {
+        const jobs = await Promise.allSettled(next.images.map((_, index) => startImage(index, next.draftVersionId)));
+        setImageJobs(jobs.flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []));
+        const failed = jobs.find((result) => result.status === "rejected");
+        if (failed?.status === "rejected") setImageError(errorMessage(failed.reason));
+      }
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -154,34 +228,56 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Ảnh cần chụp</h2>
-          <button type="button" className={button} disabled={busy !== ""} onClick={images}>
+          <button type="button" className={button} disabled={busy !== "" || imageJobs.length > 0} onClick={images}>
             {busy === "images" && <span className="spinner" aria-hidden="true" />}
             {busy === "images" ? "AI đang gợi ý…" : detail.images.length ? "Gợi ý lại" : "Gợi ý ảnh cần chụp"}
           </button>
         </div>
         {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
-        <ul className="flex flex-col gap-2 text-sm">
+        {imageError && <Problem message={imageError} />}
+        {imageJobs.length > 0 && <p role="status" className="hint">Đang tạo {imageJobs.length} ảnh AI. Ảnh sẽ hiện khi tạo xong…</p>}
+        {imageJobs.length > 0 && detail.images.length === 0 && (
+          <div className="flex h-28 w-40 items-center justify-center rounded-md border border-line bg-slate-50 px-2 text-center text-xs text-muted">
+            Đang tạo gợi ý ảnh và alt…
+          </div>
+        )}
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {detail.images.map((image, i) => (
-            <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
-              <span className="flex-1">
-                {image.shot}
-                <span className="block text-muted">Alt: {image.alt}</span>
-                {image.filename && (
-                  <span className="block font-mono text-xs text-muted">
-                    Tên file: {image.filename}
-                  </span>
-                )}
-              </span>
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                <Copy text={image.alt} label="Copy alt" />
-                {image.filename && (
-                  <Copy text={image.filename} label="Copy tên file" />
-                )}
-              </div>
+            <li key={i} className="relative aspect-[4/3] overflow-hidden rounded-lg border border-line bg-slate-50">
+              {image.selected === false ? (
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
+                  <span>Đã bỏ chọn ảnh</span>
+                  <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Hoàn tác</button>
+                </div>
+              ) : image.generatedImageId ? (
+                <button type="button" className="group relative block h-full w-full cursor-zoom-in text-left" title={image.alt}
+                  aria-label={`Phóng to ảnh ${i + 1}: ${image.alt}`} onClick={() => setZoomIndex(i)}>
+                  <img className="h-full w-full object-cover" src={`/api/be/writing/articles/${detail.id}/images/generated/${image.generatedImageId}`} alt={image.alt} />
+                  <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-sm text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
+                </button>
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
+                  <span>{imageJobs.length ? "Đang tạo ảnh…" : "Chưa có ảnh"}</span>
+                  {!imageJobs.length && <button type="button" className={button} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>Tạo ảnh AI</button>}
+                </div>
+              )}
             </li>
           ))}
         </ul>
       </section>
+
+      {zoomIndex !== null && detail.images[zoomIndex]?.generatedImageId && detail.images[zoomIndex].selected !== false && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
+          <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(zoomIndex, false)}>Bỏ chọn ảnh</button>
+              <button type="button" className={button} onClick={() => setZoomIndex(null)}>Đóng</button>
+            </div>
+            <img className="max-h-[75vh] w-full rounded-lg object-contain" src={`/api/be/writing/articles/${detail.id}/images/generated/${detail.images[zoomIndex].generatedImageId}`} alt={detail.images[zoomIndex].alt} />
+            <p className="text-sm text-white">{detail.images[zoomIndex].alt}{detail.images[zoomIndex].generatedModel ? ` · ${detail.images[zoomIndex].generatedModel}` : ""}</p>
+          </div>
+        </div>
+      )}
 
       {approved && (pack ? <Package pack={pack} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
     </div>

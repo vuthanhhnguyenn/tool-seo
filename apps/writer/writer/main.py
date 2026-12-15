@@ -9,6 +9,8 @@ from writer.be_client import BeClient, make_be_client
 from writer.config import Settings
 from writer.errors import ApiError
 from writer.group_repository import GroupRepository
+from writer.images import routes as image_routes
+from writer.images.config import ImageSettings
 from writer.job_service import WritingJobService
 from writer.llm import Llm, make_llm
 from writer.store import Store
@@ -25,6 +27,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     settings = settings or Settings()
     app = FastAPI(title="SEO writer")
     app.state.settings = settings
+    app.state.image_settings = ImageSettings()
     app.state.store = store or Store.connect(settings.mongodb_uri, settings.mongodb_db)
     app.state.group_repository = GroupRepository(app.state.store)
     app.state.group_repository.ensure_indexes()
@@ -55,6 +58,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     app.include_router(health)
     app.include_router(routes_articles.router)
     app.include_router(routes_draft.router)
+    app.include_router(image_routes.router)
     app.include_router(routes_groups.router)
     app.include_router(routes_jobs.router)
     app.include_router(routes_topic_prepare.router)
