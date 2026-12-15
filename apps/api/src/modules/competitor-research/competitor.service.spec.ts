@@ -125,6 +125,7 @@ describe('CompetitorService', () => {
       runsPage: jest.fn(),
       setStatus: jest.fn(),
       pages: jest.fn(),
+      readablePages: jest.fn().mockResolvedValue([]),
       sections: jest.fn(),
       domainKeywords: jest.fn(),
       comparison: jest.fn(),

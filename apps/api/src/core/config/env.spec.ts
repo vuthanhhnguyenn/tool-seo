@@ -38,6 +38,7 @@ describe('loadEnv', () => {
       WRITING_BATCH_MOCK_ENABLED: false,
       WRITING_BATCH_LIVE_ENABLED: false,
       WRITING_BATCH_PRICING_JSON: '',
+      WRITING_BATCH_MAX_TOPICS: 10,
       GEMINI_API_KEY: '',
       GEMINI_MODEL_WRITE: 'gemini-2.5-flash',
       GEMINI_MODEL_LITE: 'gemini-2.5-flash',

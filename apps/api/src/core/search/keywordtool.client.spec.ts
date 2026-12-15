@@ -49,7 +49,7 @@ describe('KeywordToolClient', () => {
       platform: 'google',
       country: 'Vietnam',
       language: 'Vietnamese',
-      limit: 300,
+      limit: 100,
     });
   });
 

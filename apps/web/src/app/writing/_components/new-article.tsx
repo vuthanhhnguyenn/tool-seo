@@ -45,10 +45,13 @@ export function NewArticle() {
   const resetCount = reset?.query === query ? reset.count : 0;
 
   useEffect(() => {
-    try {
-      const saved = WritingStyleSchema.safeParse(JSON.parse(localStorage.getItem(STYLE_KEY) ?? "null"));
-      if (saved.success) setStyle(saved.data);
-    } catch { /* Storage may be disabled. */ }
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = WritingStyleSchema.safeParse(JSON.parse(localStorage.getItem(STYLE_KEY) ?? "null"));
+        if (saved.success) setStyle(saved.data);
+      } catch { /* Storage may be disabled. */ }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   function changeStyle(next: WritingStyle) {

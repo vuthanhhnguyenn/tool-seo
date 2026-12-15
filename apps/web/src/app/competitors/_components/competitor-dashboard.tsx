@@ -10,7 +10,6 @@ import {
   CompetitorWorkspaceSchema,
   CreateJobResponseSchema,
   JobStatusSchema,
-  MAX_COMPETITOR_URLS_PER_RUN,
   PageClassificationSchema,
   ReferenceOutlineDtoSchema,
   ReviewEstimateSchema,
@@ -46,7 +45,6 @@ import { SendToWritingModal } from "./send-to-writing-modal";
 import { TaskLoading } from "../../_components/ui";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
-  CALL_STATUS_LABELS,
   CONSENSUS_LABELS,
   CONTENT_TYPE_LABELS,
   DECISION_LABELS,
@@ -178,7 +176,6 @@ function ErrorBanner({
   );
 }
 
-const STORAGE_KEY = "competitor_workspace_state_v1";
 const RUNNING_RUN_STATUSES = new Set([
   "serp_loading",
   "sitemap_loading",
@@ -199,7 +196,6 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     id: string;
     label: string;
   } | null>(initialJobId ? { id: initialJobId, label: "Lấy SERP & đọc sitemap đối thủ" } : null);
-  const [hydratedState, setHydratedState] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -215,19 +211,17 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     CompetitorRunsResponseSchema,
     "competitors/runs?limit=15&offset=0",
   );
-  const activeRunId = runId ?? runsList.data?.items[0]?.id ?? null;
+  const activeRunId = runId;
 
   const workspace = useLoad(
     CompetitorWorkspaceSchema,
-    activeRunId
-      ? `competitors/runs/${activeRunId}/workspace`
-      : "competitors/runs/0/workspace",
+    activeRunId ? `competitors/runs/${activeRunId}/workspace` : null,
   );
   const candidates = useLoad(
     CandidateListSchema,
     activeRunId
       ? `competitors/runs/${activeRunId}/candidates?limit=200&offset=0`
-      : "competitors/runs/0/candidates?limit=1&offset=0",
+      : null,
   );
 
   const { reload: reloadRuns } = runsList;
@@ -238,49 +232,6 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     reloadWorkspace();
     reloadCandidates();
   }, [reloadRuns, reloadWorkspace, reloadCandidates]);
-
-  // Khôi phục runId, tab và job đang chạy từ sessionStorage khi quay lại từ trang khác
-  useEffect(() => {
-    const id = globalThis.setTimeout(() => {
-      try {
-        const raw = globalThis.sessionStorage?.getItem(STORAGE_KEY);
-        if (raw) {
-          const saved = JSON.parse(raw) as {
-            runId?: number | null;
-            activeTab?: TabId;
-            jobState?: { id: string; label: string } | null;
-          };
-          if (!initialRunId && typeof saved.runId === "number") {
-            setRunId(saved.runId);
-          }
-          if (saved.activeTab) {
-            setActiveTab(saved.activeTab);
-          }
-          if (!initialJobId && saved.jobState?.id) {
-            setJobState(saved.jobState);
-          }
-        }
-      } catch {
-        // Bỏ qua nếu sessionStorage lỗi
-      } finally {
-        setHydratedState(true);
-      }
-    }, 0);
-    return () => globalThis.clearTimeout(id);
-  }, [initialRunId, initialJobId]);
-
-  // Lưu trạng thái hiện tại để không bị mất khi chuyển sang mục khác rồi quay lại
-  useEffect(() => {
-    if (!hydratedState) return;
-    try {
-      globalThis.sessionStorage?.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ runId, activeTab, jobState }),
-      );
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [hydratedState, runId, activeTab, jobState]);
 
   const backendRunning = Boolean(
     workspace.data &&
@@ -398,10 +349,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
       await callBe(anything, `competitors/runs/${activeRunId}`, {
         method: "DELETE",
       });
-      const remaining = (runsList.data?.items ?? []).filter(
-        (r) => r.id !== activeRunId,
-      );
-      setRunId(remaining[0]?.id ?? null);
+      setRunId(null);
       setJobState(null);
       setConfirmDeleteRun(false);
       setNotice(`Đã xóa lượt chạy #${activeRunId}.`);
@@ -497,13 +445,20 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                   className={`${fieldCls} h-9 min-w-[240px] max-w-full py-0 text-sm sm:max-w-[380px]`}
                   value={activeRunId ?? ""}
                   onChange={(e) => {
-                    const next = Number(e.target.value);
+                    const raw = e.target.value;
+                    if (!raw) {
+                      setRunId(null);
+                      setConfirmDeleteRun(false);
+                      return;
+                    }
+                    const next = Number(raw);
                     if (next > 0) {
                       setRunId(next);
                       setConfirmDeleteRun(false);
                     }
                   }}
                 >
+                  <option value="">-- Chọn lượt đã nghiên cứu --</option>
                   {runsList.data.items.map((r) => (
                     <option key={r.id} value={r.id}>
                       #{r.id} ·{" "}

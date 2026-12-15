@@ -1,0 +1,91 @@
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
+
+from writer import views
+from writer.images.service import ImageService
+from writer.models import ArticleDetail, Camel, ImageIdea
+from writer.routes_articles import User, _held
+
+router = APIRouter(prefix="/writing/articles/{article_id}")
+
+
+def _images(request: Request) -> ImageService:
+    state = request.app.state
+    return ImageService(state.store, state.be, state.llm, state.settings, state.image_settings)
+
+
+@router.post("/images")
+def suggest_images(request: Request, article_id: int, user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).suggest(article_id))
+    return views.detail(request.app.state.store, article_id)
+
+
+class ImageSelection(Camel):
+    images: list[ImageIdea]
+
+
+class ImageSelected(Camel):
+    selected: bool
+
+
+class PreviewRequest(Camel):
+    draft_version_id: int
+
+
+@router.post("/images/auto-preview")
+def auto_preview(request: Request, article_id: int, body: PreviewRequest, user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).auto_preview(article_id, body.draft_version_id))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.post("/images/{index}/generate-text")
+def generate_text(request: Request, article_id: int, index: int, body: PreviewRequest,
+                  user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).generate_text(article_id, index, body.draft_version_id))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.put("/images")
+def save_images(request: Request, article_id: int, body: ImageSelection, user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).save(article_id, body.images))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.patch("/images/{index}/selection")
+def select_image(request: Request, article_id: int, index: int, body: ImageSelected,
+                 user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).select(article_id, index, body.selected))
+    return views.detail(request.app.state.store, article_id)
+
+
+class GenerateImage(Camel):
+    reference_url: str
+
+
+@router.post("/images/{index}/generate")
+def generate_image(request: Request, article_id: int, index: int, body: GenerateImage,
+                   user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).generate(article_id, index, body.reference_url))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.post("/images/{index}/use-real")
+def use_real_image(request: Request, article_id: int, index: int, body: GenerateImage,
+                   user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).use_real_image(article_id, index, body.reference_url))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.post("/images/{index}/upload-real")
+async def upload_real_image(request: Request, article_id: int, index: int, user: str = User) -> ArticleDetail:
+    data = await request.body()
+    _held(request, article_id, lambda: _images(request).upload_real_image(
+        article_id, index, request.headers.get("content-type", "").split(";", 1)[0].strip().lower(), data,
+    ))
+    return views.detail(request.app.state.store, article_id)
+
+
+@router.get("/images/generated/{image_id}")
+def read_generated_image(request: Request, article_id: int, image_id: str, user: str = User) -> FileResponse:
+    path, mime = _images(request).file(article_id, image_id)
+    return FileResponse(path, media_type=mime)
