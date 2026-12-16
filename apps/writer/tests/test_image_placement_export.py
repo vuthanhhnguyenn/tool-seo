@@ -56,7 +56,8 @@ def test_to_html_inserts_images_at_top_and_bottom_and_skips_cover_and_unselected
     assert "skipped.jpg" not in html
     assert html.index("<h2>Màng PE là gì?</h2>") < html.index("mang-pe-1.jpg") < html.index("<p>Nội dung mục 1.</p>")
     assert html.index("<p>Nội dung mục 2.</p>") < html.index("mang-pe-2.jpg")
-    assert '<figcaption>Cuộn màng PE trắng và đen</figcaption>' in html
+    assert 'text-align:center' in html
+    assert '<em>Cuộn màng PE trắng và đen</em></figcaption>' in html
 
 
 def test_safe_seo_filename_normalizes_vietnamese():
@@ -148,3 +149,73 @@ def test_publish_to_wordpress_is_idempotent(monkeypatch, settings, tmp_path):
 
     assert uploads == 1
     assert article["images"][0]["publishedUrl"] == "https://hupuna.com/wp-content/uploads/cuon-mang-pe.jpg"
+
+
+def test_upload_real_image_accepts_json_base64(client, settings, monkeypatch, tmp_path):
+    import base64
+    from writer.images import service as image_module
+
+    article = {
+        "id": 1,
+        "pageType": "blog",
+        "focusKeyword": "màng pe",
+        "secondary": [],
+        "groupId": 1,
+        "intent": "informational",
+        "intents": ["informational"],
+        "style": {"tone": "tu_van"},
+        "status": "draft",
+        "outline_version_id": None,
+        "draft_version_id": None,
+        "approved_version_id": None,
+        "skips": [],
+        "images": [{"shot": "Cuộn màng PE", "alt": "Cuộn màng PE", "sectionIndex": -1, "selected": True}],
+        "similarTitles": [],
+        "createdAt": "2026-12-16T00:00:00Z",
+        "updatedAt": "2026-12-16T00:00:00Z",
+    }
+    saved_images: list[dict] = []
+    monkeypatch.setattr(image_module.views, "require_article", lambda store, aid: article)
+    monkeypatch.setattr(image_module.ImageService, "image_dir", tmp_path)
+    monkeypatch.setattr(
+        image_module.ImageService,
+        "save",
+        lambda self, aid, imgs: saved_images.extend(i.model_dump(by_alias=True, exclude_none=True) for i in imgs),
+    )
+    monkeypatch.setattr("writer.images.routes.views.detail", lambda store, aid: {
+        "id": 1,
+        "pageType": "blog",
+        "focusKeyword": "màng pe",
+        "secondaryKeywords": [],
+        "questions": [],
+        "groupId": 1,
+        "intent": "informational",
+        "intents": ["informational"],
+        "intentLayout": "blocks",
+        "notes": "",
+        "style": {"tone": "tu_van"},
+        "status": "draft",
+        "outlineVersionId": None,
+        "draftVersionId": None,
+        "approvedVersionId": None,
+        "outline": None,
+        "outlineReport": None,
+        "draft": None,
+        "draftReport": None,
+        "skips": [],
+        "images": saved_images,
+        "similarTitles": [],
+        "createdAt": "2026-12-16T00:00:00Z",
+        "updatedAt": "2026-12-16T00:00:00Z",
+    })
+
+    png_bytes = b"\x89PNG\r\n\x1a\nfake-png-content"
+    res = client.post(
+        "/writing/articles/1/images/0/upload-real",
+        headers={"x-internal-key": settings.api_key},
+        json={"contentType": "image/png", "dataBase64": base64.b64encode(png_bytes).decode("ascii")},
+    )
+    assert res.status_code == 200
+    assert len(saved_images) == 1
+    img_id = saved_images[0]["generatedImageId"]
+    assert (tmp_path / "1" / f"{img_id}.png").read_bytes() == png_bytes

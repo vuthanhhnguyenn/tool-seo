@@ -1,7 +1,12 @@
+import base64
+import binascii
+import json
+
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 from writer import views
+from writer.errors import ApiError
 from writer.images.service import ImageService
 from writer.models import ArticleDetail, Camel, ImageIdea
 from writer.routes_articles import User, _held
@@ -78,10 +83,20 @@ def use_real_image(request: Request, article_id: int, index: int, body: Generate
 
 @router.post("/images/{index}/upload-real")
 async def upload_real_image(request: Request, article_id: int, index: int, user: str = User) -> ArticleDetail:
-    data = await request.body()
-    _held(request, article_id, lambda: _images(request).upload_real_image(
-        article_id, index, request.headers.get("content-type", "").split(";", 1)[0].strip().lower(), data,
-    ))
+    raw = await request.body()
+    ctype = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if ctype == "application/json":
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+            mime = str(payload.get("contentType") or "").split(";", 1)[0].strip().lower()
+            b64 = str(payload.get("dataBase64") or "").strip()
+            data = base64.b64decode(b64, validate=True)
+        except (UnicodeDecodeError, json.JSONDecodeError, binascii.Error, ValueError, AttributeError):
+            raise ApiError(400, "INVALID_IMAGE", "Dữ liệu ảnh tải lên không hợp lệ") from None
+    else:
+        mime = ctype
+        data = raw
+    _held(request, article_id, lambda: _images(request).upload_real_image(article_id, index, mime, data))
     return views.detail(request.app.state.store, article_id)
 
 

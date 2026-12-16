@@ -162,6 +162,42 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
   }
 
+  async function uploadRealImage(index: number, file: File) {
+    const allowed = ["image/png", "image/jpeg", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      setImageError("Chỉ nhận ảnh định dạng PNG, JPEG hoặc WebP.");
+      return;
+    }
+    if (file.size > 5_000_000) {
+      setImageError("Ảnh phải nhỏ hơn 5 MB.");
+      return;
+    }
+    setBusy(`upload-${index}`);
+    setImageError(null);
+    try {
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result ?? "");
+          const comma = result.indexOf(",");
+          resolve(comma >= 0 ? result.slice(comma + 1) : result);
+        };
+        reader.onerror = () => reject(reader.error ?? new Error("Không đọc được file ảnh"));
+        reader.readAsDataURL(file);
+      });
+      const next = await callBe(ArticleDetailSchema, `${base}/images/${index}/upload-real`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ contentType: file.type, dataBase64 }),
+      });
+      patch({ images: next.images });
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function approve() {
     if (approvalLock.current || busy || !groupSelected) return;
     approvalLock.current = true;
@@ -299,17 +335,35 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                       <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
                     </button>
                   ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
+                    <div className="flex h-full flex-col items-center justify-center gap-2 p-2 text-sm text-muted">
                       <span>{imageJobs.length ? "Đang tạo ảnh…" : "Chưa có ảnh"}</span>
-                      {!imageJobs.length && <button type="button" className={button} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>Tạo ảnh AI</button>}
+                      {!imageJobs.length && (
+                        <div className="flex flex-wrap items-center justify-center gap-1.5">
+                          <button type="button" className={button} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>Tạo ảnh AI</button>
+                          <label className={`${button} cursor-pointer`}>
+                            {busy === `upload-${i}` ? "Đang tải…" : "Tải ảnh lên"}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="sr-only"
+                              disabled={busy !== ""}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) void uploadRealImage(i, file);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
                 {image.selected !== false && (
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-surface p-2 text-xs">
+                  <div className="flex flex-col gap-1.5 border-t border-line bg-surface p-2 text-xs">
                     <select
                       aria-label={`Vị trí mục cho ảnh ${i + 1}`}
-                      className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-text"
+                      className="h-7 w-full rounded border border-line bg-surface px-1.5 text-xs text-text"
                       disabled={busy !== ""}
                       value={secVal}
                       onChange={(e) => {
@@ -326,18 +380,41 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                         </option>
                       ))}
                     </select>
-                    {image.sectionIndex !== undefined && image.sectionIndex >= 0 && (
-                      <select
-                        aria-label={`Đặt đầu hay cuối mục cho ảnh ${i + 1}`}
-                        className="h-7 shrink-0 rounded border border-line bg-surface px-1.5 text-xs text-text"
-                        disabled={busy !== ""}
-                        value={placeVal}
-                        onChange={(e) => void updateImagePlacement(i, image.sectionIndex, e.target.value as "top" | "bottom")}
+                    <div className="flex items-center justify-between gap-1.5">
+                      {image.sectionIndex !== undefined && image.sectionIndex >= 0 ? (
+                        <select
+                          aria-label={`Đặt đầu hay cuối mục cho ảnh ${i + 1}`}
+                          className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-text"
+                          disabled={busy !== ""}
+                          value={placeVal}
+                          onChange={(e) => void updateImagePlacement(i, image.sectionIndex, e.target.value as "top" | "bottom")}
+                        >
+                          <option value="top">Đầu mục</option>
+                          <option value="bottom">Cuối mục</option>
+                        </select>
+                      ) : (
+                        <span className="text-[11px] text-muted">
+                          {image.sectionIndex === -1 ? "Sau đoạn mở bài" : "Chỉ lưu tham khảo"}
+                        </span>
+                      )}
+                      <label
+                        className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded border border-line bg-raised px-2 text-xs font-medium text-text hover:border-accent hover:text-accent"
+                        title="Tải ảnh có sẵn từ máy (PNG/JPEG/WebP, tối đa 5 MB)"
                       >
-                        <option value="top">Đầu mục</option>
-                        <option value="bottom">Cuối mục</option>
-                      </select>
-                    )}
+                        {busy === `upload-${i}` ? "Đang tải…" : "Tải ảnh lên"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="sr-only"
+                          disabled={busy !== ""}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void uploadRealImage(i, file);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
                 )}
               </li>
@@ -350,6 +427,20 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
           <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-end gap-2">
+              <label className={`${button} cursor-pointer`}>
+                {busy === `upload-${zoomIndex}` ? "Đang tải…" : "Đổi ảnh từ máy"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  disabled={busy !== ""}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void uploadRealImage(zoomIndex, file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
               <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(zoomIndex, false)}>Bỏ chọn ảnh</button>
               <button type="button" className={button} onClick={() => setZoomIndex(null)}>Đóng</button>
             </div>
