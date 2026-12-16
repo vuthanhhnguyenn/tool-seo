@@ -13,8 +13,11 @@ def test_fixture_round_trips_with_default_evidence_fields():
     raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
     detail = ArticleDetail.model_validate(raw)
     raw["outline"].setdefault("evidence", [])
+    raw["outline"]["outline"].setdefault("h1", "")
     for section in raw["outline"]["outline"]["sections"]:
         section.setdefault("sourceIds", [])
+    for image in raw["images"]:
+        image.setdefault("selected", True)
     assert detail.model_dump(by_alias=True, mode="json") == raw
 
 

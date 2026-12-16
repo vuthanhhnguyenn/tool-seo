@@ -21,7 +21,7 @@ from writer.targeting import apply_skip_targets
 from writer.voice_cleanup import strip_invisible
 
 # What Rank Math and the WordPress editor need; nothing carries a class, style or id. Links come only from the links the user chose.
-TAGS = {"a", "h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "figure", "figcaption", "img"}
+TAGS = {"a", "h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "strong", "em"}
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
 
 
@@ -31,8 +31,7 @@ _ANCHOR = re.compile(r'<a href="([^"]*)">')
 def _clean(html: str, external: frozenset[str] = frozenset(), links: bool = True) -> str:
     """Only href survives on a link, and only http(s) or relative; outside links open in a new tab."""
     tags = TAGS if links else TAGS - {"a"}
-    img_attrs = {"img": {"src", "alt", "style", "class", "align"}, "p": {"style", "align"}, "figure": {"style"}, "figcaption": {"style"}}
-    attrs = {"a": {"href"}, **img_attrs} if links else img_attrs
+    attrs = {"a": {"href"}} if links else {}
     clean = nh3.clean(html, tags=tags, attributes=attrs, url_schemes={"http", "https"}, link_rel=None).strip()
     return _ANCHOR.sub(
         lambda m: f'<a href="{m[1]}" target="_blank" rel="noopener">' if unescape(m[1]) in external else m[0], clean)
@@ -80,7 +79,11 @@ def to_html(draft: dict, faq: list[dict], links: list[dict] | None = None, image
         bucket = top_figs if img.get("placement") == "top" else bottom_figs
         bucket.setdefault(sec_idx, []).append(fig)
 
-    blocks = [_MARKDOWN.render(text[INTRO])]
+    external = frozenset(l["url"] for l in live if l["kind"] == "external")
+    blocks: list[str] = []
+    intro_html = _clean(_MARKDOWN.render(text[INTRO]), external)
+    if intro_html:
+        blocks.append(intro_html)
     if cover_figs:
         blocks.extend(cover_figs)
     for i, section in enumerate(draft["sections"]):
@@ -88,14 +91,15 @@ def to_html(draft: dict, faq: list[dict], links: list[dict] | None = None, image
         parts_html = [f"<h{level}>{escape(section['heading'])}</h{level}>"]
         if i in top_figs:
             parts_html.extend(top_figs[i])
-        parts_html.append(_MARKDOWN.render(text[i]))
+        body_html = _clean(_MARKDOWN.render(text[i]), external)
+        if body_html:
+            parts_html.append(body_html)
         if i in bottom_figs:
             parts_html.extend(bottom_figs[i])
         blocks.append("\n".join(parts_html))
     answers = [f"<h3>{escape(f['question'])}</h3>\n" + _MARKDOWN.render(f["answer"]) for f in faq]
-    external = frozenset(l["url"] for l in live if l["kind"] == "external")
     # Only invisible characters go here: rewording would move the saved link positions.
-    return (strip_invisible(_clean("\n".join(blocks), external)),
+    return (strip_invisible("\n".join(blocks)),
             strip_invisible(_clean("\n".join(answers), links=False)))
 
 
