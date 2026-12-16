@@ -31,7 +31,7 @@ _ANCHOR = re.compile(r'<a href="([^"]*)">')
 def _clean(html: str, external: frozenset[str] = frozenset(), links: bool = True) -> str:
     """Only href survives on a link, and only http(s) or relative; outside links open in a new tab."""
     tags = TAGS if links else TAGS - {"a"}
-    img_attrs = {"img": {"src", "alt", "style"}, "figure": {"style"}, "figcaption": {"style"}}
+    img_attrs = {"img": {"src", "alt", "style", "class", "align"}, "p": {"style", "align"}, "figure": {"style"}, "figcaption": {"style"}}
     attrs = {"a": {"href"}, **img_attrs} if links else img_attrs
     clean = nh3.clean(html, tags=tags, attributes=attrs, url_schemes={"http", "https"}, link_rel=None).strip()
     return _ANCHOR.sub(
@@ -43,16 +43,13 @@ def _figure_html(image: dict) -> str:
     if not url.startswith(("https://", "http://")):
         return ""
     alt = str(image.get("alt") or "").strip()
-    caption = (
-        f'<figcaption style="text-align:center;font-style:italic;margin-top:8px;"><em>{escape(alt)}</em></figcaption>'
-        if alt
-        else ""
+    img = (
+        f'<p align="center" style="text-align: center;">'
+        f'<img class="aligncenter" align="middle" src="{escape(url, quote=True)}" alt="{escape(alt, quote=True)}" '
+        f'style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>'
     )
-    return (
-        f'<figure style="text-align:center;margin:16px auto;">'
-        f'<img src="{escape(url, quote=True)}" alt="{escape(alt, quote=True)}" '
-        f'style="display:block;margin:0 auto;max-width:100%;height:auto;" />{caption}</figure>'
-    )
+    caption = f'\n<p align="center" style="text-align: center;"><em>{escape(alt)}</em></p>' if alt else ""
+    return f"{img}{caption}"
 
 
 def to_html(draft: dict, faq: list[dict], links: list[dict] | None = None, images: list[dict] | None = None) -> tuple[str, str]:

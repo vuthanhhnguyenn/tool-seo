@@ -23,8 +23,7 @@ describe("insertLocalImagesIntoHtml", () => {
     expect(out.indexOf("<h2>Màng PE là gì?</h2>")).toBeLessThan(out.indexOf("data:image/jpeg;base64,AAA"));
     expect(out.indexOf("data:image/jpeg;base64,AAA")).toBeLessThan(out.indexOf("<p>Đoạn mô tả mục 1.</p>"));
     expect(out.indexOf("<p>Đoạn mô tả mục 2.</p>")).toBeLessThan(out.indexOf("data:image/png;base64,BBB"));
-    expect(out).toContain('text-align:center');
-    expect(out).toContain("<em>Ảnh đầu mục 1</em></figcaption>");
+    expect(out).toContain('<p align="center" style="text-align: center;"><em>Ảnh đầu mục 1</em></p>');
   });
 
   it("inserts cover (-1) right after sapo and skips unselected or already-published images", () => {

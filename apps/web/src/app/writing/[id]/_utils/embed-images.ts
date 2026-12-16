@@ -12,10 +12,11 @@ function escapeAttr(value: string): string {
 
 function buildFigure(src: string, alt: string): string {
   const cleanAlt = alt.trim();
+  const img = `<p align="center" style="text-align: center;"><img class="aligncenter" align="middle" src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>`;
   const caption = cleanAlt
-    ? `<figcaption style="text-align:center;font-style:italic;margin-top:8px;"><em>${escapeAttr(cleanAlt)}</em></figcaption>`
+    ? `\n<p align="center" style="text-align: center;"><em>${escapeAttr(cleanAlt)}</em></p>`
     : "";
-  return `<figure style="text-align:center;margin:16px auto;"><img src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display:block;margin:0 auto;max-width:100%;height:auto;" />${caption}</figure>`;
+  return `${img}${caption}`;
 }
 
 /**

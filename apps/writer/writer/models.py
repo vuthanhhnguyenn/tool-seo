@@ -152,6 +152,21 @@ class Outline(Camel):
     article_goal: str = ""
     entities: list[str] = []
 
+    @field_validator("faq", mode="before")
+    @classmethod
+    def _coerce_faq_items(cls, value):
+        if not isinstance(value, list):
+            return value
+        out: list = []
+        for item in value:
+            if isinstance(item, dict):
+                q = item.get("question") or item.get("text") or item.get("q")
+                if isinstance(q, str) and q.strip():
+                    out.append(q.strip())
+                    continue
+            out.append(item)
+        return out
+
 
 class RequiredIdea(Camel):
     id: str

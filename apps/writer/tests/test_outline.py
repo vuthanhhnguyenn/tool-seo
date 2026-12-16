@@ -527,3 +527,20 @@ def test_an_article_with_no_catalog_still_gets_an_outline(client, be, llm):
     llm.answers = [outline("Thùng carton")]
     generate(client, article["id"])
     assert "Sản phẩm trên website" not in _hupuna_block(llm)
+
+
+def test_outline_coerces_dict_faq_items_to_strings():
+    from writer.models import Outline
+
+    outline = Outline.model_validate({
+        "titles": ["T1", "T2", "T3"],
+        "meta": "Meta",
+        "slug": "hop-giay-cat-cnc",
+        "focusKeyword": "hộp giấy cắt cnc",
+        "sections": [{"heading": "Mục 1", "level": 2, "angle": "Góc nhìn", "secondary": [], "targetWords": 200}],
+        "faq": [
+            {"question": "Đặt bao nhiêu hộp được sản xuất riêng?", "evidenceIds": ["ev_006ba65feb0c081e"]},
+            "Hộp in offset mất bao lâu?",
+        ],
+    })
+    assert outline.faq == ["Đặt bao nhiêu hộp được sản xuất riêng?", "Hộp in offset mất bao lâu?"]
