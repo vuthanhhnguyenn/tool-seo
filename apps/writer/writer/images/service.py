@@ -16,6 +16,7 @@ from writer.images.muapi import generate_image as generate_muapi_image
 from writer.images.muse2api import generate_image as generate_muse2api_image
 from writer.images.openai import generate_image as generate_openai_image
 from writer.images.opencode import generate_image as generate_opencode_image
+from writer.images.wordpress import safe_seo_filename, upload_to_wordpress
 from writer.llm import LlmError
 from writer.models import Camel, ImageIdea
 from writer.outline_service import current_outline, dump
@@ -59,6 +60,7 @@ class ImageService(DraftService):
         images[index].generated_image_id = None
         images[index].generated_model = None
         images[index].reference_url = reference_url
+        images[index].published_url = None
         self.save(article_id, images)
 
     def upload_real_image(self, article_id: int, index: int, content_type: str, data: bytes) -> None:
@@ -85,6 +87,7 @@ class ImageService(DraftService):
         images[index].generated_image_id = image_id
         images[index].generated_model = None
         images[index].reference_url = None
+        images[index].published_url = None
         self.save(article_id, images)
 
     def suggest(self, article_id: int) -> None:
@@ -92,17 +95,38 @@ class ImageService(DraftService):
         draft = current_draft(self.store, article)["content"]["draft"]
         outline = current_outline(self.store, article)["content"]
         cached = self._cached(article, outline)
+        numbered = ["[-1] Ảnh đại diện đầu bài"] + [
+            f"[{idx}] {section['heading']}" for idx, section in enumerate(draft["sections"])
+        ]
         lines = [f"Từ khóa chính: {draft['focusKeyword']}", f"Tiêu đề: {draft['title']}",
-                 "Các mục: " + " | ".join(section["heading"] for section in draft["sections"])]
+                 "Các mục: " + " | ".join(numbered)]
         try:
             got = self.llm.json_call("images", load_prompt("writer", task="images"), cached,
-                                     tagged("du_lieu", "\n".join(lines)), ImageList, 800)
+                                     tagged("du_lieu", "\n".join(lines)), ImageList, 1000)
         except LlmError as error:
             raise ApiError(502, "AI_FAILED", str(error)) from error
-        for image in got.images:
+        section_count = len(draft["sections"])
+        cover_seen = False
+        for i, image in enumerate(got.images):
             image.generated_image_id = None
             image.generated_model = None
             image.reference_url = None
+            image.published_url = None
+            idx = image.section_index
+            if idx is None:
+                idx = -1 if i == 0 and not cover_seen else (min(i - 1, section_count - 1) if section_count > 0 else None)
+            if idx == -1:
+                if cover_seen:
+                    idx = 0 if section_count > 0 else None
+                else:
+                    cover_seen = True
+            elif idx is not None and not (0 <= idx < section_count):
+                idx = None
+            image.section_index = idx
+            if idx is not None and idx >= 0 and image.placement not in ("top", "bottom"):
+                image.placement = "bottom"
+            elif idx is None or idx == -1:
+                image.placement = None
         self.save(article_id, got.images)
 
     def save(self, article_id: int, images: list[ImageIdea]) -> None:
@@ -182,7 +206,42 @@ class ImageService(DraftService):
         images[index].generated_image_id = image_id
         images[index].generated_model = selected_source
         images[index].reference_url = None
+        images[index].published_url = None
         self.save(article_id, images)
+
+    def publish_to_wordpress(self, article_id: int) -> None:
+        article = views.require_article(self.store, article_id)
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        wp_base = (self.image_settings.wp_base_url or self.settings.site_url or "").strip()
+        changed = False
+        uploaded = 0
+        for idx, image in enumerate(images):
+            if not image.selected:
+                continue
+            if image.reference_url or image.published_url:
+                continue
+            if not image.generated_image_id:
+                continue
+            path, mime = self.file(article_id, image.generated_image_id)
+            data = path.read_bytes()
+            seo_name = safe_seo_filename(image.filename, f"hupuna-{article_id}-{idx + 1}", mime)
+            url = upload_to_wordpress(
+                wp_base,
+                self.image_settings.wp_username,
+                self.image_settings.wp_app_password,
+                data,
+                mime,
+                seo_name,
+                image.alt,
+                self.http,
+            )
+            image.published_url = url
+            changed = True
+            uploaded += 1
+        if changed:
+            self.save(article_id, images)
+        elif not any(img.selected and (img.published_url or img.reference_url) for img in images):
+            raise ApiError(400, "NO_IMAGES_TO_PUBLISH", "Chưa có ảnh AI nào được tạo và chọn để tải lên WordPress.")
 
     def _approved_article(self, article_id: int, draft_version_id: int) -> dict:
         article = views.require_article(self.store, article_id)

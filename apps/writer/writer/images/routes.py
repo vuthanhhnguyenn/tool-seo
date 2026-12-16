@@ -85,6 +85,12 @@ async def upload_real_image(request: Request, article_id: int, index: int, user:
     return views.detail(request.app.state.store, article_id)
 
 
+@router.post("/images/publish-wp")
+def publish_images_to_wp(request: Request, article_id: int, user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).publish_to_wordpress(article_id))
+    return views.detail(request.app.state.store, article_id)
+
+
 @router.get("/images/generated/{image_id}")
 def read_generated_image(request: Request, article_id: int, image_id: str, user: str = User) -> FileResponse:
     path, mime = _images(request).file(article_id, image_id)

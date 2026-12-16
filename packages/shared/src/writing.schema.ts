@@ -224,9 +224,11 @@ export const ImageIdeaSchema = z.object({
   alt: z.string(),
   filename: z.string().optional(),
   sectionIndex: z.number().int().optional(),
+  placement: z.enum(["top", "bottom"]).optional(),
   generatedImageId: z.string().optional(),
   generatedModel: z.string().optional(),
   referenceUrl: z.string().optional(),
+  publishedUrl: z.string().optional(),
   selected: z.boolean().optional(),
 });
 export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() });

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
+import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
 import { z } from "zod";
 
 const ImageJobSchema = z.object({ jobId: z.string() });
@@ -130,6 +131,37 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
   }
 
+  async function updateImagePlacement(index: number, nextSection: number | undefined, nextPlacement: "top" | "bottom" | undefined) {
+    setBusy("image-placement");
+    setImageError(null);
+    try {
+      const updated = detail.images.map((img, idx) => {
+        if (idx === index) {
+          return {
+            ...img,
+            sectionIndex: nextSection,
+            placement: nextSection !== undefined && nextSection >= 0 ? (nextPlacement ?? img.placement ?? "bottom") : undefined,
+          };
+        }
+        // Only one image may be the cover (-1).
+        if (nextSection === -1 && img.sectionIndex === -1) {
+          return { ...img, sectionIndex: undefined, placement: undefined };
+        }
+        return img;
+      });
+      const next = await callBe(ArticleDetailSchema, `${base}/images`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ images: updated }),
+      });
+      patch({ images: next.images });
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function approve() {
     if (approvalLock.current || busy || !groupSelected) return;
     approvalLock.current = true;
@@ -242,27 +274,75 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
           </div>
         )}
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {detail.images.map((image, i) => (
-            <li key={i} className="relative aspect-[4/3] overflow-hidden rounded-lg border border-line bg-slate-50">
-              {image.selected === false ? (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
-                  <span>Đã bỏ chọn ảnh</span>
-                  <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Hoàn tác</button>
+          {detail.images.map((image, i) => {
+            const sections = detail.draft?.draft.sections ?? [];
+            const wpReady = Boolean(image.publishedUrl || image.referenceUrl);
+            const secVal = image.sectionIndex === undefined ? "" : String(image.sectionIndex);
+            const placeVal = image.placement ?? "bottom";
+            return (
+              <li key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-slate-50">
+                <div className="relative aspect-[4/3] overflow-hidden bg-slate-50">
+                  {image.selected === false ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
+                      <span>Đã bỏ chọn ảnh</span>
+                      <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Hoàn tác</button>
+                    </div>
+                  ) : image.generatedImageId ? (
+                    <button type="button" className="group relative block h-full w-full cursor-zoom-in text-left" title={image.alt}
+                      aria-label={`Phóng to ảnh ${i + 1}: ${image.alt}`} onClick={() => setZoomIndex(i)}>
+                      <img className="h-full w-full object-cover" src={`/api/be/writing/articles/${detail.id}/images/generated/${image.generatedImageId}`} alt={image.alt} />
+                      {wpReady && (
+                        <span className="absolute top-1.5 right-1.5 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Đã lên WP
+                        </span>
+                      )}
+                      <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
+                    </button>
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
+                      <span>{imageJobs.length ? "Đang tạo ảnh…" : "Chưa có ảnh"}</span>
+                      {!imageJobs.length && <button type="button" className={button} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>Tạo ảnh AI</button>}
+                    </div>
+                  )}
                 </div>
-              ) : image.generatedImageId ? (
-                <button type="button" className="group relative block h-full w-full cursor-zoom-in text-left" title={image.alt}
-                  aria-label={`Phóng to ảnh ${i + 1}: ${image.alt}`} onClick={() => setZoomIndex(i)}>
-                  <img className="h-full w-full object-cover" src={`/api/be/writing/articles/${detail.id}/images/generated/${image.generatedImageId}`} alt={image.alt} />
-                  <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-sm text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
-                </button>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
-                  <span>{imageJobs.length ? "Đang tạo ảnh…" : "Chưa có ảnh"}</span>
-                  {!imageJobs.length && <button type="button" className={button} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>Tạo ảnh AI</button>}
-                </div>
-              )}
-            </li>
-          ))}
+                {image.selected !== false && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-surface p-2 text-xs">
+                    <select
+                      aria-label={`Vị trí mục cho ảnh ${i + 1}`}
+                      className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-text"
+                      disabled={busy !== ""}
+                      value={secVal}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const nextSec = raw === "" ? undefined : Number(raw);
+                        void updateImagePlacement(i, nextSec, placeVal);
+                      }}
+                    >
+                      <option value="">Không chèn bài</option>
+                      <option value="-1">Ảnh đại diện</option>
+                      {sections.map((sec, idx) => (
+                        <option key={idx} value={String(idx)}>
+                          Mục {idx + 1}: {sec.heading}
+                        </option>
+                      ))}
+                    </select>
+                    {image.sectionIndex !== undefined && image.sectionIndex >= 0 && (
+                      <select
+                        aria-label={`Đặt đầu hay cuối mục cho ảnh ${i + 1}`}
+                        className="h-7 shrink-0 rounded border border-line bg-surface px-1.5 text-xs text-text"
+                        disabled={busy !== ""}
+                        value={placeVal}
+                        onChange={(e) => void updateImagePlacement(i, image.sectionIndex, e.target.value as "top" | "bottom")}
+                      >
+                        <option value="top">Đầu mục</option>
+                        <option value="bottom">Cuối mục</option>
+                      </select>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </section>
 
@@ -279,12 +359,14 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         </div>
       )}
 
-      {approved && (pack ? <Package pack={pack} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
+      {approved && (pack ? <Package articleId={detail.id} pack={pack} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
     </div>
   );
 }
 
-function Package({ pack }: { pack: ExportPackage }) {
+function Package({ articleId, pack }: { articleId: number; pack: ExportPackage }) {
+  const [richBusy, setRichBusy] = useState(false);
+  const [richStatus, setRichStatus] = useState("");
   const h1 = (pack.h1 ?? "").trim() || pack.title;
   const rows: [string, string, number][] = [
     ["Title SEO (dán vào Rank Math)", pack.title, 1],
@@ -297,29 +379,71 @@ function Package({ pack }: { pack: ExportPackage }) {
     ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
 
-  function download() {
-    const esc = (s: string) =>
-      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const metaTag = pack.meta.trim()
-      ? `\n<meta name="description" content="${esc(pack.meta.trim())}">`
-      : "";
-    const faqBlock = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
-    const schemaBlock = pack.faqSchema.trim() ? `\n${pack.faqSchema.trim()}` : "";
-    const html = `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>${metaTag}${schemaBlock}\n</head>\n<body>\n<h1>${esc(h1)}</h1>\n${pack.html}${faqBlock}\n</body>\n</html>\n`;
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  async function buildHtmlWithImages(): Promise<string> {
+    const dataUrls = await fetchImageDataUrls(articleId, pack.images);
+    return insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls);
+  }
+
+  async function copyRichWithImages() {
+    setRichBusy(true);
+    setRichStatus("");
+    try {
+      const bodyWithImages = await buildHtmlWithImages();
+      const faqBlock = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
+      const fullRich = `${bodyWithImages}${faqBlock}`;
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([fullRich], { type: "text/html" }),
+            "text/plain": new Blob([fullRich], { type: "text/plain" }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(fullRich);
+      }
+      setRichStatus("Đã copy bài có ảnh — dán (Ctrl+V) vào tab Trực quan của WordPress");
+    } catch {
+      setRichStatus("Không copy được vào clipboard, hãy dùng nút Tải file .html");
+    } finally {
+      setRichBusy(false);
+    }
+  }
+
+  async function download() {
+    setRichBusy(true);
+    try {
+      const esc = (s: string) =>
+        s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const bodyWithImages = await buildHtmlWithImages();
+      const metaTag = pack.meta.trim()
+        ? `\n<meta name="description" content="${esc(pack.meta.trim())}">`
+        : "";
+      const faqBlock = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
+      const schemaBlock = pack.faqSchema.trim() ? `\n${pack.faqSchema.trim()}` : "";
+      const html = `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>${metaTag}${schemaBlock}\n</head>\n<body>\n<h1>${esc(h1)}</h1>\n${bodyWithImages}${faqBlock}\n</body>\n</html>\n`;
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+      const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setRichBusy(false);
+    }
   }
 
   return (
     <section className="card flex min-w-0 flex-col gap-4 reading-export-package">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Dán vào WordPress và Rank Math</h2>
-        <button type="button" className={primary} onClick={download}>
-          Tải file .html
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={primary} disabled={richBusy} onClick={() => void copyRichWithImages()}>
+            {richBusy ? "Đang chuẩn bị ảnh…" : "Copy bài có ảnh (tab Trực quan)"}
+          </button>
+          <button type="button" className={button} disabled={richBusy} onClick={() => void download()}>
+            Tải file .html
+          </button>
+        </div>
       </div>
+      {richStatus && <p role="status" className="text-xs font-medium text-emerald-700">{richStatus}</p>}
       <div className="reading-export-rows">
         {rows.map(([label, value, height]) => (
           <div key={label} className="flex min-w-0 flex-col gap-1 text-sm" data-wide={height > 3 || undefined}>

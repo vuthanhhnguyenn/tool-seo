@@ -23,3 +23,6 @@ class ImageSettings(BaseSettings):
     hhtech_image_api_key: str = ''
     hhtech_image_base_url: str = 'https://hhtechapi.com/v1'
     text_image_provider: str = 'opencode'
+    wp_base_url: str = ''
+    wp_username: str = ''
+    wp_app_password: str = ''
