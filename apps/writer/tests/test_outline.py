@@ -544,3 +544,27 @@ def test_outline_coerces_dict_faq_items_to_strings():
         ],
     })
     assert outline.faq == ["Đặt bao nhiêu hộp được sản xuất riêng?", "Hộp in offset mất bao lâu?"]
+    assert outline.h1 == ""
+
+
+def test_outline_h1_is_distinct_from_title_seo_and_falls_back_when_empty():
+    from writer.models import Outline
+    from writer.parts import Part, assemble
+
+    parsed = Outline.model_validate({
+        "titles": ["Hộp giấy cắt CNC: Báo giá & quy cách đặt in | Hupuna", "T2", "T3"],
+        "h1": "Cách chọn chất liệu và đặt sản xuất hộp giấy cắt CNC theo yêu cầu",
+        "meta": "Meta",
+        "slug": "hop-giay-cat-cnc",
+        "focusKeyword": "hộp giấy cắt cnc",
+        "sections": [{"heading": "Mục 1", "level": 2, "angle": "Góc nhìn", "secondary": [], "targetWords": 200}],
+        "faq": [],
+    })
+    doc = {"outline": parsed.model_dump(by_alias=True), "chosenTitle": 0}
+    assembled = assemble(doc, [Part(-1, "Sapo", True), Part(0, "Nội dung", True)], [])
+    assert assembled["draft"]["title"] == "Hộp giấy cắt CNC: Báo giá & quy cách đặt in | Hupuna"
+    assert assembled["draft"]["h1"] == "Cách chọn chất liệu và đặt sản xuất hộp giấy cắt CNC theo yêu cầu"
+
+    legacy_doc = {"outline": {**doc["outline"], "h1": ""}, "chosenTitle": 0}
+    legacy = assemble(legacy_doc, [Part(-1, "Sapo", True), Part(0, "Nội dung", True)], [])
+    assert legacy["draft"]["h1"] == legacy["draft"]["title"]

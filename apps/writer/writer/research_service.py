@@ -255,7 +255,7 @@ def build_topic_snapshot(
         "titles": titles,
         "chosenTitle": chosen,
         "title": title,
-        "h1": topic.get("h1") or title,
+        "h1": topic.get("h1") or (outline.get("h1") or "").strip() or title,
         "metaDescription": outline.get("meta", ""),
         "slug": outline.get("slug", ""),
         "faq": list(outline.get("faq") or []),

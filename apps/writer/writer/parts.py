@@ -56,9 +56,10 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
     by_index = {p.index: p for p in parts}
     indexes = [INTRO, *range(len(outline["sections"]))]
     text = {i: by_index[i].text if i in by_index else "" for i in indexes}
+    default_title = outline["titles"][doc["chosenTitle"]]
     head = head or {
-        "title": outline["titles"][doc["chosenTitle"]],
-        "h1": outline["titles"][doc["chosenTitle"]],
+        "title": default_title,
+        "h1": (outline.get("h1") or "").strip() or default_title,
         "meta": outline["meta"],
         "slug": outline["slug"],
     }

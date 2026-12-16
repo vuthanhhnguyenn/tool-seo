@@ -1,4 +1,4 @@
-Lập dàn ý cho bài theo dữ liệu trên: reader, articleGoal, entities, sections và FAQ. Được lập dàn ý khi thiếu nguồn hoặc không có fact phù hợp; không bù bằng dữ kiện tự suy ra.
+Lập dàn ý cho bài theo dữ liệu trên: titles (Title SEO), h1 (tiêu đề đầu bài viết, cùng ý nhưng diễn đạt khác Title SEO), reader, articleGoal, entities, sections và FAQ. Được lập dàn ý khi thiếu nguồn hoặc không có fact phù hợp; không bù bằng dữ kiện tự suy ra.
 
 Giữ nguyên văn mọi heading người dùng đã sửa hoặc đánh dấu bắt buộc giữ (G-07). Chỉ đưa cam kết, chính sách hay thông tin riêng Hupuna khi <thong_tin_hupuna> hỗ trợ (G-01); bỏ tên và lời quảng cáo của đối thủ khỏi dàn ý (G-09). Mỗi `sourceIds` chỉ gồm ID trong snapshot chứng cứ được phép và hỗ trợ đúng mục; không có chứng cứ phù hợp thì dùng `sourceIds: []`. Rule engine của Nest vẫn là bước kiểm tra độc lập.
 

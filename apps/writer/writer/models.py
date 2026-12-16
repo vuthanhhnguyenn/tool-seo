@@ -143,6 +143,7 @@ class OutlineSection(Camel):
 
 class Outline(Camel):
     titles: tuple[str, str, str]
+    h1: str = ""
     meta: str
     slug: str
     focus_keyword: str

@@ -1009,7 +1009,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
         <div className="flex min-w-0 flex-col gap-4">
           <article className={`draft-article card mx-auto flex w-full ${comparison?.peerLabel ? "max-w-none" : "max-w-[84ch]"} flex-col gap-8 px-4 py-5 sm:px-6 md:py-8`}>
           {doc && !drafting && (
-            <div id={partId("head")} className="scroll-mt-48">
+            <div id={partId("head")} className="flex flex-col gap-5 scroll-mt-48">
               <GooglePreview expanded={expanded} onExpand={setExpanded} title={doc.draft.title} meta={doc.draft.meta} slug={doc.draft.slug}>
               <section className="flex flex-col gap-3">
                 <label className="flex flex-col gap-1 text-sm">
@@ -1038,6 +1038,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
                   <input type="text" className={field} data-jump="slug" value={doc.draft.slug} onChange={(e) => head({ slug: e.target.value })} />
                 </label>
               </section>
+              </GooglePreview>
 
               <section className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-sm">
@@ -1050,7 +1051,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
                   </span>
                   <input
                     type="text"
-                    className={`${field} text-base font-semibold`}
+                    className={`${field} text-lg font-semibold`}
                     data-jump="h1" value={doc.draft.h1 ?? ""}
                     placeholder={doc.draft.title || "Nhập tiêu đề H1 hiển thị đầu bài viết..."}
                     onChange={(e) => head({ h1: e.target.value })}
@@ -1081,7 +1082,6 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
                   ) : null}
                 </div>
               </section>
-              </GooglePreview>
             </div>
           )}
 

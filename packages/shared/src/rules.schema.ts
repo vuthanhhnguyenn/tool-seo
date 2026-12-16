@@ -132,6 +132,8 @@ export const OutlineSectionSchema = z.preprocess((value) => {
 
 export const OutlineSchema = z.object({
   titles: z.tuple([z.string(), z.string(), z.string()]),
+  /** On-page H1 heading; distinct phrasing from Title SEO while keeping the same intent/keyword. */
+  h1: z.string().optional(),
   meta: z.string(),
   slug: z.string(),
   focusKeyword: z.string(),
