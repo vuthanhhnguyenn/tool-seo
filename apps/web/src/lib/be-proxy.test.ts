@@ -50,6 +50,28 @@ describe("forwardToBe", () => {
     expect(await r.json()).toEqual({ code: "X" });
   });
 
+  it("streams generated images and caches only successful immutable image URLs", async () => {
+    const image = new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } });
+    const r = await forwardToBe({ ...req, path: ["writing", "articles", "12", "images", "generated", "a".repeat(32)] }, env, spyFetch(image));
+    expect(r.headers.get("cache-control")).toBe("private, max-age=3600, immutable");
+    expect([...new Uint8Array(await r.arrayBuffer())]).toEqual([1, 2, 3]);
+
+    const failed = await forwardToBe({ ...req, path: ["writing", "articles", "12", "images", "generated", "a".repeat(32)] }, env,
+      spyFetch(new Response("missing", { status: 404 })));
+    expect(failed.headers.get("cache-control")).toBeNull();
+
+    const other = await forwardToBe({ ...req, path: ["writing", "articles", "12"] }, env, spyFetch(new Response("{}")));
+    expect(other.headers.get("cache-control")).toBeNull();
+  });
+
+  it("passes the upstream image body through without buffering it in the proxy", async () => {
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new Uint8Array([4])); } });
+    const response = new Response(stream, { headers: { "content-type": "image/png" } });
+    const proxy = forwardToBe({ ...req, path: ["writing", "articles", "12", "images", "generated", "b".repeat(32)] }, env, spyFetch(response));
+    const reader = (await proxy).body!.getReader();
+    expect((await reader.read()).value).toEqual(new Uint8Array([4]));
+  });
+
   it("returns 502 BE_UNREACHABLE when fetch rejects", async () => {
     const r = await forwardToBe(req, env, async () => {
       throw new TypeError("fetch failed");

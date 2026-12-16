@@ -74,10 +74,15 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
     if (contentType?.includes("text/event-stream")) {
       return new Response(response.body, { status: response.status, headers: { "content-type": contentType, "cache-control": "no-cache" } });
     }
-    const body = [204, 304].includes(response.status) ? null : await response.arrayBuffer();
-    return new Response(body, {
+    const isGeneratedImage = input.method === "GET" && response.ok &&
+      input.path.length === 6 && input.path[0] === "writing" && input.path[1] === "articles" &&
+      input.path[3] === "images" && input.path[4] === "generated" && /^[0-9a-f]{32}$/.test(input.path[5]);
+    return new Response([204, 304].includes(response.status) ? null : response.body, {
       status: response.status,
-      headers: contentType ? { "content-type": contentType } : undefined,
+      headers: {
+        ...(contentType ? { "content-type": contentType } : {}),
+        ...(isGeneratedImage ? { "cache-control": "private, max-age=3600, immutable" } : {}),
+      },
     });
   } catch {
     return unreachable();
