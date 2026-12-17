@@ -354,7 +354,7 @@ class Skip(Camel):
 
 
 class ImageIdea(Camel):
-    omit_when_none = ("filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "published_url")
+    omit_when_none = ("filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url")
     shot: str
     alt: str
     filename: str | None = None

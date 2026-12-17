@@ -41,7 +41,7 @@ MUSE2API_BASE_URL=http://127.0.0.1:18610/v1
 MUSE2API_API_KEY=<api-key-cua-gateway-muse2api>
 ```
 
-Với cấu hình này, Writer chọn một trong bốn nguồn cho **mỗi gợi ý**: `gpt-image-2`, `grok-imagine-image`, `gemini-3.1-flash-image` hoặc `muse`. Ba model đầu gọi HH Tech; `muse` gọi gateway muse2api. Các gợi ý có thể chọn trùng nguồn. Cần cả hai API key và gateway Muse đang chạy vì bất kỳ gợi ý nào cũng có thể chọn Muse. HH Tech nhận `POST /v1/images/generations` với `model`, `prompt`, `n: 1`; ảnh được đọc từ `data[0].b64_json`.
+Hiện Writer chọn một trong ba nguồn cho **mỗi gợi ý**: `gpt-image-2`, `grok-imagine-image` hoặc `muse`. Hai model đầu gọi HH Tech; `muse` gọi gateway muse2api. `gemini-2.5-flash-image` tạm thời bị loại khỏi pool do HH Tech trả 404/503. Các gợi ý có thể chọn trùng nguồn. Cần cả hai API key và gateway Muse đang chạy vì bất kỳ gợi ý nào cũng có thể chọn Muse. HH Tech nhận `POST /v1/images/generations` với `model`, `prompt`, `n: 1`; ảnh được đọc từ `data[0].b64_json`.
 
 ### Chỉnh ảnh sản phẩm thật bằng Muse
 
@@ -67,8 +67,15 @@ Nếu tạo ảnh lỗi, khung gợi ý có nút **Tạo ảnh AI** để thử 
 ## Kiểm tra và xử lý lỗi
 
 - `MUSE2API_NOT_CONFIGURED` hoặc `IMAGE_KEYS_MISSING`: kiểm tra `MUSE2API_API_KEY` trong `images/.env`; chế độ ngẫu nhiên còn cần `HHTECH_IMAGE_API_KEY`.
-- `MUSE2API_TIMEOUT` hoặc `MUSE2API_IMAGE_FAILED`: kiểm tra gateway đang chạy, tài khoản Muse trong gateway còn dùng được và Writer truy cập được `MUSE2API_BASE_URL`.
+- `MUSE2API_UPSTREAM_ERROR`: xem HTTP status Muse trả về; 401/403 thường liên quan key hoặc quyền, 429/503 là giới hạn hoặc dịch vụ tạm thời không sẵn sàng.
+- `MUSE2API_TIMEOUT`, `MUSE2API_CONNECTION_FAILED` hoặc `MUSE2API_RESPONSE_INVALID`: kiểm tra gateway, tài khoản Muse và `MUSE2API_BASE_URL`.
 - `HHTECH_ACCESS_DENIED`, `HHTECH_QUOTA` hoặc `HHTECH_UPSTREAM_ERROR`: kiểm tra key, quyền dùng model, credit và phản hồi HTTP từ HH Tech.
 - Ảnh có ID nhưng không mở được: file ảnh nằm trên ổ đĩa của máy Writer. Nếu chuyển máy hoặc xóa `apps/writer/data/generated-images/`, cần tạo lại ảnh.
 
 Không dán API key hoặc cookie tài khoản vào log, ảnh chụp màn hình hay commit Git.
+
+## Thư viện ảnh độc lập
+
+Trang này nhận chủ đề hoặc từ khóa, sau đó dùng một lượt gọi LLM để tạo brief ngắn và 3–6 cảnh ảnh. Mỗi cảnh có nút riêng để tạo ảnh; image provider chỉ được gọi khi bấm nút tạo ảnh. Brief không được lấy tự động từ bài Writer.
+
+Ảnh PNG/JPEG trong thư viện có thể chỉnh bằng prompt riêng. Kết quả được lưu thành ảnh mới để giữ nguyên ảnh gốc; tính năng dùng provider `IMAGE_PROVIDER` và các cấu hình chỉnh ảnh tương ứng.

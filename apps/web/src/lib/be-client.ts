@@ -17,6 +17,8 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
     const controller = new AbortController();
     const timeoutMs = path.startsWith("writing/")
       ? 150000
+      : path === "images/suggestions"
+        ? 210000
       : path.includes("ai-edit") ||
           path.includes("semantic-keywords") ||
           path.includes("playground")

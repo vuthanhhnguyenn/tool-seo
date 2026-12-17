@@ -12,7 +12,7 @@ import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-i
 import { z } from "zod";
 
 const ImageJobSchema = z.object({ jobId: z.string() });
-const ImageJobStatusSchema = z.object({ state: z.string(), error: z.string().nullable() });
+const ImageJobStatusSchema = z.object({ state: z.string(), error: z.string().nullable(), queueMs: z.number().nullable(), generationMs: z.number().nullable() });
 
 type Props = {
   detail: ArticleDetail;
@@ -33,6 +33,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [error, setError] = useState<string | null>(null);
   const [imageJobs, setImageJobs] = useState<string[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
+  const imageJobStartedAt = useRef(new Map<string, number>());
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const approvalLock = useRef(false);
   const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
@@ -81,23 +82,33 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   useEffect(() => {
     if (imageJobs.length === 0) return;
     const timer = setInterval(async () => {
-      const results = await Promise.allSettled(imageJobs.map((id) => callBe(ImageJobStatusSchema, `article-image-jobs/${id}`)));
+      const now = Date.now();
+      const expired = imageJobs.filter((id) => now - (imageJobStartedAt.current.get(id) ?? now) >= 360_000);
+      const active = imageJobs.filter((id) => !expired.includes(id));
+      if (expired.length) {
+        expired.forEach((id) => imageJobStartedAt.current.delete(id));
+        setImageError("Tạo ảnh quá 6 phút chưa xong. Job đã ngừng kiểm tra; hãy thử lại ảnh bị treo.");
+      }
+      const results = await Promise.allSettled(active.map((id) => callBe(ImageJobStatusSchema, `article-image-jobs/${id}`)));
       const finished: string[] = [];
       let refresh = false;
       results.forEach((result, index) => {
         if (result.status === "rejected") {
           setImageError(errorMessage(result.reason));
-          finished.push(imageJobs[index]);
+          finished.push(active[index]);
         } else if (result.value.state === "completed") {
+          console.info("[image-timing] job", { jobId: active[index], queueMs: result.value.queueMs, generationMs: result.value.generationMs });
           refresh = true;
-          finished.push(imageJobs[index]);
+          finished.push(active[index]);
         } else if (result.value.state === "failed") {
           setImageError(result.value.error || "Không tạo được ảnh. Hãy thử lại.");
-          finished.push(imageJobs[index]);
+          finished.push(active[index]);
         }
       });
+      finished.forEach((id) => imageJobStartedAt.current.delete(id));
       if (refresh) await reread();
-      if (finished.length) setImageJobs((current) => current.filter((id) => !finished.includes(id)));
+      const stopped = [...expired, ...finished];
+      if (stopped.length) setImageJobs((current) => current.filter((id) => !stopped.includes(id)));
     }, 3000);
     return () => clearInterval(timer);
   }, [imageJobs, base]);
@@ -110,6 +121,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ articleId: detail.id, draftVersionId, index }),
     });
+    imageJobStartedAt.current.set(job.jobId, Date.now());
     return job.jobId;
   }
 
@@ -326,7 +338,11 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                   ) : image.generatedImageId ? (
                     <button type="button" className="group relative block h-full w-full cursor-zoom-in text-left" title={image.alt}
                       aria-label={`Phóng to ảnh ${i + 1}: ${image.alt}`} onClick={() => setZoomIndex(i)}>
-                      <img className="h-full w-full object-cover" src={`/api/be/writing/articles/${detail.id}/images/generated/${image.generatedImageId}`} alt={image.alt} />
+                      <img className="h-full w-full object-cover" src={`/api/be/writing/articles/${detail.id}/images/generated/${image.generatedImageId}`} alt={image.alt} onLoad={(event) => {
+                        const entries = performance.getEntriesByName(event.currentTarget.currentSrc, "resource");
+                        const entry = entries.at(-1) as PerformanceResourceTiming | undefined;
+                        console.info("[image-timing] download", { imageId: image.generatedImageId, downloadMs: entry ? Math.round(entry.duration) : null, bytes: entry?.transferSize ?? null });
+                      }} />
                       {wpReady && (
                         <span className="absolute top-1.5 right-1.5 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[10px] font-semibold text-white">
                           Đã lên WP
@@ -359,6 +375,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                     </div>
                   )}
                 </div>
+
                 {image.selected !== false && (
                   <div className="flex flex-col gap-1.5 border-t border-line bg-surface p-2 text-xs">
                     <select
@@ -420,6 +437,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
               </li>
             );
           })}
+
         </ul>
       </section>
 

@@ -1,13 +1,17 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import type { Queue } from 'bullmq';
+import { ENV, type Env } from '../../core/config/env';
 import { ARTICLE_IMAGES_QUEUE } from './queue';
 
 export type ImageJobData = { articleId: number; draftVersionId: number; index: number };
 
 @Controller('article-image-jobs')
 export class ArticleImagesController {
-  constructor(@InjectQueue(ARTICLE_IMAGES_QUEUE) private readonly queue: Queue<ImageJobData>) {}
+  constructor(
+    @InjectQueue(ARTICLE_IMAGES_QUEUE) private readonly queue: Queue<ImageJobData>,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
 
   @Post()
   async create(@Body() body: ImageJobData) {
@@ -25,6 +29,11 @@ export class ArticleImagesController {
     const job = await this.queue.getJob(id);
     if (!job) throw new NotFoundException('Không tìm thấy tác vụ ảnh');
     const state = await job.getState();
-    return { state, error: state === 'failed' ? job.failedReason : null };
+    return {
+      state,
+      error: state === 'failed' ? job.failedReason : null,
+      queueMs: job.processedOn && job.timestamp ? job.processedOn - job.timestamp : null,
+      generationMs: job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null,
+    };
   }
 }

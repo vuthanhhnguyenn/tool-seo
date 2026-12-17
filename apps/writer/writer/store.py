@@ -53,12 +53,33 @@ class Store:
         self.versions = db["writer_versions"]
         self.snapshots = db["writer_topic_snapshots"]
         self.ai_calls = db["writer_ai_calls"]
+        self.standalone_images = db["writer_standalone_images"]
         self.counters = db["writer_counters"]
         self._busy: set[int] = set()
         self._guard = threading.Lock()
         self.versions.create_index("article_id")
         self.versions.create_index("job_output_id", unique=True, sparse=True)
         self.articles.create_index([("updated_at", DESCENDING)])
+        self.standalone_images.create_index([("created_at", DESCENDING)])
+
+    def add_standalone_image(self, image_id: str, prompt: str, mime: str, model: str | None) -> dict:
+        doc = {"_id": image_id, "prompt": prompt, "mime": mime, "model": model, "created_at": now()}
+        self.standalone_images.insert_one(doc)
+        return {"id": image_id, "prompt": prompt, "mime": mime, "model": model, "createdAt": doc["created_at"]}
+
+    def list_standalone_images(self, limit: int = 50) -> list[dict]:
+        docs = self.standalone_images.find().sort("created_at", DESCENDING).limit(limit)
+        return [{
+            "id": doc["_id"], "prompt": doc["prompt"], "mime": doc["mime"],
+            "model": doc.get("model"), "createdAt": doc["created_at"],
+        } for doc in docs]
+
+    def get_standalone_image(self, image_id: str) -> dict | None:
+        doc = self.standalone_images.find_one({"_id": image_id})
+        if not doc:
+            return None
+        return {"id": doc["_id"], "prompt": doc["prompt"], "mime": doc["mime"],
+                "model": doc.get("model"), "createdAt": doc["created_at"]}
 
     @classmethod
     def connect(cls, uri: str, name: str) -> "Store":
@@ -90,6 +111,21 @@ class Store:
 
     def update_article(self, article_id: int, **fields) -> None:
         self.articles.update_one({"_id": article_id}, {"$set": _fields(fields) | {"updated_at": now()}})
+
+    def set_generated_image(self, article_id: int, index: int, draft_version_id: int, shot: str,
+                            image_id: str, model: str | None) -> bool:
+        prefix = f"images.{index}"
+        values = {f"{prefix}.generatedImageId": image_id, "updated_at": now()}
+        if model:
+            values[f"{prefix}.generatedModel"] = model
+        removed = {f"{prefix}.referenceUrl": "", f"{prefix}.publishedUrl": ""}
+        if not model:
+            removed[f"{prefix}.generatedModel"] = ""
+        result = self.articles.update_one(
+            {"_id": article_id, "draft_version_id": draft_version_id, f"{prefix}.shot": shot},
+            {"$set": values, "$unset": removed},
+        )
+        return result.matched_count == 1
 
     def delete_article(self, article_id: int) -> None:
         self.articles.delete_one({"_id": article_id})

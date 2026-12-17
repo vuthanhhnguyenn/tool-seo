@@ -14,6 +14,7 @@ import { RulesModule } from './core/rules/rules.module';
 import { WriterModule } from './core/writer/writer.module';
 import { BatchesModule } from './modules/writing-batches/batches.module';
 import { ArticleImagesModule } from './modules/article-images/article-images.module';
+import { ImagesModule } from './modules/images/images.module';
 
 @Global()
 @Module({
@@ -37,6 +38,7 @@ class EnvModule {}
     CompetitorResearchModule,
     BatchesModule,
     ArticleImagesModule,
+    ImagesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }],
 })
