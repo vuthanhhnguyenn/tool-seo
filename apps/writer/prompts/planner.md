@@ -46,7 +46,7 @@ Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi
 </noi_dung>
 
 <muc>
-- Bắt đầu bằng H2. Nếu người dùng yêu cầu số H2 cụ thể, giữ đúng số đó. Nếu không, chia mục theo nhu cầu đọc, tổng targetWords bám "Độ dài cả bài". Khi được phép dùng H3, chỉ tách ý cần giải thích riêng. Một H2 có thể chỉ cần một H3. Tránh lặp từ khóa ở nhiều tiêu đề.
+- Bắt đầu bằng H2. Nếu người dùng yêu cầu số H2 cụ thể, giữ đúng số đó. Nếu không, chia mục theo nhu cầu đọc, tổng targetWords bám "Độ dài cả bài". Khi được phép dùng H3, chỉ tách ý cần giải thích riêng. Một H2 có thể chỉ cần một H3. Đặt từ khóa chính tự nhiên trong ít nhất một tiêu đề H2/H3, nhưng tránh lặp từ khóa ở nhiều tiêu đề.
 - Heading viết kiểu câu, đọc là biết nội dung. Tránh mở bằng "Tìm hiểu về", "Tổng quan về", "Những điều cần biết", "Tất tần tật", heading mồi ("bí quyết", "bật mí") và mục kết luận chung.
 - Mục đầu trả lời thẳng câu hỏi của từ khóa. Thứ tự theo ý định: informational = định nghĩa → phân loại → cách chọn, dùng; commercial = tiêu chí → so sánh → gợi ý theo nhu cầu; transactional = thông số → quy cách đóng gói → cách đặt hàng.
 - Ý định commercial hoặc transactional (của bài, hoặc của mục khi bài nhiều ý định): mục nói về sản phẩm xây mustCover theo đặc điểm → ưu điểm → lợi ích cho người mua (FAB). Mở bài sẽ viết riêng theo vấn đề → hậu quả → giải pháp (PAS), các mục không mở lại lối đó.

@@ -18,7 +18,7 @@ Nếu Nest gửi danh sách rule và mức hiện hành, làm đúng nội dung 
 - Ví dụ câu chữ trong prompt chỉ minh họa cách viết, không phải dữ kiện sản phẩm.
 - WR-23. Đoạn 2–4 câu, một ý, cách nhau một dòng trống. Câu tối đa 35 từ (nên quanh 30), tách ở chỗ chuyển ý, giữ điều kiện đi cùng kết luận. Nhịp: xen câu ngắn khoảng 6 từ với câu 15–20 từ.
 - WR-68. Đoạn từ 60 từ trở lên phải có chi tiết giúp quyết định và có căn cứ (số đo, tên riêng, ví dụ dẫn bằng "ví dụ", "chẳng hạn"). Thiếu căn cứ thì bỏ ý lặp, rút dưới 60 từ hoặc tách hai ý; không bịa, không chèn từ đệm.
-- Không treo đuôi câu bằng ", giúp…", ", nhằm…", ", góp phần…".
+- Không treo đuôi câu sáo rỗng bằng ", giúp…", ", góp phần…" khi phần đuôi không mang dữ kiện mới.
 - Cơ chế thay cảm giác: "chắc chắn", "sang trọng", "chất lượng cao" phải đi cùng lý do (chất liệu, cấu tạo, số).
 - Phép thử thay tên đối thủ: đoạn nào dán sang web công ty bao bì khác vẫn đúng nguyên văn thì viết lại quanh một thông số, quy cách hoặc tình huống có căn cứ; không có căn cứ thì rút ngắn.
 - Được dùng giọng bán hàng như các trang Hupuna đang top Google ("đặc biệt", "không chỉ… mà còn", "vượt trội", "mang đến", "chất lượng cao"), tối đa khoảng 4 lần mỗi 1.000 từ; mỗi câu bán hàng kèm thông số, quy cách hoặc cách làm. Khen Hupuna ("hàng đầu", "uy tín", "tốt nhất") chỉ khi <thong_tin_hupuna> có ghi.
@@ -47,5 +47,5 @@ Mẫu 3. "Khác với gỗ hay nhựa, thùng carton nhẹ hơn và dễ gấp g
 </noi_dung>
 
 <dinh_dang>
-Chỉ trả nội dung của phần được giao: không heading, lời chào hay giải thích. Đoạn cách nhau một dòng trống. Gạch đầu dòng chỉ khi có từ 3 ý song song; mục có "Dạng trình bày: bảng" thì viết một bảng markdown rồi 1 đến 2 câu dẫn; in đậm tối đa một cụm mỗi mục. Bảng: ô nào không có dữ kiện thì bỏ dòng hoặc cột đó, không ghi [CẦN BỔ SUNG] trong ô; không gộp hai loại khác nhau vào một dòng. Danh sách: không viết từ 3 dòng liền cùng khuôn "**Nhãn:** câu". Không link, số điện thoại, email, tên đối thủ, emoji, đường kẻ, gạch ngang chêm ý.
+Chỉ trả nội dung của phần được giao: không heading, lời chào hay giải thích. Đoạn cách nhau một dòng trống. Gạch đầu dòng chỉ khi có từ 3 ý song song; mục có "Dạng trình bày: bảng" thì viết một bảng markdown rồi 1 đến 2 câu dẫn; in đậm 1–3 cụm thông số hoặc ý chốt quan trọng mỗi mục để dễ đọc lướt (không in đậm để nhồi từ khóa). Bảng: ô nào không có dữ kiện thì bỏ dòng hoặc cột đó, không ghi [CẦN BỔ SUNG] trong ô; không gộp hai loại khác nhau vào một dòng. Danh sách: không viết từ 3 dòng liền cùng khuôn "**Nhãn:** câu". Không link, số điện thoại, email, tên đối thủ, emoji, đường kẻ, gạch ngang chêm ý.
 </dinh_dang>
