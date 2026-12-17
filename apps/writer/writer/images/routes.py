@@ -4,19 +4,86 @@ import json
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
+from pydantic import Field
 
 from writer import views
+from writer.context import tagged
 from writer.errors import ApiError
 from writer.images.service import ImageService
+from writer.llm import LlmError
 from writer.models import ArticleDetail, Camel, ImageIdea
+from writer.prompts import load_prompt
 from writer.routes_articles import User, _held
 
 router = APIRouter(prefix="/writing/articles/{article_id}")
+standalone_router = APIRouter(prefix="/images")
 
 
 def _images(request: Request) -> ImageService:
     state = request.app.state
     return ImageService(state.store, state.be, state.llm, state.settings, state.image_settings)
+
+
+@standalone_router.get("")
+def list_standalone_images(request: Request, user: str = User) -> list[dict]:
+    return request.app.state.store.list_standalone_images()
+
+
+class StandaloneGenerateRequest(Camel):
+    prompt: str = Field(min_length=1, max_length=2000)
+
+
+class StandaloneEditRequest(Camel):
+    prompt: str = Field(min_length=1, max_length=2000)
+
+
+class StandaloneSuggestionRequest(Camel):
+    topic: str = Field(min_length=3, max_length=2000)
+
+
+class StandaloneImageSuggestion(Camel):
+    title: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=10, max_length=600)
+
+
+class StandaloneSuggestionResponse(Camel):
+    brief: str = Field(min_length=10, max_length=400)
+    suggestions: list[StandaloneImageSuggestion] = Field(min_length=3, max_length=6)
+
+
+@standalone_router.post("/suggestions")
+def suggest_standalone_scenes(request: Request, body: StandaloneSuggestionRequest,
+                              user: str = User) -> dict:
+    try:
+        result = request.app.state.llm.json_call(
+            "standalone-images",
+            load_prompt("image-library", task="image-ideas"),
+            [],
+            tagged("chu_de", body.topic.strip()),
+            StandaloneSuggestionResponse,
+            2200,
+        )
+    except LlmError as error:
+        raise ApiError(502, "IMAGE_IDEAS_FAILED", str(error)) from error
+    return result.model_dump(by_alias=True)
+
+
+@standalone_router.post("/generate")
+def generate_standalone_image(request: Request, body: StandaloneGenerateRequest,
+                              user: str = User) -> dict:
+    return _images(request).generate_standalone(body.prompt.strip())
+
+
+@standalone_router.post("/{image_id}/edit")
+def edit_standalone_image(request: Request, image_id: str, body: StandaloneEditRequest,
+                          user: str = User) -> dict:
+    return _images(request).edit_standalone(image_id, body.prompt.strip())
+
+
+@standalone_router.get("/generated/{image_id}")
+def read_standalone_image(request: Request, image_id: str, user: str = User) -> FileResponse:
+    path, mime = _images(request).standalone_file(image_id)
+    return FileResponse(path, media_type=mime)
 
 
 @router.post("/images")
@@ -46,7 +113,7 @@ def auto_preview(request: Request, article_id: int, body: PreviewRequest, user: 
 @router.post("/images/{index}/generate-text")
 def generate_text(request: Request, article_id: int, index: int, body: PreviewRequest,
                   user: str = User) -> ArticleDetail:
-    _held(request, article_id, lambda: _images(request).generate_text(article_id, index, body.draft_version_id))
+    _images(request).generate_text(article_id, index, body.draft_version_id)
     return views.detail(request.app.state.store, article_id)
 
 

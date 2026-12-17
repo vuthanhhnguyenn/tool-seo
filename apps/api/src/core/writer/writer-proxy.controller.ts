@@ -10,7 +10,7 @@ import { ENV, type Env } from '../config/env';
 export class WriterProxyController {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  @All('writing/*path')
+  @All(['writing/*path', 'images/generated/*path'])
   async forward(@Req() req: Request, @Res() res: Response): Promise<void> {
     // A closed tab must stop the model call behind the stream.
     const gone = new AbortController();

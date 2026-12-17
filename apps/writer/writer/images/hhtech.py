@@ -31,6 +31,16 @@ def generate_image(key: str, base_url: str, model: str, prompt: str,
             mime = _image_mime(image)
             if mime:
                 return image, mime
+        if item.get("url"):
+            url = httpx.URL(item["url"])
+            if url.scheme != "https":
+                raise ApiError(502, "HHTECH_NO_IMAGE", "HH Tech trả URL ảnh không an toàn")
+            image_response = client.get(url)
+            image_response.raise_for_status()
+            image = image_response.content
+            mime = _image_mime(image)
+            if mime:
+                return image, mime
         raise ApiError(502, "HHTECH_NO_IMAGE", "HH Tech không trả ảnh PNG, JPEG hoặc WebP")
     except ApiError:
         raise

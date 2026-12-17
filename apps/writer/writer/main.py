@@ -59,6 +59,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     app.include_router(routes_articles.router)
     app.include_router(routes_draft.router)
     app.include_router(image_routes.router)
+    app.include_router(image_routes.standalone_router)
     app.include_router(routes_groups.router)
     app.include_router(routes_jobs.router)
     app.include_router(routes_topic_prepare.router)

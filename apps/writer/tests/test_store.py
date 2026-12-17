@@ -31,6 +31,19 @@ def test_research_mode_round_trips_as_bool():
     assert s.get_article(article_id)["research_mode"] is False
 
 
+def test_generated_images_update_independently_for_same_article():
+    s = new_store()
+    article_id = s.create_article({"focus_keyword": "hộp", "draft_version_id": 3, "images": [
+        {"shot": "A", "alt": "Ảnh A"}, {"shot": "B", "alt": "Ảnh B"},
+    ]}, "u")
+
+    assert s.set_generated_image(article_id, 0, 3, "A", "first", "gpt-image-2")
+    assert s.set_generated_image(article_id, 1, 3, "B", "second", "grok-imagine-image")
+    assert [image["generatedImageId"] for image in s.get_article(article_id)["images"]] == ["first", "second"]
+    assert not s.set_generated_image(article_id, 0, 2, "A", "stale", "gpt-image-2")
+    assert s.get_article(article_id)["images"][0]["generatedImageId"] == "first"
+
+
 def test_list_filters_by_keyword_and_status():
     s = new_store()
     a = s.create_article({"focus_keyword": "Thùng Carton", "group_id": 36}, "u")

@@ -24,6 +24,7 @@ export type BeRequest = {
 // Writing streams for minutes; synchronous AI edit calls may take 15-45s; everything else answers quickly.
 export const timeoutFor = (path: string[]) => {
   if (path[0] === "writing") return 300_000;
+  if (path[0] === "images" && path[1] === "suggestions") return 210_000;
   if (
     path.includes("ai-edit") ||
     path.includes("semantic-keywords") ||

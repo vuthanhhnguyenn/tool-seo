@@ -27,7 +27,19 @@ class ImageList(Camel):
     images: list[ImageIdea] = Field(min_length=3, max_length=6)
 
 
-IMAGE_SOURCES = ("gpt-image-2", "grok-imagine-image", "gemini-3.1-flash-image", "muse")
+IMAGE_SOURCES = ("gpt-image-2", "grok-imagine-image", "muse")
+
+
+def _image_prompt(shot: str) -> str:
+    return (
+        "Create a photorealistic commercial photograph for a Vietnamese packaging company's website. "
+        "Use a clean, restrained composition with one clear main subject, realistic material texture, "
+        "soft natural-looking light, balanced neutral colors, and a believable camera angle. "
+        "Keep the subject and scene faithful to the description. Do not invent Hupuna branding, logos, "
+        "printed words, labels, product specifications, certifications, machinery, or factory details. "
+        "Do not add text, watermarks, decorative graphics, or unrelated products. "
+        f" Scene: {shot.strip()}"
+    )
 
 
 class ImageService(DraftService):
@@ -164,6 +176,94 @@ class ImageService(DraftService):
         images = [ImageIdea.model_validate(image) for image in article["images"]]
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        prompt = _image_prompt(images[index].shot)
+        image, mime, model = self._generate_from_prompt(prompt)
+        selected_source = model if self.image_settings.text_image_provider.lower() == "hhtech" else None
+        latest = views.require_article(self.store, article_id)
+        if latest["draft_version_id"] != draft_version_id or index >= len(latest["images"]):
+            raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
+        if latest["images"][index].get("shot") != images[index].shot:
+            raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
+        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
+        image_id = uuid4().hex
+        folder = self.image_dir / str(article_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{image_id}.{suffix}"
+        path.write_bytes(image)
+        if not self.store.set_generated_image(article_id, index, draft_version_id, images[index].shot,
+                                              image_id, selected_source):
+            path.unlink()
+            raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
+
+    def generate_standalone(self, prompt: str) -> dict:
+        image, mime, model = self._generate_from_prompt(_image_prompt(prompt))
+        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
+        image_id = uuid4().hex
+        folder = self.image_dir / "standalone"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{image_id}.{suffix}"
+        path.write_bytes(image)
+        try:
+            return self.store.add_standalone_image(image_id, prompt, mime, model)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+
+    def edit_standalone(self, image_id: str, prompt: str) -> dict:
+        source = self.store.get_standalone_image(image_id)
+        if not source:
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh cần chỉnh sửa")
+        source_path, source_mime = self.standalone_file(image_id)
+        if source_mime not in ("image/png", "image/jpeg", "image/webp"):
+            raise ApiError(400, "IMAGE_EDIT_FORMAT_UNSUPPORTED", "Ảnh cần chỉnh phải là PNG, JPEG hoặc WebP")
+        reference = source_path.read_bytes()
+        provider = self.image_settings.image_provider.lower()
+        if provider == "gemini":
+            image, mime = generate_image(self.image_settings.gemini_api_key,
+                                         self.image_settings.gemini_image_model, reference, source_mime,
+                                         prompt, self.http)
+            model = self.image_settings.gemini_image_model
+        elif provider == "muse2api":
+            image, mime = generate_muse2api_image(self.image_settings.muse2api_api_key,
+                                                   self.image_settings.muse2api_base_url, prompt,
+                                                   reference, source_mime, self.http)
+            model = "muse2api-edit"
+        elif provider == "muapi":
+            image, mime = generate_muapi_image(self.image_settings.muapi_api_key,
+                                                self.image_settings.muapi_image_model, reference,
+                                                source_mime, prompt, self.http)
+            model = self.image_settings.muapi_image_model
+        elif provider == "openai":
+            image, mime = generate_openai_image(self.image_settings.openai_api_key,
+                                                 self.image_settings.openai_image_model, reference,
+                                                 source_mime, prompt, self.http)
+            model = self.image_settings.openai_image_model
+        else:
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là gemini, muapi, openai hoặc muse2api")
+
+        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
+        edited_id = uuid4().hex
+        path = self.image_dir / "standalone" / f"{edited_id}.{suffix}"
+        path.write_bytes(image)
+        try:
+            return self.store.add_standalone_image(edited_id, prompt, mime, model)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+
+    def standalone_file(self, image_id: str) -> tuple[Path, str]:
+        record = self.store.get_standalone_image(image_id)
+        if not record:
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh")
+        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(record["mime"])
+        if not suffix:
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh")
+        path = self.image_dir / "standalone" / f"{image_id}.{suffix}"
+        if not path.is_file():
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh")
+        return path, record["mime"]
+
+    def _generate_from_prompt(self, prompt: str) -> tuple[bytes, str, str | None]:
         text_provider = self.image_settings.text_image_provider.lower()
         if text_provider not in ("opencode", "muse2api", "hhtech"):
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là opencode, muse2api hoặc hhtech")
@@ -172,42 +272,35 @@ class ImageService(DraftService):
             if not self.image_settings.hhtech_image_api_key or not self.image_settings.muse2api_api_key:
                 raise ApiError(409, "IMAGE_KEYS_MISSING", "Cần HHTECH_IMAGE_API_KEY và MUSE2API_API_KEY để tạo ảnh ngẫu nhiên")
             selected_source = choice(IMAGE_SOURCES)
-            if selected_source == "muse":
+        elif text_provider == "muse2api":
+            selected_source = "muse2api"
+        else:
+            selected_source = self.image_settings.opencode_image_model
+
+        try:
+            if (text_provider == "hhtech" and selected_source == "muse") or text_provider == "muse2api":
                 image, mime = generate_muse2api_image(
                     self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
-                    images[index].shot, client=self.http,
+                    prompt, client=self.http,
                 )
-            else:
+            elif text_provider == "hhtech":
                 image, mime = generate_hhtech_image(
                     self.image_settings.hhtech_image_api_key, self.image_settings.hhtech_image_base_url,
-                    selected_source, images[index].shot, self.http,
+                    selected_source, prompt, self.http,
                 )
-        elif text_provider == "muse2api":
-            image, mime = generate_muse2api_image(
-                self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
-                images[index].shot, client=self.http,
-            )
-        else:
-            image, mime = generate_opencode_image(
-                self.image_settings.opencode_image_api_key, self.image_settings.opencode_image_model,
-                images[index].shot, self.http, self.image_settings.opencode_image_base_url,
-            )
-        latest = views.require_article(self.store, article_id)
-        if latest["draft_version_id"] != draft_version_id or index >= len(latest["images"]):
-            raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
-        if latest["images"][index].get("shot") != images[index].shot:
-            raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
-        images = [ImageIdea.model_validate(image) for image in latest["images"]]
-        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
-        image_id = uuid4().hex
-        folder = self.image_dir / str(article_id)
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / f"{image_id}.{suffix}").write_bytes(image)
-        images[index].generated_image_id = image_id
-        images[index].generated_model = selected_source
-        images[index].reference_url = None
-        images[index].published_url = None
-        self.save(article_id, images)
+            else:
+                image, mime = generate_opencode_image(
+                    self.image_settings.opencode_image_api_key, self.image_settings.opencode_image_model,
+                    prompt, self.http, self.image_settings.opencode_image_base_url,
+                )
+        except ApiError as error:
+            if selected_source and f"model: {selected_source}" not in error.message:
+                raise ApiError(error.status, error.code,
+                               f"{error.message} (model: {selected_source})") from error
+            raise
+
+        model = selected_source
+        return image, mime, model
 
     def publish_to_wordpress(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)

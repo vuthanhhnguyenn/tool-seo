@@ -6,6 +6,7 @@ dist
 .env.*
 !.env.example
 apps/api/data/
+apps/web/.next-local/
 backups/
 coverage
 .superpowers

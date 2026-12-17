@@ -22,10 +22,11 @@ def generate_image(api_key: str, model: str, reference: bytes, mime: str, shot: 
     )
     client = http or httpx.Client(timeout=120, follow_redirects=False)
     try:
+        extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
         upload_response = client.post(
             "https://api.muapi.ai/api/v1/upload_file",
             headers={"x-api-key": api_key},
-            files={"file": ("reference.png" if mime == "image/png" else "reference.jpg", reference, mime)},
+            files={"file": (f"reference.{extension}", reference, mime)},
         )
         if upload_response.status_code in (401, 403):
             raise ApiError(502, "MUAPI_ACCESS_DENIED", "MuAPI từ chối key hoặc quyền truy cập")

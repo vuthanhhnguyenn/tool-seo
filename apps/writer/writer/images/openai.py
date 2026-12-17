@@ -19,12 +19,13 @@ def generate_image(api_key: str, model: str, reference: bytes, mime: str, shot: 
     )
     client = http or httpx.Client(timeout=180)
     try:
+        extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
         response = client.post(
             "https://api.openai.com/v1/images/edits",
             headers={"Authorization": f"Bearer {api_key}"},
             data={"model": model, "prompt": prompt, "size": "1024x1024", "quality": "low",
                   "output_format": "png"},
-            files={"image[]": ("reference.png" if mime == "image/png" else "reference.jpg", reference, mime)},
+            files={"image[]": (f"reference.{extension}", reference, mime)},
         )
         if response.status_code in (401, 403):
             raise ApiError(502, "OPENAI_ACCESS_DENIED", "OpenAI từ chối key hoặc tổ chức chưa được cấp quyền dùng model ảnh")
