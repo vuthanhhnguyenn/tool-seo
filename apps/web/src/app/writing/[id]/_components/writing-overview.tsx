@@ -16,6 +16,7 @@ export function WritingOverview({ detail, openChecks }: Props) {
     items: seoCheck(doc, doc.draft.focusKeyword, {
       terms: sections.map((s) => s.terms),
       longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
+      images: detail.images,
     }),
     report: detail.draftReport,
     skips: detail.skips,

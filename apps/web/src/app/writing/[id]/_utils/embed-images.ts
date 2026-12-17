@@ -10,13 +10,14 @@ function escapeAttr(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function buildFigure(src: string, alt: string): string {
+function buildFigure(src: string, alt: string, caption?: string): string {
   const cleanAlt = alt.trim();
+  const cleanCaption = (caption ?? "").trim() || cleanAlt;
   const img = `<p align="center" style="text-align: center;"><img class="aligncenter" align="middle" src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>`;
-  const caption = cleanAlt
-    ? `\n<p align="center" style="text-align: center;"><em>${escapeAttr(cleanAlt)}</em></p>`
+  const captionHtml = cleanCaption
+    ? `\n<p align="center" style="text-align: center;"><em>${escapeAttr(cleanCaption)}</em></p>`
     : "";
-  return `${img}${caption}`;
+  return `${img}${captionHtml}`;
 }
 
 /**
@@ -39,7 +40,7 @@ export function insertLocalImagesIntoHtml(
     if (typeof img.sectionIndex !== "number" || img.sectionIndex < -1) continue;
     const id = img.generatedImageId;
     if (!id || !dataUrls[id]) continue;
-    const fig = buildFigure(dataUrls[id], img.alt);
+    const fig = buildFigure(dataUrls[id], img.alt, img.caption);
     if (img.sectionIndex === -1) {
       coverFigs.push(fig);
       continue;

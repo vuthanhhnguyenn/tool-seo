@@ -4,8 +4,12 @@ import type { DraftDoc } from "@seo/shared";
 export type SeoMissing = { label: string; items: string[] };
 export type SeoItem = { id: string; label: string; ok: boolean; detail: string; missing?: SeoMissing[] };
 
-/** The article's keyword set: terms assigned per section, and the long-tail keywords (spec §6.2). */
-export type SeoExtra = { terms?: string[][]; longTail?: string[] };
+/** The article's keyword set and images used for on-page checks (spec §6.2 + Rank Math checklist). */
+export type SeoExtra = {
+  terms?: string[][];
+  longTail?: string[];
+  images?: Array<{ alt: string; selected?: boolean }>;
+};
 
 /** Lower case, accents removed, split into words. */
 export const tokens = (text: string): string[] =>
@@ -28,7 +32,7 @@ const length = (text: string) => [...text.normalize("NFC")].length;
 const between = (n: number, low: number, high: number) => n >= low && n <= high;
 
 export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): SeoItem[] {
-  const { title, h1, meta, intro, sections } = doc.draft;
+  const { title, h1, meta, slug, intro, sections } = doc.draft;
   const effectiveH1 = (h1 ?? "").trim() || title.trim();
   const key = tokens(focus);
   const has = (text: string) => occurrences(tokens(text), key) > 0;
@@ -37,6 +41,11 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
   const count = body.reduce((n, text) => n + occurrences(tokens(text), key), 0);
   const density = all.length ? (count / all.length) * 100 : 0;
   const extraH1 = body.some((text) => /^#\s/m.test(text));
+  const slugLen = length(slug.trim());
+  const subHits = sections.filter((s) => has(s.heading)).length;
+  const internalCount = (doc.links ?? []).filter((l) => l.kind === "internal").length;
+  const activeImages = (extra.images ?? []).filter((img) => img.selected !== false);
+  const imageAltHits = activeImages.filter((img) => has(img.alt)).length;
 
   // Terms coverage per section, the same half rule as WR-64.
   const perSection = sections.map((s, i) => {
@@ -59,12 +68,16 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
     item("h1-keyword", "H1 có từ khóa chính", has(effectiveH1), `${length(effectiveH1)} ký tự`),
     item("meta-length", "Meta 120–160 ký tự", between(length(meta), 120, 160), `${length(meta)} ký tự`),
     item("meta-keyword", "Meta có từ khóa chính", has(meta)),
+    item("slug-seo", "Slug ≤ 75 ký tự và có từ khóa chính", slugLen > 0 && slugLen <= 75 && has(slug), slugLen ? `${slugLen} ký tự` : "Chưa có slug"),
     item("intro-keyword", "Từ khóa chính ở đoạn mở đầu", has(intro.trim().split(/\n\s*\n/)[0] ?? "")),
+    item("subheading-keyword", "Từ khóa chính trong tiêu đề phụ (H2/H3)", subHits > 0, `${subHits}/${sections.length} mục`),
     item("end-keyword", "Từ khóa chính ở mục cuối", has(sections.at(-1)?.text ?? "")),
     item("one-h1", "Chỉ có một H1", effectiveH1 !== "" && !extraH1),
     item("heading-order", "Mục đầu tiên là H2", sections[0]?.level !== 3),
     item("words", "Số từ", all.length > 0, `${all.length} từ`),
     item("density", "Mật độ từ khóa 0,5–1,5%", between(density, 0.5, 1.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),
+    item("internal-link", "Có liên kết nội bộ", internalCount > 0, `${internalCount} link`),
+    item("image-alt-keyword", "Từ khóa chính trong alt ảnh", activeImages.length > 0 && imageAltHits > 0, activeImages.length ? `${imageAltHits}/${activeImages.length} ảnh` : "Chưa có ảnh"),
     item("terms", "Cụm liên quan", termsOk, `${termsTotal - termsMissing}/${termsTotal}`, termsGroups),
     item("long-tail", "Từ khóa dài đã dùng", unused.length === 0, `${longTail.length - unused.length}/${longTail.length}`, unused.length ? [{ label: "Chưa dùng trong bài", items: unused }] : undefined),
   ];

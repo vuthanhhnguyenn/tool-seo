@@ -222,6 +222,7 @@ export type SkipRequest = z.infer<typeof SkipRequestSchema>;
 export const ImageIdeaSchema = z.object({
   shot: z.string(),
   alt: z.string(),
+  caption: z.string().optional(),
   filename: z.string().optional(),
   sectionIndex: z.number().int().optional(),
   placement: z.enum(["top", "bottom"]).optional(),
