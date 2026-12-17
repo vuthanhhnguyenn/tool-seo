@@ -488,12 +488,13 @@ class VersionSummary(Camel):
 
 
 class ArticleDetail(Camel):
-    omit_when_none = ("research",)
+    omit_when_none = ("research", "variant_group_id")
     id: int
     focus_keyword: str
     secondary_keywords: list[str]
     questions: list[str]
     group_id: int
+    variant_group_id: str | None = None
     intent: Intent
     intents: list[Intent]
     intent_layout: IntentLayout

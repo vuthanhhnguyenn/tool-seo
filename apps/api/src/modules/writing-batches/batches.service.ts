@@ -242,6 +242,7 @@ export function buildMockTopicSnapshot(keyword: string, full = false): TopicSnap
     sourceSnapshot: null,
     outline: {
       titles,
+      h1: titles[0],
       meta: `Bản mô phỏng cho chủ đề ${keyword}.`,
       slug: slugify(keyword),
       focusKeyword: keyword,
