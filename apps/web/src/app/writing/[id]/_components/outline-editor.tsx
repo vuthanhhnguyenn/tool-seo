@@ -93,6 +93,9 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
         setMessage("Dàn ý đã đạt — đang tự động duyệt và chuyển sang viết bài…");
         try {
           const next = await callBe(ArticleDetailSchema, `${base}/outline/approve`, { method: "POST" });
+          if (typeof window !== "undefined") {
+            window.sessionStorage.setItem(`pipeline-auto-export-${detail.id}`, "1");
+          }
           setMessage("");
           approved(next);
           return;
