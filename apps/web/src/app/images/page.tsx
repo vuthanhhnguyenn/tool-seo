@@ -13,6 +13,10 @@ const ImageRecordSchema = z.object({
   createdAt: z.string(),
 });
 const ImageListSchema = z.array(ImageRecordSchema);
+const MuseStatusSchema = z.object({
+  status: z.enum(["ready", "connected", "not_ready", "disconnected", "unauthorized", "not_configured", "error"]),
+  message: z.string(),
+});
 const CreatedJobsSchema = z.object({ jobIds: z.array(z.string()) });
 const ImageSuggestionsSchema = z.object({
   brief: z.string(),
@@ -36,6 +40,8 @@ export default function ImagesPage() {
   const [suggestions, setSuggestions] = useState<ImageSuggestion[]>([]);
   const [jobs, setJobs] = useState<ImageJob[]>([]);
   const [images, setImages] = useState<ImageRecord[]>([]);
+  const [museStatus, setMuseStatus] = useState<z.infer<typeof MuseStatusSchema> | null>(null);
+  const [checkingMuse, setCheckingMuse] = useState(false);
   const [editPrompts, setEditPrompts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
@@ -46,9 +52,26 @@ export default function ImagesPage() {
     setImages(await callBe(ImageListSchema, "images"));
   }, []);
 
+  const checkMuseStatus = useCallback(async () => {
+    setCheckingMuse(true);
+    try {
+      setMuseStatus(await callBe(MuseStatusSchema, "images/muse-status"));
+    } catch (cause) {
+      setMuseStatus({ status: "error", message: errorMessage(cause) });
+    } finally {
+      setCheckingMuse(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadImages().catch((cause) => setError(errorMessage(cause)));
   }, [loadImages]);
+
+  useEffect(() => {
+    void checkMuseStatus();
+    const timer = window.setInterval(() => void checkMuseStatus(), 30000);
+    return () => window.clearInterval(timer);
+  }, [checkMuseStatus]);
 
   useEffect(() => {
     if (!jobs.some((job) => job.state !== "completed" && job.state !== "failed")) return;
@@ -153,6 +176,26 @@ export default function ImagesPage() {
   return (
     <Shell title="Thư viện ảnh AI" description="Tạo và lưu ảnh độc lập; có thể liên kết với bài viết sau.">
       {error && <Problem message={error} />}
+      <Card title="Kết nối Muse gateway">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className={museStatus?.status === "ready" || museStatus?.status === "connected" ? "text-sm text-emerald-700" : "text-sm text-danger"}>
+              {checkingMuse ? "Đang kiểm tra kết nối…" : museStatus?.message ?? "Chưa kiểm tra kết nối Muse."}
+            </p>
+            <p className="mt-1 text-xs text-muted">Kiểm tra trạng thái gateway và account pool; không tạo ảnh hay gọi model tạo ảnh.</p>
+          </div>
+          <button className={button} type="button" disabled={checkingMuse} onClick={() => void checkMuseStatus()}>
+            Kiểm tra lại
+          </button>
+        </div>
+        {(museStatus?.status === "disconnected" || museStatus?.status === "not_ready") && (
+          <div className="rounded-lg border border-line bg-surface p-3 text-sm">
+            <p className="font-medium">Nếu gateway chưa chạy, mở terminal mới và chạy:</p>
+            <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-3 text-xs text-white">{`cd D:\\muse2api\n.\\.venv\\Scripts\\python.exe -m muse2api`}</pre>
+            <p className="mt-2 text-xs text-muted">Giữ terminal mở. Nếu gateway đang chạy nhưng account chưa sẵn sàng, kiểm tra session/cookie trong dashboard muse2api.</p>
+          </div>
+        )}
+      </Card>
       <Card title="AI gợi ý cảnh ảnh">
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1.5 text-sm">

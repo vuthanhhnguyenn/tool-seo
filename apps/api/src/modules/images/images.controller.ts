@@ -35,6 +35,21 @@ export class ImagesController {
     return response.json() as Promise<ImageRecord[]>;
   }
 
+  @Get('muse-status')
+  async museStatus(): Promise<{ status: string; message: string }> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.env.WRITER_URL}/images/muse-status`, {
+        headers: { 'x-internal-key': this.env.API_KEY },
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      throw new BadGatewayException('Không kết nối được Writer để kiểm tra Muse gateway');
+    }
+    if (!response.ok) throw new BadGatewayException('Writer không kiểm tra được Muse gateway');
+    return response.json() as Promise<{ status: string; message: string }>;
+  }
+
   @Post('suggestions')
   async suggest(@Body() body: { topic?: string }) {
     const topic = typeof body?.topic === 'string' ? body.topic.trim() : '';

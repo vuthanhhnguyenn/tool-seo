@@ -5,8 +5,9 @@ import { ENV, type Env } from '../../core/config/env';
 import { IMAGES_QUEUE } from './queue';
 
 type ImageJobData = { prompt: string; imageId?: string };
+type ImageRecord = { id: string; prompt: string; mime: string; model: string | null; createdAt: string };
 
-@Processor(IMAGES_QUEUE, { concurrency: 1 })
+@Processor(IMAGES_QUEUE, { concurrency: 5 })
 @Injectable()
 export class ImagesProcessor extends WorkerHost {
   constructor(@Inject(ENV) private readonly env: Env) { super(); }
@@ -25,6 +26,6 @@ export class ImagesProcessor extends WorkerHost {
       const data = await response.json().catch(() => null) as { message?: string; detail?: string } | null;
       throw new Error(data?.message ?? data?.detail ?? `Writer trả HTTP ${response.status}`);
     }
-    return response.json();
+    return response.json() as Promise<ImageRecord>;
   }
 }

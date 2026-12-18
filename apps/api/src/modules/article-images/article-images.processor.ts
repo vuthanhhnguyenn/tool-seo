@@ -5,7 +5,7 @@ import { ENV, type Env } from '../../core/config/env';
 import { ARTICLE_IMAGES_QUEUE } from './queue';
 import type { ImageJobData } from './article-images.controller';
 
-@Processor(ARTICLE_IMAGES_QUEUE, { concurrency: 3 })
+@Processor(ARTICLE_IMAGES_QUEUE, { concurrency: 5 })
 @Injectable()
 export class ArticleImagesProcessor extends WorkerHost {
   constructor(@Inject(ENV) private readonly env: Env) { super(); }

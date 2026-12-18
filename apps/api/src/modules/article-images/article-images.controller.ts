@@ -24,6 +24,26 @@ export class ArticleImagesController {
     return { jobId: job.id };
   }
 
+  @Post('status')
+  async statuses(@Body() body: { jobIds?: unknown }) {
+    if (!Array.isArray(body.jobIds) || body.jobIds.length === 0 || body.jobIds.length > 20 ||
+        body.jobIds.some((id) => typeof id !== 'string' || id.length === 0)) {
+      throw new BadRequestException('Danh sách tác vụ ảnh không hợp lệ');
+    }
+    return Promise.all((body.jobIds as string[]).map(async (id) => {
+      const job = await this.queue.getJob(id);
+      if (!job) return { jobId: id, state: 'failed', error: 'Không tìm thấy tác vụ ảnh', queueMs: null, generationMs: null };
+      const state = await job.getState();
+      return {
+        jobId: id,
+        state,
+        error: state === 'failed' ? job.failedReason : null,
+        queueMs: job.processedOn && job.timestamp ? job.processedOn - job.timestamp : null,
+        generationMs: job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null,
+      };
+    }));
+  }
+
   @Get(':id')
   async status(@Param('id') id: string) {
     const job = await this.queue.getJob(id);

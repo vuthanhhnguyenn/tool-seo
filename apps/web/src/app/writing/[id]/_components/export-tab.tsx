@@ -14,7 +14,8 @@ import { occurrences, tokens } from "../_utils/seo-check";
 import { z } from "zod";
 
 const ImageJobSchema = z.object({ jobId: z.string() });
-const ImageJobStatusSchema = z.object({ state: z.string(), error: z.string().nullable(), queueMs: z.number().nullable(), generationMs: z.number().nullable() });
+const ImageJobStatusSchema = z.object({ jobId: z.string(), state: z.string(), error: z.string().nullable(), queueMs: z.number().nullable(), generationMs: z.number().nullable() });
+const ImageJobStatusesSchema = z.array(ImageJobStatusSchema);
 
 type Props = {
   detail: ArticleDetail;
@@ -96,20 +97,28 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         expired.forEach((id) => imageJobStartedAt.current.delete(id));
         setImageError("Tạo ảnh quá 6 phút chưa xong. Job đã ngừng kiểm tra; hãy thử lại ảnh bị treo.");
       }
-      const results = await Promise.allSettled(active.map((id) => callBe(ImageJobStatusSchema, `article-image-jobs/${id}`)));
+      if (active.length === 0) {
+        setImageJobs((current) => current.filter((id) => !expired.includes(id)));
+        return;
+      }
+      const results = await callBe(ImageJobStatusesSchema, "article-image-jobs/status", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jobIds: active }),
+      }).catch((cause) => {
+        setImageError(errorMessage(cause));
+        return active.map((jobId) => ({ jobId, state: "failed", error: errorMessage(cause), queueMs: null, generationMs: null }));
+      });
       const finished: string[] = [];
       let refresh = false;
-      results.forEach((result, index) => {
-        if (result.status === "rejected") {
-          setImageError(errorMessage(result.reason));
-          finished.push(active[index]);
-        } else if (result.value.state === "completed") {
-          console.info("[image-timing] job", { jobId: active[index], queueMs: result.value.queueMs, generationMs: result.value.generationMs });
+      results.forEach((result) => {
+        if (result.state === "completed") {
+          console.info("[image-timing] job", { jobId: result.jobId, queueMs: result.queueMs, generationMs: result.generationMs });
           refresh = true;
-          finished.push(active[index]);
-        } else if (result.value.state === "failed") {
-          setImageError(result.value.error || "Không tạo được ảnh. Hãy thử lại.");
-          finished.push(active[index]);
+          finished.push(result.jobId);
+        } else if (result.state === "failed") {
+          setImageError(result.error || "Không tạo được ảnh. Hãy thử lại.");
+          finished.push(result.jobId);
         }
       });
       finished.forEach((id) => imageJobStartedAt.current.delete(id));

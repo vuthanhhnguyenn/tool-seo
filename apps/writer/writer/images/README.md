@@ -29,19 +29,9 @@ MUSE2API_API_KEY=<api-key-cua-gateway-muse2api>
 
 Khi `TEXT_IMAGE_PROVIDER=muse2api`, mỗi gợi ý tạo một request `POST /v1/images/generations` với `prompt` là mô tả cảnh và `response_format=b64_json`. Module cũng chấp nhận URL ảnh trong phản hồi, tải ảnh về và kiểm tra định dạng PNG, JPEG hoặc WebP.
 
-### Chọn ngẫu nhiên GPT, Grok, Gemini và Muse
+### Cấu hình hiện tại: chỉ dùng Muse
 
-Đây là cấu hình cho luồng đang dùng khi muốn mỗi gợi ý có **một ảnh** từ một nguồn được chọn ngẫu nhiên:
-
-```env
-TEXT_IMAGE_PROVIDER=hhtech
-HHTECH_IMAGE_BASE_URL=https://hhtechapi.com/v1
-HHTECH_IMAGE_API_KEY=<api-key-hh-tech>
-MUSE2API_BASE_URL=http://127.0.0.1:18610/v1
-MUSE2API_API_KEY=<api-key-cua-gateway-muse2api>
-```
-
-Hiện Writer chọn một trong ba nguồn cho **mỗi gợi ý**: `gpt-image-2`, `grok-imagine-image` hoặc `muse`. Hai model đầu gọi HH Tech; `muse` gọi gateway muse2api. `gemini-2.5-flash-image` tạm thời bị loại khỏi pool do HH Tech trả 404/503. Các gợi ý có thể chọn trùng nguồn. Cần cả hai API key và gateway Muse đang chạy vì bất kỳ gợi ý nào cũng có thể chọn Muse. HH Tech nhận `POST /v1/images/generations` với `model`, `prompt`, `n: 1`; ảnh được đọc từ `data[0].b64_json`.
+Đặt `TEXT_IMAGE_PROVIDER=muse2api` để mọi ảnh tạo từ prompt đi qua Muse, không chọn ngẫu nhiên HH Tech. Luồng chỉnh ảnh cũng đang dùng `IMAGE_PROVIDER=muse2api`. Cần gateway Muse chạy tại `MUSE2API_BASE_URL` và `MUSE2API_API_KEY` hợp lệ.
 
 ### Chỉnh ảnh sản phẩm thật bằng Muse
 

@@ -51,6 +51,40 @@ class ImageService(DraftService):
         self.image_settings = image_settings
         self.http = http
 
+    def muse_gateway_status(self) -> dict:
+        key = self.image_settings.muse2api_api_key
+        base_url = self.image_settings.muse2api_base_url.rstrip("/")
+        if not key:
+            return {"status": "not_configured", "message": "Thiếu MUSE2API_API_KEY trong apps/writer/writer/images/.env."}
+
+        try:
+            with httpx.Client(timeout=httpx.Timeout(4, connect=1.5)) as client:
+                response = client.get(f"{base_url}/models", headers={"Authorization": f"Bearer {key}"})
+                if response.status_code in (401, 403):
+                    return {"status": "unauthorized", "message": "Muse gateway đang chạy nhưng từ chối API key của Writer. Hãy đối chiếu key trong apps/writer/writer/images/.env với gateway."}
+                if not response.is_success:
+                    return {"status": "error", "message": f"Muse gateway trả HTTP {response.status_code} khi kiểm tra kết nối."}
+
+                root_url = base_url[:-3] if base_url.endswith("/v1") else base_url
+                try:
+                    readiness = client.get(f"{root_url}/readyz").json()
+                except (httpx.HTTPError, ValueError):
+                    return {"status": "connected", "message": "Muse gateway và API key đang phản hồi; gateway không cung cấp trạng thái sẵn sàng chi tiết."}
+
+                if not isinstance(readiness, dict):
+                    return {"status": "connected", "message": "Muse gateway và API key đang phản hồi; chưa đọc được trạng thái account pool."}
+                if readiness.get("ready") is False:
+                    return {"status": "not_ready", "message": "Gateway đang chạy nhưng Muse driver hoặc account pool chưa sẵn sàng. Kiểm tra trạng thái tài khoản/session trong dashboard Muse gateway."}
+                if readiness.get("ready") is True:
+                    return {"status": "ready", "message": "Muse gateway, API key và account pool đang sẵn sàng."}
+                return {"status": "connected", "message": "Muse gateway và API key đang phản hồi; chưa xác định được trạng thái account pool."}
+        except httpx.TimeoutException:
+            return {"status": "disconnected", "message": "Muse gateway không phản hồi trong thời hạn kiểm tra."}
+        except httpx.ConnectError:
+            return {"status": "disconnected", "message": "Không kết nối được Muse gateway. Có thể gateway chưa chạy hoặc URL/port không truy cập được từ Writer."}
+        except httpx.HTTPError:
+            return {"status": "error", "message": "Có lỗi mạng khi kiểm tra Muse gateway."}
+
     def use_real_image(self, article_id: int, index: int, reference_url: str) -> None:
         article = views.require_article(self.store, article_id)
         images = [ImageIdea.model_validate(image) for image in article["images"]]

@@ -29,6 +29,11 @@ def list_standalone_images(request: Request, user: str = User) -> list[dict]:
     return request.app.state.store.list_standalone_images()
 
 
+@standalone_router.get("/muse-status")
+def standalone_muse_status(request: Request, user: str = User) -> dict:
+    return _images(request).muse_gateway_status()
+
+
 class StandaloneGenerateRequest(Camel):
     prompt: str = Field(min_length=1, max_length=2000)
 
