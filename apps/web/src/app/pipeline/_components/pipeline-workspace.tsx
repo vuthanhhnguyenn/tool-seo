@@ -4,6 +4,7 @@ import {
   AddManualCandidatesResultSchema,
   ArticleCreateSchema,
   ArticleDetailSchema,
+  ArticleSummarySchema,
   CandidateListSchema,
   CompetitorRunSchema,
   CompetitorRunsResponseSchema,
@@ -19,6 +20,7 @@ import {
   type CandidateDecision,
   type Intent,
   type PipelineItem,
+  type ProductGroupDto,
   type ReferenceOutlineOption,
 } from "@seo/shared";
 import Link from "next/link";
@@ -31,6 +33,54 @@ import { normalizeOutlineOptions } from "../../competitors/_components/workspace
 import { clusterRows } from "../../research/[id]/_utils/clusters";
 
 const GroupsSchema = ProductGroupSchema.array();
+const ArticlesSummarySchema = ArticleSummarySchema.array();
+
+function isAllProductsGroup(name: string): boolean {
+  const n = normalizeText(name);
+  return n.includes("tat ca") || n === "all";
+}
+
+function matchProductGroup(
+  focusKeyword: string,
+  groups: ProductGroupDto[],
+): { groupId: number; matched: boolean; groupName: string } {
+  const fallback = groups.find((g) => isAllProductsGroup(g.name)) ?? groups[0] ?? { id: 36, name: "Tất cả sản phẩm" };
+  const kw = normalizeText(focusKeyword);
+  if (!kw || groups.length === 0) {
+    return { groupId: fallback.id, matched: false, groupName: fallback.name };
+  }
+
+  const specific = groups.filter((g) => !isAllProductsGroup(g.name));
+  // 1. Direct substring match with group name (longest name wins)
+  const direct = [...specific]
+    .sort((a, b) => b.name.length - a.name.length)
+    .find((g) => {
+      const gn = normalizeText(g.name);
+      return gn.length >= 3 && (kw.includes(gn) || gn.includes(kw));
+    });
+  if (direct) return { groupId: direct.id, matched: true, groupName: direct.name };
+
+  // 2. Common packaging synonym hints mapped to specific Hupuna groups
+  const hints: Array<{ kwTerms: string[]; groupTerms: string[] }> = [
+    { kwTerms: ["mang pe", "mang chit", "mang quan"], groupTerms: ["mang pe", "mang quan"] },
+    { kwTerms: ["bang keo", "bang dinh"], groupTerms: ["bang keo", "bang dinh"] },
+    { kwTerms: ["xop no", "xop hoi", "xop bong khi", "xop boc"], groupTerms: ["xop no", "xop hoi", "xop"] },
+    { kwTerms: ["thung carton", "hop carton", "carton"], groupTerms: ["carton"] },
+    { kwTerms: ["tui giay"], groupTerms: ["tui giay"] },
+    { kwTerms: ["tui niem phong", "tui goi hang"], groupTerms: ["tui niem phong", "niem phong"] },
+    { kwTerms: ["hop giay"], groupTerms: ["hop giay", "carton"] },
+  ];
+  for (const hint of hints) {
+    if (!hint.kwTerms.some((t) => kw.includes(t))) continue;
+    const found = specific.find((g) => {
+      const gn = normalizeText(g.name);
+      return hint.groupTerms.some((gt) => gn.includes(gt));
+    });
+    if (found) return { groupId: found.id, matched: true, groupName: found.name };
+  }
+
+  return { groupId: fallback.id, matched: false, groupName: fallback.name };
+}
 
 const STAGE_LABEL: Record<PipelineItem["stage"], { text: string; tone: string }> = {
   picked: { text: "1. Đã chọn cụm", tone: "bg-slate-100 text-slate-700" },
@@ -102,11 +152,14 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   );
   const recentCompetitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=40&offset=0");
   const productGroups = useLoad(GroupsSchema, "catalog/groups");
+  const articlesSummary = useLoad(ArticlesSummarySchema, "writing/articles");
 
   const [activeClusterId, setActiveClusterId] = useState<number | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [autoAnalyzeOnPick, setAutoAnalyzeOnPick] = useState(false);
+  const [batchQueue, setBatchQueue] = useState<number[]>([]);
   const [jobState, setJobState] = useState<{
     id: string;
     clusterId: number;
@@ -116,7 +169,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   } | null>(null);
 
   // Step 3 form state (overrides per active item)
-  const [groupId, setGroupId] = useState<number>(36);
+  const [groupIdOverride, setGroupIdOverride] = useState<number | null>(null);
   const [tone, setTone] = useState<"tu_van" | "chuyen_gia" | "than_thien" | "thuyet_phuc">("tu_van");
   const [targetWords, setTargetWords] = useState<number>(1200);
   const [intentsOverride, setIntentsOverride] = useState<Intent[] | null>(null);
@@ -130,6 +183,23 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const items = useMemo(() => pipeline.data?.items ?? [], [pipeline.data]);
   const effectiveClusterId = activeClusterId ?? items[0]?.clusterId ?? null;
   const activeItem = items.find((item) => item.clusterId === effectiveClusterId) ?? null;
+
+  const articleStatusById = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const a of articlesSummary.data ?? []) map.set(a.id, a.status);
+    return map;
+  }, [articlesSummary.data]);
+
+  const autoGroupMatch = useMemo(
+    () => matchProductGroup(activeItem?.focusKeyword ?? "", productGroups.data ?? []),
+    [activeItem?.focusKeyword, productGroups.data],
+  );
+  const resolvedGroupId = groupIdOverride ?? autoGroupMatch.groupId;
+
+  const unanalyzedPickedItems = useMemo(
+    () => items.filter((item) => !item.competitorRunId && item.stage === "picked"),
+    [items],
+  );
 
   const workspace = useLoad(
     CompetitorWorkspaceSchema,
@@ -335,6 +405,16 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
               ? "Đã phân tích xong đối thủ — bạn có thể xem từ khóa/dàn ý và chuyển sang Bước 3."
               : "Đã phân tích xong đối thủ và tạo 3 phương án dàn ý tham khảo.",
           );
+          // If running a sequential batch queue, automatically kick off the next cluster
+          if (batchQueue.length > 0) {
+            const [nextClusterId, ...restQueue] = batchQueue;
+            setBatchQueue(restQueue);
+            const nextItem = items.find((i) => i.clusterId === nextClusterId);
+            if (nextItem && !nextItem.competitorRunId) {
+              setActiveClusterId(nextClusterId);
+              void runCompetitorAnalysis(nextItem);
+            }
+          }
         } else if (status.state === "failed") {
           setJobState(null);
           setError(status.error || "Tác vụ phân tích đối thủ bị lỗi. Hãy thử lại.");
@@ -402,8 +482,28 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             }),
           );
           setNotice(`Đã tự động gắn kết quả phân tích đối thủ #${existingComp.id} (không tốn thêm lượt tìm SERP).`);
+        } else if (autoAnalyzeOnPick && jobState === null && !compRunning) {
+          const newItem: PipelineItem = {
+            clusterId,
+            focusKeyword: row.title,
+            clusterKeywords: clusterKeywords.slice(0, 40),
+            targetKind: target?.kind === "existing" ? "existing" : "new",
+            sourceUrl: target?.kind === "existing" ? target.url ?? null : null,
+            competitorRunId: null,
+            competitorJobId: null,
+            selectedOptionId: null,
+            articleId: null,
+            stage: "picked",
+            updatedAt: new Date().toISOString(),
+          };
+          setActiveClusterId(clusterId);
+          setGroupIdOverride(null);
+          pipeline.reload();
+          void runCompetitorAnalysis(newItem);
+          return;
         }
         setActiveClusterId(clusterId);
+        setGroupIdOverride(null);
       }
       pipeline.reload();
     } catch (cause) {
@@ -598,11 +698,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         focusKeyword: item.focusKeyword,
         secondaryKeywords: mergedSecondary,
         questions,
-        groupId: productGroups.data?.[0]
-          ? productGroups.data.some((g) => g.id === groupId)
-            ? groupId
-            : productGroups.data[0].id
-          : groupId,
+        groupId: resolvedGroupId,
         intent: resolvedIntents[0],
         intents: resolvedIntents,
         intentLayout,
@@ -624,7 +720,9 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         `pipelines/${encodeURIComponent(pipelineId)}/items/${item.clusterId}`,
         jsonBody("PATCH", { articleId: created.id, stage: "writing" }),
       );
-      router.push(`/writing/${created.id}?autostart=${autoWriteFull ? "draft" : "outline"}`);
+      router.push(
+        `/writing/${created.id}?autostart=${autoWriteFull ? "draft" : "outline"}&pipelineId=${encodeURIComponent(pipelineId)}`,
+      );
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -705,6 +803,38 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
         {/* CỘT TRÁI: BƯỚC 1 - CHỌN CỤM TỪ KHÓA */}
         <Card title={`Bước 1 · Cụm từ khóa (${items.length}/${clusters.length} đã chọn)`}>
+          {clusters.length > 0 && (
+            <div className="mb-3 flex flex-col gap-2 border-b border-line pb-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-text">
+                <input
+                  type="checkbox"
+                  checked={autoAnalyzeOnPick}
+                  onChange={(e) => setAutoAnalyzeOnPick(e.target.checked)}
+                />
+                <span>Tự quét đối thủ ngay khi chọn cụm</span>
+              </label>
+              {unanalyzedPickedItems.length >= 2 && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={busy !== "" || jobState !== null || compRunning}
+                  onClick={() => {
+                    const [first, ...rest] = unanalyzedPickedItems;
+                    setBatchQueue(rest.map((i) => i.clusterId));
+                    setActiveClusterId(first.clusterId);
+                    void runCompetitorAnalysis(first);
+                  }}
+                >
+                  Soi đối thủ lần lượt ({unanalyzedPickedItems.length} cụm chưa quét) →
+                </button>
+              )}
+              {batchQueue.length > 0 && (
+                <p className="text-[11px] text-accent">
+                  Hàng đợi tự động: còn {batchQueue.length} cụm tiếp theo…
+                </p>
+              )}
+            </div>
+          )}
           {!research.data && !research.error && <Spinner />}
           {research.error && <Problem message={research.error} retry={research.reload} />}
           {researchRunning && (
@@ -768,6 +898,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                           setActiveClusterId(row.cluster.id);
                           setPageTypeOverride("auto");
                           setIntentsOverride(null);
+                          setGroupIdOverride(null);
                         } else {
                           void toggleCluster(row.cluster.id);
                         }
@@ -793,21 +924,26 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       {busy === `cluster-${row.cluster.id}` ? "…" : picked ? "Bỏ" : "+ Chọn"}
                     </button>
                   </div>
-                  {picked && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STAGE_LABEL[picked.stage].tone}`}>
-                        {STAGE_LABEL[picked.stage].text}
-                      </span>
-                      {picked.articleId && (
-                        <Link
-                          href={`/writing/${picked.articleId}`}
-                          className="text-[11px] font-medium text-accent hover:underline"
-                        >
-                          Bài #{picked.articleId} →
-                        </Link>
-                      )}
-                    </div>
-                  )}
+                  {picked && (() => {
+                    const liveStatus = picked.articleId ? articleStatusById.get(picked.articleId) : undefined;
+                    const effectiveStage: PipelineItem["stage"] =
+                      liveStatus === "approved" ? "done" : picked.stage;
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STAGE_LABEL[effectiveStage].tone}`}>
+                          {liveStatus === "approved" ? "✓ Đã duyệt bài" : STAGE_LABEL[effectiveStage].text}
+                        </span>
+                        {picked.articleId && (
+                          <Link
+                            href={`/writing/${picked.articleId}?pipelineId=${encodeURIComponent(pipelineId)}`}
+                            className="text-[11px] font-medium text-accent hover:underline"
+                          >
+                            Bài #{picked.articleId} →
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <details className="mt-2 border-t border-line/60 pt-1.5 text-xs">
                     <summary className="cursor-pointer select-none font-medium text-muted hover:text-text">
                       Xem {picked ? picked.clusterKeywords.length + 1 : row.members.length} từ khóa trong cụm
@@ -1157,8 +1293,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       <span className="font-medium">Nhóm sản phẩm Hupuna</span>
                       <select
                         className={field}
-                        value={groupId}
-                        onChange={(e) => setGroupId(Number(e.target.value))}
+                        value={resolvedGroupId}
+                        onChange={(e) => setGroupIdOverride(Number(e.target.value))}
                       >
                         {(productGroups.data ?? [{ id: 36, name: "Tất cả sản phẩm" }]).map((g) => (
                           <option key={g.id} value={g.id}>
@@ -1166,6 +1302,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                           </option>
                         ))}
                       </select>
+                      {groupIdOverride === null && (
+                        <span className={`text-[11px] ${autoGroupMatch.matched ? "text-emerald-700" : "text-amber-700"}`}>
+                          {autoGroupMatch.matched
+                            ? `✓ Tự khớp theo từ khóa: ${autoGroupMatch.groupName}`
+                            : "Sản phẩm mới / chưa khớp nhóm cụ thể — dùng nhóm chung để không gắn nhầm quy cách"}
+                        </span>
+                      )}
                     </label>
                     <label className="flex flex-col gap-1 text-sm">
                       <span className="font-medium">Loại trang</span>
@@ -1298,7 +1441,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   <div className="flex flex-wrap items-center gap-2">
                     {activeItem.articleId ? (
                       <>
-                        <Link href={`/writing/${activeItem.articleId}`} className={primary}>
+                        <Link
+                          href={`/writing/${activeItem.articleId}?pipelineId=${encodeURIComponent(pipelineId)}`}
+                          className={primary}
+                        >
                           Mở bài viết #{activeItem.articleId} →
                         </Link>
                         <button
