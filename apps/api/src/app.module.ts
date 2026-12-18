@@ -15,6 +15,7 @@ import { WriterModule } from './core/writer/writer.module';
 import { BatchesModule } from './modules/writing-batches/batches.module';
 import { ArticleImagesModule } from './modules/article-images/article-images.module';
 import { ImagesModule } from './modules/images/images.module';
+import { SeoPipelineModule } from './modules/seo-pipeline/pipeline.module';
 
 @Global()
 @Module({
@@ -39,6 +40,7 @@ class EnvModule {}
     BatchesModule,
     ArticleImagesModule,
     ImagesModule,
+    SeoPipelineModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }],
 })
