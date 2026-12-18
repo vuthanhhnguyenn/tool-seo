@@ -39,6 +39,8 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
+  const autoSuggestedImages = useRef(false);
+  const imagesRef = useRef<() => Promise<void>>(async () => {});
   const focusTokens = tokens(detail.focusKeyword);
   const altHasKeyword = (text: string) => focusTokens.length > 0 && occurrences(tokens(text), focusTokens) > 0;
   const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
@@ -291,6 +293,20 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
     setBusy("");
   }
+
+  useEffect(() => {
+    imagesRef.current = images;
+  });
+
+  useEffect(() => {
+    if (incomplete > 0 || detail.images.length > 0 || imageJobs.length > 0 || autoSuggestedImages.current) return;
+    const timer = setTimeout(() => {
+      if (autoSuggestedImages.current) return;
+      autoSuggestedImages.current = true;
+      void imagesRef.current();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [incomplete, detail.images.length, imageJobs.length]);
 
   return (
     <div className="reading-export-grid">
