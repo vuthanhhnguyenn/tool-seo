@@ -2,7 +2,7 @@
 
 import { type FindingDto, OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
@@ -42,6 +42,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   const stream = useStream();
   const stop = stream.abort;
   useEffect(() => stop, [stop]);
+  const autoStarted = useRef(false);
 
   const save = useCallback(
     async (next: OutlineDoc) => {
@@ -65,7 +66,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   }
 
   /** One SSE run of an outline step: status lines, then the whole article back. */
-  async function runOutline(path: string, start: string) {
+  const runOutline = useCallback(async (path: string, start: string) => {
     setError(null);
     setMessage(start);
     await stream.run(`${base}/${path}`, {}, (name, data) => {
@@ -84,7 +85,23 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
         .catch(() => setError("Dữ liệu dàn ý từ máy chủ không hợp lệ. Hãy tải lại trang."));
     });
     setMessage("");
-  }
+  }, [base, replace, stream]);
+
+  useEffect(() => {
+    if (doc || autoStarted.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("autostart") !== "outline") return;
+    const timer = setTimeout(() => {
+      if (autoStarted.current) return;
+      autoStarted.current = true;
+      const current = new URLSearchParams(window.location.search);
+      current.delete("autostart");
+      const nextUrl = `${window.location.pathname}${current.toString() ? `?${current.toString()}` : ""}${window.location.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+      void runOutline("outline/generate", "Đang tạo dàn ý…");
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [doc, runOutline]);
 
   async function generate() {
     if (doc) {
