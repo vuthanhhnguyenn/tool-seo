@@ -41,4 +41,24 @@ describe("insertLocalImagesIntoHtml", () => {
     expect(out).not.toContain("data:image/jpeg;base64,D1");
     expect(out).not.toContain("data:image/jpeg;base64,E1");
   });
+
+  it("uses custom caption separately from SEO alt when provided", () => {
+    const out = insertLocalImagesIntoHtml(
+      sampleHtml,
+      [
+        {
+          shot: "a",
+          alt: "Màng PE quấn pallet tại kho",
+          caption: "Cuộn màng PE quấn tay dùng cho kiện hàng nhẹ",
+          sectionIndex: 0,
+          placement: "bottom",
+          generatedImageId: "img1",
+          selected: true,
+        },
+      ],
+      { img1: "data:image/jpeg;base64,AAA" },
+    );
+    expect(out).toContain('alt="Màng PE quấn pallet tại kho"');
+    expect(out).toContain('<p align="center" style="text-align: center;"><em>Cuộn màng PE quấn tay dùng cho kiện hàng nhẹ</em></p>');
+  });
 });

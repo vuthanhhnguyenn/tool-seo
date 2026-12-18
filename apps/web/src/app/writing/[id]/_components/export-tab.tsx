@@ -5,10 +5,12 @@ import { flushPendingAutosaves } from "../_utils/use-autosave";
 import { ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
 import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
+import { occurrences, tokens } from "../_utils/seo-check";
 import { z } from "zod";
 
 const ImageJobSchema = z.object({ jobId: z.string() });
@@ -36,7 +38,12 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [imageError, setImageError] = useState<string | null>(null);
   const imageJobStartedAt = useRef(new Map<string, number>());
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
+  const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
+  const autoSuggestedImages = useRef(false);
+  const imagesRef = useRef<() => Promise<void>>(async () => {});
+  const focusTokens = tokens(detail.focusKeyword);
+  const altHasKeyword = (text: string) => focusTokens.length > 0 && occurrences(tokens(text), focusTokens) > 0;
   const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
   const approved = group ? groupSelected && group.approvedArticleId === detail.id && group.approvedVersionId !== null
     && group.approvedVersionId === detail.draftVersionId
@@ -183,6 +190,31 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
   }
 
+  async function saveImageMeta(index: number, alt: string, caption: string) {
+    setBusy("image-meta");
+    setImageError(null);
+    try {
+      const cleanAlt = alt.trim();
+      const cleanCaption = caption.trim();
+      const updated = detail.images.map((img, idx) =>
+        idx === index
+          ? { ...img, alt: cleanAlt, caption: cleanCaption ? cleanCaption : undefined }
+          : img,
+      );
+      const next = await callBe(ArticleDetailSchema, `${base}/images`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ images: updated }),
+      });
+      patch({ images: next.images });
+      setEditingImage(null);
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function uploadRealImage(index: number, file: File) {
     const allowed = ["image/png", "image/jpeg", "image/webp"];
     if (!allowed.includes(file.type)) {
@@ -270,6 +302,20 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
     setBusy("");
   }
+
+  useEffect(() => {
+    imagesRef.current = images;
+  });
+
+  useEffect(() => {
+    if (incomplete > 0 || detail.images.length > 0 || imageJobs.length > 0 || autoSuggestedImages.current) return;
+    const timer = setTimeout(() => {
+      if (autoSuggestedImages.current) return;
+      autoSuggestedImages.current = true;
+      void imagesRef.current();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [incomplete, detail.images.length, imageJobs.length]);
 
   return (
     <div className="reading-export-grid">
@@ -441,6 +487,22 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                         />
                       </label>
                     </div>
+                    <div className="flex items-center justify-between gap-1.5 border-t border-line/70 pt-1.5">
+                      <span
+                        className={`truncate text-[11px] ${altHasKeyword(image.alt) ? "text-emerald-700" : "text-amber-700"}`}
+                        title={image.alt ? `Alt: ${image.alt}` : "Chưa có alt"}
+                      >
+                        {altHasKeyword(image.alt) ? "✓ Alt có từ khóa" : "• Alt thiếu từ khóa"}
+                      </span>
+                      <button
+                        type="button"
+                        className="shrink-0 text-[11px] font-medium text-accent hover:underline"
+                        disabled={busy !== ""}
+                        onClick={() => setEditingImage({ index: i, alt: image.alt, caption: image.caption ?? "" })}
+                      >
+                        Sửa alt / chú thích
+                      </button>
+                    </div>
                   </div>
                 )}
               </li>
@@ -454,6 +516,17 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
           <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                className={button}
+                disabled={busy !== ""}
+                onClick={() => {
+                  const target = detail.images[zoomIndex];
+                  if (target) setEditingImage({ index: zoomIndex, alt: target.alt, caption: target.caption ?? "" });
+                }}
+              >
+                Sửa alt / chú thích
+              </button>
               <label className={`${button} cursor-pointer`}>
                 {busy === `upload-${zoomIndex}` ? "Đang tải…" : "Đổi ảnh từ máy"}
                 <input
@@ -472,9 +545,72 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
               <button type="button" className={button} onClick={() => setZoomIndex(null)}>Đóng</button>
             </div>
             <img className="max-h-[75vh] w-full rounded-lg object-contain" src={`/api/be/writing/articles/${detail.id}/images/generated/${detail.images[zoomIndex].generatedImageId}`} alt={detail.images[zoomIndex].alt} />
-            <p className="text-sm text-white">{detail.images[zoomIndex].alt}{detail.images[zoomIndex].generatedModel ? ` · ${detail.images[zoomIndex].generatedModel}` : ""}</p>
+            <div className="flex flex-col gap-0.5 text-sm text-white">
+              <p><strong>Alt:</strong> {detail.images[zoomIndex].alt}{detail.images[zoomIndex].generatedModel ? ` · ${detail.images[zoomIndex].generatedModel}` : ""}</p>
+              {detail.images[zoomIndex].caption && <p><strong>Chú thích:</strong> {detail.images[zoomIndex].caption}</p>}
+            </div>
           </div>
         </div>
+      )}
+
+      {editingImage && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={() => setEditingImage(null)}>
+          <div
+            className="card flex w-full max-w-lg flex-col gap-4 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sửa alt và chú thích ảnh"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">Sửa alt và chú thích ảnh #{editingImage.index + 1}</h3>
+              <button type="button" className="text-sm text-muted hover:text-text" onClick={() => setEditingImage(null)}>✕</button>
+            </div>
+
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="flex items-center justify-between gap-2">
+                <span className="font-medium">Alt ảnh (SEO — Rank Math kiểm tra)</span>
+                <span className={`text-xs ${altHasKeyword(editingImage.alt) ? "text-emerald-700" : "text-amber-700"}`}>
+                  {altHasKeyword(editingImage.alt) ? "✓ Có từ khóa chính" : `Chưa có "${detail.focusKeyword}"`}
+                </span>
+              </span>
+              <input
+                type="text"
+                className={field}
+                value={editingImage.alt}
+                placeholder={`Mô tả ảnh có chứa "${detail.focusKeyword}"...`}
+                onChange={(e) => setEditingImage({ ...editingImage, alt: e.target.value })}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">Chú thích hiển thị dưới ảnh (Caption — tùy chọn)</span>
+              <input
+                type="text"
+                className={field}
+                value={editingImage.caption}
+                placeholder="Để trống sẽ dùng giống Alt ảnh"
+                onChange={(e) => setEditingImage({ ...editingImage, caption: e.target.value })}
+              />
+              <span className="text-xs text-muted">Chú thích in nghiêng căn giữa bên dưới ảnh khi copy sang WordPress hoặc tải HTML.</span>
+            </label>
+
+            <div className="flex justify-end gap-2">
+              <button type="button" className={button} disabled={busy === "image-meta"} onClick={() => setEditingImage(null)}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                className={primary}
+                disabled={busy === "image-meta" || !editingImage.alt.trim()}
+                onClick={() => void saveImageMeta(editingImage.index, editingImage.alt, editingImage.caption)}
+              >
+                {busy === "image-meta" ? "Đang lưu…" : "Lưu thay đổi"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {approved && (pack ? <Package articleId={detail.id} pack={pack} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}

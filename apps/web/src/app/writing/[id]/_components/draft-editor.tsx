@@ -668,6 +668,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     ? seoCheck(doc, doc.draft.focusKeyword, {
         terms: detail.outline?.outline.sections.map((s) => s.terms),
         longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
+        images: detail.images,
       })
     : [];
   const keywords = doc

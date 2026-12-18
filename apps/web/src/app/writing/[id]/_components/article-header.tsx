@@ -29,9 +29,11 @@ type Props = {
   openStep: (index: number) => void;
   openHistory: () => void;
   patch: (part: Partial<ArticleDetail>) => void;
+  backHref?: string;
+  backLabel?: string;
 };
 
-export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, progress, openStep, openHistory, patch }: Props) {
+export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, progress, openStep, openHistory, patch, backHref = "/writing", backLabel = "Về danh sách bài viết" }: Props) {
   const blockers = openBlocking(detail.draftReport, detail.skips).length;
   const stats = draftStats(detail.draft);
   const steps = articleSteps({
@@ -59,7 +61,12 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
     <>
       <header className="reading-topbar">
         <div className="reading-bar-inner">
-          <Link href="/writing" aria-label="Về danh sách bài viết" className="reading-back">←</Link>
+          <Link href={backHref} aria-label={backLabel} title={backLabel} className="reading-back">←</Link>
+          {backHref.startsWith("/pipeline/") && (
+            <Link href={backHref} className="btn btn-sm whitespace-nowrap shrink-0">
+              Quy trình SEO
+            </Link>
+          )}
           <h1 className="reading-title" title={title}>{title}</h1>
           {(mockDraft || detail.mode === "mock" || detail.draft?.generationMode === "mock") && (
             <span className="badge badge-orange shrink-0" title="Bản nháp dùng dữ liệu giả">Giả lập</span>

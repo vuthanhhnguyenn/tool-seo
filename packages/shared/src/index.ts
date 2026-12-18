@@ -9,4 +9,5 @@ export * from "./keyword.schema";
 export * from "./competitor.schema";
 export * from "./writing.schema";
 export * from "./writing-batch.schema";
+export * from "./pipeline.schema";
 export * from "./jwt";

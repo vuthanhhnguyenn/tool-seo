@@ -354,9 +354,10 @@ class Skip(Camel):
 
 
 class ImageIdea(Camel):
-    omit_when_none = ("filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url")
+    omit_when_none = ("caption", "filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url")
     shot: str
     alt: str
+    caption: str | None = None
     filename: str | None = None
     section_index: int | None = None
     placement: Literal["top", "bottom"] | None = None
@@ -487,12 +488,13 @@ class VersionSummary(Camel):
 
 
 class ArticleDetail(Camel):
-    omit_when_none = ("research",)
+    omit_when_none = ("research", "variant_group_id")
     id: int
     focus_keyword: str
     secondary_keywords: list[str]
     questions: list[str]
     group_id: int
+    variant_group_id: str | None = None
     intent: Intent
     intents: list[Intent]
     intent_layout: IntentLayout

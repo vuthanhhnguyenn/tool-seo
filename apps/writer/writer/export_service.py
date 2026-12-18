@@ -42,12 +42,13 @@ def _figure_html(image: dict) -> str:
     if not url.startswith(("https://", "http://")):
         return ""
     alt = str(image.get("alt") or "").strip()
+    caption_text = str(image.get("caption") or "").strip() or alt
     img = (
         f'<p align="center" style="text-align: center;">'
         f'<img class="aligncenter" align="middle" src="{escape(url, quote=True)}" alt="{escape(alt, quote=True)}" '
         f'style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>'
     )
-    caption = f'\n<p align="center" style="text-align: center;"><em>{escape(alt)}</em></p>' if alt else ""
+    caption = f'\n<p align="center" style="text-align: center;"><em>{escape(caption_text)}</em></p>' if caption_text else ""
     return f"{img}{caption}"
 
 

@@ -1,4 +1,5 @@
 from writer.errors import ApiError
+from writer.group_repository import GroupRepository
 from writer.models import ArticleDetail, ArticleSummary
 from writer.store import Store
 from writer.style import style_of
@@ -25,6 +26,7 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
         "secondaryKeywords": a["secondary"],
         "questions": a["questions"],
         "groupId": a["group_id"],
+        "variantGroupId": GroupRepository(store).group_id_for_article(article_id),
         "intent": a["intent"],
         "intents": a["intents"],
         "intentLayout": a["intent_layout"],

@@ -1,1 +1,9 @@
-Đề xuất 3–6 ảnh trong `images`, mỗi ảnh gồm `shot` (cảnh có thể tự chụp, địa điểm và góc chụp, một câu), `alt` (mô tả đúng nội dung dự kiến, tối đa 125 ký tự), `filename` (tên file gợi ý chuẩn SEO không dấu, chữ thường, nối bằng gạch nối, kết thúc bằng `.jpg`, phản ánh đúng ảnh), `sectionIndex` (số nguyên chỉ vị trí mục dựa theo danh sách `[số]` đã cung cấp: ảnh đầu tiên đặt `-1` làm ảnh đại diện đầu bài, các ảnh sau đặt đúng chỉ số mục `0..N-1` có nội dung phù hợp, ưu tiên trải đều các mục khác nhau) và `placement` (`"top"` để chèn ngay dưới tiêu đề mục khi ảnh giới thiệu/nhận diện sản phẩm hoặc khái niệm; `"bottom"` để chèn cuối mục khi ảnh là ví dụ minh họa, so sánh hoặc tổng kết). Chỉ đề xuất cảnh có thể chụp và phù hợp sản phẩm/nội dung đã được cung cấp; không khẳng định Hupuna có kho, máy móc, quy trình hay sản phẩm cụ thể nếu dữ liệu không xác nhận. Từ khóa chính xuất hiện trong đúng một alt. Không thêm logo/chữ của đơn vị khác, URL, số liệu hoặc chứng nhận không có căn cứ.
+Đề xuất 3–6 ảnh trong `images`, mỗi ảnh gồm:
+- `shot`: cảnh có thể tự chụp, địa điểm và góc chụp, một câu.
+- `alt`: mô tả đúng nội dung ảnh cho SEO, tối đa 125 ký tự; ưu tiên đặt từ khóa chính tự nhiên ở `alt` của ảnh đại diện (`sectionIndex: -1`) và tối đa 1 ảnh mục chính nếu hợp ngữ cảnh (không nhồi ở mọi ảnh).
+- `caption`: chú thích ngắn 1 câu hiển thị dưới ảnh giúp người đọc hiểu ngữ cảnh/chi tiết trong ảnh, diễn đạt tự nhiên và khác `alt`.
+- `filename`: tên file chuẩn SEO không dấu, chữ thường, nối bằng gạch nối, kết thúc bằng `.jpg`, phản ánh đúng ảnh.
+- `sectionIndex`: số nguyên chỉ vị trí mục theo danh sách `[số]` đã cung cấp (`-1` cho ảnh đại diện đầu bài sau đoạn mở đầu, `0..N-1` cho các mục thân bài, ưu tiên trải đều các mục khác nhau).
+- `placement`: `"top"` (ngay dưới tiêu đề mục khi ảnh giới thiệu/nhận diện sản phẩm hoặc khái niệm) hoặc `"bottom"` (cuối mục khi ảnh minh họa, so sánh hoặc tổng kết).
+
+Chỉ đề xuất cảnh có thể chụp và phù hợp nội dung đã cung cấp; không khẳng định Hupuna có kho, máy móc, quy trình hay sản phẩm cụ thể nếu dữ liệu không xác nhận. Không thêm logo/chữ của đơn vị khác, URL, số liệu hoặc chứng nhận không có căn cứ.
