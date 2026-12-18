@@ -1,48 +1,107 @@
-"use client"; // Tracks the route and controls the mobile navigation menu.
+"use client"; // Dual-rail navigation: tool switcher rail + collapsible tool menu panel.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const GROUPS = [
+type NavItem = { href: string; label: string; icon: string };
+type NavGroup = { label: string; items: NavItem[] };
+
+type ToolWorkspace = {
+  id: "home" | "seo" | "images";
+  shortLabel: string;
+  title: string;
+  subtitle: string;
+  href: string;
+  icon: string;
+  groups: NavGroup[];
+};
+
+const WORKSPACES: ToolWorkspace[] = [
   {
-    label: "Tổng quan",
-    items: [
-      { href: "/", label: "Tổng quan", icon: "M3 11l9-8 9 8v10h-6v-6H9v6H3z" },
-      { href: "/pipeline", label: "Quy trình SEO", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
+    id: "home",
+    shortLabel: "Trang chủ",
+    title: "Hupuna Studio",
+    subtitle: "Tổng quan toàn bộ công cụ",
+    href: "/",
+    icon: "M3 11l9-8 9 8v10h-6v-6H9v6H3z",
+    groups: [
+      {
+        label: "Tổng quan",
+        items: [
+          { href: "/", label: "Trang chủ Studio", icon: "M3 11l9-8 9 8v10h-6v-6H9v6H3z" },
+        ],
+      },
+      {
+        label: "Không gian công cụ",
+        items: [
+          { href: "/seo", label: "SEO & Nội dung", icon: "M3 17l6-6 4 4 8-9m0 0h-6m6 0v6" },
+          { href: "/pipeline", label: "Quy trình SEO (A → Z)", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
+          { href: "/images", label: "Thư viện ảnh AI", icon: "M4 5h16v14H4zM8 14l2-2 3 3 2-2 3 3M9 9h.01" },
+        ],
+      },
     ],
   },
   {
-    label: "Từ khóa",
-    items: [
-      { href: "/research", label: "Nghiên cứu từ khóa", icon: "M11 4a7 7 0 100 14 7 7 0 000-14zm5 12l5 5" },
+    id: "seo",
+    shortLabel: "SEO",
+    title: "SEO & Nội dung",
+    subtitle: "Từ khóa, đối thủ, viết bài",
+    href: "/seo",
+    icon: "M3 17l6-6 4 4 8-9m0 0h-6m6 0v6",
+    groups: [
+      {
+        label: "Tổng quan",
+        items: [
+          { href: "/seo", label: "Bảng điều khiển SEO", icon: "M4 5h6v6H4zM14 5h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" },
+          { href: "/pipeline", label: "Quy trình SEO (A → Z)", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
+        ],
+      },
+      {
+        label: "Nghiên cứu",
+        items: [
+          { href: "/research", label: "Nghiên cứu từ khóa", icon: "M11 4a7 7 0 100 14 7 7 0 000-14zm5 12l5 5" },
+          { href: "/competitors", label: "Nghiên cứu đối thủ", icon: "M3 17l6-6 4 4 8-9m0 0h-6m6 0v6" },
+        ],
+      },
+      {
+        label: "Nội dung",
+        items: [
+          { href: "/writing/new", label: "Viết bài", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" },
+          { href: "/writing", label: "Bài viết", icon: "M6 4h12M6 8h12M6 12h8M6 16h12M4 4h.01M4 8h.01M4 12h.01M4 16h.01" },
+          { href: "/writing/batches", label: "Viết theo lô", icon: "M4 6h16M4 12h16M4 18h16" },
+        ],
+      },
+      {
+        label: "Hệ thống",
+        items: [
+          { href: "/data", label: "Website & Dữ liệu", icon: "M4 20V10m6 10V4m6 16v-7m4 7H2" },
+          { href: "/rules", label: "Quản lý Rule", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 013 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
+        ],
+      },
     ],
   },
   {
-    label: "Nội dung",
-    items: [
-      { href: "/writing/new", label: "Viết bài", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" },
-      { href: "/writing", label: "Bài viết", icon: "M6 4h12M6 8h12M6 12h8M6 16h12M4 4h.01M4 8h.01M4 12h.01M4 16h.01" },
-      { href: "/writing/batches", label: "Viết theo lô", icon: "M4 6h16M4 12h16M4 18h16" },
-      { href: "/images", label: "Thư viện ảnh AI", icon: "M4 5h16v14H4zM8 14l2-2 3 3 2-2 3 3M9 9h.01" },
-    ],
-  },
-  {
-    label: "Đối thủ",
-    items: [
-      { href: "/competitors", label: "Nghiên cứu đối thủ", icon: "M3 17l6-6 4 4 8-9m0 0h-6m6 0v6" },
-    ],
-  },
-  {
-    label: "Hệ thống",
-    items: [
-      { href: "/data", label: "Website", icon: "M4 20V10m6 10V4m6 16v-7m4 7H2" },
-      { href: "/rules", label: "Quản lý Rule", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 013 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
+    id: "images",
+    shortLabel: "Hình ảnh",
+    title: "Hình ảnh AI",
+    subtitle: "Tạo & quản lý ảnh sản phẩm",
+    href: "/images",
+    icon: "M4 5h16v14H4zM8 14l2-2 3 3 2-2 3 3M9 9h.01",
+    groups: [
+      {
+        label: "Công cụ ảnh",
+        items: [
+          { href: "/images", label: "Thư viện ảnh AI", icon: "M4 5h16v14H4zM8 14l2-2 3 3 2-2 3 3M9 9h.01" },
+        ],
+      },
     ],
   },
 ];
 
-const HREFS = GROUPS.flatMap((group) => group.items.map((item) => item.href));
+const HREFS = Array.from(
+  new Set(WORKSPACES.flatMap((ws) => ws.groups.flatMap((g) => g.items.map((item) => item.href)))),
+);
 
 /** Only the longest matching href is active, so a nested page never lights its parent too. */
 export function isActive(href: string, path: string): boolean {
@@ -52,10 +111,21 @@ export function isActive(href: string, path: string): boolean {
   return best === href;
 }
 
+function workspaceForPath(path: string): ToolWorkspace["id"] {
+  if (path === "/") return "home";
+  if (path === "/images" || path.startsWith("/images/")) return "images";
+  return "seo";
+}
+
 export function Sidebar() {
   const path = usePathname();
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [selectedTool, setSelectedTool] = useState<{ path: string; id: ToolWorkspace["id"] } | null>(null);
   const mobileOpen = openPath === path;
+
+  const activeToolId = selectedTool?.path === path ? selectedTool.id : workspaceForPath(path);
+  const activeWorkspace = WORKSPACES.find((w) => w.id === activeToolId) ?? WORKSPACES[1];
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -69,58 +139,171 @@ export function Sidebar() {
 
   return (
     <>
-      <header className="nav-mobile-header flex h-14 shrink-0 items-center justify-between px-4 lg:hidden">
-        <Link href="/" className="text-base font-semibold text-white" aria-label="Hupuna SEO, trang tổng quan">
-          Hupuna <span className="text-sky-300">SEO</span>
+      {/* Mobile top bar */}
+      <header className="nav-mobile-header flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
+        <Link href="/" className="flex items-center gap-2 text-base font-semibold text-text" aria-label="Hupuna Studio, trang chủ">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-xs font-bold text-white shadow-sm">
+            HP
+          </span>
+          <span>
+            Hupuna <span className="text-accent">AI</span>
+          </span>
         </Link>
         <button
           type="button"
-          className="nav-menu-button"
+          className="nav-menu-button text-text"
           aria-expanded={mobileOpen}
           aria-controls="primary-navigation"
           aria-label={mobileOpen ? "Đóng điều hướng" : "Mở điều hướng"}
-          onClick={() => setOpenPath((current) => current === path ? null : path)}
+          onClick={() => setOpenPath((current) => (current === path ? null : path))}
         >
           <span aria-hidden="true">{mobileOpen ? "×" : "☰"}</span>
         </button>
       </header>
 
-      {mobileOpen && <button type="button" className="nav-backdrop lg:hidden" aria-label="Đóng điều hướng" onClick={() => setOpenPath(null)} />}
+      {mobileOpen && (
+        <button
+          type="button"
+          className="nav-backdrop lg:hidden"
+          aria-label="Đóng điều hướng"
+          onClick={() => setOpenPath(null)}
+        />
+      )}
 
       <nav
         id="primary-navigation"
         aria-label="Điều hướng chính"
-        className={`nav-shell ${mobileOpen ? "nav-mobile-open flex" : "nav-mobile-closed hidden"} w-full shrink-0 flex-col lg:sticky lg:top-0 lg:h-dvh lg:w-56 lg:overflow-y-auto lg:flex`}
+        className={`nav-shell ${mobileOpen ? "nav-mobile-open flex" : "nav-mobile-closed hidden"} shrink-0 bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh`}
       >
-        <Link href="/" className="mb-5 hidden px-3 pt-2 text-lg font-semibold text-white lg:block" aria-label="Hupuna SEO, trang tổng quan">
-          Hupuna <span className="text-sky-300">SEO</span>
-        </Link>
-        <div className="flex flex-col gap-5 p-3 lg:gap-4 lg:p-2 xl:p-4">
-          {GROUPS.map((group) => (
-            <section key={group.label} aria-label={group.label} className="flex flex-col gap-1.5">
-              <h2 className="nav-group-label px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white/55">
-                {group.label}
-              </h2>
-              {group.items.map((item) => {
-                const active = isActive(item.href, path);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    title={item.label}
-                    className={`nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${active ? "nav-active font-semibold" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
+        {/* Rail 1: Tool Switcher */}
+        <div className="flex w-[76px] shrink-0 flex-col items-center border-r border-line bg-surface py-3">
+          <Link
+            href="/"
+            aria-label="Hupuna AI Studio"
+            className="mb-4 hidden h-10 w-10 items-center justify-center rounded-xl bg-accent text-sm font-bold tracking-tight text-white shadow-sm transition-transform hover:scale-[1.03] lg:flex"
+          >
+            HP
+          </Link>
+
+          <div className="flex w-full flex-col items-center gap-1.5 px-1.5">
+            {WORKSPACES.map((ws) => {
+              const selected = ws.id === activeWorkspace.id;
+              return (
+                <Link
+                  key={ws.id}
+                  href={ws.href}
+                  onClick={() => {
+                    setSelectedTool({ path, id: ws.id });
+                    if (collapsed) setCollapsed(false);
+                  }}
+                  aria-current={selected ? "true" : undefined}
+                  title={ws.title}
+                  className={`flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] transition-colors ${
+                    selected
+                      ? "bg-blue-50 font-semibold text-accent"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-text"
+                  }`}
+                >
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                      selected ? "bg-accent text-white shadow-sm" : "text-slate-600"
+                    }`}
                   >
-                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true" className="shrink-0">
-                      <path d={item.icon} strokeLinecap="round" strokeLinejoin="round" />
+                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                      <path d={ws.icon} strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
-                    <span className="nav-link-label">{item.label}</span>
-                  </Link>
-                );
-              })}
-            </section>
-          ))}
+                  </span>
+                  <span className="truncate leading-tight">{ws.shortLabel}</span>
+                </Link>
+              );
+            })}
+          </div>
+
+          {collapsed && (
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              title="Mở rộng menu công cụ"
+              aria-label="Mở rộng menu công cụ"
+              className="mt-auto hidden h-9 w-9 items-center justify-center rounded-lg border border-line text-slate-500 hover:bg-slate-100 hover:text-text lg:flex"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M9 6l6 6-6 6M4 4v16" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          )}
         </div>
+
+        {/* Rail 2: Active Tool Sub-menu */}
+        {!collapsed && (
+          <div className="flex min-w-0 flex-1 flex-col border-r border-line bg-surface lg:w-[228px] lg:flex-none">
+            <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-accent">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d={activeWorkspace.icon} strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-text">{activeWorkspace.title}</p>
+                  <p className="truncate text-[11px] text-muted">{activeWorkspace.subtitle}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCollapsed(true)}
+                title="Thu gọn menu"
+                aria-label="Thu gọn menu"
+                className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-text lg:flex"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M15 6l-6 6 6 6M20 4v16" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
+              {activeWorkspace.groups.map((group) => (
+                <section key={group.label} aria-label={group.label} className="flex flex-col gap-1">
+                  <h2 className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                    {group.label}
+                  </h2>
+                  {group.items.map((item) => {
+                    const active = isActive(item.href, path);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        title={item.label}
+                        onClick={() => setOpenPath(null)}
+                        className={`nav-link flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                          active
+                            ? "bg-blue-50 font-semibold text-accent"
+                            : "text-slate-700 hover:bg-slate-100 hover:text-text"
+                        }`}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="17"
+                          height="17"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          aria-hidden="true"
+                          className={`shrink-0 ${active ? "text-accent" : "text-slate-500"}`}
+                        >
+                          <path d={item.icon} strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </section>
+              ))}
+            </div>
+          </div>
+        )}
       </nav>
     </>
   );
