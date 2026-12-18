@@ -66,9 +66,10 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   }
 
   /** One SSE run of an outline step: status lines, then the whole article back. */
-  const runOutline = useCallback(async (path: string, start: string) => {
+  const runOutline = useCallback(async (path: string, start: string, autoApproveAfter = false) => {
     setError(null);
     setMessage(start);
+    let generated: ArticleDetail | null = null;
     await stream.run(`${base}/${path}`, {}, (name, data) => {
       const payload = data as { message?: string; detail?: unknown };
       if (name === "status") setMessage(payload.message ?? "");
@@ -76,7 +77,8 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       if (name !== "done") return;
       const d = ArticleDetailSchema.safeParse(payload.detail);
       if (d.success) {
-        replace(d.data);
+        generated = d.data;
+        if (!autoApproveAfter) replace(d.data);
         return;
       }
       // A step that only saves a version still leaves the article readable.
@@ -84,13 +86,33 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
         .then(replace)
         .catch(() => setError("Dữ liệu dàn ý từ máy chủ không hợp lệ. Hãy tải lại trang."));
     });
+    if (autoApproveAfter && generated) {
+      const ready: ArticleDetail = generated;
+      const blockers = openBlocking(ready.outlineReport, ready.skips);
+      if (blockers.length === 0) {
+        setMessage("Dàn ý đã đạt — đang tự động duyệt và chuyển sang viết bài…");
+        try {
+          const next = await callBe(ArticleDetailSchema, `${base}/outline/approve`, { method: "POST" });
+          setMessage("");
+          approved(next);
+          return;
+        } catch (cause) {
+          setError(errorMessage(cause));
+          replace(ready);
+        }
+      } else {
+        replace(ready);
+        setError(`Dàn ý có ${blockers.length} lỗi chặn — hãy xử lý trước khi chuyển sang viết bài.`);
+      }
+    }
     setMessage("");
-  }, [base, replace, stream]);
+  }, [approved, base, replace, stream]);
 
   useEffect(() => {
     if (doc || autoStarted.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("autostart") !== "outline") return;
+    const mode = params.get("autostart");
+    if (mode !== "outline" && mode !== "draft") return;
     const timer = setTimeout(() => {
       if (autoStarted.current) return;
       autoStarted.current = true;
@@ -98,7 +120,11 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       current.delete("autostart");
       const nextUrl = `${window.location.pathname}${current.toString() ? `?${current.toString()}` : ""}${window.location.hash}`;
       window.history.replaceState(null, "", nextUrl);
-      void runOutline("outline/generate", "Đang tạo dàn ý…");
+      void runOutline(
+        "outline/generate",
+        mode === "draft" ? "Đang tạo dàn ý (sẽ tự động viết bài sau khi xong)…" : "Đang tạo dàn ý…",
+        mode === "draft",
+      );
     }, 0);
     return () => clearTimeout(timer);
   }, [doc, runOutline]);
