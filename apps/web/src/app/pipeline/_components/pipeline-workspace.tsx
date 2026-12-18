@@ -179,10 +179,21 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [autoWriteFull, setAutoWriteFull] = useState(true);
   const [draftKeyword, setDraftKeyword] = useState<Record<number, string>>({});
   const [draftCompKeyword, setDraftCompKeyword] = useState("");
+  const [rightTabState, setRightTabState] = useState<{ clusterId: number; tab: 2 | 3 } | null>(null);
 
   const items = useMemo(() => pipeline.data?.items ?? [], [pipeline.data]);
   const effectiveClusterId = activeClusterId ?? items[0]?.clusterId ?? null;
   const activeItem = items.find((item) => item.clusterId === effectiveClusterId) ?? null;
+
+  const activeTab: 2 | 3 =
+    activeItem && rightTabState?.clusterId === activeItem.clusterId
+      ? rightTabState.tab
+      : activeItem?.articleId
+        ? 3
+        : 2;
+  const setActiveTab = (tab: 2 | 3) => {
+    if (activeItem) setRightTabState({ clusterId: activeItem.clusterId, tab });
+  };
 
   const articleStatusById = useMemo(() => {
     const map = new Map<number, string>();
@@ -735,13 +746,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     return <Problem message={pipeline.error || "Không tìm thấy quy trình."} retry={pipeline.reload} />;
   }
 
-  const currentStep = !activeItem
-    ? 1
-    : activeItem.articleId
-      ? 3
-      : activeItem.competitorRunId
-        ? 2
-        : 2;
+  const currentStep = !activeItem ? 1 : activeTab;
 
   return (
     <div className="flex flex-col gap-5">
@@ -763,23 +768,34 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         </div>
         <ol className="flex flex-wrap items-center gap-2 text-xs font-medium">
           {[
-            { n: 1, label: "1. Chọn cụm từ khóa" },
-            { n: 2, label: "2. Phân tích đối thủ" },
-            { n: 3, label: "3. Tạo bài & Viết SEO" },
-          ].map((step) => (
-            <li
-              key={step.n}
-              className={`rounded-full px-3 py-1 ${
-                currentStep === step.n
-                  ? "bg-accent text-white"
-                  : currentStep > step.n
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-slate-100 text-muted"
-              }`}
-            >
-              {step.label}
-            </li>
-          ))}
+            { n: 1 as const, label: "1. Chọn cụm từ khóa" },
+            { n: 2 as const, label: "2. Phân tích đối thủ" },
+            { n: 3 as const, label: "3. Tạo bài & Viết SEO" },
+          ].map((step) => {
+            const clickable = Boolean(activeItem) && (step.n === 2 || step.n === 3);
+            const cls = `rounded-full px-3 py-1 transition-colors ${
+              currentStep === step.n
+                ? "bg-accent text-white"
+                : currentStep > step.n
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-slate-100 text-muted"
+            }`;
+            return (
+              <li key={step.n}>
+                {clickable ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(step.n as 2 | 3)}
+                    className={`${cls} cursor-pointer hover:opacity-90`}
+                  >
+                    {step.label}
+                  </button>
+                ) : (
+                  <span className={`inline-block ${cls}`}>{step.label}</span>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </header>
 
@@ -800,8 +816,9 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         />
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start">
         {/* CỘT TRÁI: BƯỚC 1 - CHỌN CỤM TỪ KHÓA */}
+        <div className="lg:sticky lg:top-6">
         <Card title={`Bước 1 · Cụm từ khóa (${items.length}/${clusters.length} đã chọn)`}>
           {clusters.length > 0 && (
             <div className="mb-3 flex flex-col gap-2 border-b border-line pb-2.5">
@@ -1028,9 +1045,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             })}
           </ul>
         </Card>
+        </div>
 
-        {/* CỘT PHẢI: BƯỚC 2 (ĐỐI THỦ) & BƯỚC 3 (VIẾT BÀI - CÁCH A) */}
-        <div className="flex min-w-0 flex-col gap-5">
+        {/* CỘT PHẢI: TAB BƯỚC 2 (ĐỐI THỦ) & BƯỚC 3 (VIẾT BÀI) */}
+        <div className="flex min-w-0 flex-col gap-4">
           {!activeItem ? (
             <Card title="Chọn một cụm từ khóa bên trái để bắt đầu">
               <p className="text-sm text-muted">
@@ -1039,7 +1057,67 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             </Card>
           ) : (
             <>
+              <div
+                role="tablist"
+                aria-label="Các bước xử lý cụm từ khóa"
+                className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-1.5 shadow-xs"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 2}
+                  onClick={() => setActiveTab(2)}
+                  className={`flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition-colors ${
+                    activeTab === 2
+                      ? "bg-accent font-semibold text-white shadow-xs"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="truncate">Bước 2 · Phân tích đối thủ</span>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      activeTab === 2
+                        ? "bg-white/20 text-white"
+                        : activeItem.competitorRunId
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-slate-100 text-muted"
+                    }`}
+                  >
+                    {compRunning || jobState
+                      ? "Đang quét…"
+                      : activeItem.competitorRunId
+                        ? "✓ Đã quét"
+                        : "Chưa quét"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 3}
+                  onClick={() => setActiveTab(3)}
+                  className={`flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition-colors ${
+                    activeTab === 3
+                      ? "bg-accent font-semibold text-white shadow-xs"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="truncate">Bước 3 · Tạo bài & Viết SEO</span>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      activeTab === 3
+                        ? "bg-white/20 text-white"
+                        : activeItem.articleId
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-slate-100 text-muted"
+                    }`}
+                  >
+                    {activeItem.articleId ? `Bài #${activeItem.articleId}` : "Sẵn sàng"}
+                  </span>
+                </button>
+              </div>
+
               {/* BƯỚC 2: ĐỐI THỦ */}
+              {activeTab === 2 && (
               <Card title={`Bước 2 · Phân tích đối thủ — "${activeItem.focusKeyword}"`}>
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -1282,13 +1360,30 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       )}
                     </div>
                   )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                    <span className="text-xs text-muted">
+                      {activeItem.competitorRunId
+                        ? `Đã sẵn sàng ${mergedSecondary.length} từ khóa phụ${selectedOption ? ` + dàn ý "${selectedOption.angle}"` : ""}.`
+                        : "Bạn có thể quét đối thủ trước hoặc chuyển thẳng sang Bước 3."}
+                    </span>
+                    <button
+                      type="button"
+                      className={primary}
+                      onClick={() => setActiveTab(3)}
+                    >
+                      Tiếp tục sang Bước 3 · Tạo bài →
+                    </button>
+                  </div>
                 </div>
               </Card>
+              )}
 
               {/* BƯỚC 3: TẠO BÀI & MỞ TRÌNH VIẾT (CÁCH A) */}
-              <Card title="Bước 3 · Tạo bài & Viết SEO">
+              {activeTab === 3 && (
+              <Card title={`Bước 3 · Tạo bài & Viết SEO — "${activeItem.focusKeyword}"`}>
                 <div className="flex flex-col gap-4">
-                  <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
                     <label className="flex flex-col gap-1 text-sm">
                       <span className="font-medium">Nhóm sản phẩm Hupuna</span>
                       <select
@@ -1474,9 +1569,17 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                               : "Bỏ qua đối thủ, Tạo bài & Lập dàn ý →"}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className={button}
+                      onClick={() => setActiveTab(2)}
+                    >
+                      ← Xem lại Bước 2 (Đối thủ)
+                    </button>
                   </div>
                 </div>
               </Card>
+              )}
             </>
           )}
         </div>

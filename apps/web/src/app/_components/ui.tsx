@@ -78,7 +78,7 @@ export function EmptyState({ title, description }: { title: string; description?
 
 export function Shell({ title, description, actions, children }: { title: string; description?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="page-shell mx-auto flex w-full min-w-0 max-w-[96rem] flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
+    <main className="page-shell mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <PageHeader title={title} description={description} actions={actions} />
       <div className="flex min-w-0 flex-col gap-5">{children}</div>
     </main>

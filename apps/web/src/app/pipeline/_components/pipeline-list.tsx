@@ -164,16 +164,7 @@ export function PipelineList() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Quy trình SEO (A → Z)</h1>
-          <p className="mt-1 text-sm text-muted">
-            Chạy trọn gói từ <strong>Nhập từ khóa gốc</strong> → <strong>Phân tích đối thủ</strong> → <strong>Viết bài SEO</strong> ngay trên một màn hình, không cần chuyển trang.
-          </p>
-        </div>
-      </header>
-
+    <div className="flex flex-col gap-5">
       <Card title="Bắt đầu quy trình mới">
         <div className="mb-4 flex flex-wrap gap-2">
           <button
