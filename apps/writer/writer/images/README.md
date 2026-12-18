@@ -33,6 +33,8 @@ Khi `TEXT_IMAGE_PROVIDER=muse2api`, mỗi gợi ý tạo một request `POST /v1
 
 Đặt `TEXT_IMAGE_PROVIDER=muse2api` để mọi ảnh tạo từ prompt đi qua Muse, không chọn ngẫu nhiên HH Tech. Luồng chỉnh ảnh cũng đang dùng `IMAGE_PROVIDER=muse2api`. Cần gateway Muse chạy tại `MUSE2API_BASE_URL` và `MUSE2API_API_KEY` hợp lệ.
 
+Mọi ảnh do AI tạo hoặc chỉnh sửa (trong luồng bài viết và thư viện ảnh độc lập) đều được đóng logo từ `assets/hupuna-logo-800.png` ở góc trên bên phải. Ảnh tải lên hoặc ảnh tham khảo không bị thay đổi.
+
 ### Chỉnh ảnh sản phẩm thật bằng Muse
 
 Luồng này độc lập với `TEXT_IMAGE_PROVIDER`. Nếu dùng API chỉnh ảnh tham chiếu, đặt thêm:
