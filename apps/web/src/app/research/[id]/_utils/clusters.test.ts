@@ -67,4 +67,15 @@ describe("clusterRows", () => {
     expect(row.members.map((k) => k.id)).toEqual([2, 1]);
     expect(row.volume).toBeNull();
   });
+
+  it("always places the searched seed keyword cluster first even when smaller", () => {
+    const bigger = [keyword(1, 1), keyword(2, 1), keyword(3, 1)];
+    const seedKw: KeywordDto = { ...keyword(4, 2), text: "Hộp carton nắp gài", source: "seed" };
+    const rows = clusterRows({
+      run: { seeds: ["hộp carton nắp gài"] },
+      clusters: [cluster(1, null, 1), cluster(2, null, 4)],
+      keywords: [...bigger, seedKw],
+    } as RunDetailDto);
+    expect(rows.map((r) => r.cluster.id)).toEqual([2, 1]);
+  });
 });
