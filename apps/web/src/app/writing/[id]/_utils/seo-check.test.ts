@@ -81,13 +81,15 @@ describe("seoCheck", () => {
     expect(longTail?.ok).toBe(false);
     expect(longTail?.missing).toEqual([{ label: "Chưa dùng trong bài", items: ["thùng carton giá rẻ", "cách chọn thùng carton"] }]);
   });
-  it("counts a long-tail keyword present anywhere in the body", () => {
-    const d = doc({ intro: `Cách chọn thùng carton cho người mới. ${words(60)}` });
-    const items = seoCheck(d, d.draft.focusKeyword, { longTail: ["cách chọn thùng carton"] });
+  it("counts a long-tail keyword present anywhere in the body and passes at >=60% coverage", () => {
+    const d = doc({ intro: `Cách chọn thùng carton và thùng carton giá rẻ cho shop mới mua thùng carton. ${words(60)}` });
+    const items = seoCheck(d, d.draft.focusKeyword, {
+      longTail: ["cách chọn thùng carton", "thùng carton giá rẻ", "mua thùng carton", "thùng carton 5 lớp", "thùng carton chuyển nhà"],
+    });
     const longTail = items.find((i) => i.id === "long-tail");
-    expect(longTail?.detail).toBe("1/1");
+    expect(longTail?.detail).toBe("3/5");
     expect(longTail?.ok).toBe(true);
-    expect(longTail?.missing).toBeUndefined();
+    expect(longTail?.missing).toEqual([{ label: "Chưa dùng trong bài", items: ["thùng carton 5 lớp", "thùng carton chuyển nhà"] }]);
   });
   it("passes the two new rows when the article has no keyword set", () => {
     expect(failed(doc())).toEqual([]);

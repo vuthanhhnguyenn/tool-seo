@@ -60,6 +60,8 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
 
   const longTail = (extra.longTail ?? []).filter((k) => k.trim());
   const unused = longTail.filter((k) => !body.some((text) => occurrences(tokens(text), tokens(k)) > 0));
+  const longTailUsed = longTail.length - unused.length;
+  const longTailOk = longTail.length === 0 || longTailUsed * 5 >= longTail.length * 3;
 
   const item = (id: string, label: string, ok: boolean, detail = "", missing?: SeoMissing[]): SeoItem => ({ id, label, ok, detail, ...(missing?.length ? { missing } : {}) });
   return [
@@ -79,6 +81,6 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
     item("internal-link", "Có liên kết nội bộ", internalCount > 0, `${internalCount} link`),
     item("image-alt-keyword", "Từ khóa chính trong alt ảnh", activeImages.length > 0 && imageAltHits > 0, activeImages.length ? `${imageAltHits}/${activeImages.length} ảnh` : "Chưa có ảnh"),
     item("terms", "Cụm liên quan", termsOk, `${termsTotal - termsMissing}/${termsTotal}`, termsGroups),
-    item("long-tail", "Từ khóa dài đã dùng", unused.length === 0, `${longTail.length - unused.length}/${longTail.length}`, unused.length ? [{ label: "Chưa dùng trong bài", items: unused }] : undefined),
+    item("long-tail", "Từ khóa dài đã dùng (≥60%)", longTailOk, `${longTailUsed}/${longTail.length}`, unused.length ? [{ label: "Chưa dùng trong bài", items: unused }] : undefined),
   ];
 }
