@@ -9,6 +9,7 @@ const GROUPS = [
     label: "Tổng quan",
     items: [
       { href: "/", label: "Tổng quan", icon: "M3 11l9-8 9 8v10h-6v-6H9v6H3z" },
+      { href: "/pipeline", label: "Quy trình SEO", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
     ],
   },
   {
