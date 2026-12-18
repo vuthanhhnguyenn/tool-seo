@@ -10,6 +10,7 @@ from writer import views
 from writer.context import tagged
 from writer.draft_service import DraftService, current_draft
 from writer.errors import ApiError
+from writer.images.branding import add_hupuna_watermark
 from writer.images.gemini import generate_image
 from writer.images.hhtech import generate_image as generate_hhtech_image
 from writer.images.muapi import generate_image as generate_muapi_image
@@ -50,6 +51,17 @@ class ImageService(DraftService):
         self.settings = settings
         self.image_settings = image_settings
         self.http = http
+
+    @staticmethod
+    def _brand_generated_image(image: bytes, mime: str) -> bytes:
+        try:
+            return add_hupuna_watermark(image, mime)
+        except (OSError, ValueError) as error:
+            raise ApiError(
+                502,
+                "IMAGE_WATERMARK_FAILED",
+                "Không thể đóng logo Hupuna lên ảnh được tạo",
+            ) from error
 
     def muse_gateway_status(self) -> dict:
         key = self.image_settings.muse2api_api_key
@@ -212,6 +224,7 @@ class ImageService(DraftService):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
         prompt = _image_prompt(images[index].shot)
         image, mime, model = self._generate_from_prompt(prompt)
+        image = self._brand_generated_image(image, mime)
         selected_source = model if self.image_settings.text_image_provider.lower() == "hhtech" else None
         latest = views.require_article(self.store, article_id)
         if latest["draft_version_id"] != draft_version_id or index >= len(latest["images"]):
@@ -231,6 +244,7 @@ class ImageService(DraftService):
 
     def generate_standalone(self, prompt: str) -> dict:
         image, mime, model = self._generate_from_prompt(_image_prompt(prompt))
+        image = self._brand_generated_image(image, mime)
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
         image_id = uuid4().hex
         folder = self.image_dir / "standalone"
@@ -275,6 +289,7 @@ class ImageService(DraftService):
         else:
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là gemini, muapi, openai hoặc muse2api")
 
+        image = self._brand_generated_image(image, mime)
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
         edited_id = uuid4().hex
         path = self.image_dir / "standalone" / f"{edited_id}.{suffix}"
@@ -449,6 +464,7 @@ class ImageService(DraftService):
             )
         if not generated or len(generated) > 10_000_000:
             raise ApiError(502, "IMAGE_GENERATION_FAILED", "Nhà cung cấp trả ảnh trống hoặc quá lớn")
+        generated = self._brand_generated_image(generated, generated_mime)
         image_id = uuid4().hex
         folder = self.image_dir / str(article_id)
         folder.mkdir(parents=True, exist_ok=True)
