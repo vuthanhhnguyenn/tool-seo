@@ -110,6 +110,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [jobState, setJobState] = useState<{
     id: string;
     clusterId: number;
+    runId: number;
     label: string;
     kind: "serp" | "outline";
   } | null>(null);
@@ -122,6 +123,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [intentLayout, setIntentLayout] = useState<"blocks" | "mixed">("blocks");
   const [pageTypeOverride, setPageTypeOverride] = useState<ArticleCreate["pageType"] | "auto">("auto");
   const [includeOutline, setIncludeOutline] = useState(true);
+  const [autoWriteFull, setAutoWriteFull] = useState(true);
   const [draftKeyword, setDraftKeyword] = useState<Record<number, string>>({});
   const [draftCompKeyword, setDraftCompKeyword] = useState("");
 
@@ -250,6 +252,25 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     return () => clearInterval(timer);
   }, [researchRunning, research]);
 
+  const compStatus = workspace.data?.run.status ?? null;
+  const compRunning =
+    compStatus === "queued" ||
+    compStatus === "serp_loading" ||
+    compStatus === "sitemap_loading" ||
+    compStatus === "domain_loading" ||
+    compStatus === "crawling" ||
+    compStatus === "analyzing";
+
+  // Poll competitor workspace while backend is still crawling/analyzing (even across page refresh)
+  useEffect(() => {
+    if (!activeItem?.competitorRunId || !compRunning) return;
+    const timer = setInterval(() => {
+      workspace.reload();
+      candidates.reload();
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [activeItem?.competitorRunId, compRunning, workspace, candidates]);
+
   // Poll background competitor / outline job until complete
   useEffect(() => {
     if (!jobState) return;
@@ -259,20 +280,60 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         const status = await callBe(JobStatusSchema, `jobs/${encodeURIComponent(jobState.id)}`);
         if (cancelled) return;
         if (status.state === "completed") {
+          const finished = jobState;
+          const fresh = await callBe(
+            CompetitorWorkspaceSchema,
+            `competitors/runs/${finished.runId}/workspace`,
+          ).catch(() => null);
+          if (cancelled) return;
+
+          const stillRunning =
+            fresh &&
+            ["queued", "serp_loading", "sitemap_loading", "domain_loading", "crawling", "analyzing"].includes(
+              fresh.run.status,
+            );
+          if (stillRunning) {
+            workspace.reload();
+            candidates.reload();
+            return;
+          }
+
           setJobState(null);
           await callBe(
             SeoPipelineSchema,
-            `pipelines/${encodeURIComponent(pipelineId)}/items/${jobState.clusterId}`,
+            `pipelines/${encodeURIComponent(pipelineId)}/items/${finished.clusterId}`,
             jsonBody("PATCH", { competitorJobId: null, stage: "competitor_ready" }),
           );
           pipeline.reload();
           workspace.reload();
           candidates.reload();
           recentCompetitors.reload();
+
+          if (finished.kind === "serp" && includeOutline && !fresh?.referenceOutline) {
+            try {
+              const outlineJob = await callBe(
+                CreateJobResponseSchema,
+                `competitors/runs/${finished.runId}/reference-outline`,
+                jsonBody("POST", {}),
+              );
+              if (!cancelled) {
+                setJobState({
+                  id: outlineJob.jobId,
+                  clusterId: finished.clusterId,
+                  runId: finished.runId,
+                  label: "Đã quét xong đối thủ — AI đang tự tạo 3 phương án dàn ý…",
+                  kind: "outline",
+                });
+                return;
+              }
+            } catch {
+              // Keep SERP result even if outline generation cannot start automatically
+            }
+          }
           setNotice(
-            jobState.kind === "serp"
-              ? "Đã phân tích xong đối thủ — hãy chọn hướng dàn ý và chuyển sang Bước 3."
-              : "Đã tạo xong dàn ý tham khảo từ đối thủ.",
+            finished.kind === "serp"
+              ? "Đã phân tích xong đối thủ — bạn có thể xem từ khóa/dàn ý và chuyển sang Bước 3."
+              : "Đã phân tích xong đối thủ và tạo 3 phương án dàn ý tham khảo.",
           );
         } else if (status.state === "failed") {
           setJobState(null);
@@ -292,7 +353,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [jobState, pipelineId, pipeline, workspace, candidates, recentCompetitors]);
+  }, [jobState, pipelineId, includeOutline, pipeline, workspace, candidates, recentCompetitors]);
 
   async function toggleCluster(clusterId: number) {
     const row = clusters.find((r) => r.cluster.id === clusterId);
@@ -325,6 +386,23 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             sourceUrl: target?.kind === "existing" ? target.url ?? null : null,
           }),
         );
+        const existingComp = (recentCompetitors.data?.items ?? []).find(
+          (r) =>
+            (r.status === "done" || r.status === "partial") &&
+            normalizeText(r.clusterName) === normalizeText(row.title),
+        );
+        if (existingComp) {
+          await callBe(
+            SeoPipelineSchema,
+            `pipelines/${encodeURIComponent(pipelineId)}/items/${clusterId}`,
+            jsonBody("PATCH", {
+              competitorRunId: existingComp.id,
+              competitorJobId: null,
+              stage: "competitor_ready",
+            }),
+          );
+          setNotice(`Đã tự động gắn kết quả phân tích đối thủ #${existingComp.id} (không tốn thêm lượt tìm SERP).`);
+        }
         setActiveClusterId(clusterId);
       }
       pipeline.reload();
@@ -382,6 +460,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       setJobState({
         id: job.jobId,
         clusterId: item.clusterId,
+        runId: run.id,
         label: `Đang quét SERP và phân tích đối thủ cho "${item.focusKeyword}"…`,
         kind: "serp",
       });
@@ -405,6 +484,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       setJobState({
         id: job.jobId,
         clusterId: item.clusterId,
+        runId: item.competitorRunId,
         label: "AI đang tạo 3 phương án dàn ý từ đối thủ…",
         kind: "outline",
       });
@@ -544,7 +624,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         `pipelines/${encodeURIComponent(pipelineId)}/items/${item.clusterId}`,
         jsonBody("PATCH", { articleId: created.id, stage: "writing" }),
       );
-      router.push(`/writing/${created.id}?autostart=outline`);
+      router.push(`/writing/${created.id}?autostart=${autoWriteFull ? "draft" : "outline"}`);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -608,6 +688,19 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       {error && <Problem message={error} />}
       {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       {jobState && <TaskLoading label={jobState.label} />}
+      {!jobState && compRunning && (
+        <TaskLoading
+          label={
+            compStatus === "serp_loading"
+              ? "Đang quét kết quả tìm kiếm Google (SERP)…"
+              : compStatus === "sitemap_loading" || compStatus === "domain_loading"
+                ? "Đang khám phá các trang đối thủ…"
+                : compStatus === "crawling"
+                  ? "Đang đọc nội dung các trang đối thủ…"
+                  : "AI đang phân tích từ khóa và cấu trúc đối thủ…"
+          }
+        />
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
         {/* CỘT TRÁI: BƯỚC 1 - CHỌN CỤM TỪ KHÓA */}
@@ -836,7 +929,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       <button
                         type="button"
                         className={activeItem.competitorRunId ? button : primary}
-                        disabled={busy !== "" || jobState !== null}
+                        disabled={busy !== "" || jobState !== null || compRunning}
                         onClick={() => void runCompetitorAnalysis(activeItem)}
                       >
                         {activeItem.competitorRunId ? "Quét lại đối thủ" : "Phân tích đối thủ ngay →"}
@@ -1190,6 +1283,18 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     )}
                   </div>
 
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-text">
+                    <input
+                      type="checkbox"
+                      checked={autoWriteFull}
+                      onChange={(e) => setAutoWriteFull(e.target.checked)}
+                    />
+                    <span>Tự động duyệt dàn ý và viết full bài ngay</span>
+                    <span className="font-normal text-muted">
+                      (nếu dàn ý có lỗi chặn sẽ tự dừng lại cho bạn kiểm)
+                    </span>
+                  </label>
+
                   <div className="flex flex-wrap items-center gap-2">
                     {activeItem.articleId ? (
                       <>
@@ -1209,14 +1314,18 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       <button
                         type="button"
                         className={primary}
-                        disabled={busy !== "" || jobState !== null}
+                        disabled={busy !== "" || jobState !== null || compRunning}
                         onClick={() => void createArticleAndOpen(activeItem)}
                       >
                         {busy === "create-article"
                           ? "Đang tạo bài viết…"
-                          : activeItem.competitorRunId
-                            ? "Tạo bài & Lập dàn ý ngay →"
-                            : "Bỏ qua đối thủ, Tạo bài & Lập dàn ý →"}
+                          : autoWriteFull
+                            ? activeItem.competitorRunId
+                              ? "Tạo bài & Tự động viết full bài →"
+                              : "Bỏ qua đối thủ, Tự động viết full bài →"
+                            : activeItem.competitorRunId
+                              ? "Tạo bài & Lập dàn ý ngay →"
+                              : "Bỏ qua đối thủ, Tạo bài & Lập dàn ý →"}
                       </button>
                     )}
                   </div>
