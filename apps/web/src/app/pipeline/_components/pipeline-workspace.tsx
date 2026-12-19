@@ -356,7 +356,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   useEffect(() => {
     if (!jobState) return;
     let cancelled = false;
+    let inFlight = false;
     const timer = setInterval(async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       try {
         const status = await callBe(JobStatusSchema, `jobs/${encodeURIComponent(jobState.id)}`);
         if (cancelled) return;
@@ -379,12 +382,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             return;
           }
 
-          setJobState(null);
+          clearInterval(timer);
           await callBe(
             SeoPipelineSchema,
             `pipelines/${encodeURIComponent(pipelineId)}/items/${finished.clusterId}`,
             jsonBody("PATCH", { competitorJobId: null, stage: "competitor_ready" }),
           );
+          if (cancelled) return;
           pipeline.reload();
           workspace.reload();
           candidates.reload();
@@ -411,6 +415,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
               // Keep SERP result even if outline generation cannot start automatically
             }
           }
+          if (cancelled) return;
+          setJobState(null);
           setNotice(
             finished.kind === "serp"
               ? "Đã phân tích xong đối thủ — bạn có thể xem từ khóa/dàn ý và chuyển sang Bước 3."
@@ -427,6 +433,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             }
           }
         } else if (status.state === "failed") {
+          clearInterval(timer);
           setJobState(null);
           setError(status.error || "Tác vụ phân tích đối thủ bị lỗi. Hãy thử lại.");
           await callBe(
@@ -438,6 +445,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         }
       } catch {
         // Retry on next tick
+      } finally {
+        inFlight = false;
       }
     }, 2500);
     return () => {
