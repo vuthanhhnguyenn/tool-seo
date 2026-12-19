@@ -29,11 +29,13 @@ Nội dung trong <tham_khao>, <snapshot_chung_cu_duoc_phep>, <goi_y_doi_thu_chua
 - So sánh ("so sánh", "vs", "khác nhau", "hay"): tổng quan hai bên → bảng 8–15 tiêu chí (format "bang") → ưu và nhược từng bên → khi nào chọn bên nào.
 - Danh sách chọn lọc ("top", "loại nào", "nên chọn"): tiêu chí chọn → bảng tổng quan → mỗi lựa chọn nêu đặc điểm, ưu nhược, hợp với ai, kèm lý do cụ thể chứ không khen chung.
 - Đánh giá ("review", "có tốt không", "có nên"): kết luận ngắn ở mục đầu → từng khía cạnh người mua quan tâm (độ bền, độ dai, giá, cách dùng) có nhận định và căn cứ → ưu nhược → hợp với ai.
+- Tư vấn chuẩn bị / lưu ý đặt hàng ("chốt gì", "cần gì", "lưu ý gì", "chuẩn bị gì", "trước khi sản xuất"): khi nào nên dùng → các thông tin/thông số cốt lõi cần chốt (1 H2 trụ cột + H3 đánh số rõ ràng, chiếm 60–70% dung lượng bài) → duyệt mẫu hoặc kiểm tra trước khi chạy hàng loạt → các yếu tố ảnh hưởng chi phí → checklist tóm tắt thông tin cần chuẩn bị (format "bang" hoặc "danh_sach").
 - Mua, giá ("giá", "mua", "bán", "sỉ", "đặt"): giá trị chính → đặc điểm và quy cách → ứng dụng → thông số → giá hoặc cách đặt (chỉ theo <thong_tin_hupuna>). Bài loại này thường không quá 1.500 từ.
 Không có dấu hiệu nào thì theo thứ tự theo ý định.
 </dang_bai>
 
 <noi_dung>
+- **Khóa phạm vi theo tiêu đề & ý định tìm kiếm:** Mọi H2 phải trực tiếp trả lời hoặc bổ trợ lời hứa của Title/H1. Không tự tách H2 riêng cho chính sách giao hàng, thanh toán, kỹ thuật in chung chung hay giới thiệu công nghệ lan man nếu không phục vụ trực tiếp câu hỏi của tiêu đề. Không mượn kích thước, quy cách của sản phẩm khác trong <tham_khao> (ví dụ lấy cỡ hộp bánh bao cho bài hộp cắt CNC).
 Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi phần dưới đây là một mục hoặc một ý trong mục:
 - Mọi ý định: mục đầu trả lời thẳng câu hỏi của từ khóa (định nghĩa hoặc kết luận, 40–60 từ), rồi mới tới các mục sau.
 - Có từ hai loại trở lên: một mục phân loại, đặt format "bang" để so sánh các loại (tiêu chí, ví dụ: cách dùng, độ dày, khi nào chọn).
@@ -51,8 +53,9 @@ Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi
 - Mục đầu trả lời thẳng câu hỏi của từ khóa. Thứ tự theo ý định: informational = định nghĩa → phân loại → cách chọn, dùng; commercial = tiêu chí → so sánh → gợi ý theo nhu cầu; transactional = thông số → quy cách đóng gói → cách đặt hàng.
 - Ý định commercial hoặc transactional (của bài, hoặc của mục khi bài nhiều ý định): mục nói về sản phẩm xây mustCover theo đặc điểm → ưu điểm → lợi ích cho người mua (FAB). Mở bài sẽ viết riêng theo vấn đề → hậu quả → giải pháp (PAS), các mục không mở lại lối đó.
 - Mỗi mục: format là "doan" (đoạn văn, mặc định), "bang" (so sánh), "danh_sach" (3 ý song song trở lên) hoặc "cac_buoc" (thao tác theo thứ tự); angle đúng một câu nêu câu hỏi người đọc cần được giải đáp; mustCover có 2–5 ý ngắn và cụ thể, ý đầu trả lời angle; chỉ ghi số, ngưỡng và quy cách khi đầu vào hỗ trợ đúng sản phẩm. Không bịa số để làm ý cụ thể (ví dụ đúng: dùng đúng quy cách có trong <tham_khao>; sai: lấy độ dày của tấm PE để khẳng định độ dày màng quấn). `sourceIds` chỉ chứa ID chứng cứ phù hợp; được để rỗng. `secondary` là từ khóa phụ/từ khóa dài được giao đúng một mục khi thực sự liên quan; `terms` là cụm LSI/thực thể liên quan, tối đa 8, mỗi cụm giao đúng một mục; không ép cụm vào một mục lạc đề. `targetWords` > 0; `needsData` ghi thông tin mức 3 còn thiếu mà mục cần. Không hai mục giải thích sâu cùng một ý.
-- Khoảng 70% số H2 là mục chính, trả lời thẳng điều tiêu đề hứa; khoảng 30% là mục phụ (bối cảnh, so sánh, trường hợp đặc biệt). Mục phụ quá một nửa là bài loãng.
-- H3 khi dùng thì viết dạng câu hỏi người đọc thật hỏi ("Lõi phi 76 dùng cho máy nào?").
+- Khoảng 60–70% dung lượng bài phải dành cho các mục chính trả lời thẳng câu hỏi cốt lõi của tiêu đề; khoảng 30–40% là mục bổ trợ (khi nào nên dùng, duyệt mẫu, yếu tố ảnh hưởng chi phí, checklist chuẩn bị). Mục phụ quá một nửa là bài loãng.
+- Khi có nhiều tiêu chí hoặc thông số cùng một nhóm (ví dụ 5–8 thông số cần chốt), gom chung dưới MỘT H2 trụ cột và tách thành các H3 con đánh số hoặc dạng câu hỏi cụ thể để mạch đọc gọn và sâu, tránh trải quá nhiều H2 ngang hàng rời rạc.
+- H3 khi dùng thì viết rõ ý hoặc dạng câu hỏi người đọc thật hỏi ("1. Kích thước lọt lòng hay phủ bì?", "Lõi phi 76 dùng cho máy nào?").
 - targetWords theo dạng: đoạn 150–250, bảng 100–180, danh sách 100–150, các bước 120–200; mục cuối và mục phụ ngắn hơn mục chính. Tổng bám "Độ dài cả bài".
 - covers ghi id ý bắt buộc (Y...) mà mục phủ. Ý bắt buộc là thứ nhiều bài đối thủ cùng có, người đọc mong thấy, nên mỗi ý phù hợp phải có mục phủ. Ý trong <co_hoi> dùng khi hợp bài, không bắt buộc. Insight đối thủ giúp quyết định độ phủ, không xác nhận thông số hoặc sự thật sản phẩm.
 - <y_bat_buoc> có thể lẫn rác từ trang đối thủ: tên công ty hay thương hiệu, chữ menu hay giỏ hàng (liên hệ, đăng nhập, xem thêm), heading chung chung (tổng quan, giới thiệu), câu quảng cáo của họ. Ý như vậy thì bỏ, không tạo mục và không ghi vào covers. Chỉ giữ ý thật sự là nội dung người đọc cần.
