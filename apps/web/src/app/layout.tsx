@@ -12,9 +12,14 @@ export const metadata: Metadata = {
   description: "Công cụ hỗ trợ viết bài chuẩn SEO",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("hupuna-theme");if(t==="dark"){document.documentElement.dataset.theme="dark";}}catch(e){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="vi" className={`h-full antialiased ${display.variable} ${sans.variable}`}>
+    <html lang="vi" suppressHydrationWarning className={`h-full antialiased ${display.variable} ${sans.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="flex min-h-dvh flex-col lg:flex-row">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>

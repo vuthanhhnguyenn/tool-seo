@@ -2,7 +2,42 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+const THEME_KEY = "hupuna-theme";
+const THEME_EVENT = "hupuna-theme-change";
+
+function subscribeTheme(onChange: () => void) {
+  window.addEventListener(THEME_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(THEME_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function getThemeSnapshot(): "light" | "dark" {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function getServerThemeSnapshot(): "light" | "dark" {
+  return "light";
+}
+
+function toggleThemeValue() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  if (next === "dark") {
+    document.documentElement.dataset.theme = "dark";
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  window.dispatchEvent(new Event(THEME_EVENT));
+}
 
 type NavItem = { href: string; label: string; icon: string };
 type NavGroup = { label: string; items: NavItem[] };
@@ -119,6 +154,8 @@ function workspaceForPath(path: string): ToolWorkspace["id"] {
 
 export function Sidebar() {
   const path = usePathname();
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
+  const isDark = theme === "dark";
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [selectedTool, setSelectedTool] = useState<{ path: string; id: ToolWorkspace["id"] } | null>(null);
@@ -149,16 +186,36 @@ export function Sidebar() {
             Hupuna <span className="text-accent">AI</span>
           </span>
         </Link>
-        <button
-          type="button"
-          className="nav-menu-button text-text"
-          aria-expanded={mobileOpen}
-          aria-controls="primary-navigation"
-          aria-label={mobileOpen ? "Đóng điều hướng" : "Mở điều hướng"}
-          onClick={() => setOpenPath((current) => (current === path ? null : path))}
-        >
-          <span aria-hidden="true">{mobileOpen ? "×" : "☰"}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleThemeValue}
+            title={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+            aria-label={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+            className="nav-menu-button text-text"
+          >
+            {isDark ? (
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+          <button
+            type="button"
+            className="nav-menu-button text-text"
+            aria-expanded={mobileOpen}
+            aria-controls="primary-navigation"
+            aria-label={mobileOpen ? "Đóng điều hướng" : "Mở điều hướng"}
+            onClick={() => setOpenPath((current) => (current === path ? null : path))}
+          >
+            <span aria-hidden="true">{mobileOpen ? "×" : "☰"}</span>
+          </button>
+        </div>
       </header>
 
       {mobileOpen && (
@@ -219,19 +276,39 @@ export function Sidebar() {
             })}
           </div>
 
-          {collapsed && (
+          <div className="mt-auto flex flex-col items-center gap-2 pb-14 pt-3 lg:pb-14">
             <button
               type="button"
-              onClick={() => setCollapsed(false)}
-              title="Mở rộng menu công cụ"
-              aria-label="Mở rộng menu công cụ"
-              className="mt-auto hidden h-9 w-9 items-center justify-center rounded-lg border border-line text-slate-500 hover:bg-slate-100 hover:text-text lg:flex"
+              onClick={toggleThemeValue}
+              title={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+              aria-label={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-slate-600 transition-colors hover:bg-slate-100 hover:text-text"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <path d="M9 6l6 6-6 6M4 4v16" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              {isDark ? (
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
             </button>
-          )}
+            {collapsed && (
+              <button
+                type="button"
+                onClick={() => setCollapsed(false)}
+                title="Mở rộng menu công cụ"
+                aria-label="Mở rộng menu công cụ"
+                className="hidden h-9 w-9 items-center justify-center rounded-lg border border-line text-slate-500 hover:bg-slate-100 hover:text-text lg:flex"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6M4 4v16" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Rail 2: Active Tool Sub-menu */}
