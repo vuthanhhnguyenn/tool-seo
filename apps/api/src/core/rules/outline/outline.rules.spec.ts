@@ -51,6 +51,30 @@ const withSections = (sections: OutlineSection[]): Outline => ({
   sections,
 });
 
+describe('OL-13 keyword repetition', () => {
+  const headings = Array.from({ length: 5 }, (_, i) => sec(`Mục ${i + 1} về màng PE`));
+
+  it('allows four out of five H2s with the keyword, even with a matching H3', async () => {
+    const sections = [
+      ...headings.slice(0, 4), sec('Cách chọn cuộn quấn tay'), sec('Màng PE đen', { level: 3 }),
+    ];
+    expect(await run('OL-13', withSections(sections))).toEqual([]);
+  });
+
+  it('warns when all five H2s contain the keyword, even with an unrelated H3', async () => {
+    const sections = [...headings, sec('Cuộn quấn tay', { level: 3 })];
+    expect(await run('OL-13', withSections(sections))).toEqual([
+      expect.objectContaining({
+        message: 'Cả 5 H2 đều có từ khóa chính, nên để ít nhất một H2 gọi tên khác',
+      }),
+    ]);
+  });
+
+  it('allows two H2s containing the keyword', async () => {
+    expect(await run('OL-13', withSections(headings.slice(0, 2)))).toEqual([]);
+  });
+});
+
 const cases: [string, Outline, boolean][] = [
   ['OL-28', { ...good, sections: [sec('Kích thước hộp', { needsData: ['kích thước'] })] }, true],
   ['OL-28', good, false],

@@ -176,6 +176,12 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         lines = ["Viết: Mở bài.", *main, *seen, "Các mục phía sau đã lo, không viết trước:", *others]
         return tagged("du_lieu", "\n".join(lines))
     s = sections[index]
+    children = []
+    if s.get("level", 2) == 2:
+        for following in sections[index + 1:]:
+            if following.get("level", 2) != 3:
+                break
+            children.append(following["heading"])
     snapshot = doc.get("snapshot") or {}
     frozen_sections = snapshot.get("sections") or []
     frozen = frozen_sections[index] if index < len(frozen_sections) else None
@@ -186,6 +192,8 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         f"Viết mục: {s['heading']}",
         f"Vị trí trong bài: {position}",
         f"Mục này trả lời: {s.get('angle') or s.get('goal', '')}",
+        *([f"Mục cha: ngay sau là các mục con H3 ({'; '.join(children)}). "
+           "Chỉ viết đoạn dẫn, không viết trước nội dung của chúng."] if children else []),
         *([f"Ý định của mục này: {s['intent']}"] if several and s.get("intent") else []),
         *([f"Dạng trình bày: {FORMATS[s['format']]}"] if s.get("format") in FORMATS else []),
         *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),

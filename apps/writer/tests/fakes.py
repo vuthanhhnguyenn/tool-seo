@@ -28,6 +28,7 @@ class FakeBe:
         self.outline_reports, self.article_reports = [], []
         self.outline_calls, self.article_calls = [], []
         self.posts = []
+        self.outlines = []
         self.targets, self.link_calls = [], []
         self.handoffs, self.reports, self.semantics = {}, {}, {}
         self.competitor_calls = []
@@ -61,6 +62,11 @@ class FakeBe:
         if isinstance(self.posts, Exception):
             raise self.posts
         return self.posts
+
+    def site_outlines(self, q):
+        if isinstance(self.outlines, Exception):
+            raise self.outlines
+        return self.outlines
 
     def products(self):
         if self.products_error:

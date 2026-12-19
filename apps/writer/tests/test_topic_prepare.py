@@ -1,6 +1,7 @@
 import mongomock
 import pytest
 from fastapi import HTTPException
+from fakes import section
 
 from writer.store import Store
 from writer.topic_prepare_service import TopicPrepareService
@@ -77,7 +78,8 @@ def test_unknown_outcome_can_only_be_read_and_is_never_reposted():
     assert read.value.status_code == 409
 
 
-def test_fake_outline_call_saves_ready_snapshot(monkeypatch):
+@pytest.mark.parametrize("section_count", [12, 13])
+def test_fake_outline_call_enforces_the_live_section_limit(monkeypatch, section_count):
     import writer.topic_prepare_service as module
 
     class FakeLlm(Llm):
@@ -85,7 +87,8 @@ def test_fake_outline_call_saves_ready_snapshot(monkeypatch):
             return {"model": "model", "max_tokens": output_token_limit, "messages": [{"content": user}]}, "version"
         def live_call(self, request):
             return {"toolInput": {"titles": ["Title", "", ""], "meta": "", "slug": "title", "focusKeyword": "keyword",
-                "sections": [{"heading": "Section", "angle": "Explain", "secondary": [], "mustCover": [], "terms": [], "needsData": [], "targetWords": 200}], "faq": []},
+                "sections": [section(f"Section {i}", level=2 if i % 3 == 0 else 3)
+                             for i in range(section_count)], "faq": []},
                     "model": "model", "stopReason": "tool_use", "usage": {"inputTokens": 10, "outputTokens": 20,
                     "cacheReadTokens": 0, "cacheWriteTokens": 0}, "durationMs": 5}
 
@@ -102,6 +105,11 @@ def test_fake_outline_call_saves_ready_snapshot(monkeypatch):
     enabled = []
     subject.store.enable_live_topic_snapshot = enabled.append
     result = subject.prepare(payload() | {"grant": payload()["grant"] | {"inputTokenLimit": 100000}})
+    if section_count == 13:
+        assert result["status"] == "needs_review"
+        assert result["reason"] == "OUTLINE_LIMIT_EXCEEDED"
+        assert enabled == []
+        return
     assert result.get("reason") is None, result
     assert result["status"] == "prepared"
     assert result["snapshot"]["snapshotId"] == "snap_test"

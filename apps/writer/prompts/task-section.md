@@ -1,5 +1,6 @@
 Viết mục được giao ở trên.
 - Tập trung trả lời angle và triển khai các ý trong "Phải nói". Không giải thích lại phần thuộc mục khác; được nhắc ngắn để nối mạch nếu cần cho người đọc.
+- Có dòng "Mục cha": viết đúng một đoạn dẫn 40–80 từ, trả lời chung cho heading và cho biết các mục con khác nhau ở điểm nào; không dùng bảng hay danh sách trừ khi "Dạng trình bày" yêu cầu.
 - Không vượt độ dài đã cho quá 20%. Hết ý thì dừng.
 - Dùng từ khóa chính nguyên văn **1–2 lần mỗi mục** (ưu tiên ở câu mở mục), còn lại gọi bằng tên ngắn để giữ mật độ cả bài tự nhiên trong khoảng 0,5–1,5%. Lồng tự nhiên **ít nhất một nửa** số cụm `terms` và các từ khóa phụ/dài được giao cho mục này khi đúng chủ đề và có căn cứ. Không bẻ câu, đổi nghĩa hoặc đưa thông tin sai để khớp cụm; nếu cụm không phù hợp thì bỏ qua (WR-49 chỉ báo mức gợi ý).
 - Theo "Dạng trình bày" của mục: bảng, danh sách hoặc các bước thì viết đúng dạng đó, không viết thành đoạn dài. Bảng 3–7 hàng, 3–4 cột, ô ngắn dưới 12 từ, dòng tiêu đề là tiêu chí; danh sách 3–6 ý, mỗi ý một thông tin riêng; các bước 3–7 bước, mỗi bước mở bằng động từ và nêu một thao tác.

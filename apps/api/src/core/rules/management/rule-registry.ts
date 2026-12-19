@@ -272,9 +272,9 @@ const RULE_META: Record<string, { title: string; description: string }> = {
       'Không mở heading bằng các cụm rỗng như "Tìm hiểu về", "Tất tần tật".',
   },
   'OL-13': {
-    title: 'Heading sạch, từ khóa chính tối đa 2 H2',
+    title: 'Heading sạch, tránh lặp từ khóa chính ở mọi H2',
     description:
-      'Heading không emoji, không ký hiệu; từ khóa chính xuất hiện ở nhiều nhất 2 H2.',
+      'Heading không emoji hoặc ký hiệu. Khi có từ 3 H2 trở lên, ít nhất một H2 gọi tên khác.',
   },
   'OL-14': {
     title: 'Mục đủ angle, ý phải nói và độ dài dự kiến',

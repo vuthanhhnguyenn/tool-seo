@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fakes import HEADERS, FakeLlm, events, outline, report, section
 
@@ -70,6 +72,44 @@ def test_freezes_only_current_approved_outline_for_batch_without_another_model_c
     rejected = client.post(path + "/snapshot", headers=HEADERS, json={"outlineVersionId": edited_id})
     assert rejected.status_code == 409
     assert rejected.json()["code"] == "OUTLINE_NOT_APPROVED"
+
+
+@pytest.mark.parametrize("allow_h3", [True, False])
+def test_outline_includes_three_safe_hupuna_samples_and_omits_the_source(client, be, llm, store, allow_h3):
+    article_id = create(client, style={"allowH3": allow_h3})["id"]
+    source = "https://hupuna.com/bai-0"
+    store.update_article(
+        article_id, source_url=source, page_type="rewrite",
+        source_json=json.dumps({"url": source}), research={"facts": []},
+    )
+    be.outlines = [
+        {
+            "title": f"Mẫu {i}",
+            "url": f"https://hupuna.com/bai-{i}/",
+            "headings": [
+                {"level": 2, "text": "Chọn thùng < 5 lớp"},
+                {"level": 3, "text": "Đóng hàng nhẹ"},
+            ],
+        }
+        for i in range(5)
+    ]
+    llm.answers = [outline("Chọn thùng carton")]
+    generate(client, article_id)
+    sample = llm.asked[0][1].split("<heading_bai_hupuna>\n")[1].split("\n</heading_bai_hupuna>")[0]
+    assert [line for line in sample.splitlines() if line.startswith("Bài:")] == [
+        "Bài: Mẫu 1", "Bài: Mẫu 2", "Bài: Mẫu 3",
+    ]
+    assert sample.count("H2 Chọn thùng ‹ 5 lớp") == 3
+    assert "<" not in sample
+    assert sample.count("  H3 Đóng hàng nhẹ") == (3 if allow_h3 else 0)
+
+
+@pytest.mark.parametrize("samples", [[], BeError("API cũ", 404)])
+def test_outline_omits_sample_tag_without_hupuna_outlines(client, be, llm, samples):
+    be.outlines = samples
+    llm.answers = [outline("Chọn thùng carton")]
+    generate(client, create(client)["id"])
+    assert "<heading_bai_hupuna>" not in llm.asked[0][1]
 
 
 def test_idea_links_are_selected_before_outline_and_bound_by_id(client, be, llm):
@@ -159,7 +199,7 @@ def test_outline_keeps_original_when_auto_fix_fails(client, be, llm):
     assert detail["outlineReport"]["passed"] is False
     # Tối đa một lượt tự sửa, giữ bản gốc nếu lượt sửa lỗi.
     assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
-    assert llm.budgets == [("outline", 2500), ("outline-fix", 2500)]
+    assert llm.budgets == [("outline", 3500), ("outline-fix", 3500)]
     body = be.outline_calls[-1]
     assert body["useJudge"] is False
     assert "sources" not in body
@@ -568,3 +608,34 @@ def test_outline_h1_is_distinct_from_title_seo_and_falls_back_when_empty():
     legacy_doc = {"outline": {**doc["outline"], "h1": ""}, "chosenTitle": 0}
     legacy = assemble(legacy_doc, [Part(-1, "Sapo", True), Part(0, "Nội dung", True)], [])
     assert legacy["draft"]["h1"] == legacy["draft"]["title"]
+
+
+def test_an_answer_without_the_focus_keyword_gets_the_article_one(client, llm):
+    answer = outline("Một", "Hai")
+    answer.pop("focusKeyword")
+    llm.answers = [answer]
+    detail = generate(client, create(client)["id"])[-1][1]["detail"]
+    assert detail["outline"]["outline"]["focusKeyword"] == "thùng carton"
+
+
+def test_an_outline_without_h3_is_split_once(client, llm):
+    flat = outline("Một", "Hai", "Ba", "Bốn")
+    split = outline("Một", "Hai", "Ba", "Bốn")
+    split["sections"][2:2] = [section("Hai nhỏ", level=3), section("Hai lớn", level=3)]
+    for answer in (flat, split):
+        for item in answer["sections"]:
+            item["targetWords"] = 1200 // len(answer["sections"])
+    llm.answers = [flat, split]
+    detail = generate(client, create(client)["id"])[-1][1]["detail"]
+    assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
+    assert "Chưa có H2 nào được chia thành các H3" in llm.asked[1][1]
+    assert [s["level"] for s in detail["outline"]["outline"]["sections"]] == [2, 2, 3, 3, 2, 2]
+
+
+def test_an_outline_cut_after_its_first_section_is_planned_again(client, llm):
+    cut = outline("Một")
+    cut["sections"][0]["targetWords"] = 120
+    llm.answers = [cut, outline("Một", "Hai")]
+    detail = generate(client, create(client)["id"])[-1][1]["detail"]
+    assert "dừng giữa chừng" in llm.asked[1][1]
+    assert len(detail["outline"]["outline"]["sections"]) == 2

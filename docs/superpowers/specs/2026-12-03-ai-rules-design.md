@@ -286,7 +286,7 @@ AI chỉ được thấy đúng đầu vào ghi ở đây.
 | id | Rule | Enforce | Level |
 |---|---|---|---|
 | OL-12 | Heading cụ thể, nói được nội dung mục. Cấm mẫu "Tìm hiểu về X", "Tổng quan về X", "Những điều cần biết", "Tất tần tật về X" | C, J | B |
-| OL-13 | Heading không có emoji, ký hiệu hay mũi tên. Từ khóa chính có mặt ở tối đa 2 H2 | C | B |
+| OL-13 | Heading không có emoji, ký hiệu hay mũi tên. Khi có từ 3 H2 trở lên, ít nhất một H2 gọi tên khác | C | B |
 | OL-17 | Heading viết hoa kiểu câu: chỉ chữ đầu và tên riêng. Cấm kiểu "Màng PE Là Gì" | C | B |
 | OL-18 | Không dùng heading mồi ("Bí quyết…", "Top X … bạn nên biết") trừ khi mục đó thật sự là danh sách X ý có nguồn | C, J | B |
 
@@ -514,7 +514,7 @@ Claude soạn bộ này từ các mẫu trong skill gốc và thói quen hay g�
 | Từ khóa trong URL, URL ngắn | Theo | OL-19 |
 | Từ khóa ở 10% đầu nội dung | Theo | WR-17 |
 | Mật độ từ khóa 1–1.5% | Theo, dải 0.5–1.5% để tránh nhồi | WR-17 |
-| Từ khóa trong heading con | Theo, tối đa 2 H2 | OL-13 |
+| Từ khóa trong heading con | Theo, tránh lặp ở mọi H2 khi có từ 3 H2 trở lên | OL-13 |
 | Từ khóa trong alt ảnh | Chỉ khi tự nhiên | OP-03 |
 | Focus keyword chưa dùng ở bài khác | Theo, mức cảnh báo | OL-20 |
 | Đoạn văn ngắn | Theo | WR-23 |

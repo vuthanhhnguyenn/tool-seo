@@ -8,6 +8,9 @@ from writer.prompts import PROMPT_DIR
 
 DEFAULT = WritingStyle().model_dump(by_alias=True)
 WORDS_TOLERANCE = 0.25
+CUT_OFF = 0.4
+# Below this length an article needs no sub-sections.
+SHORT_ARTICLE = 700
 
 
 @lru_cache(maxsize=1)
@@ -48,4 +51,14 @@ def shape_findings(outline: dict, style: dict) -> list[dict]:
     total, wanted = sum(s["targetWords"] for s in sections), style["targetWords"]
     if abs(total - wanted) > wanted * WORDS_TOLERANCE:
         add("ST-03", f"Các mục dự kiến có {total} từ. Bạn đã chọn khoảng {wanted} từ.", "W")
+    # The model sometimes stops after the first section.
+    if total < wanted * CUT_OFF:
+        add("ST-04", f"Dàn ý dừng giữa chừng: mới có {len(sections)} mục, {total} từ cho bài {wanted} từ. "
+            "Lập đủ các mục theo ý định tìm kiếm.")
+    split = any(a["level"] == 2 and b["level"] == 3 and c["level"] == 3
+                for a, b, c in zip(sections, sections[1:], sections[2:]))
+    if wanted >= SHORT_ARTICLE and style["allowH3"] and h2 >= 4 and not split:
+        add("ST-05", "Chưa có H2 nào được chia thành các H3. Chọn 1 đến 3 H2 nói về nhiều loại, khổ, kích thước, chất liệu "
+            "hoặc trường hợp dùng, tách mỗi nhóm thành một mục H3 (level 3) đứng ngay sau H2 đó, mỗi H2 có 2 đến 4 H3. "
+            "Giữ nguyên các H2 còn lại.", "W")
     return found

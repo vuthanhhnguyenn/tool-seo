@@ -33,7 +33,7 @@ from writer.style import shape_findings, style_of
 from writer.source_reader import SourceReader, SourceReadError
 
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
-MAX_TOKENS = 2500
+MAX_TOKENS = 3500
 # Dòng gửi lại đúng một lần khi câu trả lời bị cắt (đặc tả §6.3).
 SHORTER = "Viết ngắn hơn: angle 1 câu, mỗi ý mustCover dưới 12 từ"
 
@@ -47,7 +47,7 @@ def fixable(report: dict) -> list[dict]:
     return [f for f in blocking(report) if not f["message"].startswith("CHECK_ERROR")]
 
 
-AUTO_FIX_OUTLINE = {"OL-28", "OL-29"}
+AUTO_FIX_OUTLINE = {"OL-28", "OL-29", "ST-05"}
 
 
 def auto_fixable(report: dict, rule_ids: set[str]) -> list[dict]:
@@ -150,7 +150,25 @@ class OutlineService:
                 break
         if frames:
             parts.append(tagged("du_lieu", "Khung các bài gần đây cùng nhóm (đừng lặp thứ tự khung):\n" + "\n".join(frames)))
-        if style_of(article["style"]).get("addLinks", True):
+        style = style_of(article["style"])
+        try:
+            samples = self.be.site_outlines(article["focus_keyword"])
+        except BeError:
+            samples = []
+        source_url = (article.get("source_url") or "").rstrip("/")
+        samples = [sample for sample in samples if sample["url"].rstrip("/") != source_url][:3]
+        if samples:
+            examples = []
+            for sample in samples:
+                lines = [f"Bài: {sample['title']}"]
+                for heading in sample["headings"]:
+                    if heading["level"] == 2:
+                        lines.append(f"H2 {heading['text']}")
+                    elif style["allowH3"] and heading["level"] == 3:
+                        lines.append(f"  H3 {heading['text']}")
+                examples.append("\n".join(lines))
+            parts.append(tagged("heading_bai_hupuna", "\n\n".join(examples)))
+        if style.get("addLinks", True):
             if article.get("idea_links") is None:
                 article["idea_links"] = self.idea_links(
                     article["focus_keyword"], article.get("secondary", []), article.get("source_url"),

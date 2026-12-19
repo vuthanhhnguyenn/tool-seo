@@ -39,6 +39,11 @@ export class CatalogController {
     );
   }
 
+  @Get('catalog/outlines')
+  outlines(@Query('q') q?: string) {
+    return this.catalog.outlines(typeof q === 'string' ? q : '');
+  }
+
   @Get('catalog/posts')
   posts(@Query('q') q?: string) {
     return this.catalog.posts(typeof q === 'string' ? q : '');

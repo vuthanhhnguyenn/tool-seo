@@ -63,6 +63,13 @@ class BeClient:
     def site_posts(self, q: str) -> list[dict]:
         return self._call("GET", "/catalog/posts", params={"q": q})
 
+    def site_outlines(self, q: str) -> list[dict]:
+        try:
+            answer = self._call("GET", "/catalog/outlines", params={"q": q})
+        except BeError:
+            return []
+        return answer if isinstance(answer, list) else []
+
     def products(self) -> list[dict]:
         """Return the catalog products, cached briefly to avoid a request per article."""
         now = time.monotonic()

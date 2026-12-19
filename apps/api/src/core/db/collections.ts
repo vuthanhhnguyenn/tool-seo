@@ -1,3 +1,4 @@
+import type { PostHeading } from '../catalog/post-headings';
 import type { IndexSpec } from './indexes';
 
 /** Collections shared by every module. Each module keeps its own collections.ts. */
@@ -64,6 +65,7 @@ export type SitePostDoc = {
   title: string;
   url: string;
   summary?: string;
+  headings?: PostHeading[];
   syncedAt: string;
 };
 

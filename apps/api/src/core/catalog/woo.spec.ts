@@ -1,5 +1,5 @@
 import { toPlainText } from './html';
-import { descendants, fetchAll, parseApiProduct, parseProduct } from './woo';
+import { descendants, fetchAll, parseApiProduct, parsePost, parseProduct } from './woo';
 
 describe('toPlainText', () => {
   it('drops tags and scripts and decodes entities', () => {
@@ -92,6 +92,28 @@ describe('parseApiProduct', () => {
     const p = parseApiProduct({ id: 4, name: 'D', permalink: 'u', seo: {} });
     expect(p.attributes).toEqual([]);
     expect(p).not.toHaveProperty('noindex');
+  });
+});
+
+describe('parsePost', () => {
+  const raw = { id: 1, link: 'https://x.test/post', title: { rendered: 'Bài viết' } };
+
+  it('keeps headings from rendered content without storing the content', () => {
+    expect(parsePost({
+      ...raw,
+      content: { rendered: '<h2>Cách chọn</h2><p>Nội dung</p><h3>Quấn tay</h3>' },
+    })).toEqual({
+      id: 1,
+      title: 'Bài viết',
+      url: raw.link,
+      summary: '',
+      headings: [{ level: 2, text: 'Cách chọn' }, { level: 3, text: 'Quấn tay' }],
+    });
+  });
+
+  it('omits headings when content is missing or has no headings', () => {
+    expect(parsePost(raw)).not.toHaveProperty('headings');
+    expect(parsePost({ ...raw, content: { rendered: '<p>Nội dung</p>' } })).not.toHaveProperty('headings');
   });
 });
 
