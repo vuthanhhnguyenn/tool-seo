@@ -98,7 +98,7 @@ def test_html_keeps_only_plain_tags():
     assert "script" not in html and "alert" not in html and "class" not in html and "style" not in html
     assert "<strong>đậm</strong>" in html and "<table>" in html
     assert "<h2>A &lt;b&gt;</h2>" in html and "<h3>B</h3>" in html
-    assert faq.startswith("<h3>Giá?</h3>") and "href" not in faq
+    assert faq.startswith("<h2>Câu hỏi thường gặp</h2>\n<h3>Giá?</h3>") and "href" not in faq
 
 
 def test_image_ideas_are_saved_on_the_article(client, llm, store, be):

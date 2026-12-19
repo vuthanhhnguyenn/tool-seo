@@ -99,9 +99,10 @@ def to_html(draft: dict, faq: list[dict], links: list[dict] | None = None, image
             parts_html.extend(bottom_figs[i])
         blocks.append("\n".join(parts_html))
     answers = [f"<h3>{escape(f['question'])}</h3>\n" + _MARKDOWN.render(f["answer"]) for f in faq]
+    faq_html = "<h2>Câu hỏi thường gặp</h2>\n" + "\n".join(answers) if answers else ""
     # Only invisible characters go here: rewording would move the saved link positions.
     return (strip_invisible("\n".join(blocks)),
-            strip_invisible(_clean("\n".join(answers), links=False)))
+            strip_invisible(_clean(faq_html, links=False)))
 
 
 def faq_schema(faq: list[dict]) -> str:
