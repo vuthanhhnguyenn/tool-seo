@@ -25,7 +25,7 @@ import {
 } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
@@ -158,7 +158,16 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [autoAnalyzeOnPick, setAutoAnalyzeOnPick] = useState(false);
+  const [autoAnalyzeOnPick, setAutoAnalyzeOnPick] = useState(true);
+  const autoPickedSeedRef = useRef(false);
+  const toggleClusterRef = useRef<(clusterId: number) => Promise<void>>(async () => {});
+  const reloadRef = useRef({
+    pipeline: () => {},
+    research: () => {},
+    workspace: () => {},
+    candidates: () => {},
+    recentCompetitors: () => {},
+  });
   const [batchQueue, setBatchQueue] = useState<number[]>([]);
   const [jobState, setJobState] = useState<{
     id: string;
@@ -175,6 +184,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [intentsOverride, setIntentsOverride] = useState<Intent[] | null>(null);
   const [intentLayout, setIntentLayout] = useState<"blocks" | "mixed">("blocks");
   const [pageTypeOverride, setPageTypeOverride] = useState<ArticleCreate["pageType"] | "auto">("auto");
+  const [useCompetitorData, setUseCompetitorData] = useState(true);
   const [includeOutline, setIncludeOutline] = useState(true);
   const [autoWriteFull, setAutoWriteFull] = useState(true);
   const [draftKeyword, setDraftKeyword] = useState<Record<number, string>>({});
@@ -241,9 +251,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     () => (workspace.data?.referenceOutline ? normalizeOutlineOptions(workspace.data.referenceOutline) : []),
     [workspace.data],
   );
-  const selectedOption = includeOutline
-    ? (outlineOptions.find((o) => o.id === activeItem?.selectedOptionId) ?? outlineOptions[0] ?? null)
-    : null;
+  const effectiveUseCompetitor = Boolean(activeItem?.competitorRunId) && useCompetitorData;
+  const selectedOption =
+    effectiveUseCompetitor && includeOutline
+      ? (outlineOptions.find((o) => o.id === activeItem?.selectedOptionId) ?? outlineOptions[0] ?? null)
+      : null;
 
   const topCompetitorCandidates = useMemo(() => {
     if (!activeItem) return [];
@@ -283,12 +295,12 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
 
   const mergedSecondary = useMemo(() => {
     if (!activeItem) return [];
-    const fromComp = topCompetitorCandidates.map((c) => effective(c.keyword));
+    const fromComp = effectiveUseCompetitor ? topCompetitorCandidates.map((c) => effective(c.keyword)) : [];
     return mergeUniqueKeywords(activeItem.focusKeyword, [
       activeItem.clusterKeywords,
       fromComp,
     ]);
-  }, [activeItem, topCompetitorCandidates]);
+  }, [activeItem, effectiveUseCompetitor, topCompetitorCandidates]);
 
   const resolvedPageType: ArticleCreate["pageType"] = useMemo(() => {
     if (pageTypeOverride !== "auto") return pageTypeOverride;
@@ -328,10 +340,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   useEffect(() => {
     if (!researchRunning) return;
     const timer = setInterval(() => {
-      research.reload();
+      reloadRef.current.research();
     }, 2500);
     return () => clearInterval(timer);
-  }, [researchRunning, research]);
+  }, [researchRunning]);
 
   const compStatus = workspace.data?.run.status ?? null;
   const compRunning =
@@ -346,11 +358,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   useEffect(() => {
     if (!activeItem?.competitorRunId || !compRunning) return;
     const timer = setInterval(() => {
-      workspace.reload();
-      candidates.reload();
+      reloadRef.current.workspace();
+      reloadRef.current.candidates();
     }, 2500);
     return () => clearInterval(timer);
-  }, [activeItem?.competitorRunId, compRunning, workspace, candidates]);
+  }, [activeItem?.competitorRunId, compRunning]);
 
   // Poll background competitor / outline job until complete
   useEffect(() => {
@@ -377,8 +389,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
               fresh.run.status,
             );
           if (stillRunning) {
-            workspace.reload();
-            candidates.reload();
+            reloadRef.current.workspace();
+            reloadRef.current.candidates();
             return;
           }
 
@@ -389,10 +401,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             jsonBody("PATCH", { competitorJobId: null, stage: "competitor_ready" }),
           );
           if (cancelled) return;
-          pipeline.reload();
-          workspace.reload();
-          candidates.reload();
-          recentCompetitors.reload();
+          reloadRef.current.pipeline();
+          reloadRef.current.workspace();
+          reloadRef.current.candidates();
+          reloadRef.current.recentCompetitors();
 
           if (finished.kind === "serp" && includeOutline && !fresh?.referenceOutline) {
             try {
@@ -417,13 +429,17 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           }
           if (cancelled) return;
           setJobState(null);
+          const hasBatchNext = batchQueue.length > 0;
+          if (!hasBatchNext) {
+            setRightTabState({ clusterId: finished.clusterId, tab: 3 });
+          }
           setNotice(
             finished.kind === "serp"
-              ? "Đã phân tích xong đối thủ — bạn có thể xem từ khóa/dàn ý và chuyển sang Bước 3."
-              : "Đã phân tích xong đối thủ và tạo 3 phương án dàn ý tham khảo.",
+              ? "Đã phân tích xong đối thủ — đã tự chuyển sang Bước 3 để bạn kiểm tra và tạo bài."
+              : "Đã phân tích xong đối thủ và tạo 3 phương án dàn ý — đã tự chuyển sang Bước 3 để bạn kiểm tra và tạo bài.",
           );
           // If running a sequential batch queue, automatically kick off the next cluster
-          if (batchQueue.length > 0) {
+          if (hasBatchNext) {
             const [nextClusterId, ...restQueue] = batchQueue;
             setBatchQueue(restQueue);
             const nextItem = items.find((i) => i.clusterId === nextClusterId);
@@ -441,7 +457,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             `pipelines/${encodeURIComponent(pipelineId)}/items/${jobState.clusterId}`,
             jsonBody("PATCH", { competitorJobId: null, stage: "picked" }),
           ).catch(() => undefined);
-          pipeline.reload();
+          reloadRef.current.pipeline();
         }
       } catch {
         // Retry on next tick
@@ -453,7 +469,41 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [jobState, pipelineId, includeOutline, pipeline, workspace, candidates, recentCompetitors]);
+  }, [jobState, pipelineId, includeOutline]);
+
+  useEffect(() => {
+    toggleClusterRef.current = toggleCluster;
+    reloadRef.current = {
+      pipeline: pipeline.reload,
+      research: research.reload,
+      workspace: workspace.reload,
+      candidates: candidates.reload,
+      recentCompetitors: recentCompetitors.reload,
+    };
+  });
+
+  // Auto-pick the #1 (searched seed) cluster once keyword research finishes on a fresh pipeline
+  useEffect(() => {
+    if (
+      autoPickedSeedRef.current ||
+      !pipeline.data ||
+      researchRunning ||
+      items.length > 0 ||
+      clusters.length === 0 ||
+      busy !== "" ||
+      jobState !== null ||
+      compRunning
+    ) {
+      return;
+    }
+    const firstClusterId = clusters[0].cluster.id;
+    const timer = setTimeout(() => {
+      if (autoPickedSeedRef.current) return;
+      autoPickedSeedRef.current = true;
+      void toggleClusterRef.current(firstClusterId);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [pipeline.data, researchRunning, items.length, clusters, busy, jobState, compRunning]);
 
   async function toggleCluster(clusterId: number) {
     const row = clusters.find((r) => r.cluster.id === clusterId);
@@ -724,9 +774,9 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         intentLayout,
         pageType: resolvedPageType,
         sourceUrl: resolvedPageType === "rewrite" ? item.sourceUrl : null,
-        notes: buildCompetitorNotes(selectedOption, readablePages),
+        notes: effectiveUseCompetitor ? buildCompetitorNotes(selectedOption, readablePages) : "",
         facts: "",
-        competitorRunId: item.competitorRunId,
+        competitorRunId: effectiveUseCompetitor ? item.competitorRunId : null,
         style: WritingStyleSchema.parse({ tone, targetWords }),
       });
 
@@ -1511,9 +1561,24 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     )}
                   </div>
 
+                  {activeItem.competitorRunId && (
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-text">
+                      <input
+                        type="checkbox"
+                        checked={useCompetitorData}
+                        onChange={(e) => setUseCompetitorData(e.target.checked)}
+                      />
+                      <span>
+                        Sử dụng dữ liệu nghiên cứu đối thủ #{activeItem.competitorRunId} (từ khóa đối thủ & dàn ý tham khảo)
+                      </span>
+                    </label>
+                  )}
+
                   <div className="rounded-lg border border-line bg-slate-50 p-3 text-xs text-muted">
                     <p className="font-medium text-text">
-                      Dữ liệu sẽ tự động truyền sang bài viết ({mergedSecondary.length} từ khóa phụ đã gộp từ Cụm + Đối thủ):
+                      {effectiveUseCompetitor
+                        ? `Dữ liệu sẽ tự động truyền sang bài viết (${mergedSecondary.length} từ khóa phụ đã gộp từ Cụm + Đối thủ):`
+                        : `Dữ liệu sẽ tự động truyền sang bài viết (${mergedSecondary.length} từ khóa phụ từ Cụm từ khóa — không dùng dữ liệu đối thủ):`}
                     </p>
                     <p className="mt-1 line-clamp-2">
                       {mergedSecondary.length > 0 ? mergedSecondary.join(", ") : "Chỉ dùng từ khóa chính."}
@@ -1570,12 +1635,12 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         {busy === "create-article"
                           ? "Đang tạo bài viết…"
                           : autoWriteFull
-                            ? activeItem.competitorRunId
+                            ? effectiveUseCompetitor
                               ? "Tạo bài & Tự động viết full bài →"
-                              : "Bỏ qua đối thủ, Tự động viết full bài →"
-                            : activeItem.competitorRunId
+                              : "Tạo bài (chỉ dùng cụm từ khóa) & Tự động viết full bài →"
+                            : effectiveUseCompetitor
                               ? "Tạo bài & Lập dàn ý ngay →"
-                              : "Bỏ qua đối thủ, Tạo bài & Lập dàn ý →"}
+                              : "Tạo bài (chỉ dùng cụm từ khóa) & Lập dàn ý →"}
                       </button>
                     )}
                     <button
