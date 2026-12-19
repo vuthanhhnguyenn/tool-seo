@@ -94,11 +94,11 @@ export const outlineRules: Rule<Outline>[] = [
         quote: s.heading,
         message: 'Heading có emoji hoặc ký hiệu',
       }));
-    const withKw = o.sections.filter(
-      (s) => s.level === 2 && containsPhrase(s.heading, o.focusKeyword),
-    ).length;
-    if (withKw > 2)
-      out.push({ message: `Từ khóa chính ở ${withKw} H2, tối đa 2` });
+    const h2s = o.sections.filter((s) => s.level === 2);
+    if (h2s.length >= 3 && h2s.every((s) => containsPhrase(s.heading, o.focusKeyword)))
+      out.push({
+        message: `Cả ${h2s.length} H2 đều có từ khóa chính, nên để ít nhất một H2 gọi tên khác`,
+      });
     return out;
   }),
   rule('OL-14', (o) =>

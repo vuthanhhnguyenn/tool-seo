@@ -17,7 +17,7 @@ Yêu cầu bắt buộc cho mỗi phương án trong `options` (2 đến 3 phư�
 - `suggestedH1`: 1 tiêu đề H1 tự nhiên cho phần đầu bài viết trên website (viết hoa chuẩn chữ cái đầu và từ viết tắt `PE`, `Hupuna`...), khớp phương án.
 - `sections` (`OL-04`, `OL-05`, `OL-11`, `OL-12`, `OL-13`, `OL-15`, `OL-17`):
   - Bắt đầu bằng `h2`, chia mục theo nhu cầu đọc. Một `h2` có thể có một `h3` nếu chỉ có một ý cần giải thích riêng.
-  - Từ khóa gốc xuất hiện ở **tối đa 2 mục `h2`**.
+  - Từ khóa gốc được có ở nhiều mục h2 khi đó là tên sản phẩm của mục, nhưng ít nhất một h2 gọi tên khác.
   - Sắp xếp thứ tự H2 bám đúng ý định tìm kiếm (`OL-05`):
     - *Informational (blog hướng dẫn)*: định nghĩa → phân loại, đặc điểm → cách dùng, cách chọn.
     - *Commercial (so sánh / danh mục)*: tiêu chí chọn → so sánh → gợi ý theo nhu cầu.

@@ -1,5 +1,5 @@
 /** Lower case without accents, split into words. */
-const tokens = (s: string): string[] =>
+export const tokens = (s: string): string[] =>
   s
     .toLowerCase()
     .normalize('NFD')

@@ -16,7 +16,7 @@ def no_wait(monkeypatch):
 
 
 def ready(client, llm, store, *headings):
-    body = {"focusKeyword": "thùng carton", "groupId": 36}
+    body = {"focusKeyword": "thùng carton", "groupId": 36, "style": {"allowH3": False}}
     a = client.post("/writing/articles", json=body, headers=HEADERS).json()
     llm.answers = [outline(*(headings or ("Một", "Hai")))]
     client.post(f"/writing/articles/{a['id']}/outline/generate", headers=HEADERS)
@@ -243,6 +243,21 @@ def test_section_packet_tells_the_writer_the_layout():
     ]}}
     assert "Dạng trình bày: bảng" in section_packet(doc, 0)
     assert "Dạng trình bày" not in section_packet(doc, 1)
+
+
+def test_section_packet_limits_parent_h2_to_an_intro_for_its_own_children():
+    from writer.draft_service import section_packet
+
+    doc = {"outline": {"sections": [
+        section("Các loại", level=2), section("Màng đen", level=3), section("Màng trắng", level=3),
+        section("Các khổ", level=2), section("Khổ 50cm", level=3), section("Cách chọn", level=2),
+    ]}}
+    packet = section_packet(doc, 0)
+    line = next(line for line in packet.splitlines() if line.startswith("Mục cha:"))
+    assert line == ("Mục cha: ngay sau là các mục con H3 (Màng đen; Màng trắng). "
+                    "Chỉ viết đoạn dẫn, không viết trước nội dung của chúng.")
+    assert "Mục cha:" not in section_packet(doc, 1)
+    assert "Mục cha:" not in section_packet(doc, 5)
 
 
 def run_cluster(llm, store, be, article, cluster):

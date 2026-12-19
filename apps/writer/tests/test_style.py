@@ -15,13 +15,20 @@ def rules(outline_, **style):
 
 
 @pytest.mark.parametrize("style, got, expected", [
-    ({"h2Count": 4}, shape(2, 2, 2, 2), []),
-    ({"h2Count": 5}, shape(2, 2, 2, 2), ["ST-01"]),
-    ({"h2Count": None}, shape(2, 2, 2, 2), []),
+    ({"h2Count": 4}, shape(2, 2, 2, 2), ["ST-05"]),
+    ({"h2Count": 5}, shape(2, 2, 2, 2), ["ST-01", "ST-05"]),
+    ({"h2Count": None}, shape(2, 2, 2, words=400), []),
     ({"allowH3": True}, shape(2, 3, 3, 2), []),
     ({"allowH3": False}, shape(2, 3, 3, 2), ["ST-02"]),
-    ({"targetWords": 1800}, shape(2, 2, 2, 2), ["ST-03"]),
-    ({"targetWords": 1100}, shape(2, 2, 2, 2), []),
+    ({"targetWords": 1800}, shape(2, 2, 2, words=400), ["ST-03"]),
+    ({"targetWords": 1100}, shape(2, 2, 2, words=400), []),
+    # Cut off after the first section.
+    ({}, shape(2, words=120), ["ST-03", "ST-04"]),
+    # One H3 alone is not a split; two are.
+    ({}, shape(2, 3, 2, 2, 2, words=240), ["ST-05"]),
+    ({}, shape(2, 3, 3, 2, 2, 2, words=200), []),
+    ({"allowH3": False}, shape(2, 2, 2, 2), []),
+    ({"targetWords": 600}, shape(2, 2, 2, 2, words=150), []),
 ])
 def test_shape_rules(style, got, expected):
     assert rules(got, **style) == expected

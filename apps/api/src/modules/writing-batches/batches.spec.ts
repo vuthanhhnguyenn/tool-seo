@@ -9,6 +9,7 @@ import type { Queue } from 'bullmq';
 import { testMongo } from '../../core/db/testing';
 import type { Env } from '../../core/config/env';
 import { BatchesService, buildMockTopicSnapshot } from './batches.service';
+import { BudgetService } from './budget.service';
 
 const KEY = 'k'.repeat(32);
 const selection = {
@@ -506,6 +507,8 @@ describe('writing batches', () => {
     const requested = { ...liveSelection, voices: ['tu_van', 'chuyen_gia'] };
     const one = await service.preview({ ...requested, topics: [{ keyword: 'chủ đề 0' }] });
     const ten = await service.preview({ ...requested, topics: Array.from({ length: 10 }, (_, i) => ({ keyword: 'chủ đề ' + i })) });
+    // One outline preparation plus 15 writing calls per voice, at 0.0065 USD per call.
+    expect(one.estimatedCost).toBeCloseTo((1 + 2 * 15) * 0.0065, 8);
     expect(ten.articleCount).toBe(20);
     expect(ten.estimatedCost).toBeCloseTo(one.estimatedCost * 10, 8);
     expect(ten.canRun).toBe(false);
@@ -578,6 +581,46 @@ describe('writing batches', () => {
     expect((await service.get(second.batchId, 'local@seo-tool')).status).toBe('partial');
   });
 
+  it.each([12, 13])('checks the live limit for a saved outline with %s sections', async (count) => {
+    liveReady = true;
+    serviceEnv.WRITING_BATCH_LIVE_ENABLED = true;
+    serviceEnv.WRITING_BATCH_PRICING_JSON = JSON.stringify({
+      provider: 'hupuna-gateway', model: 'writer-model', currency: 'USD', effectiveDate: '2026-01-01',
+      inputTokenLimit: 1000, outputTokenLimit: 500, maxBatchCost: 1,
+      usdPerMillion: { input: 2, output: 8, cacheRead: 0.2, cacheWrite: 2.5 },
+    });
+    const base = buildMockTopicSnapshot('hộp carton');
+    const sections = Array.from({ length: count }, (_, index) => ({
+      ...base.outline.sections[0],
+      heading: `Mục ${index + 1}`,
+      level: index % 3 === 0 ? 2 as const : 3 as const,
+    }));
+    liveSnapshot = snapshotWithValidDigest({
+      ...base,
+      outline: { ...base.outline, sections },
+      sections: sections.map(({ heading, level }, index) => ({
+        ...base.sections[0], sectionId: `sec_${index.toString(16).padStart(16, '0')}`, heading, level,
+      })),
+    });
+    const subject = new BatchesService(
+      mongo.db, { status: 'ready' } as Redis, serviceEnv, {} as Queue,
+      new BudgetService(mongo.db, mongo.client),
+    );
+    const preview = await subject.preview({
+      mode: 'live',
+      topics: [{ keyword: 'hộp carton', snapshotId: liveSnapshot.snapshotId }],
+      voices: ['tu_van'],
+    });
+    if (count === 12) {
+      expect(preview).toMatchObject({ canRun: true, estimatedCost: 0.091 });
+    } else {
+      expect(preview).toMatchObject({
+        canRun: false,
+        reason: 'Saved outline exceeds the 12-section live budget.',
+      });
+    }
+  });
+
   it('keeps live preview unrunnable when pricing is missing and mock remains the default', async () => {
     liveReady = true;
     serviceEnv.WRITING_BATCH_LIVE_ENABLED = true;
@@ -623,7 +666,7 @@ describe('writing batches', () => {
       { keyword: 'hộp carton', notes: 'Bao bì vận chuyển' },
     ], voices: ['tu_van' as const] };
     const preview = await service.preview(input);
-    expect(preview.estimatedCost).toBe(0.0975);
+    expect(preview.estimatedCost).toBe(0.1235);
     const created = await service.create('local@seo-tool', {
       ...input, requestId: '00000000-0000-4000-8000-000000000303',
       confirmation: { estimateVersion: preview.estimateVersion, costCap: preview.costCap },
@@ -688,7 +731,7 @@ describe('writing batches', () => {
     await mongo.db.collection<{ _id: string; [key: string]: unknown }>('writing_batches').insertOne({
       _id: 'wb_crash_before_prep_insert', owner: 'local@seo-tool', requestId: 'crash-prep', requestHash: 'crash-prep',
       selection: { mode: 'live', topics: [{ keyword: 'túi PE', notes: '' }], voices: ['tu_van'] }, mode: 'live',
-      priceVersion: source!.priceVersion, estimatedCost: 0.078, costCap: 0.078, status: 'preparing', groups: [],
+      priceVersion: source!.priceVersion, estimatedCost: 0.104, costCap: 0.104, status: 'preparing', groups: [],
       cancelRequested: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     });
     await service['recover']();

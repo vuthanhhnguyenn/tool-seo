@@ -146,7 +146,8 @@ class Outline(Camel):
     h1: str = ""
     meta: str
     slug: str
-    focus_keyword: str
+    # Models sometimes leave it out; the article's own keyword always replaces it.
+    focus_keyword: str = ""
     sections: list[OutlineSection]
     faq: list[str]
     reader: str = ""

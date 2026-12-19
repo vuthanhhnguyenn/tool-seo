@@ -16,7 +16,7 @@ from writer.research_service import build_topic_snapshot, validate_topic_snapsho
 from writer.store import now
 
 MAX_PROMPT_BYTES = 200_000
-MAX_OUTLINE_SECTIONS = 8
+MAX_OUTLINE_SECTIONS = 12
 MAX_FAQ_ITEMS = 8
 
 

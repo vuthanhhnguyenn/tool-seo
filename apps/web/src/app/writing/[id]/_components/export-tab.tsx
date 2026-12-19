@@ -10,12 +10,19 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
 import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
+import { shrinkImage } from "../_utils/shrink-image";
 import { occurrences, tokens } from "../_utils/seo-check";
 import { z } from "zod";
 
 const ImageJobSchema = z.object({ jobId: z.string() });
 const ImageJobStatusSchema = z.object({ jobId: z.string(), state: z.string(), error: z.string().nullable(), queueMs: z.number().nullable(), generationMs: z.number().nullable() });
 const ImageJobStatusesSchema = z.array(ImageJobStatusSchema);
+
+/** Image jobs still running and when they started. Kept outside the tab: leaving it must not lose paid jobs. */
+const runningJobs = new Map<string, { articleId: number; startedAt: number }>();
+const jobsOf = (articleId: number) => [...runningJobs].filter(([, job]) => job.articleId === articleId).map(([id]) => id);
+/** Articles whose image ideas are being asked for, so reopening the tab does not ask twice. */
+const suggestingFor = new Set<number>();
 
 type Props = {
   detail: ArticleDetail;
@@ -34,9 +41,8 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [pack, setPack] = useState<ExportPackage | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [imageJobs, setImageJobs] = useState<string[]>([]);
+  const [imageJobs, setImageJobs] = useState<string[]>(() => jobsOf(detail.id));
   const [imageError, setImageError] = useState<string | null>(null);
-  const imageJobStartedAt = useRef(new Map<string, number>());
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
@@ -46,6 +52,8 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const approveRef = useRef<() => Promise<void>>(async () => {});
   const focusTokens = tokens(detail.focusKeyword);
   const altHasKeyword = (text: string) => focusTokens.length > 0 && occurrences(tokens(text), focusTokens) > 0;
+  const withoutPicture = detail.images.flatMap((image, i) =>
+    image.selected !== false && !image.generatedImageId && !image.referenceUrl && !image.publishedUrl ? [i] : []);
   const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
   const approved = group ? groupSelected && group.approvedArticleId === detail.id && group.approvedVersionId !== null
     && group.approvedVersionId === detail.draftVersionId
@@ -91,56 +99,64 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
 
   useEffect(() => {
     if (imageJobs.length === 0) return;
+    let checking = false;
+    const stop = (ids: string[]) => {
+      ids.forEach((id) => runningJobs.delete(id));
+      setImageJobs((current) => current.filter((id) => !ids.includes(id)));
+    };
     const timer = setInterval(async () => {
-      const now = Date.now();
-      const expired = imageJobs.filter((id) => now - (imageJobStartedAt.current.get(id) ?? now) >= 360_000);
-      const active = imageJobs.filter((id) => !expired.includes(id));
-      if (expired.length) {
-        expired.forEach((id) => imageJobStartedAt.current.delete(id));
-        setImageError("Tạo ảnh quá 6 phút chưa xong. Job đã ngừng kiểm tra; hãy thử lại ảnh bị treo.");
-      }
-      if (active.length === 0) {
-        setImageJobs((current) => current.filter((id) => !expired.includes(id)));
-        return;
-      }
-      const results = await callBe(ImageJobStatusesSchema, "article-image-jobs/status", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jobIds: active }),
-      }).catch((cause) => {
-        setImageError(errorMessage(cause));
-        return active.map((jobId) => ({ jobId, state: "failed", error: errorMessage(cause), queueMs: null, generationMs: null }));
-      });
-      const finished: string[] = [];
-      let refresh = false;
-      results.forEach((result) => {
-        if (result.state === "completed") {
-          console.info("[image-timing] job", { jobId: result.jobId, queueMs: result.queueMs, generationMs: result.generationMs });
-          refresh = true;
-          finished.push(result.jobId);
-        } else if (result.state === "failed") {
-          setImageError(result.error || "Không tạo được ảnh. Hãy thử lại.");
-          finished.push(result.jobId);
+      if (checking) return;
+      checking = true;
+      try {
+        const now = Date.now();
+        const expired = imageJobs.filter((id) => now - (runningJobs.get(id)?.startedAt ?? 0) >= 360_000);
+        if (expired.length) {
+          setImageError("Tạo ảnh quá 6 phút chưa xong. Job đã ngừng kiểm tra; hãy thử lại ảnh bị treo.");
+          stop(expired);
+          return;
         }
-      });
-      finished.forEach((id) => imageJobStartedAt.current.delete(id));
-      if (refresh) await reread();
-      const stopped = [...expired, ...finished];
-      if (stopped.length) setImageJobs((current) => current.filter((id) => !stopped.includes(id)));
+        const results = await callBe(ImageJobStatusesSchema, "article-image-jobs/status", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jobIds: imageJobs }),
+        });
+        const finished = results.filter((result) => result.state === "completed" || result.state === "failed");
+        for (const result of finished) {
+          if (result.state === "failed") setImageError(result.error || "Không tạo được ảnh. Hãy thử lại.");
+          else console.info("[image-timing] job", { jobId: result.jobId, queueMs: result.queueMs, generationMs: result.generationMs });
+        }
+        if (finished.some((result) => result.state === "completed")) await reread();
+        if (finished.length) stop(finished.map((result) => result.jobId));
+      } catch {
+        // The jobs go on in the backend: a lost request only means asking again at the next tick.
+      } finally {
+        checking = false;
+      }
     }, 3000);
     return () => clearInterval(timer);
   }, [imageJobs, base]);
 
-  async function startImage(index: number, draftVersionId: number | null) {
-    if (draftVersionId === null) return null;
-    setImageError(null);
+  async function startImage(index: number, draftVersionId: number) {
     const job = await callBe(ImageJobSchema, "article-image-jobs", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ articleId: detail.id, draftVersionId, index }),
     });
-    imageJobStartedAt.current.set(job.jobId, Date.now());
+    runningJobs.set(job.jobId, { articleId: detail.id, startedAt: Date.now() });
     return job.jobId;
+  }
+
+  /** Paid: only ever called from a button. */
+  async function generateImages(indexes: number[]) {
+    const version = detail.draftVersionId;
+    if (version === null) return;
+    setBusy("images-generate");
+    setImageError(null);
+    const started = await Promise.allSettled(indexes.map((index) => startImage(index, version)));
+    setImageJobs(jobsOf(detail.id));
+    const failed = started.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") setImageError(errorMessage(failed.reason));
+    setBusy("");
   }
 
   async function selectImage(index: number, selected: boolean) {
@@ -161,30 +177,24 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
   }
 
-  async function updateImagePlacement(index: number, nextSection: number | undefined, nextPlacement: "top" | "bottom" | undefined) {
+  /** Sends only what changed, so images finished meanwhile are kept. */
+  async function editImage(index: number, fields: { alt?: string; caption?: string | null; sectionIndex?: number | null; placement?: "top" | "bottom" | null }) {
+    const next = await callBe(ArticleDetailSchema, `${base}/images/${index}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(fields),
+    });
+    patch({ images: next.images });
+  }
+
+  async function updateImagePlacement(index: number, nextSection: number | undefined, nextPlacement: "top" | "bottom") {
     setBusy("image-placement");
     setImageError(null);
     try {
-      const updated = detail.images.map((img, idx) => {
-        if (idx === index) {
-          return {
-            ...img,
-            sectionIndex: nextSection,
-            placement: nextSection !== undefined && nextSection >= 0 ? (nextPlacement ?? img.placement ?? "bottom") : undefined,
-          };
-        }
-        // Only one image may be the cover (-1).
-        if (nextSection === -1 && img.sectionIndex === -1) {
-          return { ...img, sectionIndex: undefined, placement: undefined };
-        }
-        return img;
+      await editImage(index, {
+        sectionIndex: nextSection ?? null,
+        placement: nextSection !== undefined && nextSection >= 0 ? nextPlacement : null,
       });
-      const next = await callBe(ArticleDetailSchema, `${base}/images`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ images: updated }),
-      });
-      patch({ images: next.images });
     } catch (cause) {
       setImageError(errorMessage(cause));
     } finally {
@@ -196,19 +206,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     setBusy("image-meta");
     setImageError(null);
     try {
-      const cleanAlt = alt.trim();
-      const cleanCaption = caption.trim();
-      const updated = detail.images.map((img, idx) =>
-        idx === index
-          ? { ...img, alt: cleanAlt, caption: cleanCaption ? cleanCaption : undefined }
-          : img,
-      );
-      const next = await callBe(ArticleDetailSchema, `${base}/images`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ images: updated }),
-      });
-      patch({ images: next.images });
+      await editImage(index, { alt: alt.trim(), caption: caption.trim() || null });
       setEditingImage(null);
     } catch (cause) {
       setImageError(errorMessage(cause));
@@ -230,6 +228,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     setBusy(`upload-${index}`);
     setImageError(null);
     try {
+      const upload = await shrinkImage(file);
       const dataBase64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
@@ -238,12 +237,12 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
           resolve(comma >= 0 ? result.slice(comma + 1) : result);
         };
         reader.onerror = () => reject(reader.error ?? new Error("Không đọc được file ảnh"));
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(upload);
       });
       const next = await callBe(ArticleDetailSchema, `${base}/images/${index}/upload-real`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contentType: file.type, dataBase64 }),
+        body: JSON.stringify({ contentType: upload.type, dataBase64 }),
       });
       patch({ images: next.images });
     } catch (cause) {
@@ -286,23 +285,22 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
   }
 
+  /** Only ideas (scene, alt, place); making the pictures costs money and waits for a click. */
   async function images() {
+    if (suggestingFor.has(detail.id)) return;
+    suggestingFor.add(detail.id);
     setBusy("images");
     setError(null);
     setImageError(null);
     try {
       const next = await callBe(ArticleDetailSchema, `${base}/images`, { method: "POST" });
       patch({ images: next.images });
-      if (next.draftVersionId !== null) {
-        const jobs = await Promise.allSettled(next.images.map((_, index) => startImage(index, next.draftVersionId)));
-        setImageJobs(jobs.flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []));
-        const failed = jobs.find((result) => result.status === "rejected");
-        if (failed?.status === "rejected") setImageError(errorMessage(failed.reason));
-      }
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      suggestingFor.delete(detail.id);
+      setBusy("");
     }
-    setBusy("");
   }
 
   useEffect(() => {
@@ -389,10 +387,17 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Ảnh cần chụp</h2>
-          <button type="button" className={button} disabled={busy !== "" || imageJobs.length > 0} onClick={images}>
-            {busy === "images" && <span className="spinner" aria-hidden="true" />}
-            {busy === "images" ? "AI đang gợi ý…" : detail.images.length ? "Gợi ý lại" : "Gợi ý ảnh cần chụp"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {withoutPicture.length > 0 && (
+              <button type="button" className={primary} disabled={busy !== "" || imageJobs.length > 0} onClick={() => void generateImages(withoutPicture)}>
+                Tạo {withoutPicture.length} ảnh AI
+              </button>
+            )}
+            <button type="button" className={button} disabled={busy !== "" || imageJobs.length > 0} onClick={images}>
+              {busy === "images" && <span className="spinner" aria-hidden="true" />}
+              {busy === "images" ? "AI đang gợi ý…" : detail.images.length ? "Gợi ý lại" : "Gợi ý ảnh cần chụp"}
+            </button>
+          </div>
         </div>
         {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
         {imageError && <Problem message={imageError} />}
@@ -406,7 +411,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
           {detail.images.map((image, i) => {
             const sections = detail.draft?.draft.sections ?? [];
             const wpReady = Boolean(image.publishedUrl || image.referenceUrl);
-            const secVal = image.sectionIndex === undefined ? "" : String(image.sectionIndex);
+            const secVal = image.sectionIndex === undefined || image.sectionIndex >= sections.length ? "" : String(image.sectionIndex);
             const placeVal = image.placement ?? "bottom";
             return (
               <li key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-slate-50">
@@ -436,7 +441,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                       <span>{imageJobs.length ? "Đang tạo ảnh…" : "Chưa có ảnh"}</span>
                       {!imageJobs.length && (
                         <div className="flex flex-wrap items-center justify-center gap-1.5">
-                          <button type="button" className={button} onClick={() => startImage(i, detail.draftVersionId).then((id) => { if (id) setImageJobs([id]); }).catch((cause) => setImageError(errorMessage(cause)))}>Tạo ảnh AI</button>
+                          <button type="button" className={button} disabled={busy !== ""} onClick={() => void generateImages([i])}>Tạo ảnh AI</button>
                           <label className={`${button} cursor-pointer`}>
                             {busy === `upload-${i}` ? "Đang tải…" : "Tải ảnh lên"}
                             <input
@@ -639,14 +644,14 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         document.body,
       )}
 
-      {approved && (pack ? <Package articleId={detail.id} pack={pack} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
+      {approved && (pack ? <Package articleId={detail.id} pack={pack} sections={detail.draft?.draft.sections ?? []} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
     </div>
   );
 }
 
-function Package({ articleId, pack }: { articleId: number; pack: ExportPackage }) {
+function Package({ articleId, pack, sections }: { articleId: number; pack: ExportPackage; sections: { heading: string }[] }) {
   const [richBusy, setRichBusy] = useState(false);
-  const [richStatus, setRichStatus] = useState("");
+  const [richStatus, setRichStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const h1 = (pack.h1 ?? "").trim() || pack.title;
   const rows: [string, string, number][] = [
     ["Title SEO (dán vào Rank Math)", pack.title, 1],
@@ -659,16 +664,16 @@ function Package({ articleId, pack }: { articleId: number; pack: ExportPackage }
     ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
 
-  async function buildHtmlWithImages(): Promise<string> {
-    const dataUrls = await fetchImageDataUrls(articleId, pack.images);
-    return insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls);
+  async function buildHtmlWithImages(): Promise<{ html: string; missing: number }> {
+    const { dataUrls, missing } = await fetchImageDataUrls(articleId, pack.images);
+    return { html: insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls, sections), missing };
   }
 
   async function copyRichWithImages() {
     setRichBusy(true);
-    setRichStatus("");
+    setRichStatus(null);
     try {
-      const bodyWithImages = await buildHtmlWithImages();
+      const { html: bodyWithImages, missing } = await buildHtmlWithImages();
       const faqBlock = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
       const fullRich = `${bodyWithImages}${faqBlock}`;
       if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
@@ -681,9 +686,11 @@ function Package({ articleId, pack }: { articleId: number; pack: ExportPackage }
       } else {
         await navigator.clipboard.writeText(fullRich);
       }
-      setRichStatus("Đã copy bài có ảnh — dán (Ctrl+V) vào tab Trực quan của WordPress");
+      setRichStatus(missing
+        ? { ok: false, text: `Đã copy bài nhưng thiếu ${missing} ảnh không tải được. Hãy thử lại trước khi dán vào WordPress.` }
+        : { ok: true, text: "Đã copy bài có ảnh — dán (Ctrl+V) vào tab Trực quan của WordPress" });
     } catch {
-      setRichStatus("Không copy được vào clipboard, hãy dùng nút Tải file .html");
+      setRichStatus({ ok: false, text: "Không copy được vào clipboard, hãy dùng nút Tải file .html" });
     } finally {
       setRichBusy(false);
     }
@@ -691,10 +698,11 @@ function Package({ articleId, pack }: { articleId: number; pack: ExportPackage }
 
   async function download() {
     setRichBusy(true);
+    setRichStatus(null);
     try {
       const esc = (s: string) =>
         s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      const bodyWithImages = await buildHtmlWithImages();
+      const { html: bodyWithImages, missing } = await buildHtmlWithImages();
       const metaTag = pack.meta.trim()
         ? `\n<meta name="description" content="${esc(pack.meta.trim())}">`
         : "";
@@ -705,6 +713,9 @@ function Package({ articleId, pack }: { articleId: number; pack: ExportPackage }
       const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (missing) setRichStatus({ ok: false, text: `File đã tải thiếu ${missing} ảnh không đọc được. Hãy thử tải lại.` });
+    } catch (cause) {
+      setRichStatus({ ok: false, text: `Không tạo được file: ${errorMessage(cause)}` });
     } finally {
       setRichBusy(false);
     }
@@ -723,7 +734,7 @@ function Package({ articleId, pack }: { articleId: number; pack: ExportPackage }
           </button>
         </div>
       </div>
-      {richStatus && <p role="status" className="text-xs font-medium text-emerald-700">{richStatus}</p>}
+      {richStatus && <p role="status" className={`text-xs font-medium ${richStatus.ok ? "text-emerald-700" : "text-amber-700"}`}>{richStatus.text}</p>}
       <div className="reading-export-rows">
         {rows.map(([label, value, height]) => (
           <div key={label} className="flex min-w-0 flex-col gap-1 text-sm" data-wide={height > 3 || undefined}>

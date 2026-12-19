@@ -37,6 +37,8 @@ const BATCHES = 'writing_batches';
 const WORK = 'writing_batch_jobs';
 const PREPARATIONS = 'writing_batch_preparations';
 const MAX_ATTEMPTS = 2;
+// Keep in sync with MAX_OUTLINE_SECTIONS in Writer's topic_prepare_service.py.
+const MAX_OUTLINE_SECTIONS = 12;
 const LEASE_MS = 30_000;
 const UNVERIFIED_OUTLINE = 'Kết quả tạo dàn ý chưa xác minh, cần đối soát.';
 const LIVE_LEASE_MS = 160_000;
@@ -471,7 +473,9 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
           || snapshot.focusKeyword.trim().toLocaleLowerCase('vi-VN') !== topic.keyword.trim().toLocaleLowerCase('vi-VN')) {
           throw new Error('Snapshot phải thuộc đúng từ khóa đã chọn.');
         }
-        if (snapshot.sections.length > 8) throw new Error('Saved outline exceeds the eight-section live budget.');
+        if (snapshot.sections.length > MAX_OUTLINE_SECTIONS) {
+          throw new Error(`Saved outline exceeds the ${MAX_OUTLINE_SECTIONS}-section live budget.`);
+        }
         snapshots.push(snapshot);
         snapshotDigests[topic.snapshotId] = snapshot.digest;
       }
@@ -490,8 +494,8 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
   private liveCallCount(selection: WritingBatchSelection, snapshots: TopicSnapshot[], pending: number): number {
     const snapshotCalls = snapshots.reduce((sum, snapshot) =>
       sum + selection.voices.length * (1 + snapshot.sections.length + (snapshot.faq.length ? 1 : 0) + 1), 0);
-    // Until preparation returns the outline, reserve for intro + 8 sections + FAQ + refine per voice.
-    return pending + snapshotCalls + pending * selection.voices.length * 11;
+    // Reserve for the maximum sections plus intro, FAQ and refine per voice.
+    return pending + snapshotCalls + pending * selection.voices.length * (MAX_OUTLINE_SECTIONS + 3);
   }
 
   async create(owner: string, input: unknown) {
@@ -856,8 +860,8 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     if (cost > price.maxCallCost) await this.pauseBatchForOverrun(row.batchId, 'Outline usage exceeded its reservation.');
     const snapshot = result.status === 'prepared' ? TopicSnapshotSchema.safeParse(result.snapshot) : null;
     if (snapshot?.success && (snapshot.data.focusKeyword.trim().toLocaleLowerCase('vi-VN') !== row.keyword.trim().toLocaleLowerCase('vi-VN')
-      || snapshot.data.sections.length > 8)) {
-      result = { ...result, status: 'needs_review', reason: 'Outline keyword mismatch or more than eight sections.' };
+      || snapshot.data.sections.length > MAX_OUTLINE_SECTIONS)) {
+      result = { ...result, status: 'needs_review', reason: `Outline keyword mismatch or more than ${MAX_OUTLINE_SECTIONS} sections.` };
     }
     if (result.status !== 'prepared' || !snapshot?.success || typeof result.outputId !== 'string') {
       const reason = typeof result.reason === 'string' ? result.reason : 'Dàn ý cần người duyệt.';

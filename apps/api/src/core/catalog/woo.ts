@@ -1,6 +1,7 @@
 // Reads the public WordPress / WooCommerce endpoints of the company website. Read only.
 import { z } from 'zod';
 import { toPlainText, toStructuredText } from './html';
+import { parseHeadings, type PostHeading } from './post-headings';
 
 export type CatalogProduct = {
   id: number;
@@ -28,6 +29,7 @@ export type SitePost = {
   title: string;
   url: string;
   summary?: string;
+  headings?: PostHeading[];
 };
 
 const text = z.string().default('');
@@ -72,6 +74,7 @@ const rawPost = z.object({
   link: text,
   title: z.object({ rendered: text }),
   excerpt: z.object({ rendered: text }).default({ rendered: '' }),
+  content: z.object({ rendered: text }).default({ rendered: '' }),
 });
 
 export function parseProduct(raw: unknown): CatalogProduct {
@@ -124,11 +127,13 @@ export function parseGroup(raw: unknown): ProductGroup {
 
 export function parsePost(raw: unknown): SitePost {
   const p = rawPost.parse(raw);
+  const headings = parseHeadings(p.content.rendered);
   return {
     id: p.id,
     title: toPlainText(p.title.rendered),
     url: p.link,
     summary: toPlainText(p.excerpt.rendered),
+    ...(headings.length ? { headings } : {}),
   };
 }
 

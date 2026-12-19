@@ -12,6 +12,7 @@ import {
 import { fromDoc, toDoc } from '../db/ids';
 import { MONGO, MONGO_CLIENT } from '../db/mongo.module';
 import { matchLinkTargets, type LinkTarget } from './match-link-targets';
+import { matchOutlines } from './match-outlines';
 import { matchPosts } from './match-posts';
 import {
   allowedSiteHosts,
@@ -29,6 +30,7 @@ import {
   parsePost,
   parseProduct,
   type ProductGroup,
+  type SitePost,
 } from './woo';
 
 const COMPANY_KEY = 'company';
@@ -48,13 +50,7 @@ export type CatalogSummary = {
 type Snapshot = {
   groups: ProductGroup[];
   products: (CatalogProduct & { syncedAt: string })[];
-  posts: {
-    id: number;
-    title: string;
-    url: string;
-    type: 'post' | 'page';
-    summary?: string;
-  }[];
+  posts: (SitePost & { type: 'post' | 'page' })[];
   sitemap: SitemapTargetSnapshot | null;
   company: CompanyInfo;
 };
@@ -137,6 +133,7 @@ export class CatalogService implements OnModuleInit {
         url: p.url,
         type: p.type,
         ...(p.summary ? { summary: p.summary } : {}),
+        ...(p.headings?.length ? { headings: p.headings } : {}),
       })),
       sitemap,
       company: CompanyInfoSchema.parse(companyDoc?.value ?? {}),
@@ -274,6 +271,10 @@ export class CatalogService implements OnModuleInit {
     if (groupId === undefined) return all;
     const ids = new Set(descendants(this.snapshot.groups, groupId));
     return all.filter((p) => p.groupIds.some((id) => ids.has(id)));
+  }
+
+  outlines(query: string) {
+    return matchOutlines(this.snapshot.posts, query);
   }
 
   posts(query: string): { title: string; url: string }[] {

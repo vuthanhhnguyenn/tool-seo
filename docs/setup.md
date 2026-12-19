@@ -49,7 +49,7 @@ Chạy:
 npm run local
 ```
 
-Lệnh khởi động Redis, API, Web và Writer. Mở http://localhost:3000. Nếu cần chạy riêng Writer, dùng `npm run writer`. Lệnh dùng môi trường `apps/writer/.venv` nếu đã có, hoặc dùng uv để thiết lập và chạy.
+Lệnh khởi động Redis, API, Web và Writer. Mở http://localhost:3000. Nếu cần chạy riêng Writer, dùng `npm run writer`. Lệnh dùng môi trường `apps/writer/.venv` nếu đã có (tự chạy `uv sync` để cài gói mới sau khi pull), hoặc dùng uv để thiết lập và chạy.
 
 ## 2. Bật đăng nhập (đang tắt)
 

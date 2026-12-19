@@ -1,42 +1,19 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Db } from 'mongodb';
+import { testMongo } from '../../core/db/testing';
 import { SeoPipelineService } from './pipeline.service';
 
-function fakeDb() {
-  const rows = new Map<string, Record<string, unknown>>();
-  const collection = {
-    createIndex: jest.fn().mockResolvedValue('updatedAt_-1'),
-    find: () => ({
-      sort: () => ({
-        limit: (n: number) => ({
-          toArray: async () =>
-            [...rows.values()]
-              .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
-              .slice(0, n),
-        }),
-      }),
-    }),
-    findOne: async (query: { _id: string }) => rows.get(query._id) ?? null,
-    insertOne: async (doc: { _id: string }) => {
-      rows.set(doc._id, structuredClone(doc));
-      return { insertedId: doc._id };
-    },
-    updateOne: async (query: { _id: string }, update: { $set: Record<string, unknown> }) => {
-      const existing = rows.get(query._id);
-      if (!existing) return { matchedCount: 0 };
-      rows.set(query._id, { ...existing, ...structuredClone(update.$set) });
-      return { matchedCount: 1 };
-    },
-    deleteOne: async (query: { _id: string }) => ({
-      deletedCount: rows.delete(query._id) ? 1 : 0,
-    }),
-  };
-  return { collection: () => collection } as unknown as Db;
-}
-
 describe('SeoPipelineService', () => {
+  let db: Db;
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+  beforeAll(async () => {
+    mongo = await testMongo();
+    db = mongo.db;
+  });
+  afterAll(() => mongo.close());
+
   it('creates a pipeline, manages items through stages, and avoids duplicate clusters', async () => {
-    const service = new SeoPipelineService(fakeDb());
+    const service = new SeoPipelineService(db);
     const created = await service.create(
       { name: 'Chiến dịch hộp carton', researchRunId: 9 },
       'intern@hupuna.local',
@@ -77,11 +54,49 @@ describe('SeoPipelineService', () => {
   });
 
   it('throws NotFoundException for missing pipeline or missing cluster', async () => {
-    const service = new SeoPipelineService(fakeDb());
-    await expect(service.get('pipe_missing')).rejects.toThrow(NotFoundException);
-    const created = await service.create({ name: 'Test', researchRunId: 1 }, 'u@hupuna.local');
-    await expect(service.updateItem(created.id, 999, { stage: 'done' })).rejects.toThrow(
+    const service = new SeoPipelineService(db);
+    await expect(service.get('pipe_missing')).rejects.toThrow(
       NotFoundException,
     );
+    const created = await service.create(
+      { name: 'Test', researchRunId: 1 },
+      'u@hupuna.local',
+    );
+    await expect(
+      service.updateItem(created.id, 999, { stage: 'done' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('keeps every change when requests run at the same time', async () => {
+    const service = new SeoPipelineService(db);
+    const { id } = await service.create(
+      { name: 'Song song', researchRunId: 1 },
+      'u@hupuna.local',
+    );
+    const add = (clusterId: number) =>
+      service.addItem(id, {
+        clusterId,
+        focusKeyword: `từ ${clusterId}`,
+        clusterKeywords: [],
+        targetKind: 'new',
+      });
+    await Promise.all([1, 2, 3, 4, 5, 5].map(add));
+    expect(
+      (await service.get(id)).items.map((i) => i.clusterId).sort(),
+    ).toEqual([1, 2, 3, 4, 5]);
+
+    await Promise.all([
+      service.updateItem(id, 1, { articleId: 77 }),
+      service.updateItem(id, 1, { clusterKeywords: ['a'] }),
+      service.updateItem(id, 2, { stage: 'writing' }),
+      service.removeItem(id, 3),
+    ]);
+    const { items } = await service.get(id);
+    expect(items.map((i) => i.clusterId).sort()).toEqual([1, 2, 4, 5]);
+    expect(items.find((i) => i.clusterId === 1)).toMatchObject({
+      articleId: 77,
+      clusterKeywords: ['a'],
+    });
+    expect(items.find((i) => i.clusterId === 2)?.stage).toBe('writing');
   });
 });

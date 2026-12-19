@@ -22,18 +22,21 @@ import {
   type PipelineItem,
   type ProductGroupDto,
   type ReferenceOutlineOption,
+  type UpdatePipelineItem,
 } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { callBe, errorMessage } from "@/lib/be-client";
+import { BeHttpError, callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
+import { nextQueued, orphanItems, unfinishedJob, type PipelineJob } from "../_utils/jobs";
 
 const GroupsSchema = ProductGroupSchema.array();
 const ArticlesSummarySchema = ArticleSummarySchema.array();
+const RUNNING_STATUSES = ["queued", "serp_loading", "sitemap_loading", "domain_loading", "crawling", "analyzing"];
 
 function isAllProductsGroup(name: string): boolean {
   const n = normalizeText(name);
@@ -161,21 +164,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [autoAnalyzeOnPick, setAutoAnalyzeOnPick] = useState(true);
   const autoPickedSeedRef = useRef(false);
   const toggleClusterRef = useRef<(clusterId: number) => Promise<void>>(async () => {});
-  const reloadRef = useRef({
-    pipeline: () => {},
-    research: () => {},
-    workspace: () => {},
-    candidates: () => {},
-    recentCompetitors: () => {},
-  });
   const [batchQueue, setBatchQueue] = useState<number[]>([]);
-  const [jobState, setJobState] = useState<{
-    id: string;
-    clusterId: number;
-    runId: number;
-    label: string;
-    kind: "serp" | "outline";
-  } | null>(null);
+  const [jobState, setJobState] = useState<PipelineJob | null>(null);
+  /** Taken from the click until the job ends: two quick clicks must not pay for two scans. */
+  const jobLock = useRef(false);
+  const resumed = useRef(false);
+  /** Articles created but not yet attached to their item, by cluster: a retry attaches instead of creating again. */
+  const unattached = useRef(new Map<number, number>());
 
   // Step 3 form state (overrides per active item)
   const [groupIdOverride, setGroupIdOverride] = useState<number | null>(null);
@@ -222,18 +217,22 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     [items],
   );
 
-  const workspace = useLoad(
-    CompetitorWorkspaceSchema,
-    activeItem?.competitorRunId ? `competitors/runs/${activeItem.competitorRunId}/workspace` : null,
-  );
-  const candidates = useLoad(
-    CandidateListSchema,
-    activeItem?.competitorRunId
-      ? `competitors/runs/${activeItem.competitorRunId}/candidates?limit=200&offset=0`
-      : null,
-  );
+  const workspacePath = activeItem?.competitorRunId ? `competitors/runs/${activeItem.competitorRunId}/workspace` : null;
+  const candidatesPath = activeItem?.competitorRunId
+    ? `competitors/runs/${activeItem.competitorRunId}/candidates?limit=200&offset=0`
+    : null;
+  const workspace = useLoad(CompetitorWorkspaceSchema, workspacePath);
+  const candidates = useLoad(CandidateListSchema, candidatesPath);
+  // Right after another cluster is picked the hooks still hold the previous cluster's answer.
+  const workspaceData = workspace.dataPath === workspacePath ? workspace.data : null;
+  const candidatesData = candidates.dataPath === candidatesPath ? candidates.data : null;
+  const compLoading = workspacePath !== null && (!workspaceData || !candidatesData);
 
   const clusters = useMemo(() => (research.data ? clusterRows(research.data) : []), [research.data]);
+  const orphans = useMemo(
+    () => (research.data?.run.status === "done" ? orphanItems(items, clusters.map((r) => r.cluster.id)) : []),
+    [research.data, items, clusters],
+  );
 
   const matchingPastRun = useMemo(() => {
     if (!activeItem || activeItem.competitorRunId) return null;
@@ -248,8 +247,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   }, [activeItem, recentCompetitors.data]);
 
   const outlineOptions = useMemo(
-    () => (workspace.data?.referenceOutline ? normalizeOutlineOptions(workspace.data.referenceOutline) : []),
-    [workspace.data],
+    () => (workspaceData?.referenceOutline ? normalizeOutlineOptions(workspaceData.referenceOutline) : []),
+    [workspaceData],
   );
   const effectiveUseCompetitor = Boolean(activeItem?.competitorRunId) && useCompetitorData;
   const selectedOption =
@@ -260,7 +259,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const topCompetitorCandidates = useMemo(() => {
     if (!activeItem) return [];
     const focusKey = normalizeText(activeItem.focusKeyword);
-    const all = (candidates.data?.items ?? []).filter((c) => {
+    const all = (candidatesData?.items ?? []).filter((c) => {
       const dec = effective(c.decision);
       if (dec === "rejected") return false;
       if (normalizeText(effective(c.keyword)) === focusKey) return false;
@@ -291,7 +290,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     const approved = sorted.filter((c) => effective(c.decision) === "approved");
     const rest = sorted.filter((c) => effective(c.decision) !== "approved");
     return [...approved, ...rest.slice(0, Math.max(0, 15 - approved.length))];
-  }, [activeItem, candidates.data]);
+  }, [activeItem, candidatesData]);
 
   const mergedSecondary = useMemo(() => {
     if (!activeItem) return [];
@@ -329,6 +328,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     }
   }
 
+  // `reload` is stable, the hook results are not: polling on them would restart the timer at every render.
+  const { reload: reloadResearch } = research;
+  const { reload: reloadWorkspace } = workspace;
+  const { reload: reloadCandidates } = candidates;
   const researchStatus = research.data?.run.status ?? null;
   const researchRunning =
     researchStatus === "collecting" ||
@@ -339,147 +342,174 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   // Poll keyword research run while it is still running in the background
   useEffect(() => {
     if (!researchRunning) return;
-    const timer = setInterval(() => {
-      reloadRef.current.research();
-    }, 2500);
+    const timer = setInterval(reloadResearch, 2500);
     return () => clearInterval(timer);
-  }, [researchRunning]);
+  }, [researchRunning, reloadResearch]);
 
-  const compStatus = workspace.data?.run.status ?? null;
-  const compRunning =
-    compStatus === "queued" ||
-    compStatus === "serp_loading" ||
-    compStatus === "sitemap_loading" ||
-    compStatus === "domain_loading" ||
-    compStatus === "crawling" ||
-    compStatus === "analyzing";
+  const compStatus = workspaceData?.run.status ?? null;
+  const compRunning = compStatus !== null && RUNNING_STATUSES.includes(compStatus);
 
   // Poll competitor workspace while backend is still crawling/analyzing (even across page refresh)
   useEffect(() => {
     if (!activeItem?.competitorRunId || !compRunning) return;
     const timer = setInterval(() => {
-      reloadRef.current.workspace();
-      reloadRef.current.candidates();
+      reloadWorkspace();
+      reloadCandidates();
     }, 2500);
     return () => clearInterval(timer);
-  }, [activeItem?.competitorRunId, compRunning]);
+  }, [activeItem?.competitorRunId, compRunning, reloadWorkspace, reloadCandidates]);
+
+  function trackJob(job: PipelineJob | null) {
+    jobLock.current = job !== null;
+    setJobState(job);
+  }
+
+  function patchItem(clusterId: number, body: UpdatePipelineItem) {
+    return callBe(
+      SeoPipelineSchema,
+      `pipelines/${encodeURIComponent(pipelineId)}/items/${clusterId}`,
+      jsonBody("PATCH", body),
+    );
+  }
+
+  /** Starts the AI outline job and saves it on the item, so a reload can follow it again. */
+  async function startOutlineJob(clusterId: number, runId: number, label: string): Promise<PipelineJob> {
+    const { jobId } = await callBe(
+      CreateJobResponseSchema,
+      `competitors/runs/${runId}/reference-outline`,
+      jsonBody("POST", {}),
+    );
+    await patchItem(clusterId, { competitorJobId: jobId }).catch(() => undefined);
+    return { id: jobId, clusterId, runId, label, kind: "outline" };
+  }
+
+  /** After a job ended, well or not: follow another unfinished one, else scan the next waiting cluster. */
+  async function advance(finished: PipelineJob, latest: PipelineItem[]) {
+    const pending = unfinishedJob(latest.filter((i) => i.clusterId !== finished.clusterId));
+    if (pending) {
+      trackJob(pending);
+      return;
+    }
+    trackJob(null);
+    const { next, rest } = nextQueued(batchQueue, latest);
+    setBatchQueue(rest);
+    if (next) {
+      setActiveClusterId(next.clusterId);
+      await runCompetitorAnalysis(next, true);
+    }
+  }
+
+  /** One look at the running job. `active()` turns false when the page is left. */
+  async function checkJob(job: PipelineJob, active: () => boolean) {
+    let state: string;
+    let jobError: string | null | undefined = null;
+    let expired = false;
+    try {
+      const status = await callBe(JobStatusSchema, `jobs/${encodeURIComponent(job.id)}`);
+      state = status.state;
+      jobError = status.error;
+    } catch (cause) {
+      if (!(cause instanceof BeHttpError && cause.status === 404)) return; // network trouble: next tick
+      state = "completed"; // Redis no longer has the job: the run itself tells how it ended
+      expired = true;
+    }
+    if (state !== "completed" && state !== "failed") return;
+
+    const fresh = await callBe(CompetitorWorkspaceSchema, `competitors/runs/${job.runId}/workspace`).catch(() => null);
+    if (!active()) return;
+    if (state === "completed") {
+      if (!fresh) return; // cannot tell yet: next tick
+      if (!expired && RUNNING_STATUSES.includes(fresh.run.status)) {
+        workspace.reload();
+        candidates.reload();
+        return;
+      }
+    }
+    const failed =
+      state === "failed" ||
+      (job.kind === "serp" && (fresh?.run.status === "failed" || (expired && RUNNING_STATUSES.includes(fresh!.run.status))));
+
+    const previousRunId = job.previousRunId ?? null;
+    const body: UpdatePipelineItem = !failed
+      ? { competitorJobId: null, ...(job.kind === "serp" ? { competitorRunId: job.runId, stage: "competitor_ready" } : {}) }
+      : job.kind === "serp"
+        ? { competitorJobId: null, competitorRunId: previousRunId, stage: previousRunId ? "competitor_ready" : "picked" }
+        : { competitorJobId: null };
+    let latest = items;
+    try {
+      latest = (await patchItem(job.clusterId, body)).items;
+    } catch (cause) {
+      // The item may have been removed meanwhile; anything else is tried again on the next tick.
+      if (!(cause instanceof BeHttpError && cause.status === 404)) return;
+      latest = items.filter((i) => i.clusterId !== job.clusterId);
+    }
+    pipeline.reload();
+    workspace.reload();
+    candidates.reload();
+    recentCompetitors.reload();
+    if (!active()) return;
+
+    const stillPicked = latest.some((i) => i.clusterId === job.clusterId);
+    if (failed) {
+      setError(jobError || fresh?.run.error || "Tác vụ phân tích đối thủ bị lỗi. Hãy thử lại.");
+    } else if (job.kind === "serp" && includeOutline && stillPicked && !expired && !fresh?.referenceOutline) {
+      try {
+        trackJob(await startOutlineJob(job.clusterId, job.runId, "Đã quét xong đối thủ — AI đang tự tạo 3 phương án dàn ý…"));
+        return;
+      } catch {
+        // Keep SERP result even if outline generation cannot start automatically
+      }
+    }
+    if (!failed) {
+      if (stillPicked && batchQueue.length === 0) setRightTabState({ clusterId: job.clusterId, tab: 3 });
+      setNotice(
+        job.kind === "serp"
+          ? "Đã phân tích xong đối thủ — đã tự chuyển sang Bước 3 để bạn kiểm tra và tạo bài."
+          : "Đã phân tích xong đối thủ và tạo 3 phương án dàn ý — đã tự chuyển sang Bước 3 để bạn kiểm tra và tạo bài.",
+      );
+    }
+    await advance(job, latest);
+  }
+
+  // The timer below must not restart on every render, so it calls the latest version through a ref.
+  const checkJobRef = useRef(checkJob);
+  useEffect(() => {
+    checkJobRef.current = checkJob;
+  });
 
   // Poll background competitor / outline job until complete
   useEffect(() => {
     if (!jobState) return;
-    let cancelled = false;
-    let inFlight = false;
+    let active = true;
+    let checking = false;
     const timer = setInterval(async () => {
-      if (inFlight || cancelled) return;
-      inFlight = true;
+      if (checking) return;
+      checking = true;
       try {
-        const status = await callBe(JobStatusSchema, `jobs/${encodeURIComponent(jobState.id)}`);
-        if (cancelled) return;
-        if (status.state === "completed") {
-          const finished = jobState;
-          const fresh = await callBe(
-            CompetitorWorkspaceSchema,
-            `competitors/runs/${finished.runId}/workspace`,
-          ).catch(() => null);
-          if (cancelled) return;
-
-          const stillRunning =
-            fresh &&
-            ["queued", "serp_loading", "sitemap_loading", "domain_loading", "crawling", "analyzing"].includes(
-              fresh.run.status,
-            );
-          if (stillRunning) {
-            reloadRef.current.workspace();
-            reloadRef.current.candidates();
-            return;
-          }
-
-          clearInterval(timer);
-          await callBe(
-            SeoPipelineSchema,
-            `pipelines/${encodeURIComponent(pipelineId)}/items/${finished.clusterId}`,
-            jsonBody("PATCH", { competitorJobId: null, stage: "competitor_ready" }),
-          );
-          if (cancelled) return;
-          reloadRef.current.pipeline();
-          reloadRef.current.workspace();
-          reloadRef.current.candidates();
-          reloadRef.current.recentCompetitors();
-
-          if (finished.kind === "serp" && includeOutline && !fresh?.referenceOutline) {
-            try {
-              const outlineJob = await callBe(
-                CreateJobResponseSchema,
-                `competitors/runs/${finished.runId}/reference-outline`,
-                jsonBody("POST", {}),
-              );
-              if (!cancelled) {
-                setJobState({
-                  id: outlineJob.jobId,
-                  clusterId: finished.clusterId,
-                  runId: finished.runId,
-                  label: "Đã quét xong đối thủ — AI đang tự tạo 3 phương án dàn ý…",
-                  kind: "outline",
-                });
-                return;
-              }
-            } catch {
-              // Keep SERP result even if outline generation cannot start automatically
-            }
-          }
-          if (cancelled) return;
-          setJobState(null);
-          const hasBatchNext = batchQueue.length > 0;
-          if (!hasBatchNext) {
-            setRightTabState({ clusterId: finished.clusterId, tab: 3 });
-          }
-          setNotice(
-            finished.kind === "serp"
-              ? "Đã phân tích xong đối thủ — đã tự chuyển sang Bước 3 để bạn kiểm tra và tạo bài."
-              : "Đã phân tích xong đối thủ và tạo 3 phương án dàn ý — đã tự chuyển sang Bước 3 để bạn kiểm tra và tạo bài.",
-          );
-          // If running a sequential batch queue, automatically kick off the next cluster
-          if (hasBatchNext) {
-            const [nextClusterId, ...restQueue] = batchQueue;
-            setBatchQueue(restQueue);
-            const nextItem = items.find((i) => i.clusterId === nextClusterId);
-            if (nextItem && !nextItem.competitorRunId) {
-              setActiveClusterId(nextClusterId);
-              void runCompetitorAnalysis(nextItem);
-            }
-          }
-        } else if (status.state === "failed") {
-          clearInterval(timer);
-          setJobState(null);
-          setError(status.error || "Tác vụ phân tích đối thủ bị lỗi. Hãy thử lại.");
-          await callBe(
-            SeoPipelineSchema,
-            `pipelines/${encodeURIComponent(pipelineId)}/items/${jobState.clusterId}`,
-            jsonBody("PATCH", { competitorJobId: null, stage: "picked" }),
-          ).catch(() => undefined);
-          reloadRef.current.pipeline();
-        }
-      } catch {
-        // Retry on next tick
+        await checkJobRef.current(jobState, () => active);
       } finally {
-        inFlight = false;
+        checking = false;
       }
     }, 2500);
     return () => {
-      cancelled = true;
+      active = false;
       clearInterval(timer);
     };
-  }, [jobState, pipelineId, includeOutline]);
+  }, [jobState]);
+
+  // The page was reloaded while a job was running: follow it again.
+  useEffect(() => {
+    if (!pipeline.data || resumed.current) return;
+    const timer = setTimeout(() => {
+      resumed.current = true;
+      const job = unfinishedJob(items);
+      if (job && !jobLock.current) trackJob(job);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [pipeline.data, items]);
 
   useEffect(() => {
     toggleClusterRef.current = toggleCluster;
-    reloadRef.current = {
-      pipeline: pipeline.reload,
-      research: research.reload,
-      workspace: workspace.reload,
-      candidates: candidates.reload,
-      recentCompetitors: recentCompetitors.reload,
-    };
   });
 
   // Auto-pick the #1 (searched seed) cluster once keyword research finishes on a fresh pipeline
@@ -507,12 +537,18 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
 
   async function toggleCluster(clusterId: number) {
     const row = clusters.find((r) => r.cluster.id === clusterId);
-    if (!row) return;
+    const exists = items.some((i) => i.clusterId === clusterId);
+    if (!row && !exists) return;
+    const twin = row && !exists && orphans.find((i) => normalizeText(i.focusKeyword) === normalizeText(row.title));
+    if (twin) {
+      setActiveClusterId(twin.clusterId);
+      setNotice(`"${twin.focusKeyword}" đã có trong quy trình từ lần phân cụm trước. Bỏ mục cũ nếu muốn chọn lại cụm mới.`);
+      return;
+    }
     setBusy(`cluster-${clusterId}`);
     setError(null);
     setNotice(null);
     try {
-      const exists = items.some((i) => i.clusterId === clusterId);
       if (exists) {
         await callBe(
           SeoPipelineSchema,
@@ -520,7 +556,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           { method: "DELETE" },
         );
         if (effectiveClusterId === clusterId) setActiveClusterId(null);
-      } else {
+      } else if (row) {
         const target = row.cluster.target ? effective(row.cluster.target) : null;
         const clusterKeywords = row.members
           .map((m) => m.text)
@@ -552,7 +588,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             }),
           );
           setNotice(`Đã tự động gắn kết quả phân tích đối thủ #${existingComp.id} (không tốn thêm lượt tìm SERP).`);
-        } else if (autoAnalyzeOnPick && jobState === null && !compRunning) {
+        } else if (autoAnalyzeOnPick && !jobLock.current && !compRunning) {
           const newItem: PipelineItem = {
             clusterId,
             focusKeyword: row.title,
@@ -569,7 +605,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           setActiveClusterId(clusterId);
           setGroupIdOverride(null);
           pipeline.reload();
-          void runCompetitorAnalysis(newItem);
+          await runCompetitorAnalysis(newItem);
           return;
         }
         setActiveClusterId(clusterId);
@@ -602,10 +638,15 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     }
   }
 
-  async function runCompetitorAnalysis(item: PipelineItem) {
+  /** `fromQueue` keeps the message of the cluster before, which may be an error. */
+  async function runCompetitorAnalysis(item: PipelineItem, fromQueue = false) {
+    if (jobLock.current) return;
+    jobLock.current = true;
     setBusy("competitor");
-    setError(null);
-    setNotice(null);
+    if (!fromQueue) {
+      setError(null);
+      setNotice(null);
+    }
     try {
       const run = await callBe(
         CompetitorRunSchema,
@@ -625,16 +666,20 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           competitorJobId: job.jobId,
           stage: "analyzing_competitor",
         }),
-      );
+      ).catch(() => undefined); // the scan is already paid for: follow it, the run is attached when it ends
       pipeline.reload();
-      setJobState({
+      trackJob({
         id: job.jobId,
         clusterId: item.clusterId,
         runId: run.id,
         label: `Đang quét SERP và phân tích đối thủ cho "${item.focusKeyword}"…`,
         kind: "serp",
+        previousRunId: item.competitorRunId,
       });
     } catch (cause) {
+      // The scan could not even start: the waiting clusters would fail the same way.
+      jobLock.current = false;
+      setBatchQueue([]);
       setError(errorMessage(cause));
     } finally {
       setBusy("");
@@ -642,23 +687,14 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   }
 
   async function generateOutlineOptions(item: PipelineItem) {
-    if (!item.competitorRunId) return;
+    if (!item.competitorRunId || jobLock.current) return;
+    jobLock.current = true;
     setBusy("outline");
     setError(null);
     try {
-      const job = await callBe(
-        CreateJobResponseSchema,
-        `competitors/runs/${item.competitorRunId}/reference-outline`,
-        jsonBody("POST", {}),
-      );
-      setJobState({
-        id: job.jobId,
-        clusterId: item.clusterId,
-        runId: item.competitorRunId,
-        label: "AI đang tạo 3 phương án dàn ý từ đối thủ…",
-        kind: "outline",
-      });
+      trackJob(await startOutlineJob(item.clusterId, item.competitorRunId, "AI đang tạo 3 phương án dàn ý từ đối thủ…"));
     } catch (cause) {
+      jobLock.current = false;
       setError(errorMessage(cause));
     } finally {
       setBusy("");
@@ -751,11 +787,28 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     }
   }
 
+  async function attachArticle(clusterId: number, articleId: number) {
+    try {
+      await patchItem(clusterId, { articleId, stage: "writing" });
+    } catch (cause) {
+      throw new Error(`Bài #${articleId} đã tạo nhưng chưa gắn được vào quy trình (${errorMessage(cause)}). Bấm lại để gắn, không tạo bài mới.`);
+    }
+    unattached.current.delete(clusterId);
+    router.push(
+      `/writing/${articleId}?autostart=${autoWriteFull ? "draft" : "outline"}&pipelineId=${encodeURIComponent(pipelineId)}`,
+    );
+  }
+
   async function createArticleAndOpen(item: PipelineItem) {
     setBusy("create-article");
     setError(null);
     try {
-      const readablePages = (workspace.data?.pages ?? []).filter(
+      const waiting = unattached.current.get(item.clusterId);
+      if (waiting !== undefined) {
+        await attachArticle(item.clusterId, waiting);
+        return;
+      }
+      const readablePages = (workspaceData?.pages ?? []).filter(
         (p) => (p.wordCount ?? 0) >= 120,
       ).length;
       const questions = (selectedOption?.sections ?? [])
@@ -785,14 +838,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         "writing/articles",
         jsonBody("POST", payload),
       );
-      await callBe(
-        SeoPipelineSchema,
-        `pipelines/${encodeURIComponent(pipelineId)}/items/${item.clusterId}`,
-        jsonBody("PATCH", { articleId: created.id, stage: "writing" }),
-      );
-      router.push(
-        `/writing/${created.id}?autostart=${autoWriteFull ? "draft" : "outline"}&pipelineId=${encodeURIComponent(pipelineId)}`,
-      );
+      unattached.current.set(item.clusterId, created.id);
+      await attachArticle(item.clusterId, created.id);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -948,6 +995,45 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           )}
           {researchStatus === "done" && clusters.length === 0 && (
             <p className="text-sm text-muted">Lượt nghiên cứu từ khóa này chưa có cụm bài viết nào.</p>
+          )}
+          {orphans.length > 0 && (
+            <div className="mb-2 flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+              <p>Từ khóa đã được phân cụm lại. Các mục dưới đây thuộc lần phân cụm trước, vẫn dùng tiếp được:</p>
+              <ul className="flex flex-col gap-1.5">
+                {orphans.map((item) => (
+                  <li key={item.clusterId} className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      className={`min-w-0 flex-1 text-left ${effectiveClusterId === item.clusterId ? "font-semibold" : ""}`}
+                      onClick={() => {
+                        setActiveClusterId(item.clusterId);
+                        setPageTypeOverride("auto");
+                        setIntentsOverride(null);
+                        setGroupIdOverride(null);
+                      }}
+                    >
+                      {item.focusKeyword}
+                    </button>
+                    {item.articleId && (
+                      <Link
+                        href={`/writing/${item.articleId}?pipelineId=${encodeURIComponent(pipelineId)}`}
+                        className="shrink-0 font-medium text-accent hover:underline"
+                      >
+                        Bài #{item.articleId} →
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md border border-line bg-surface px-2 py-1 text-muted hover:text-danger"
+                      disabled={busy === `cluster-${item.clusterId}`}
+                      onClick={() => void toggleCluster(item.clusterId)}
+                    >
+                      Bỏ
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <ul className="flex max-h-[68vh] flex-col gap-2 overflow-y-auto pr-1">
             {clusters.map((row) => {
@@ -1142,11 +1228,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                           : "bg-slate-100 text-muted"
                     }`}
                   >
-                    {compRunning || jobState
+                    {compRunning || jobState?.clusterId === activeItem.clusterId
                       ? "Đang quét…"
-                      : activeItem.competitorRunId
-                        ? "✓ Đã quét"
-                        : "Chưa quét"}
+                      : compStatus === "failed"
+                        ? "Quét lỗi"
+                        : activeItem.competitorRunId
+                          ? "✓ Đã quét"
+                          : "Chưa quét"}
                   </span>
                 </button>
                 <button
@@ -1174,6 +1262,16 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   </span>
                 </button>
               </div>
+
+              {compLoading && (workspace.error || candidates.error) && (
+                <Problem
+                  message={workspace.error || candidates.error || ""}
+                  retry={() => {
+                    workspace.reload();
+                    candidates.reload();
+                  }}
+                />
+              )}
 
               {/* BƯỚC 2: ĐỐI THỦ */}
               {activeTab === 2 && (
@@ -1226,13 +1324,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </div>
                   )}
 
-                  {activeItem.competitorRunId && !workspace.data && !workspace.error && <Spinner />}
-                  {activeItem.competitorRunId && workspace.data && (
+                  {compLoading && !workspace.error && !candidates.error && <Spinner />}
+                  {activeItem.competitorRunId && workspaceData && (
                     <div className="flex flex-col gap-3 border-t border-line pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                         <span>
-                          Đã quét <strong>{workspace.data.pages.length}</strong> trang đối thủ ·{" "}
-                          <strong>{candidates.data?.items.length ?? 0}</strong> từ khóa đối thủ
+                          Đã quét <strong>{workspaceData.pages.length}</strong> trang đối thủ ·{" "}
+                          <strong>{candidatesData?.items.length ?? 0}</strong> từ khóa đối thủ
                         </span>
                         {outlineOptions.length === 0 && (
                           <button
@@ -1246,11 +1344,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         )}
                       </div>
 
-                      {candidates.data && (
+                      {candidatesData && (
                         <details className="rounded-lg border border-line bg-slate-50/70 p-2.5 text-xs">
                           <summary className="cursor-pointer select-none font-semibold text-text">
                             Top {topCompetitorCandidates.length} từ khóa đối thủ đã tự lọc (trên tổng{" "}
-                            {candidates.data.items.length})
+                            {candidatesData.items.length})
                           </summary>
                           <div className="mt-2.5 flex flex-col gap-2">
                             {topCompetitorCandidates.length === 0 ? (
@@ -1619,7 +1717,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         <button
                           type="button"
                           className={button}
-                          disabled={busy !== ""}
+                          disabled={busy !== "" || (effectiveUseCompetitor && compLoading)}
                           onClick={() => void createArticleAndOpen(activeItem)}
                         >
                           {busy === "create-article" ? "Đang tạo…" : "Tạo bản bài mới"}
@@ -1629,7 +1727,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       <button
                         type="button"
                         className={primary}
-                        disabled={busy !== "" || jobState !== null || compRunning}
+                        disabled={busy !== "" || jobState !== null || compRunning || (effectiveUseCompetitor && compLoading)}
                         onClick={() => void createArticleAndOpen(activeItem)}
                       >
                         {busy === "create-article"

@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
@@ -124,7 +125,22 @@ def generate_text(request: Request, article_id: int, index: int, body: PreviewRe
 
 @router.put("/images")
 def save_images(request: Request, article_id: int, body: ImageSelection, user: str = User) -> ArticleDetail:
-    _held(request, article_id, lambda: _images(request).save(article_id, body.images))
+    _held(request, article_id, lambda: _images(request).replace(article_id, body.images))
+    return views.detail(request.app.state.store, article_id)
+
+
+class ImageMeta(Camel):
+    """Only the fields sent are changed; null clears the caption or the place."""
+    alt: str = ""
+    caption: str | None = None
+    section_index: int | None = None
+    placement: Literal["top", "bottom"] | None = None
+
+
+@router.patch("/images/{index}")
+def edit_image(request: Request, article_id: int, index: int, body: ImageMeta, user: str = User) -> ArticleDetail:
+    fields = {name: getattr(body, name) for name in body.model_fields_set}
+    _held(request, article_id, lambda: _images(request).edit_meta(article_id, index, fields))
     return views.detail(request.app.state.store, article_id)
 
 

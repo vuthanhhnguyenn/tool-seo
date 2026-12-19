@@ -115,6 +115,21 @@ def test_suggest_passes_queries_through_and_fails_quietly():
     assert client(lambda r: httpx.Response(200, json={})).suggest(["x"]) == []
 
 
+def test_site_outlines_passes_the_query():
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/catalog/outlines"
+        assert request.url.params["q"] == "màng PE"
+        return httpx.Response(200, json=[{"title": "Cách quấn màng PE"}])
+
+    assert client(handler).site_outlines("màng PE") == [{"title": "Cách quấn màng PE"}]
+
+
+def test_site_outlines_returns_empty_for_old_api_or_non_list():
+    assert client(lambda r: httpx.Response(404)).site_outlines("màng PE") == []
+    assert client(lambda r: httpx.Response(200, json={})).site_outlines("màng PE") == []
+
+
 def test_link_targets_sends_one_q_per_term_and_skips_blank_ones():
     seen = {}
 

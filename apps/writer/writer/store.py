@@ -127,6 +127,12 @@ class Store:
         )
         return result.matched_count == 1
 
+    def replace_images(self, article_id: int, before: list[dict], after: list[dict]) -> bool:
+        """Saves the list only while it is still the one that was read, so a job finishing meanwhile is kept."""
+        result = self.articles.update_one(
+            {"_id": article_id, "images": before}, {"$set": {"images": _plain(after), "updated_at": now()}})
+        return result.matched_count == 1
+
     def delete_article(self, article_id: int) -> None:
         self.articles.delete_one({"_id": article_id})
         self.versions.delete_many({"article_id": article_id})

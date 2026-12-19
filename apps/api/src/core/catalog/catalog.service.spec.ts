@@ -44,6 +44,7 @@ const routes: Record<string, unknown[]> = {
       id: 10,
       link: 'https://x.test/bai-viet',
       title: { rendered: 'Bài viết' },
+      content: { rendered: '<h2>Bài viết mẫu</h2><h2>Công dụng</h2><h2>Cách chọn</h2>' },
     },
   ],
   '/wp-json/wp/v2/pages': [],
@@ -175,6 +176,17 @@ describe('CatalogService', () => {
     expect(second.groups()).toEqual(first.groups());
     expect(second.products()).toEqual(first.products());
     expect(second.posts('bai')).toEqual(first.posts('bai'));
+    const outlines = [{
+      title: 'Bài viết',
+      url: 'https://x.test/bai-viet',
+      headings: [
+        { level: 2, text: 'Bài viết mẫu' },
+        { level: 2, text: 'Công dụng' },
+        { level: 2, text: 'Cách chọn' },
+      ],
+    }];
+    expect(first.outlines('bài viết')).toEqual(outlines);
+    expect(second.outlines('bài viết')).toEqual(outlines);
   });
 
   it('with a product API key, syncs from the plugin and drops the sitemap filter', async () => {
