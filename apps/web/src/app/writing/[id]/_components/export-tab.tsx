@@ -47,7 +47,9 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
   const autoSuggestedImages = useRef(false);
+  const autoApproved = useRef(false);
   const imagesRef = useRef<() => Promise<void>>(async () => {});
+  const approveRef = useRef<() => Promise<void>>(async () => {});
   const focusTokens = tokens(detail.focusKeyword);
   const altHasKeyword = (text: string) => focusTokens.length > 0 && occurrences(tokens(text), focusTokens) > 0;
   const withoutPicture = detail.images.flatMap((image, i) =>
@@ -303,6 +305,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
 
   useEffect(() => {
     imagesRef.current = images;
+    approveRef.current = approve;
   });
 
   useEffect(() => {
@@ -314,6 +317,29 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }, 0);
     return () => clearTimeout(timer);
   }, [incomplete, detail.images.length, imageJobs.length]);
+
+  // Auto-approve standalone clean articles (0 blocking findings) so WordPress export is ready immediately
+  useEffect(() => {
+    if (
+      autoApproved.current ||
+      approved ||
+      group ||
+      groupRequired ||
+      busy !== "" ||
+      incomplete > 0 ||
+      report === null ||
+      open.length > 0 ||
+      detail.draftVersionId === null
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (autoApproved.current) return;
+      autoApproved.current = true;
+      void approveRef.current();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [approved, group, groupRequired, busy, incomplete, report, open.length, detail.draftVersionId]);
 
   return (
     <div className="reading-export-grid">
