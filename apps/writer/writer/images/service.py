@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 from random import choice
 from urllib.parse import urlsplit
@@ -115,11 +116,8 @@ class ImageService(DraftService):
                 self._validate_reference(client, reference_url)
         else:
             self._validate_reference(self.http, reference_url)
-        images[index].generated_image_id = None
-        images[index].generated_model = None
-        images[index].reference_url = reference_url
-        images[index].published_url = None
-        self.save(article_id, images)
+        self._set_image(article_id, index, images[index].shot, generated_image_id=None, generated_model=None,
+                        reference_url=reference_url, published_url=None)
 
     def upload_real_image(self, article_id: int, index: int, content_type: str, data: bytes) -> None:
         article = views.require_article(self.store, article_id)
@@ -142,11 +140,8 @@ class ImageService(DraftService):
         folder = self.image_dir / str(article_id)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{image_id}.{suffix}").write_bytes(data)
-        images[index].generated_image_id = image_id
-        images[index].generated_model = None
-        images[index].reference_url = None
-        images[index].published_url = None
-        self.save(article_id, images)
+        self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
+                        reference_url=None, published_url=None)
 
     def suggest(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)
@@ -188,24 +183,82 @@ class ImageService(DraftService):
         self.save(article_id, got.images)
 
     def save(self, article_id: int, images: list[ImageIdea]) -> None:
-        article = views.require_article(self.store, article_id)
-        draft = current_draft(self.store, article)["content"]["draft"]
-        count = len(draft["sections"])
+        self._validate(images, self._section_count(article_id))
+        self.store.update_article(article_id, images=[dump(image) for image in images])
+
+    @staticmethod
+    def _validate(images: list[ImageIdea], count: int) -> None:
         if len(images) > 6 or sum(image.section_index == -1 for image in images) > 1 or any(
             image.section_index is not None and not -1 <= image.section_index < count
             or not image.shot.strip() or not image.alt.strip() or len(image.alt) > 125
             for image in images
         ):
             raise ApiError(400, "INVALID_IMAGES", "Ảnh cần có cảnh, alt và vị trí mục hợp lệ")
-        self.store.update_article(article_id, images=[dump(image) for image in images])
+
+    def _update_images(self, article_id: int, change: Callable[[list[ImageIdea]], list[ImageIdea]]) -> None:
+        """Applies `change` to the latest list and retries when a generation job wrote in between."""
+        for _ in range(20):
+            before = views.require_article(self.store, article_id)["images"]
+            after = change([ImageIdea.model_validate(image) for image in before])
+            if self.store.replace_images(article_id, before, [dump(image) for image in after]):
+                return
+        raise ApiError(409, "IMAGE_CHANGED", "Danh sách ảnh đang thay đổi, hãy thử lại")
+
+    def _section_count(self, article_id: int) -> int:
+        article = views.require_article(self.store, article_id)
+        return len(current_draft(self.store, article)["content"]["draft"]["sections"])
+
+    def _set_image(self, article_id: int, index: int, shot: str, **fields) -> None:
+        """Changes only these fields of one image, when it is still the image the caller read."""
+        def change(images: list[ImageIdea]) -> list[ImageIdea]:
+            if index >= len(images) or images[index].shot != shot:
+                raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tải lại trang")
+            for name, value in fields.items():
+                setattr(images[index], name, value)
+            return images
+
+        self._update_images(article_id, change)
+
+    def replace(self, article_id: int, incoming: list[ImageIdea]) -> None:
+        """Saves the list sent by the client; which file an image points to is only decided here."""
+        kept = ("generated_image_id", "generated_model", "reference_url", "published_url")
+        self._validate(incoming, self._section_count(article_id))
+
+        def change(current: list[ImageIdea]) -> list[ImageIdea]:
+            merged = []
+            for i, image in enumerate(incoming):
+                same = current[i] if i < len(current) and current[i].shot == image.shot else None
+                merged.append(image.model_copy(update={name: getattr(same, name, None) for name in kept}))
+            return merged
+
+        self._update_images(article_id, change)
+
+    def edit_meta(self, article_id: int, index: int, fields: dict) -> None:
+        """Changes alt, caption or place of one image. Images left on a removed section lose their place."""
+        count = self._section_count(article_id)
+
+        def change(images: list[ImageIdea]) -> list[ImageIdea]:
+            if not 0 <= index < len(images):
+                raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+            for i, image in enumerate(images):
+                taken = fields.get("section_index") == -1 and image.section_index == -1
+                gone = image.section_index is not None and image.section_index >= count
+                if (i != index and taken) or gone:  # only one image may be the cover
+                    image.section_index = image.placement = None
+            for name, value in fields.items():
+                setattr(images[index], name, value)
+            if images[index].section_index is None or images[index].section_index < 0:
+                images[index].placement = None
+            self._validate(images, count)
+            return images
+
+        self._update_images(article_id, change)
 
     def select(self, article_id: int, index: int, selected: bool) -> None:
-        article = views.require_article(self.store, article_id)
-        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        images = views.require_article(self.store, article_id)["images"]
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
-        images[index].selected = selected
-        self.save(article_id, images)
+        self._set_image(article_id, index, images[index]["shot"], selected=selected)
 
     def auto_preview(self, article_id: int, draft_version_id: int) -> None:
         article = self._approved_article(article_id, draft_version_id)
@@ -244,17 +297,24 @@ class ImageService(DraftService):
 
     def generate_standalone(self, prompt: str) -> dict:
         image, mime, model = self._generate_from_prompt(_image_prompt(prompt))
-        image = self._brand_generated_image(image, mime)
+        return self._save_standalone(image, mime, prompt, model)
+
+    def _save_standalone(self, original: bytes, mime: str, prompt: str, model: str | None) -> dict:
+        """Keeps the picture without the logo too: editing starts from it, so the logo is never doubled."""
+        branded = self._brand_generated_image(original, mime)
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
         image_id = uuid4().hex
         folder = self.image_dir / "standalone"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{image_id}.{suffix}"
-        path.write_bytes(image)
+        original_path = folder / f"{image_id}.original.{suffix}"
         try:
+            original_path.write_bytes(original)
+            path.write_bytes(branded)
             return self.store.add_standalone_image(image_id, prompt, mime, model)
         except Exception:
             path.unlink(missing_ok=True)
+            original_path.unlink(missing_ok=True)
             raise
 
     def edit_standalone(self, image_id: str, prompt: str) -> dict:
@@ -264,7 +324,9 @@ class ImageService(DraftService):
         source_path, source_mime = self.standalone_file(image_id)
         if source_mime not in ("image/png", "image/jpeg", "image/webp"):
             raise ApiError(400, "IMAGE_EDIT_FORMAT_UNSUPPORTED", "Ảnh cần chỉnh phải là PNG, JPEG hoặc WebP")
-        reference = source_path.read_bytes()
+        original_path = source_path.with_name(f"{image_id}.original{source_path.suffix}")
+        # Pictures made before originals were kept only have the version with the logo.
+        reference = (original_path if original_path.is_file() else source_path).read_bytes()
         provider = self.image_settings.image_provider.lower()
         if provider == "gemini":
             image, mime = generate_image(self.image_settings.gemini_api_key,
@@ -289,16 +351,7 @@ class ImageService(DraftService):
         else:
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là gemini, muapi, openai hoặc muse2api")
 
-        image = self._brand_generated_image(image, mime)
-        suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
-        edited_id = uuid4().hex
-        path = self.image_dir / "standalone" / f"{edited_id}.{suffix}"
-        path.write_bytes(image)
-        try:
-            return self.store.add_standalone_image(edited_id, prompt, mime, model)
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
+        return self._save_standalone(image, mime, prompt, model)
 
     def standalone_file(self, image_id: str) -> tuple[Path, str]:
         record = self.store.get_standalone_image(image_id)
@@ -355,7 +408,6 @@ class ImageService(DraftService):
         article = views.require_article(self.store, article_id)
         images = [ImageIdea.model_validate(image) for image in article["images"]]
         wp_base = (self.image_settings.wp_base_url or self.settings.site_url or "").strip()
-        changed = False
         uploaded = 0
         for idx, image in enumerate(images):
             if not image.selected:
@@ -377,13 +429,20 @@ class ImageService(DraftService):
                 image.alt,
                 self.http,
             )
-            image.published_url = url
-            changed = True
+            # Saved one by one: a later failure must not make the next run upload this file again.
+            self._set_published(article_id, image.generated_image_id, url)
             uploaded += 1
-        if changed:
-            self.save(article_id, images)
-        elif not any(img.selected and (img.published_url or img.reference_url) for img in images):
+        if not uploaded and not any(img.selected and (img.published_url or img.reference_url) for img in images):
             raise ApiError(400, "NO_IMAGES_TO_PUBLISH", "Chưa có ảnh AI nào được tạo và chọn để tải lên WordPress.")
+
+    def _set_published(self, article_id: int, image_id: str, url: str) -> None:
+        def change(images: list[ImageIdea]) -> list[ImageIdea]:
+            for image in images:
+                if image.generated_image_id == image_id:
+                    image.published_url = url
+            return images
+
+        self._update_images(article_id, change)
 
     def _approved_article(self, article_id: int, draft_version_id: int) -> dict:
         article = views.require_article(self.store, article_id)
@@ -470,10 +529,8 @@ class ImageService(DraftService):
         folder.mkdir(parents=True, exist_ok=True)
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[generated_mime]
         (folder / f"{image_id}.{suffix}").write_bytes(generated)
-        images[index].generated_image_id = image_id
-        images[index].generated_model = None
-        images[index].reference_url = reference_url
-        self.save(article_id, images)
+        self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
+                        reference_url=reference_url)
 
     @staticmethod
     def _validate_reference(client: httpx.Client, reference_url: str) -> None:

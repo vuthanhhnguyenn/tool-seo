@@ -20,6 +20,25 @@ function buildFigure(src: string, alt: string, caption?: string): string {
   return `${img}${captionHtml}`;
 }
 
+type Section = { heading: string };
+
+const unescapeHtml = (value: string) =>
+  value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+/** The export drops invisible characters and odd spaces, so headings are compared without them. */
+const plain = (value: string) => value.replace(/[\p{Cf}\s]/gu, "");
+
+/** Where each section's own heading sits. Headings written inside a section's text are not sections. */
+function sectionHeadings(html: string, sections: Section[]): ({ start: number; end: number } | null)[] {
+  const all = [...html.matchAll(/<h[23]>([\s\S]*?)<\/h[23]>/gi)];
+  let from = 0;
+  return sections.map(({ heading }) => {
+    const at = all.findIndex((m, i) => i >= from && plain(unescapeHtml(m[1])) === plain(heading));
+    if (at < 0) return null;
+    from = at + 1;
+    return { start: all[at].index, end: all[at].index + all[at][0].length };
+  });
+}
+
 /**
  * Inserts local generated images (resolved as data URLs) into exported article HTML
  * at each image's `sectionIndex` and `placement` ("top" right after H2/H3, "bottom" at end of section).
@@ -29,6 +48,7 @@ export function insertLocalImagesIntoHtml(
   html: string,
   images: ImageItem[],
   dataUrls: Record<string, string>,
+  sections: Section[],
 ): string {
   const coverFigs: string[] = [];
   const topBySection = new Map<number, string[]>();
@@ -53,40 +73,31 @@ export function insertLocalImagesIntoHtml(
 
   if (coverFigs.length === 0 && topBySection.size === 0 && bottomBySection.size === 0) return html;
 
-  const headingRe = /<h[23]>[\s\S]*?<\/h[23]>/gi;
-  const headings: { start: number; end: number }[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = headingRe.exec(html)) !== null) {
-    headings.push({ start: match.index, end: match.index + match[0].length });
-  }
-  if (headings.length === 0) {
-    return coverFigs.length ? `${html}\n${coverFigs.join("\n")}` : html;
-  }
+  const found = sectionHeadings(html, sections);
+  const headings = found.flatMap((at, index) => (at ? [{ ...at, index }] : []));
+  // A picture whose section cannot be found goes to the end of the article instead of vanishing.
+  const lost = [...topBySection, ...bottomBySection].flatMap(([index, figs]) => (found[index] ? [] : figs));
 
-  let out = html.slice(0, headings[0].start);
+  let out = headings.length ? html.slice(0, headings[0].start) : html;
   if (coverFigs.length) {
     out = `${out.trimEnd()}\n${coverFigs.join("\n")}\n`;
   }
-  for (let i = 0; i < headings.length; i++) {
-    const h = headings[i];
-    const nextStart = i + 1 < headings.length ? headings[i + 1].start : html.length;
-    const headingTag = html.slice(h.start, h.end);
-    const sectionBody = html.slice(h.end, nextStart);
-    const tops = topBySection.get(i);
-    const bottoms = bottomBySection.get(i);
-
-    out += headingTag;
+  headings.forEach((h, i) => {
+    const tops = topBySection.get(h.index);
+    const bottoms = bottomBySection.get(h.index);
+    out += html.slice(h.start, h.end);
     if (tops?.length) out += `\n${tops.join("\n")}`;
-    out += sectionBody;
+    out += html.slice(h.end, headings[i + 1]?.start ?? html.length);
     if (bottoms?.length) out += `\n${bottoms.join("\n")}\n`;
-  }
-  return out;
+  });
+  return lost.length ? `${out}\n${lost.join("\n")}` : out;
 }
 
+/** `missing` counts the pictures that could not be read, so the user is told the copy lacks them. */
 export async function fetchImageDataUrls(
   articleId: number,
   images: ImageItem[],
-): Promise<Record<string, string>> {
+): Promise<{ dataUrls: Record<string, string>; missing: number }> {
   const needed = images.filter(
     (img) =>
       img.selected !== false &&
@@ -99,21 +110,22 @@ export async function fetchImageDataUrls(
   const entries = await Promise.all(
     needed.map(async (img) => {
       const id = img.generatedImageId!;
-      const res = await fetch(`/api/be/writing/articles/${articleId}/images/generated/${encodeURIComponent(id)}`);
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.onerror = () => reject(reader.error ?? new Error("Không đọc được ảnh"));
-        reader.readAsDataURL(blob);
-      });
-      return [id, dataUrl] as const;
+      try {
+        const res = await fetch(`/api/be/writing/articles/${articleId}/images/generated/${encodeURIComponent(id)}`);
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ""));
+          reader.onerror = () => reject(reader.error ?? new Error("Không đọc được ảnh"));
+          reader.readAsDataURL(blob);
+        });
+        return [id, dataUrl] as const;
+      } catch {
+        return null;
+      }
     }),
   );
-  const result: Record<string, string> = {};
-  for (const entry of entries) {
-    if (entry && entry[1]) result[entry[0]] = entry[1];
-  }
-  return result;
+  const loaded = entries.filter((entry) => entry !== null && entry[1] !== "") as (readonly [string, string])[];
+  return { dataUrls: Object.fromEntries(loaded), missing: entries.length - loaded.length };
 }

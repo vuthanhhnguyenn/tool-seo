@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import httpx
 import pytest
 
@@ -137,12 +139,11 @@ def test_publish_to_wordpress_is_idempotent(monkeypatch, settings, tmp_path):
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         svc = ImageService.__new__(ImageService)
-        svc.store = object()
+        svc.store = SimpleNamespace(replace_images=lambda aid, before, after: article.update(images=after) is None)
         svc.settings = settings
         svc.image_settings = ImageSettings(wp_base_url="https://hupuna.com", wp_username="seo", wp_app_password="secret")
         svc.http = client
         svc.image_dir = tmp_path
-        svc.save = lambda aid, imgs: article.__setitem__("images", [i.model_dump(by_alias=True, exclude_none=True) for i in imgs])
         svc.publish_to_wordpress(article_id)
         svc.publish_to_wordpress(article_id)
 
@@ -177,10 +178,7 @@ def test_upload_real_image_accepts_json_base64(client, settings, monkeypatch, tm
     monkeypatch.setattr(image_module.views, "require_article", lambda store, aid: article)
     monkeypatch.setattr(image_module.ImageService, "image_dir", tmp_path)
     monkeypatch.setattr(
-        image_module.ImageService,
-        "save",
-        lambda self, aid, imgs: saved_images.extend(i.model_dump(by_alias=True, exclude_none=True) for i in imgs),
-    )
+        "writer.store.Store.replace_images", lambda self, aid, before, after: saved_images.extend(after) is None)
     monkeypatch.setattr("writer.images.routes.views.detail", lambda store, aid: {
         "id": 1,
         "pageType": "blog",

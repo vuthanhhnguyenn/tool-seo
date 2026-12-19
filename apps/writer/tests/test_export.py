@@ -109,13 +109,25 @@ def test_image_ideas_are_saved_on_the_article(client, llm, store, be):
     assert llm.asked[-1][0] == "images"
 
 
+def test_one_image_is_edited_without_sending_the_whole_list(client, llm, store, be):
+    article = written(client, llm, store, be)
+    llm.answers = [{"images": [{"shot": f"ảnh {i}", "alt": f"alt {i}"} for i in range(3)]}]
+    post(client, article, "images")
+    url = f"/writing/articles/{article}/images/1"
+    got = client.patch(url, json={"alt": "mới", "caption": "chú thích"}, headers=HEADERS).json()["images"]
+    assert [x["alt"] for x in got] == ["alt 0", "mới", "alt 2"] and got[1]["caption"] == "chú thích"
+    got = client.patch(url, json={"caption": None, "sectionIndex": 0, "placement": "top"}, headers=HEADERS).json()["images"]
+    assert "caption" not in got[1] and got[1]["sectionIndex"] == 0 and got[1]["alt"] == "mới"
+    assert client.patch(url, json={"alt": " "}, headers=HEADERS).status_code == 400
+
+
 def test_image_can_be_unselected_and_restored_without_regeneration(client, llm, store, be):
     article = written(client, llm, store, be, final=report())
     llm.answers = [{"images": [{"shot": f"ảnh {i}", "alt": f"alt {i}"} for i in range(3)]}]
     post(client, article, "images")
     images = read(client, article)["images"]
     images[0]["generatedImageId"] = "existing-image-id"
-    client.put(f"/writing/articles/{article}/images", json={"images": images}, headers=HEADERS)
+    store.update_article(article, images=images)
     original = read(client, article)["images"][0]
     approve(client, article)
     url = f"/writing/articles/{article}/images/0/selection"

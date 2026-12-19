@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Card, Problem, Shell, TaskLoading, button, field, primary } from "../_components/ui";
-import { callBe, errorMessage } from "../../lib/be-client";
+import { BeHttpError, callBe, errorMessage } from "../../lib/be-client";
 
 const ImageRecordSchema = z.object({
   id: z.string(),
@@ -64,13 +64,17 @@ export default function ImagesPage() {
   }, []);
 
   useEffect(() => {
-    void loadImages().catch((cause) => setError(errorMessage(cause)));
+    const timer = window.setTimeout(() => void loadImages().catch((cause) => setError(errorMessage(cause))), 0);
+    return () => window.clearTimeout(timer);
   }, [loadImages]);
 
   useEffect(() => {
-    void checkMuseStatus();
+    const first = window.setTimeout(() => void checkMuseStatus(), 0);
     const timer = window.setInterval(() => void checkMuseStatus(), 30000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
   }, [checkMuseStatus]);
 
   useEffect(() => {
@@ -79,15 +83,20 @@ export default function ImagesPage() {
       if (polling.current) return;
       polling.current = true;
       try {
-        let hasCompleted = false;
-        const statuses = await Promise.all(jobs.map(async (job) => {
-          if (job.state === "completed" || job.state === "failed") return job;
-          const result = await callBe(JobStatusSchema, `images/jobs/${job.id}`);
-          if (result.state === "completed") hasCompleted = true;
-          return { ...job, state: result.state, error: result.error };
+        const updates = new Map<string, Pick<ImageJob, "state" | "error">>();
+        await Promise.all(jobs.map(async (job) => {
+          if (job.state === "completed" || job.state === "failed") return;
+          try {
+            const result = await callBe(JobStatusSchema, `images/jobs/${job.id}`);
+            updates.set(job.id, { state: result.state, error: result.error });
+          } catch (cause) {
+            // A job the server no longer has is over; any other error is asked again at the next tick.
+            if (cause instanceof BeHttpError && cause.status === 404) updates.set(job.id, { state: "failed", error: errorMessage(cause) });
+          }
         }));
-        setJobs(statuses);
-        if (hasCompleted) await loadImages();
+        // Merged by id: jobs added while this request was running stay in the list.
+        setJobs((current) => current.map((job) => ({ ...job, ...updates.get(job.id) })));
+        if ([...updates.values()].some((job) => job.state === "completed")) await loadImages();
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {

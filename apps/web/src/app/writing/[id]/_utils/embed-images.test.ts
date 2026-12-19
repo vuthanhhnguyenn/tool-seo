@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { insertLocalImagesIntoHtml } from "./embed-images";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "./embed-images";
 
 describe("insertLocalImagesIntoHtml", () => {
   const sampleHtml = [
@@ -10,6 +10,8 @@ describe("insertLocalImagesIntoHtml", () => {
     "<p>Đoạn mô tả mục 2.</p>",
   ].join("\n");
 
+  const sections = [{ heading: "Màng PE là gì?" }, { heading: "Cách chọn khổ rộng" }];
+
   it("places top image right after heading and bottom image at end of section", () => {
     const out = insertLocalImagesIntoHtml(
       sampleHtml,
@@ -18,6 +20,7 @@ describe("insertLocalImagesIntoHtml", () => {
         { shot: "b", alt: "Ảnh cuối mục 2", sectionIndex: 1, placement: "bottom", generatedImageId: "img2", selected: true },
       ],
       { img1: "data:image/jpeg;base64,AAA", img2: "data:image/png;base64,BBB" },
+      sections,
     );
 
     expect(out.indexOf("<h2>Màng PE là gì?</h2>")).toBeLessThan(out.indexOf("data:image/jpeg;base64,AAA"));
@@ -35,6 +38,7 @@ describe("insertLocalImagesIntoHtml", () => {
         { shot: "e", alt: "Đã lên WP", sectionIndex: 1, generatedImageId: "e1", publishedUrl: "https://hupuna.com/a.jpg", selected: true },
       ],
       { c1: "data:image/jpeg;base64,C1", d1: "data:image/jpeg;base64,D1", e1: "data:image/jpeg;base64,E1" },
+      sections,
     );
     expect(out.indexOf("<p>Mở bài ngắn.</p>")).toBeLessThan(out.indexOf("data:image/jpeg;base64,C1"));
     expect(out.indexOf("data:image/jpeg;base64,C1")).toBeLessThan(out.indexOf("<h2>Màng PE là gì?</h2>"));
@@ -57,8 +61,42 @@ describe("insertLocalImagesIntoHtml", () => {
         },
       ],
       { img1: "data:image/jpeg;base64,AAA" },
+      sections,
     );
     expect(out).toContain('alt="Màng PE quấn pallet tại kho"');
     expect(out).toContain('<p align="center" style="text-align: center;"><em>Cuộn màng PE quấn tay dùng cho kiện hàng nhẹ</em></p>');
+  });
+
+  it("does not count headings inside a section's text as sections", () => {
+    const html = "<h2>A &amp; &quot;B&quot;</h2>\n<p>x</p>\n<h3>Mục con</h3>\n<p>y</p>\n<h2>C</h2>\n<p>z</p>";
+    const out = insertLocalImagesIntoHtml(
+      html,
+      [
+        { shot: "a", alt: "a", sectionIndex: 0, placement: "bottom", generatedImageId: "a" },
+        { shot: "c", alt: "c", sectionIndex: 1, placement: "top", generatedImageId: "c" },
+      ],
+      { a: "data:A", c: "data:C" },
+      [{ heading: 'A & "B"' }, { heading: "C" }],
+    );
+    const order = ["<p>y</p>", "data:A", "<h2>C</h2>", "data:C", "<p>z</p>"].map((part) => out.indexOf(part));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(order.every((at) => at >= 0)).toBe(true);
+  });
+
+  it("keeps an image whose section is not found", () => {
+    const out = insertLocalImagesIntoHtml(sampleHtml, [{ shot: "a", alt: "a", sectionIndex: 4, generatedImageId: "a" }], { a: "data:A" }, sections);
+    expect(out).toContain("data:A");
+  });
+});
+
+describe("fetchImageDataUrls", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("counts images that cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockRejectedValueOnce(new TypeError("fetch failed")));
+    const image = (id: string) => ({ shot: id, alt: id, sectionIndex: 0, generatedImageId: id });
+    expect(await fetchImageDataUrls(1, [image("a"), image("b")])).toEqual({ dataUrls: {}, missing: 2 });
   });
 });

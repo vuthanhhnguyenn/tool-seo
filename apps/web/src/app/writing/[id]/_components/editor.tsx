@@ -1,14 +1,12 @@
 "use client"; // loads one article and switches between outline, article and export
 
-import { LinkSuggestionsSchema, OutlineSavedSchema, type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
+import { type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody } from "@/lib/use-load";
 import { Problem } from "../../../_components/ui";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
-import { acceptSuggestion } from "../_utils/links";
 import type { Tab, WriteProgress } from "../_utils/steps";
 import { ArticleHeader } from "./article-header";
 import { DraftEditor } from "./draft-editor";
@@ -161,55 +159,11 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
       const autoExportKey = `pipeline-auto-export-${next.id}`;
       if (window.sessionStorage.getItem(autoExportKey) === "1") {
         window.sessionStorage.removeItem(autoExportKey);
-        void (async () => {
-          let current = next;
-          // Auto-attach valid internal links when none exist yet so Rank Math internal-link passes.
-          if (current.draft && !current.draft.links.some((l) => l.kind === "internal")) {
-            try {
-              const existingSuggestions =
-                current.draft.linkSuggestions?.versionId === current.draftVersionId
-                  ? current.draft.linkSuggestions.suggestions
-                  : null;
-              const suggestions = existingSuggestions
-                ?? (await callBe(
-                  LinkSuggestionsSchema,
-                  `writing/articles/${current.id}/draft/links/suggest`,
-                  jsonBody("POST", {}),
-                )).suggestions;
-              const internalSuggestions = suggestions.filter((s) => s.kind === "internal").slice(0, 5);
-              let mergedLinks = current.draft.links;
-              for (const s of internalSuggestions) {
-                mergedLinks = acceptSuggestion(mergedLinks, s);
-              }
-              if (mergedLinks.length > current.draft.links.length) {
-                const savedLinks = await callBe(
-                  OutlineSavedSchema,
-                  `writing/articles/${current.id}/draft/links`,
-                  jsonBody("PUT", { links: mergedLinks }),
-                );
-                current = {
-                  ...current,
-                  draft: { ...current.draft, links: mergedLinks },
-                  draftReport: savedLinks.report,
-                  draftVersionId: savedLinks.versionId,
-                  approvedVersionId: null,
-                };
-                latestVersion.current = savedLinks.versionId;
-                setDetail((prev) => (prev ? { ...current, researchMode: current.researchMode ?? prev.researchMode } : current));
-                setNotice(
-                  [message, `Đã tự gắn ${mergedLinks.length} liên kết nội bộ.`].filter(Boolean).join(" "),
-                );
-              }
-            } catch {
-              // Non-blocking: proceed even if link suggestions fail or none apply.
-            }
-          }
-          const blockers = openBlocking(current.draftReport, current.skips).length;
-          if (blockers === 0) {
-            setTab("export");
-            window.scrollTo(0, 0);
-          }
-        })();
+        // Link suggestions stay in the article tab: the user takes or drops each one.
+        if (openBlocking(next.draftReport, next.skips).length === 0) {
+          setTab("export");
+          window.scrollTo(0, 0);
+        }
       }
     }
   }, []);

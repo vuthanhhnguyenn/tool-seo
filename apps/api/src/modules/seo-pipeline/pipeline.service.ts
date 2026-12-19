@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  type OnModuleInit,
+} from '@nestjs/common';
 import {
   SeoPipelineSchema,
   type AddPipelineItem,
@@ -69,11 +74,8 @@ export class SeoPipelineService implements OnModuleInit {
     return { deleted: true };
   }
 
+  // Items are changed in place: two requests at once must not overwrite each other's items.
   async addItem(id: string, body: AddPipelineItem): Promise<SeoPipeline> {
-    const current = await this.get(id);
-    if (current.items.some((item) => item.clusterId === body.clusterId)) {
-      return current;
-    }
     const now = new Date().toISOString();
     const nextItem: PipelineItem = {
       clusterId: body.clusterId,
@@ -88,23 +90,22 @@ export class SeoPipelineService implements OnModuleInit {
       stage: 'picked',
       updatedAt: now,
     };
-    const items = [...current.items, nextItem];
     await this.collection.updateOne(
-      { _id: id },
-      { $set: { items, updatedAt: now } },
+      { _id: id, 'items.clusterId': { $ne: body.clusterId } },
+      { $push: { items: nextItem }, $set: { updatedAt: now } },
     );
-    return { ...current, items, updatedAt: now };
+    return this.get(id);
   }
 
   async removeItem(id: string, clusterId: number): Promise<SeoPipeline> {
-    const current = await this.get(id);
-    const items = current.items.filter((item) => item.clusterId !== clusterId);
-    const now = new Date().toISOString();
     await this.collection.updateOne(
       { _id: id },
-      { $set: { items, updatedAt: now } },
+      {
+        $pull: { items: { clusterId } },
+        $set: { updatedAt: new Date().toISOString() },
+      },
     );
-    return { ...current, items, updatedAt: now };
+    return this.get(id);
   }
 
   async updateItem(
@@ -112,28 +113,27 @@ export class SeoPipelineService implements OnModuleInit {
     clusterId: number,
     body: UpdatePipelineItem,
   ): Promise<SeoPipeline> {
-    const current = await this.get(id);
-    const index = current.items.findIndex((item) => item.clusterId === clusterId);
-    if (index < 0) {
-      throw new NotFoundException(`Cụm #${clusterId} chưa nằm trong quy trình ${id}`);
-    }
     const now = new Date().toISOString();
-    const existing = current.items[index];
-    const updated: PipelineItem = {
-      ...existing,
-      ...(body.clusterKeywords !== undefined ? { clusterKeywords: body.clusterKeywords } : {}),
-      ...(body.competitorRunId !== undefined ? { competitorRunId: body.competitorRunId } : {}),
-      ...(body.competitorJobId !== undefined ? { competitorJobId: body.competitorJobId } : {}),
-      ...(body.selectedOptionId !== undefined ? { selectedOptionId: body.selectedOptionId } : {}),
-      ...(body.articleId !== undefined ? { articleId: body.articleId } : {}),
-      ...(body.stage !== undefined ? { stage: body.stage } : {}),
-      updatedAt: now,
-    };
-    const items = current.items.map((item, i) => (i === index ? updated : item));
-    await this.collection.updateOne(
-      { _id: id },
-      { $set: { items, updatedAt: now } },
+    const changed: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(body)) {
+      if (value !== undefined) changed[`items.$.${field}`] = value;
+    }
+    const result = await this.collection.updateOne(
+      { _id: id, 'items.clusterId': clusterId },
+      {
+        $set: {
+          ...changed,
+          'items.$.updatedAt': now,
+          updatedAt: now,
+        },
+      },
     );
-    return { ...current, items, updatedAt: now };
+    const current = await this.get(id);
+    if (result.matchedCount === 0) {
+      throw new NotFoundException(
+        `Cụm #${clusterId} chưa nằm trong quy trình ${id}`,
+      );
+    }
+    return current;
   }
 }
