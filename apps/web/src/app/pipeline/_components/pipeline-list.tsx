@@ -10,12 +10,21 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { z } from "zod";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
-import { button, Card, field, primary, Problem, Spinner } from "../../_components/ui";
+import { button, Card, field, Pagination, primary, Problem, Spinner } from "../../_components/ui";
 
-const PipelinesSchema = SeoPipelineSchema.array();
-const RunsSchema = RunSchema.array();
+const PipelinePageSchema = z.object({
+  items: SeoPipelineSchema.array(),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+const RunsPageSchema = z.object({
+  items: RunSchema.array(),
+  total: z.number(),
+});
 const GroupsSchema = ProductGroupSchema.array();
 
 const RUN_STAGE_LABEL: Record<string, string> = {
@@ -45,11 +54,19 @@ function parseSeeds(raw: string): string[] {
 
 export function PipelineList() {
   const router = useRouter();
-  const pipelines = useLoad(PipelinesSchema, "pipelines");
-  const runs = useLoad(RunsSchema, "research/runs");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [searchText, setSearchText] = useState("");
+  const query = new URLSearchParams({
+    limit: String(pageSize),
+    offset: String(page * pageSize),
+  });
+  if (searchText.trim()) query.set("q", searchText.trim());
+  const pipelines = useLoad(PipelinePageSchema, `pipelines?${query.toString()}`);
+  const runs = useLoad(RunsPageSchema, "research/runs?limit=50&offset=0");
   const groups = useLoad(GroupsSchema, "catalog/groups");
 
-  const availableRuns = (runs.data ?? []).filter((r) => r.status !== "failed");
+  const availableRuns = (runs.data?.items ?? []).filter((r) => r.status !== "failed");
   const defaultGroupId =
     groups.data?.find((g) => /tất cả|tat ca/i.test(g.name))?.id ?? groups.data?.[0]?.id ?? null;
 
@@ -324,16 +341,30 @@ export function PipelineList() {
       </Card>
 
       <Card title="Các quy trình đang triển khai">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            className={`${field} max-w-sm`}
+            placeholder="Tìm theo tên quy trình…"
+            value={searchText}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setPage(0);
+            }}
+          />
+        </div>
         {!pipelines.data && !pipelines.error && <Spinner />}
         {pipelines.error && <Problem message={pipelines.error} retry={pipelines.reload} />}
-        {pipelines.data && pipelines.data.length === 0 && (
+        {pipelines.data && pipelines.data.items.length === 0 && (
           <p className="text-sm text-muted">
-            Chưa có quy trình nào. Nhập từ khóa mới ở trên để chạy tự động từ Bước 1 → Bước 3.
+            {searchText.trim()
+              ? "Không tìm thấy quy trình nào khớp từ khóa."
+              : "Chưa có quy trình nào. Nhập từ khóa mới ở trên để chạy tự động từ Bước 1 → Bước 3."}
           </p>
         )}
-        {pipelines.data && pipelines.data.length > 0 && (
+        {pipelines.data && pipelines.data.items.length > 0 && (
           <div className="divide-y divide-line">
-            {pipelines.data.map((pipe) => {
+            {pipelines.data.items.map((pipe) => {
               const total = pipe.items.length;
               const analyzed = pipe.items.filter((i) => i.competitorRunId !== null).length;
               const written = pipe.items.filter((i) => i.articleId !== null).length;
@@ -368,6 +399,18 @@ export function PipelineList() {
               );
             })}
           </div>
+        )}
+        {pipelines.data && (
+          <Pagination
+            total={pipelines.data.total}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(0);
+            }}
+          />
         )}
       </Card>
     </div>

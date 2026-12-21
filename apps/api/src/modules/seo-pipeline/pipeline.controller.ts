@@ -36,9 +36,23 @@ export class SeoPipelineController {
   constructor(private readonly service: SeoPipelineService) {}
 
   @Get()
-  list(@Query('limit') limitText = '50') {
-    const limit = Number.parseInt(limitText, 10);
-    return this.service.list(Number.isFinite(limit) ? limit : 50);
+  list(
+    @Query('limit') limitText?: string,
+    @Query('offset') offsetText?: string,
+    @Query('q') query?: string,
+  ) {
+    if (limitText === undefined && offsetText === undefined && query === undefined) {
+      return this.service.list(50);
+    }
+    const limit = Number(limitText ?? '20');
+    const offset = Number(offsetText ?? '0');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset phải là số nguyên không âm');
+    }
+    return this.service.listPage(limit, offset, query);
   }
 
   @Post()

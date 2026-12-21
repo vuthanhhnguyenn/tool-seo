@@ -9,6 +9,16 @@ import { StatusBadge } from "./status";
 import { statusInfo } from "../_utils/status.util";
 import { WritingSummarySchema } from "../writing/_utils/article-contract";
 
+const ArticlePageSchema = z.object({
+  items: WritingSummarySchema.array(),
+  total: z.number(),
+});
+
+const ResearchPageSchema = z.object({
+  items: RunSchema.array(),
+  total: z.number(),
+});
+
 const BatchListSchema = z.object({
   batches: z.array(
     z.object({
@@ -17,30 +27,34 @@ const BatchListSchema = z.object({
       mode: z.string().optional(),
     }),
   ),
+  total: z.number().optional(),
 });
 
 const RUNNING_BATCH = new Set(["preparing", "queued", "running"]);
 
 export function HomeDashboard() {
-  const articles = useLoad(WritingSummarySchema.array(), "writing/articles");
-  const runs = useLoad(RunSchema.array(), "research/runs");
+  const articles = useLoad(ArticlePageSchema, "writing/articles?limit=20&offset=0");
+  const runs = useLoad(ResearchPageSchema, "research/runs?limit=20&offset=0");
   const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=5&offset=0");
-  const batches = useLoad(BatchListSchema, "writing-batches");
+  const batches = useLoad(BatchListSchema, "writing-batches?limit=10&offset=0");
 
-  const list = articles.data ?? [];
+  const list = articles.data?.items ?? [];
+  const articleTotal = articles.data?.total ?? list.length;
   const draftCount = list.filter((a) => a.status === "draft").length;
   const approvedCount = list.filter((a) => a.status === "approved").length;
   const recentArticles = [...list]
     .sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))
     .slice(0, 5);
 
-  const researchList = runs.data ?? [];
+  const researchList = runs.data?.items ?? [];
+  const researchTotal = runs.data?.total ?? researchList.length;
   const researchDone = researchList.filter((r) => r.status === "done").length;
 
   const competitorTotal = competitors.data?.total ?? 0;
   const recentCompetitors = competitors.data?.items ?? [];
 
   const batchList = batches.data?.batches ?? [];
+  const batchTotal = batches.data?.total ?? batchList.length;
   const runningBatches = batchList.filter((b) => RUNNING_BATCH.has(b.status)).length;
 
   const topError = articles.error ?? runs.error;
@@ -63,14 +77,14 @@ export function HomeDashboard() {
         <MetricCard
           href="/writing"
           label="Bài viết SEO"
-          value={list.length}
-          detail={`${draftCount} bản nháp · ${approvedCount} đã duyệt`}
+          value={articleTotal}
+          detail={`${draftCount} bản nháp · ${approvedCount} đã duyệt (20 bài mới nhất)`}
         />
         <MetricCard
           href="/research"
           label="Nghiên cứu từ khóa"
-          value={researchList.length}
-          detail={`${researchDone} lượt hoàn tất`}
+          value={researchTotal}
+          detail={`${researchDone}/${researchList.length} lượt gần nhất xong`}
         />
         <MetricCard
           href="/competitors"
@@ -85,7 +99,7 @@ export function HomeDashboard() {
         <MetricCard
           href="/writing/batches"
           label="Lô viết bài"
-          value={batchList.length}
+          value={batchTotal}
           detail={
             batches.error
               ? "Xem ở mục Viết theo lô"

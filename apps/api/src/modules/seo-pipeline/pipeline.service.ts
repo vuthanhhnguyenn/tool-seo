@@ -23,6 +23,10 @@ function toDto(doc: PipelineDoc): SeoPipeline {
   return SeoPipelineSchema.parse({ id: _id, ...rest });
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 @Injectable()
 export class SeoPipelineService implements OnModuleInit {
   private readonly collection: Collection<PipelineDoc>;
@@ -43,6 +47,32 @@ export class SeoPipelineService implements OnModuleInit {
       .limit(safeLimit)
       .toArray();
     return docs.map(toDto);
+  }
+
+  async listPage(
+    limit: number,
+    offset: number,
+    query?: string,
+  ): Promise<{ items: SeoPipeline[]; total: number; limit: number; offset: number }> {
+    const trimmed = query?.trim();
+    const filter = trimmed
+      ? { name: { $regex: escapeRegex(trimmed), $options: 'i' } }
+      : {};
+    const [docs, total] = await Promise.all([
+      this.collection
+        .find(filter)
+        .sort({ updatedAt: -1 })
+        .skip(offset)
+        .limit(limit)
+        .toArray(),
+      this.collection.countDocuments(filter),
+    ]);
+    return {
+      items: docs.map(toDto),
+      total,
+      limit,
+      offset,
+    };
   }
 
   async get(id: string): Promise<SeoPipeline> {
