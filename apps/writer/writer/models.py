@@ -538,11 +538,27 @@ class OutlineChatRequest(Camel):
     section_index: int | None = None
 
 
+class SectionPatch(Camel):
+    index: int = Field(ge=0)
+    section: OutlineSection
+
+    @field_validator("section", mode="before")
+    @classmethod
+    def _clean_single_section_links(cls, value):
+        if isinstance(value, dict):
+            item = dict(value)
+            item.pop("linkTargets", None)
+            item.pop("linkTargetIds", None)
+            return item
+        return value
+
+
 class OutlinePatch(Camel):
     titles: tuple[str, str, str] | None = None
     h1: str | None = None
     meta: str | None = None
     slug: str | None = None
+    section_updates: list[SectionPatch] | None = None
     sections: list[OutlineSection] | None = None
     faq: list[str] | None = None
 
@@ -566,6 +582,33 @@ class OutlinePatch(Camel):
 class OutlineChatModelOutput(Camel):
     reply: str = ""
     patch: OutlinePatch | None = None
+
+
+class DraftSectionPatch(Camel):
+    index: int = Field(ge=0)
+    heading: str | None = None
+    text: str = Field(min_length=1)
+
+
+class DraftPatch(Camel):
+    title: str | None = None
+    h1: str | None = None
+    meta: str | None = None
+    slug: str | None = None
+    intro: str | None = None
+    section_updates: list[DraftSectionPatch] | None = None
+    faq: list[FaqItem] | None = None
+
+
+class DraftChatRequest(Camel):
+    message: str = Field(min_length=1, max_length=1500)
+    history: list[OutlineChatTurn] = Field(default_factory=list, max_length=20)
+    target: str | None = None
+
+
+class DraftChatModelOutput(Camel):
+    reply: str = ""
+    patch: DraftPatch | None = None
 
 
 class DraftEditRange(Camel):

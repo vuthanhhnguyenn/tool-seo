@@ -42,7 +42,6 @@ export function TitleMeta({ articleId, doc, change, before }: Props) {
                 onChange={(e) => change({ ...setTitle(doc, index, e.target.value), chosenTitle: doc.chosenTitle })}
               />
               <Counter text={title} range={LIMITS.title} />
-              {active && <span className="badge">Đang chọn</span>}
             </div>
           );
         })}

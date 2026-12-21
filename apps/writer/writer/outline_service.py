@@ -963,8 +963,15 @@ class OutlineService:
             tagged("thong_tin_bai", json.dumps(article_meta, ensure_ascii=False)),
             tagged("dan_y_hien_tai", json.dumps(outline_snapshot, ensure_ascii=False)),
         ]
+        report_findings = (current_outline(self.store, article).get("report") or {}).get("findings") or []
+        if report_findings:
+            compact_findings = [
+                {"ruleId": f.get("ruleId"), "level": f.get("level"), "quote": f.get("quote"), "message": f.get("message")}
+                for f in report_findings[:25]
+            ]
+            parts.append(tagged("loi_hien_tai", json.dumps(compact_findings, ensure_ascii=False)))
         if index is not None:
-            parts.append(tagged("pham_vi", f"Người dùng đang chọn tập trung vào mục số {index + 1}: {sections[index]['heading']}"))
+            parts.append(tagged("pham_vi", f"Người dùng đang chọn tập trung vào mục số {index + 1} (index={index}): {sections[index]['heading']}"))
         if history:
             recent = history[-10:]
             rendered_history = "\n".join(
@@ -979,7 +986,7 @@ class OutlineService:
         patch = answer.patch
         has_changes = patch is not None and any(
             getattr(patch, field) is not None
-            for field in ("titles", "h1", "meta", "slug", "sections", "faq")
+            for field in ("titles", "h1", "meta", "slug", "section_updates", "sections", "faq")
         )
         if not has_changes or patch is None:
             return {
@@ -987,7 +994,7 @@ class OutlineService:
                 "proposal": None,
                 "report": None,
             }
-        merged_outline_dict = {**doc["outline"], "sections": clean_sections}
+        merged_outline_dict = {**doc["outline"], "sections": list(clean_sections)}
         if patch.titles is not None:
             merged_outline_dict["titles"] = list(patch.titles)
         if patch.h1 is not None:
@@ -996,8 +1003,21 @@ class OutlineService:
             merged_outline_dict["meta"] = patch.meta
         if patch.slug is not None:
             merged_outline_dict["slug"] = patch.slug
-        if patch.sections is not None:
-            merged_outline_dict["sections"] = [dump(s) for s in patch.sections]
+        if patch.section_updates:
+            updated_sections = list(merged_outline_dict["sections"])
+            for item in patch.section_updates:
+                if 0 <= item.index < len(updated_sections):
+                    updated_sections[item.index] = dump(item.section)
+            merged_outline_dict["sections"] = updated_sections
+        elif patch.sections is not None:
+            wants_trim = bool(re.search(r"xóa|xoá|bỏ|gộp|rút gọn|cắt bớt|giảm", message, re.IGNORECASE))
+            if len(patch.sections) == 1 and len(clean_sections) > 1 and not wants_trim:
+                target_idx = index if index is not None else 0
+                updated_sections = list(clean_sections)
+                updated_sections[target_idx] = dump(patch.sections[0])
+                merged_outline_dict["sections"] = updated_sections
+            else:
+                merged_outline_dict["sections"] = [dump(s) for s in patch.sections]
         if patch.faq is not None:
             merged_outline_dict["faq"] = list(patch.faq)
         merged_outline = Outline.model_validate(merged_outline_dict)
