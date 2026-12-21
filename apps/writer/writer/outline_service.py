@@ -180,9 +180,10 @@ class OutlineService:
                 ]
                 parts.append(tagged("lien_ket_du_kien", json.dumps(rows, ensure_ascii=False)))
                 parts.append(
-                    "Lập dàn ý theo ý định tìm kiếm và các trang đích đã chọn. Với mỗi trang phù hợp, "
-                    "đưa ý dẫn tự nhiên vào angle hoặc mustCover của H2/H3 rồi ghi targetId vào "
-                    "linkTargetIds của mục đó. Mỗi ID chỉ dùng một lần, tối đa một link nội bộ và "
+                    "Lập dàn ý theo ý định tìm kiếm và các trang đích đã chọn trong <lien_ket_du_kien>. "
+                    "Đây là các trang sản phẩm/bài viết đã có thật trên website Hupuna: KHÔNG tách H2 đào sâu trùng chủ đề "
+                    "với các trang này (tránh ăn thịt từ khóa nội bộ); chỉ nhắc ngắn vừa đủ để dẫn sang rồi ghi targetId "
+                    "vào linkTargetIds của mục phù hợp. Mỗi ID chỉ dùng một lần, tối đa một link nội bộ và "
                     "một link ngoài mỗi mục. Bỏ qua trang lệch chủ đề hoặc sai quy cách. "
                     "Không tạo mục chỉ để đặt link. Không trả URL hay linkTargets."
                 )
