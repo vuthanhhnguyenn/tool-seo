@@ -153,6 +153,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
       : null;
   const [intentLayout, setIntentLayout] = useState<IntentLayout>("blocks");
   const [pageType, setPageType] = useState<PageType>("blog");
+  const [productMode, setProductMode] = useState<"in_stock" | "custom">("in_stock");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourcePreview, setSourcePreview] = useState<{ url: string; data: RewritePreview } | null>(null);
@@ -252,6 +253,14 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
     return () => { active = false; window.clearTimeout(timer); };
   }, [linkQuery]);
 
+  const productModeNote =
+    pageType === "product"
+      ? productMode === "in_stock"
+        ? "Định hướng trang sản phẩm: Danh mục hàng có sẵn — ưu tiên bảng kích thước & giá tham khảo có sẵn, phân loại, hướng dẫn chọn mua; gộp gọn kiến thức kỹ thuật, không viết lan man sang dịch vụ sản xuất theo yêu cầu."
+        : "Định hướng trang sản phẩm: Dịch vụ sản xuất / gia công theo yêu cầu — tập trung phạm vi gia công, thông số cần chốt, quy trình làm mẫu, các yếu tố ảnh hưởng báo giá và cách gửi yêu cầu."
+      : "";
+  const effectiveNotes = [productModeNote, notes.trim()].filter(Boolean).join("\n\n");
+
   const form: ArticleForm = {
     focusKeyword,
     secondaryKeywords: parseLines(secondaryText),
@@ -262,7 +271,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
     pageType,
     sourceUrl,
     researchMode,
-    notes,
+    notes: effectiveNotes,
     facts,
     competitorRunId: null,
     style,
@@ -351,6 +360,13 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
     setPreviewBusy(false);
     setSourcePreview(null);
     setSourceError(null);
+    if (!dirty.current.has("intents")) {
+      if (type === "product") {
+        setFields((current) => ({ ...current, intents: ["commercial", "transactional"] }));
+      } else if (type === "blog") {
+        setFields((current) => ({ ...current, intents: ["informational"] }));
+      }
+    }
   }
 
   if (created) {
@@ -477,6 +493,34 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
           </select>
         </label>
       </div>
+
+      {pageType === "product" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/40 px-3.5 py-2.5 text-xs">
+          <span className="font-semibold text-text">Định hướng trang sản phẩm:</span>
+          <button
+            type="button"
+            onClick={() => setProductMode("in_stock")}
+            className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
+              productMode === "in_stock"
+                ? "border-accent bg-blue-50 text-accent"
+                : "border-line bg-surface text-muted hover:text-text"
+            }`}
+          >
+            Hàng có sẵn (danh mục sản phẩm)
+          </button>
+          <button
+            type="button"
+            onClick={() => setProductMode("custom")}
+            className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
+              productMode === "custom"
+                ? "border-accent bg-blue-50 text-accent"
+                : "border-line bg-surface text-muted hover:text-text"
+            }`}
+          >
+            Sản xuất / Gia công theo yêu cầu
+          </button>
+        </div>
+      )}
 
       {pageType !== "rewrite" && (
         <>

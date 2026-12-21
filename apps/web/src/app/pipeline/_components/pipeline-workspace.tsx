@@ -179,9 +179,14 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [intentsOverride, setIntentsOverride] = useState<Intent[] | null>(null);
   const [intentLayout, setIntentLayout] = useState<"blocks" | "mixed">("blocks");
   const [pageTypeOverride, setPageTypeOverride] = useState<ArticleCreate["pageType"] | "auto">("auto");
+  const [productMode, setProductMode] = useState<"in_stock" | "custom">("in_stock");
   const [useCompetitorData, setUseCompetitorData] = useState(true);
   const [includeOutline, setIncludeOutline] = useState(true);
   const [autoWriteFull, setAutoWriteFull] = useState(true);
+  const [notesByCluster, setNotesByCluster] = useState<Record<number, string>>({});
+  const [factsByCluster, setFactsByCluster] = useState<Record<number, string>>({});
+  const [questionsByCluster, setQuestionsByCluster] = useState<Record<number, string>>({});
+  const [extraSecondaryByCluster, setExtraSecondaryByCluster] = useState<Record<number, string>>({});
   const [draftKeyword, setDraftKeyword] = useState<Record<number, string>>({});
   const [draftCompKeyword, setDraftCompKeyword] = useState("");
   const [rightTabState, setRightTabState] = useState<{ clusterId: number; tab: 2 | 3 } | null>(null);
@@ -811,15 +816,37 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       const readablePages = (workspaceData?.pages ?? []).filter(
         (p) => (p.wordCount ?? 0) >= 120,
       ).length;
-      const questions = (selectedOption?.sections ?? [])
+      const parseLines = (raw: string) =>
+        raw
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+      const userNotes = (notesByCluster[item.clusterId] ?? "").trim();
+      const userFacts = (factsByCluster[item.clusterId] ?? "").trim();
+      const userQuestions = parseLines(questionsByCluster[item.clusterId] ?? "");
+      const userSecondary = parseLines(extraSecondaryByCluster[item.clusterId] ?? "");
+      const finalSecondary = mergeUniqueKeywords(item.focusKeyword, [
+        mergedSecondary,
+        userSecondary,
+      ]);
+
+      const compQuestions = (selectedOption?.sections ?? [])
         .filter((s) => s.group === "faq")
         .map((s) => s.heading.trim())
-        .filter(Boolean)
-        .slice(0, 10);
+        .filter(Boolean);
+      const questions = [...new Set([...userQuestions, ...compQuestions])].slice(0, 10);
+      const productModeNote =
+        resolvedPageType === "product"
+          ? productMode === "in_stock"
+            ? "Định hướng trang sản phẩm: Danh mục hàng có sẵn — ưu tiên bảng kích thước & giá tham khảo có sẵn, phân loại, hướng dẫn chọn mua; gộp gọn kiến thức kỹ thuật, không viết lan man sang dịch vụ sản xuất theo yêu cầu."
+            : "Định hướng trang sản phẩm: Dịch vụ sản xuất / gia công theo yêu cầu — tập trung phạm vi gia công, thông số cần chốt, quy trình làm mẫu, các yếu tố ảnh hưởng báo giá và cách gửi yêu cầu."
+          : "";
+      const compNotes = effectiveUseCompetitor ? buildCompetitorNotes(selectedOption, readablePages) : "";
+      const combinedNotes = [productModeNote, userNotes, compNotes].filter(Boolean).join("\n\n");
 
       const payload = ArticleCreateSchema.parse({
         focusKeyword: item.focusKeyword,
-        secondaryKeywords: mergedSecondary,
+        secondaryKeywords: finalSecondary,
         questions,
         groupId: resolvedGroupId,
         intent: resolvedIntents[0],
@@ -827,8 +854,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         intentLayout,
         pageType: resolvedPageType,
         sourceUrl: resolvedPageType === "rewrite" ? item.sourceUrl : null,
-        notes: effectiveUseCompetitor ? buildCompetitorNotes(selectedOption, readablePages) : "",
-        facts: "",
+        notes: combinedNotes,
+        facts: userFacts,
         competitorRunId: effectiveUseCompetitor ? item.competitorRunId : null,
         style: WritingStyleSchema.parse({ tone, targetWords }),
       });
@@ -1602,6 +1629,34 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </label>
                   </div>
 
+                  {resolvedPageType === "product" && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/40 px-3.5 py-2.5 text-xs">
+                      <span className="font-semibold text-text">Định hướng trang sản phẩm:</span>
+                      <button
+                        type="button"
+                        onClick={() => setProductMode("in_stock")}
+                        className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
+                          productMode === "in_stock"
+                            ? "border-accent bg-blue-50 text-accent"
+                            : "border-line bg-surface text-muted hover:text-text"
+                        }`}
+                      >
+                        Hàng có sẵn (danh mục sản phẩm)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProductMode("custom")}
+                        className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
+                          productMode === "custom"
+                            ? "border-accent bg-blue-50 text-accent"
+                            : "border-line bg-surface text-muted hover:text-text"
+                        }`}
+                      >
+                        Sản xuất / Gia công theo yêu cầu
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex flex-col gap-2 text-sm">
                     <span className="font-medium">
                       Ý định tìm kiếm (chọn 1–3, mục chọn đầu là ý định chính)
@@ -1658,6 +1713,99 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       </div>
                     )}
                   </div>
+
+                  <div className="grid gap-3.5 md:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-sm">
+                      <span className="font-medium">
+                        Thông tin riêng Hupuna cho bài này{" "}
+                        <span className="text-xs font-normal text-muted">(tùy chọn)</span>
+                      </span>
+                      <textarea
+                        rows={3}
+                        className={field}
+                        value={factsByCluster[activeItem.clusterId] ?? ""}
+                        onChange={(e) =>
+                          setFactsByCluster((prev) => ({
+                            ...prev,
+                            [activeItem.clusterId]: e.target.value,
+                          }))
+                        }
+                        placeholder="Giá tham khảo, chính sách giao hàng, quy cách riêng của Hupuna (bỏ trống thì AI ghi [CẦN BỔ SUNG])"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm">
+                      <span className="font-medium">
+                        Ghi chú cho AI{" "}
+                        <span className="text-xs font-normal text-muted">(tùy chọn)</span>
+                      </span>
+                      <textarea
+                        rows={3}
+                        className={field}
+                        value={notesByCluster[activeItem.clusterId] ?? ""}
+                        onChange={(e) =>
+                          setNotesByCluster((prev) => ({
+                            ...prev,
+                            [activeItem.clusterId]: e.target.value,
+                          }))
+                        }
+                        placeholder="Ví dụ: tập trung tư vấn thông số trước khi đặt xưởng, tránh bán hàng lộ liễu…"
+                      />
+                    </label>
+                  </div>
+
+                  <details className="rounded-xl border border-line bg-raised/30 px-3.5 py-2.5">
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted hover:text-text">
+                      <span>Thêm câu hỏi thường gặp (PAA) hoặc từ khóa phụ bổ sung (không bắt buộc)</span>
+                      <span>
+                        {[
+                          (questionsByCluster[activeItem.clusterId] ?? "")
+                            .split(/\r?\n/)
+                            .filter((s) => s.trim()).length > 0
+                            ? `${(questionsByCluster[activeItem.clusterId] ?? "").split(/\r?\n/).filter((s) => s.trim()).length} câu hỏi`
+                            : "",
+                          (extraSecondaryByCluster[activeItem.clusterId] ?? "")
+                            .split(/\r?\n/)
+                            .filter((s) => s.trim()).length > 0
+                            ? `+${(extraSecondaryByCluster[activeItem.clusterId] ?? "").split(/\r?\n/).filter((s) => s.trim()).length} từ khóa phụ`
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </summary>
+                    <div className="mt-3 grid gap-3 border-t border-line pt-3 md:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-sm">
+                        <span className="font-medium">Câu hỏi thường gặp (mỗi dòng 1 câu)</span>
+                        <textarea
+                          rows={3}
+                          className={field}
+                          value={questionsByCluster[activeItem.clusterId] ?? ""}
+                          onChange={(e) =>
+                            setQuestionsByCluster((prev) => ({
+                              ...prev,
+                              [activeItem.clusterId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Thùng carton 5 lớp chịu lực bao nhiêu kg?"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-sm">
+                        <span className="font-medium">Từ khóa phụ bổ sung (mỗi dòng 1 từ)</span>
+                        <textarea
+                          rows={3}
+                          className={field}
+                          value={extraSecondaryByCluster[activeItem.clusterId] ?? ""}
+                          onChange={(e) =>
+                            setExtraSecondaryByCluster((prev) => ({
+                              ...prev,
+                              [activeItem.clusterId]: e.target.value,
+                            }))
+                          }
+                          placeholder="thùng carton 5 lớp xuất khẩu&#10;xưởng sản xuất thùng carton 5 lớp"
+                        />
+                      </label>
+                    </div>
+                  </details>
 
                   {activeItem.competitorRunId && (
                     <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-text">
