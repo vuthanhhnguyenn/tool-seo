@@ -13,9 +13,9 @@ function escapeAttr(value: string): string {
 function buildFigure(src: string, alt: string, caption?: string): string {
   const cleanAlt = alt.trim();
   const cleanCaption = (caption ?? "").trim() || cleanAlt;
-  const img = `<p align="center" style="text-align: center;"><img class="aligncenter" align="middle" src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>`;
+  const img = `<p class="has-text-align-center text-center" align="center" style="text-align: center;"><img class="aligncenter" align="middle" src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>`;
   const captionHtml = cleanCaption
-    ? `\n<p align="center" style="text-align: center;"><em>${escapeAttr(cleanCaption)}</em></p>`
+    ? `\n<p class="has-text-align-center text-center" align="center" style="text-align: center;"><em>${escapeAttr(cleanCaption)}</em></p>`
     : "";
   return `${img}${captionHtml}`;
 }
