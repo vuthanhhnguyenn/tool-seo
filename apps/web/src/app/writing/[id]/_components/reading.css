@@ -191,7 +191,7 @@
 }
 
 .reading-editor[data-rail="true"] .draft-workspace {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
 }
 
 .reading-editor[data-toc="true"] .draft-workspace {
@@ -199,7 +199,7 @@
 }
 
 .reading-editor[data-toc="true"][data-rail="true"] .draft-workspace {
-  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) minmax(0, 17rem);
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) minmax(0, 21.5rem);
 }
 
 .reading-editor[data-toc="true"] .draft-workspace > :not(.reading-toc):not(.draft-score-panel) {

@@ -401,3 +401,10 @@ export const OutlineChatResponseSchema = z.object({
   report: RuleReportSchema.nullable(),
 });
 export type OutlineChatResponse = z.infer<typeof OutlineChatResponseSchema>;
+
+export const DraftChatResponseSchema = z.object({
+  reply: z.string(),
+  proposal: DraftDocSchema.nullable(),
+  report: RuleReportSchema.nullable(),
+});
+export type DraftChatResponse = z.infer<typeof DraftChatResponseSchema>;

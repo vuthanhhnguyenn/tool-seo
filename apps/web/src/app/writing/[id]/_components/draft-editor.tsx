@@ -6,7 +6,6 @@ import {
   type DraftDoc,
   type DraftLink,
   type FindingDto,
-  type IdeaOption,
   type RuleReportDto,
 } from "@seo/shared";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
@@ -28,6 +27,7 @@ import { replacementFor } from "../_utils/selection";
 import { ACTION_SLOT, SAVE_SLOT } from "./article-header";
 import { CompareSection } from "./variant-compare";
 import { Counter, LIMITS } from "./counter";
+import { DraftChat } from "./draft-chat";
 import { DraftSection, type Highlight } from "./draft-section";
 import { GooglePreview } from "./google-preview";
 import { Ideas } from "./ideas";
@@ -112,6 +112,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
   /** The block last jumped to from the list on the left (the whole article stays on the page). */
   const [selected, setSelected] = useState<NavId>("head");
   const [checksOpen, setChecksOpen] = useState(false);
+  const [railTab, setRailTab] = useState<"chat" | "checks">("chat");
   const panel = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [currentFinding, setCurrentFinding] = useState<FindingDto>();
@@ -126,14 +127,21 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     lastRequest.current = checksRequest;
     const el = panel.current;
     if (!el.getClientRects().length) {
-      const frame = requestAnimationFrame(() => setChecksOpen(true));
+      const frame = requestAnimationFrame(() => {
+        setRailTab("checks");
+        setChecksOpen(true);
+      });
       return () => { cancelAnimationFrame(frame); lastRequest.current = 0; };
     }
-    const group = el.querySelector("details");
-    if (group && !group.open) group.open = true;
-    el.scrollTop = 0;
-    el.scrollIntoView({ block: "nearest" });
-    el.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => {
+      setRailTab("checks");
+      const group = el.querySelector("details");
+      if (group && !group.open) group.open = true;
+      el.scrollTop = 0;
+      el.scrollIntoView({ block: "nearest" });
+      el.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [checksRequest, drafting, hasDraft]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const version = useRef(detail.draftVersionId);
@@ -845,11 +853,6 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
           findingActions={actions}
           fill={fillBusy || stream.busy ? undefined : (quote, info, offset) => fillMissing(index, quote, info, offset)}
           drop={stream.busy || anyFix ? undefined : (quote) => runFixStream(`${base}/draft/drop-missing`, { quote }, "drop")}
-          extra={
-            index === INTRO && doc && !drafting ? (
-              <Ideas articleId={detail.id} field="sapo" before={autosave.flush} use={(o: IdeaOption) => setText(INTRO, o.text, o.claims)} />
-            ) : undefined
-          }
         />
       </Fragment>
     );
@@ -880,12 +883,58 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
       <button type="button" className="link" onClick={() => setFillOffer(null)}>Thôi</button>
     </div>
   );
+  const openFindingCount = (report?.findings ?? []).filter((f) => !detail.skips.some((s) => sameSkip(f, s, report?.findings))).length;
   const scorePanel = doc && (
     <ScorePanel autoFixed={doc.autoFixed} controls={controls} items={seoItems} report={report} skips={detail.skips}
       words={draftStats(doc)?.words ?? 0}
       plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
       keywords={keywords} jump={(id) => { setChecksOpen(false); requestAnimationFrame(() => jump(id)); }}
       sections={sections.length} judge={() => checkDraft(true)} actions={actions} />
+  );
+  const railPanel = doc && (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setRailTab("chat")}
+          className={`rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+            railTab === "chat" ? "bg-accent text-white shadow-xs" : "text-muted hover:bg-raised hover:text-text"
+          }`}
+        >
+          Trợ lý AI bài viết
+        </button>
+        <button
+          type="button"
+          onClick={() => setRailTab("checks")}
+          className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+            railTab === "checks" ? "bg-accent text-white shadow-xs" : "text-muted hover:bg-raised hover:text-text"
+          }`}
+        >
+          <span>Kiểm tra & SEO</span>
+          {openFindingCount > 0 && (
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                railTab === "checks" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+              }`}
+            >
+              {openFindingCount}
+            </span>
+          )}
+        </button>
+      </div>
+      <div className={railTab === "chat" ? "block" : "hidden"}>
+        <DraftChat
+          articleId={detail.id}
+          doc={doc}
+          disabled={stream.busy || anyFix}
+          before={autosave.flush}
+          accept={(nextDoc) => {
+            change(nextDoc);
+          }}
+        />
+      </div>
+      {railTab === "checks" && scorePanel}
+    </div>
   );
 
   const head = (part: Partial<DraftDoc["draft"]>) => doc && change({ ...doc, draft: { ...doc.draft, ...part } });
@@ -999,10 +1048,11 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
         {fixError && <Problem message={fixError} />}
       </section>
 
-      {workspace && returnPoint && !checksOpen && (
+      {workspace && !checksOpen && (
         <div className="draft-mobile-jumps">
-          <button type="button" className="link text-sm" onClick={() => setChecksOpen(true)}>Kiểm tra</button>
-          {navigation}
+          <button type="button" className="link text-sm" onClick={() => { setRailTab("chat"); setChecksOpen(true); }}>Trợ lý AI</button>
+          <button type="button" className="link text-sm" onClick={() => { setRailTab("checks"); setChecksOpen(true); }}>Kiểm tra SEO</button>
+          {returnPoint && navigation}
         </div>
       )}
       <div className={workspace ? "draft-workspace items-start gap-4" : "flex flex-col gap-4"}>
@@ -1135,13 +1185,13 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
         </div>
         {workspace && doc && (
           <div ref={panel} tabIndex={-1} className="draft-score-panel">
-            {!checksOpen && scorePanel}
+            {!checksOpen && railPanel}
           </div>
         )}
       </div>
       {checksOpen && doc && !drafting && (
-        <SidePanel title="Kiểm tra SEO" close={() => setChecksOpen(false)}>
-          {scorePanel}
+        <SidePanel title={railTab === "chat" ? "Trợ lý AI bài viết" : "Kiểm tra & SEO"} close={() => setChecksOpen(false)}>
+          {railPanel}
         </SidePanel>
       )}
     </div>

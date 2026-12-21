@@ -7,7 +7,8 @@ from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
 from writer.export_service import ExportService
-from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftDoc, DraftLink, ExportPackage, FindingTarget, VersionSummary
+from writer.llm import LlmError
+from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, VersionSummary
 from writer.routes_articles import User, _held
 from writer.sse import locked_sse, sse
 
@@ -103,6 +104,18 @@ def ai_edit(request: Request, article_id: int, body: DraftAiEdit, user: str = Us
     service = _edits(request)
     prepared = service.prepare_ai_edit(article_id, body)
     return sse(service.ai_edit(article_id, body, prepared))
+
+
+@router.post("/draft/chat")
+def chat_draft(request: Request, article_id: int, body: DraftChatRequest, user: str = User) -> dict:
+    def job():
+        try:
+            history = [{"role": t.role, "content": t.content} for t in body.history]
+            return _edits(request).chat(article_id, body.message, history, body.target)
+        except LlmError as error:
+            raise ApiError(502, "AI_ERROR", str(error)) from None
+
+    return _held(request, article_id, job)
 
 
 @router.post("/draft/check")

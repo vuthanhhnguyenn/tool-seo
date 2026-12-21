@@ -15,7 +15,7 @@ import { OutlineEditor } from "./outline-editor";
 import { WritingOverview } from "./writing-overview";
 import { VersionsDrawer } from "./versions-drawer";
 import { flushPendingAutosaves } from "../_utils/use-autosave";
-import { openBlocking, sameSkip } from "../_utils/draft-stream";
+import { openBlocking } from "../_utils/draft-stream";
 import { readingLayout } from "../_utils/layout";
 import { TONES } from "../../_components/style-fields";
 import { readingAnchor, restoredScrollTop, type ReadingAnchor } from "../_utils/compare";
@@ -231,9 +231,7 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     }
   };
 
-  const findings = detail.draftReport?.findings ?? [];
-  const needsReview = findings.some((finding) => !detail.skips.some((skip) => sameSkip(finding, skip, findings)));
-  const { toc, rail } = readingLayout(readingWidth, needsReview && !comparing);
+  const { toc, rail } = readingLayout(readingWidth, !comparing);
   const group = writing.group;
   const draftSections = group ? groupedSections(detail, group.snapshot?.sections) : [];
   const peer = group?.variants.find((variant) => variant.articleId === writing.peer?.id);

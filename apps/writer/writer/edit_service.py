@@ -13,7 +13,7 @@ from writer.draft_service import DraftService, current_draft, same_finding, sect
 from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
 from writer.links import LinkPicks, Target, check_picks, deterministic_picks, live_links, position_for_anchor
-from writer.models import DraftAiEdit, DraftDoc, DraftLink, ReviewEdits
+from writer.models import DraftAiEdit, DraftChatModelOutput, DraftDoc, DraftLink, ReviewEdits
 from writer.refine import safe_fill
 from writer.outline_service import current_outline, dump, findings_text, fixable
 from writer.parts import INTRO, Part, heading_of, make_part, other_headings, parts_of
@@ -895,6 +895,100 @@ class EditService(DraftService):
             self.store.update_article(article_id, status="draft", approved_version_id=None)
         if removable:
             self.store.update_article(article_id, skips=kept)
+
+    def chat(self, article_id: int, message: str, history: list[dict], target: str | None = None) -> dict:
+        """Conversational draft assistant: natural Q&A + partial-patch edits (title, h1, meta, slug, intro, sections, faq)."""
+        article = views.require_article(self.store, article_id)
+        version = current_draft(self.store, article)
+        doc = version["content"]
+        draft = doc["draft"]
+        sections = draft["sections"]
+
+        article_meta = {
+            "focusKeyword": article.get("focusKeyword", ""),
+            "secondaryKeywords": article.get("secondaryKeywords", [])[:15],
+            "intent": article.get("intent", ""),
+            "intents": article.get("intents") or [],
+            "pageType": article.get("pageType", ""),
+        }
+        draft_snapshot = {
+            "title": draft.get("title", ""),
+            "h1": draft.get("h1", ""),
+            "meta": draft.get("meta", ""),
+            "slug": draft.get("slug", ""),
+            "intro": draft.get("intro", ""),
+            "sections": [
+                {"index": i, "level": s.get("level", 2), "heading": s.get("heading", ""), "text": s.get("text", "")}
+                for i, s in enumerate(sections)
+            ],
+            "faq": doc.get("faq", []),
+        }
+        parts = [
+            tagged("thong_tin_bai", json.dumps(article_meta, ensure_ascii=False)),
+            tagged("bai_viet_hien_tai", json.dumps(draft_snapshot, ensure_ascii=False)),
+        ]
+        report_findings = (version.get("report") or {}).get("findings") or []
+        if report_findings:
+            compact_findings = [
+                {"ruleId": f.get("ruleId"), "level": f.get("level"), "quote": f.get("quote"), "message": f.get("message")}
+                for f in report_findings[:25]
+            ]
+            parts.append(tagged("loi_hien_tai", json.dumps(compact_findings, ensure_ascii=False)))
+        if target:
+            parts.append(tagged("pham_vi", f"Người dùng đang chọn tập trung vào phần: {target}"))
+        if history:
+            recent = history[-10:]
+            rendered_history = "\n".join(
+                f"{'Người dùng' if turn['role'] == 'user' else 'Trợ lý'}: {turn['content']}"
+                for turn in recent
+            )
+            parts.append(tagged("lich_su_chat", rendered_history))
+        parts.append(tagged("yeu_cau", message))
+
+        prompt = load_prompt("draft-chat")
+        answer = self.llm.json_call("draft-chat", prompt, [], "\n".join(parts), DraftChatModelOutput, 2800)
+        reply = answer.reply.strip()
+        patch = answer.patch
+        has_changes = patch is not None and any(
+            getattr(patch, f) is not None
+            for f in ("title", "h1", "meta", "slug", "intro", "section_updates", "faq")
+        )
+        if not has_changes or patch is None:
+            return {
+                "reply": reply or "Mình đã đọc bài viết — bạn muốn mình góp ý hay chỉnh cụ thể đoạn nào?",
+                "proposal": None,
+                "report": None,
+            }
+
+        next_draft = {**draft, "sections": [dict(s) for s in sections]}
+        if patch.title is not None:
+            next_draft["title"] = patch.title.strip()
+        if patch.h1 is not None:
+            next_draft["h1"] = patch.h1.strip()
+        if patch.meta is not None:
+            next_draft["meta"] = patch.meta.strip()
+        if patch.slug is not None:
+            next_draft["slug"] = patch.slug.strip()
+        if patch.intro is not None:
+            next_draft["intro"] = patch.intro.strip()
+        if patch.section_updates:
+            for item in patch.section_updates:
+                if 0 <= item.index < len(next_draft["sections"]):
+                    sec = dict(next_draft["sections"][item.index])
+                    if item.heading is not None and item.heading.strip():
+                        sec["heading"] = item.heading.strip()
+                    sec["text"] = item.text.strip()
+                    next_draft["sections"][item.index] = sec
+
+        next_faq = [dump(f) for f in patch.faq] if patch.faq is not None else doc.get("faq", [])
+        proposal = {**doc, "draft": next_draft, "faq": next_faq}
+        outline = current_outline(self.store, article)["content"]
+        report = self.check(article, outline, proposal)
+        return {
+            "reply": reply or "Mình đã chỉnh các phần bạn yêu cầu, bạn xem trước rồi bấm Áp dụng vào bài viết nhé.",
+            "proposal": proposal,
+            "report": report,
+        }
 
     def version(self, article_id: int, version_id: int) -> dict:
         views.require_article(self.store, article_id)

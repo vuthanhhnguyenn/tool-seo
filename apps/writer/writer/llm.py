@@ -33,7 +33,7 @@ HEADROOM_GPT = 8000
 TASK_KIND = {
     "outline": "planning", "outline-fix": "planning", "outline-edit": "planning", "outline-edit-section": "planning",
     "intro": "writing", "section": "writing", "section-fix": "polish", "drop-missing": "polish", "edit": "polish", "review": "polish",
-    "refine": "editing", "outline-chat": "editing",
+    "refine": "editing", "outline-chat": "editing", "draft-chat": "editing",
     "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
     "faq": "light", "images": "light", "standalone-images": "light", "links": "light",
 }
