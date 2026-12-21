@@ -266,8 +266,8 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
   return (
     <div ref={readingArea} className="reading-editor" data-toc={toc && !comparing} data-rail={rail}>
       <ArticleHeader detail={detail} comparison={comparison}
-        backHref={pipelineId ? `/pipeline/${encodeURIComponent(pipelineId)}` : "/writing"}
-        backLabel={pipelineId ? "Quay lại Quy trình SEO" : "Về danh sách bài viết"}
+        backHref={pipelineId ? `/pipeline/${encodeURIComponent(pipelineId)}` : `/writing/new?fromArticle=${articleId}`}
+        backLabel={pipelineId ? "Quay lại Quy trình SEO" : "Quay lại form nhập viết bài"}
         mockDraft={group?.variants.some(({ articleId, mode }) => articleId === detail.id && mode === "mock")} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => void afterSave(() => setHistory(true))} patch={patch} />
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"}>

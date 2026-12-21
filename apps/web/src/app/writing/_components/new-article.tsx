@@ -24,8 +24,7 @@ import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type 
 import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { ArticleWait } from "./article-wait";
-import { ResearchModeField } from "./research-mode-field";
-import { StyleFields, ToneField } from "./style-fields";
+import { ToneField } from "./style-fields";
 
 const Groups = ProductGroupSchema.array();
 
@@ -37,6 +36,21 @@ function parseLines(raw: string): string[] {
 }
 
 const STYLE_KEY = "writing:last-style";
+const DRAFT_KEY = "writing:last-form-draft";
+
+type SavedFormDraft = {
+  focusKeyword: string;
+  secondaryText: string;
+  intents: Intent[];
+  notes: string;
+  groupId: number | null;
+  intentLayout: IntentLayout;
+  pageType: PageType;
+  sourceUrl: string;
+  researchMode: boolean;
+  questionsText: string;
+  facts: string;
+};
 
 export function NewArticle() {
   const query = useSearchParams().toString();
@@ -151,12 +165,69 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
   const [created, setCreated] = useState<ArticleDetail | null>(null);
   const previewRequest = useRef(0);
 
+  const shouldRestore = params.get("restore") === "1";
+  const fromArticleRaw = Number(params.get("fromArticle"));
+  const fromArticleId = Number.isSafeInteger(fromArticleRaw) && fromArticleRaw > 0 ? fromArticleRaw : null;
+
+  useEffect(() => {
+    if (!fromArticleId) return;
+    let active = true;
+    void callBe(ArticleDetailSchema, `writing/articles/${fromArticleId}`)
+      .then((art) => {
+        if (!active) return;
+        setFields({
+          focusKeyword: art.focusKeyword ?? "",
+          secondaryText: (art.secondaryKeywords ?? []).join("\n"),
+          intents: art.intents && art.intents.length > 0 ? art.intents : [art.intent],
+          notes: art.notes ?? "",
+        });
+        setGroupId(art.groupId ?? null);
+        if (art.intentLayout === "blocks" || art.intentLayout === "mixed") setIntentLayout(art.intentLayout);
+        setPageType(art.pageType);
+        setSourceUrl(art.sourceUrl ?? "");
+        setResearchMode(Boolean(art.researchMode));
+        setQuestionsText((art.questions ?? []).join("\n"));
+        setFacts(art.facts ?? "");
+      })
+      .catch(() => {
+        // Fallback silently if article cannot be loaded
+      });
+    return () => { active = false; };
+  }, [fromArticleId]);
+
+  useEffect(() => {
+    if (!shouldRestore || fromArticleId) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = window.sessionStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw) as Partial<SavedFormDraft>;
+        setFields({
+          focusKeyword: typeof saved.focusKeyword === "string" ? saved.focusKeyword : "",
+          secondaryText: typeof saved.secondaryText === "string" ? saved.secondaryText : "",
+          intents: Array.isArray(saved.intents) && saved.intents.length > 0 ? saved.intents : ["commercial"],
+          notes: typeof saved.notes === "string" ? saved.notes : "",
+        });
+        if (typeof saved.groupId === "number" || saved.groupId === null) setGroupId(saved.groupId ?? null);
+        if (saved.intentLayout === "blocks" || saved.intentLayout === "mixed") setIntentLayout(saved.intentLayout);
+        if (saved.pageType === "blog" || saved.pageType === "product" || saved.pageType === "rewrite") setPageType(saved.pageType);
+        if (typeof saved.sourceUrl === "string") setSourceUrl(saved.sourceUrl);
+        if (typeof saved.researchMode === "boolean") setResearchMode(saved.researchMode);
+        if (typeof saved.questionsText === "string") setQuestionsText(saved.questionsText);
+        if (typeof saved.facts === "string") setFacts(saved.facts);
+      } catch {
+        // Ignore corrupt or unavailable sessionStorage
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [shouldRestore, fromArticleId]);
+
   const linkQuery = style.addLinks && focusKeyword.trim() ? JSON.stringify({
     focusKeyword: focusKeyword.trim(),
     secondaryKeywords: parseLines(secondaryText),
     sourceUrl: pageType === "rewrite" ? sourceUrl.trim() : null,
   }) : "";
-  const [excludedLinks, setExcludedLinks] = useState<{ focus: string; urls: string[] }>({ focus: "", urls: [] });
+  const [excludedLinks] = useState<{ focus: string; urls: string[] }>({ focus: "", urls: [] });
   const excluded = excludedLinks.focus === focusKeyword.trim() ? excludedLinks.urls : [];
   const [linkPlan, setLinkPlan] = useState<{
     query: string;
@@ -165,7 +236,6 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
   }>();
   const currentPlan = linkQuery && linkPlan?.query === linkQuery ? linkPlan : undefined;
   const selectedLinks = currentPlan?.targets.map(target => target.url).filter(url => !excluded.includes(url));
-  const [linkAttempt, setLinkAttempt] = useState(0);
   useEffect(() => {
     if (!linkQuery) return;
     let active = true;
@@ -180,7 +250,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
       }
     }, 400);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [linkQuery, linkAttempt]);
+  }, [linkQuery]);
 
   const form: ArticleForm = {
     focusKeyword,
@@ -220,12 +290,30 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
         ...prepared.data,
         ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks,
       }));
+      try {
+        const draftToSave: SavedFormDraft = {
+          focusKeyword,
+          secondaryText,
+          intents,
+          notes,
+          groupId: currentGroup,
+          intentLayout,
+          pageType,
+          sourceUrl,
+          researchMode,
+          questionsText,
+          facts,
+        };
+        window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draftToSave));
+      } catch {
+        // Ignore storage errors
+      }
       if (!mounted.current) return;
       if (detail.similarTitles.length > 0) {
         setCreated(detail);
         return;
       }
-      router.push(`/writing/${detail.id}`);
+      router.push(`/writing/${detail.id}?from=new&autostart=outline`);
     } catch (cause) {
       if (mounted.current) setError(errorMessage(cause));
       submitLock.current = false;
@@ -281,7 +369,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
           ))}
         </ul>
         <div className="flex gap-2">
-          <button type="button" onClick={() => router.push(`/writing/${created.id}`)} className={primary}>
+          <button type="button" onClick={() => router.push(`/writing/${created.id}?from=new&autostart=outline`)} className={primary}>
             Tiếp tục mở bài viết
           </button>
           <Link href="/writing" className={button}>
@@ -292,11 +380,6 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
     );
   }
 
-  const submitted = prepared.ok ? prepared.data : null;
-  const tipSummary = submitted
-    ? `${submitted.secondaryKeywords.length} từ phụ · ${submitted.questions.length} câu hỏi${submitted.notes.trim() ? " · Có ghi chú" : ""}`
-    : `${parseLines(secondaryText).length} từ phụ · ${parseLines(questionsText).length} câu hỏi${notes.trim() ? " · Có ghi chú" : ""}`;
-  const styleSummary = `${style.targetWords} từ · ${style.h2Count === null ? "H2 tự động" : `${style.h2Count} H2`} · ${style.allowH3 ? "có H3" : "không H3"}`;
   const visiblePreview = sourcePreview?.url === sourceUrl.trim() ? sourcePreview.data : null;
   const selectedGroupMissing = groupId !== null && groups.data && !groups.data.some((group) => group.id === groupId);
 
@@ -312,231 +395,247 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
         details.open = true;
         details = details.parentElement?.closest("details") ?? null;
       }
-    }} className="card writing-new grid w-full gap-5">
-      <label className="grid gap-1.5 font-medium">
-        Từ khóa chính
+    }} className="card writing-new flex w-full flex-col gap-5">
+      {/* 1. Từ khóa chính */}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <label htmlFor="new-article-keyword" className="font-semibold">
+            Từ khóa chính <span className="text-danger">*</span>
+          </label>
+          <div className="flex items-center gap-3 text-xs">
+            <Link href="/research" className="link">Chọn từ nghiên cứu</Link>
+            <button type="button" className="link" disabled={busy} onClick={onReset}>Làm mới</button>
+          </div>
+        </div>
         <span className="relative">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="pointer-events-none absolute top-4 left-4 size-6 text-muted">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted">
             <circle cx="10.5" cy="10.5" r="6.5" />
             <path d="m16 16 4 4" />
           </svg>
           <input
+            id="new-article-keyword"
             type="text"
             value={focusKeyword}
             onChange={(e) => edit("focusKeyword", e.target.value)}
-            placeholder="Ví dụ: thùng carton chuyển nhà"
-            className="field writing-keyword w-full min-w-0"
+            placeholder="Ví dụ: thùng carton chuyển nhà, hộp giấy cắt CNC…"
+            className={`${field} w-full min-w-0 !py-2.5 !pl-10 text-base`}
             required
           />
         </span>
-      </label>
+      </div>
 
-      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <ToneField value={style.tone} onChange={(tone) => onStyleChange({ ...style, tone })} />
-        <button type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busy || (!researchMode && pageType !== "rewrite" && !groups.data?.length)} className={`${primary} min-h-[40px] justify-self-start`}>
-          {busy && <Spinner />}
-          {busy ? "Đang tạo…" : "Tạo bài"}
-        </button>
-      </div>
-      <div className="grid gap-1 text-sm">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={style.addLinks} onChange={(e) => onStyleChange({ ...style, addLinks: e.target.checked })} />
-          <span>Chọn liên kết trước khi lập dàn ý</span>
-        </label>
-        {linkQuery && !currentPlan && <p role="status" className="text-xs text-muted">Đang tìm trang liên quan…</p>}
-        {currentPlan && (
-          <div className="grid gap-2 pl-5">
-            <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-              <span>{currentPlan.error ? "Chưa tải được liên kết." : currentPlan.targets.length
-                ? `Đã chọn ${selectedLinks?.length} trang. AI sẽ bố trí ý dẫn vào H2 hoặc H3 phù hợp.`
-                : "Chưa tìm thấy trang liên quan."}</span>
-              <button type="button" className="link" disabled={busy} onClick={() => setLinkAttempt(n => n + 1)}>Tải lại</button>
-            </div>
-            {currentPlan.targets.map(target => (
-              <div key={target.url} className="flex items-start gap-2">
-                <label className="flex min-w-0 items-start gap-2">
-                  <input type="checkbox" className="mt-1" disabled={busy}
-                    checked={!excluded.includes(target.url)}
-                    onChange={event => setExcludedLinks({
-                      focus: focusKeyword.trim(),
-                      urls: event.target.checked ? excluded.filter(url => url !== target.url)
-                        : [...excluded, target.url],
-                    })} />
-                  <span className="break-words">{target.title}
-                    <span className="block break-all text-xs text-muted">{target.url}</span>
-                  </span>
-                </label>
-                <a href={target.url} className="link shrink-0 text-xs" target="_blank" rel="noreferrer">Xem trang</a>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      {busy && <ArticleWait step="Đang tạo bài" />}
-      {error && <Problem message={error} />}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <Link href="/research" className="link">Chọn từ khóa từ nghiên cứu</Link>
-        <button type="button" className="link" disabled={busy} onClick={onReset}>Bắt đầu chủ đề khác</button>
-      </div>
       {loadingCluster && <ArticleWait step="Đang lấy từ khóa từ cụm" />}
       {clusterError && <Problem message={clusterError} retry={() => {
         setClusterError(null);
         setClusterAttempt((attempt) => attempt + 1);
       }} />}
 
-      <fieldset>
-        <legend className="mb-2 font-medium">Kiểu bài</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {ARTICLE_TYPES.map((type) => (
-            <label key={type.value} className="flex min-h-10 cursor-pointer items-start gap-3 rounded-lg border p-3 has-checked:border-accent has-checked:bg-raised">
-              <input type="radio" name="page-type" value={type.value} checked={pageType === type.value} onChange={() => changePageType(type.value)} />
-              <span><span className="font-medium">{type.label}</span>{"description" in type && <span className="mt-0.5 block text-xs font-normal text-muted">{type.description}</span>}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      {/* 2. Cấu hình cốt lõi: 4 ô trên 1 hàng */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Kiểu bài</span>
+          <select
+            className={field}
+            value={pageType}
+            onChange={(e) => changePageType(e.target.value as PageType)}
+          >
+            {ARTICLE_TYPES.map((type) => (
+              <option key={type.value} value={type.value}>{type.label}</option>
+            ))}
+          </select>
+        </label>
 
-      {!researchMode && pageType !== "rewrite" && (
-        <div className="grid gap-1 text-sm">
-          <label className="flex flex-col gap-1">
+        {pageType !== "rewrite" ? (
+          <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Nhóm sản phẩm <span className="text-danger">*</span></span>
             <select value={currentGroup ?? ""} onChange={(e) => setGroupId(e.target.value ? Number(e.target.value) : null)} className={field} required>
               {currentGroup === null && <option value="">Chọn nhóm sản phẩm…</option>}
               {groups.data?.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
             </select>
           </label>
-          {selectedGroupMissing && <span role="alert" className="text-danger">Nhóm sản phẩm đã chọn không còn tồn tại. Hãy chọn lại nhóm.</span>}
-          {!groups.data && !groups.error && <span role="status" className="text-muted">Đang tải nhóm sản phẩm…</span>}
+        ) : (
+          <div className="flex items-end">
+            <span className="w-full rounded-lg border border-line bg-raised/50 px-3 py-2 text-xs text-muted">
+              Viết lại theo link bài cũ
+            </span>
+          </div>
+        )}
+
+        <ToneField value={style.tone} onChange={(tone) => onStyleChange({ ...style, tone })} />
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Độ dài bài</span>
+          <select
+            className={field}
+            value={style.targetWords}
+            onChange={(e) => onStyleChange({ ...style, targetWords: Number(e.target.value) })}
+          >
+            <option value={800}>Khoảng 800 từ</option>
+            <option value={1200}>Khoảng 1.200 từ</option>
+            <option value={1500}>Khoảng 1.500 từ</option>
+            <option value={2000}>Khoảng 2.000 từ</option>
+          </select>
+        </label>
+      </div>
+
+      {pageType !== "rewrite" && (
+        <>
+          {selectedGroupMissing && <span role="alert" className="text-xs text-danger">Nhóm sản phẩm đã chọn không còn tồn tại. Hãy chọn lại nhóm.</span>}
+          {!groups.data && !groups.error && <span role="status" className="text-xs text-muted">Đang tải nhóm sản phẩm…</span>}
           {groups.error && <Problem message={groups.error} retry={groups.reload} />}
-          {groups.data?.length === 0 && <span className="text-muted">Chưa có nhóm sản phẩm. Hãy đồng bộ tại <Link href="/data" className="link">Website</Link>.</span>}
-        </div>
+          {groups.data?.length === 0 && <span className="text-xs text-muted">Chưa có nhóm sản phẩm. Hãy đồng bộ tại <Link href="/data" className="link">Website</Link>.</span>}
+        </>
       )}
 
       {pageType === "rewrite" && (
-        <section className="grid gap-2 rounded-lg border border-line p-3">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Link bài cần viết lại</span>
-            <input type="url" value={sourceUrl} onChange={(e) => {
-              previewRequest.current += 1;
-              setSourceUrl(e.target.value);
-              setSourceError(null);
-              setSourcePreview(null);
-              setPreviewBusy(false);
-            }} placeholder="https://hupuna.com/..." className={field} required />
-            {sourceError && <span className="text-danger">{sourceError}</span>}
-          </label>
-          <button type="button" className={`${button} justify-self-start`} disabled={previewBusy || busy} onClick={() => void previewSource()}>Đọc link</button>
+        <section className="grid gap-2 rounded-xl border border-line bg-raised/40 p-3.5">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+              <span className="font-medium">Link bài cần viết lại <span className="text-danger">*</span></span>
+              <input type="url" value={sourceUrl} onChange={(e) => {
+                previewRequest.current += 1;
+                setSourceUrl(e.target.value);
+                setSourceError(null);
+                setSourcePreview(null);
+                setPreviewBusy(false);
+              }} placeholder="https://hupuna.com/..." className={field} required />
+            </label>
+            <button type="button" className={button} disabled={previewBusy || busy} onClick={() => void previewSource()}>Đọc link</button>
+          </div>
+          {sourceError && <span className="text-xs text-danger">{sourceError}</span>}
           {previewBusy && <ArticleWait step="Đang đọc bài nguồn" />}
-          {visiblePreview && <div className="grid gap-1 rounded-md bg-raised p-2 text-sm">
-            <strong>{visiblePreview.title}</strong><span>{visiblePreview.wordCount.toLocaleString("vi-VN")} từ · Đọc ngày {new Date(visiblePreview.fetchedAt).toLocaleDateString("vi-VN")}</span>
-            <details><summary className="cursor-pointer text-accent">Xem heading ({visiblePreview.headings.length})</summary><ul className="list-disc pl-5">{visiblePreview.headings.map((heading, i) => <li key={`${heading.text}-${i}`} className={heading.level === 3 ? "ml-4" : undefined}>{heading.text}</li>)}</ul></details>
+          {visiblePreview && <div className="grid gap-1 rounded-md bg-surface p-2.5 text-sm">
+            <strong>{visiblePreview.title}</strong>
+            <span className="text-xs text-muted">{visiblePreview.wordCount.toLocaleString("vi-VN")} từ · Đọc ngày {new Date(visiblePreview.fetchedAt).toLocaleDateString("vi-VN")}</span>
+            <details><summary className="cursor-pointer text-xs text-accent">Xem heading ({visiblePreview.headings.length})</summary><ul className="list-disc pl-5 text-xs">{visiblePreview.headings.map((heading, i) => <li key={`${heading.text}-${i}`} className={heading.level === 3 ? "ml-4" : undefined}>{heading.text}</li>)}</ul></details>
           </div>}
-          {!visiblePreview && <p className="text-xs text-muted">Xem trước nội dung để quyết định có dùng làm nguồn hay không.</p>}
         </section>
       )}
 
-      <ResearchModeField checked={researchMode} onChange={setResearchMode} />
-
-      <details>
-        <summary className="cursor-pointer py-2 font-semibold">Tùy chỉnh thêm</summary>
-        <div className="mt-2 grid gap-2">
-          <fieldset className="grid gap-1 rounded-lg border border-line p-3">
-            <legend className="px-1 font-medium">Mục đích tìm kiếm</legend>
-            <span className="text-xs text-muted">Chọn từ 1 đến {MAX_INTENTS}; mục đầu tiên là mục đích chính.</span>
-            {(Object.keys(INTENT) as Intent[]).map((key) => {
-              const ticked = intents.includes(key);
-              return (
-                <label key={key} className="flex min-h-10 items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={ticked}
-                    disabled={!ticked && intents.length >= MAX_INTENTS}
-                    onChange={() => edit("intents", toggleIntent(intents, key))}
-                  />
-                  <span>{INTENT[key]}</span>
-                  {ticked && <span className="badge">{intents[0] === key ? "chính" : `phụ ${intents.indexOf(key)}`}</span>}
-                </label>
-              );
-            })}
-            {intents.length > 1 && (
-              <label className="mt-1 flex flex-col gap-1 text-sm">
-                <span className="font-medium">Bố cục bài</span>
-                <select value={intentLayout} onChange={(e) => setIntentLayout(e.target.value as IntentLayout)} className={field}>
-                  <option value="blocks">Chia khối theo mục đích (mỗi mục đích một nhóm mục)</option>
-                  <option value="mixed">Trộn đều (các ý đan xen trong từng mục)</option>
-                </select>
+      {/* 3. Mục đích tìm kiếm */}
+      <div className="flex flex-col gap-2 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium">
+            Mục đích tìm kiếm <span className="text-xs font-normal text-muted">(chọn 1–{MAX_INTENTS}, mục đầu là chính)</span>
+          </span>
+          {intents.length > 1 && (
+            <div className="flex items-center gap-3 text-xs text-muted">
+              <label className="flex cursor-pointer items-center gap-1">
+                <input type="radio" name="new-intent-layout" checked={intentLayout === "blocks"} onChange={() => setIntentLayout("blocks")} />
+                Chia khối
               </label>
-            )}
-          </fieldset>
-
-          <Option title="Gợi ý cho AI" summary={tipSummary}>
-            <div className="grid gap-3 md:grid-cols-2">
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Từ khóa phụ (mỗi dòng một từ)</span>
-                <textarea
-                  rows={4}
-                  value={secondaryText}
-                  onChange={(e) => edit("secondaryText", e.target.value)}
-                  placeholder="thùng carton dọn nhà&#10;mua thùng carton chuyển nhà"
-                  className={field}
-                />
-              </label>
-
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Câu hỏi thường gặp (PAA, mỗi dòng một câu)</span>
-                <textarea
-                  rows={4}
-                  value={questionsText}
-                  onChange={(e) => setQuestionsText(e.target.value)}
-                  placeholder="Chuyển nhà nên dùng thùng carton mấy lớp?"
-                  className={field}
-                />
-              </label>
-
-              <label className="flex flex-col gap-1 text-sm md:col-span-2">
-                <span className="font-medium">Ghi chú thêm</span>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => edit("notes", e.target.value)}
-                  placeholder="Yêu cầu riêng cho dàn ý hoặc bài viết (nếu có)"
-                  className={field}
-                />
+              <label className="flex cursor-pointer items-center gap-1">
+                <input type="radio" name="new-intent-layout" checked={intentLayout === "mixed"} onChange={() => setIntentLayout("mixed")} />
+                Trộn đều
               </label>
             </div>
-          </Option>
-          {!researchMode && (
-            <Option title="Thông tin của Hupuna cho bài này" summary={facts.trim() ? "Đã nhập thông tin" : "Chưa thêm thông tin"}>
-              <label className="flex flex-col gap-1 text-sm md:col-span-2">
-                <span className="font-medium">Thông tin của Hupuna cho bài này</span>
-                <textarea
-                  rows={3}
-                  value={facts}
-                  onChange={(e) => setFacts(e.target.value)}
-                  placeholder="Giá, chính sách, ưu điểm riêng mà bài được nói. Đây là nguồn duy nhất cho giá và cam kết; bỏ trống thì AI ghi [CẦN BỔ SUNG: …]."
-                  className={field}
-                />
-                <span className="text-muted">Tối đa 2.000 ký tự. Sửa lại được ở tab Dàn ý.</span>
-              </label>
-            </Option>
           )}
-          <Option title="Độ dài và phong cách" summary={styleSummary}>
-            <StyleFields value={style} onChange={onStyleChange} showTone={false} />
-          </Option>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {(Object.keys(INTENT) as Intent[]).map((key) => {
+            const idx = intents.indexOf(key);
+            const ticked = idx >= 0;
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={!ticked && intents.length >= MAX_INTENTS}
+                onClick={() => edit("intents", toggleIntent(intents, key))}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                  ticked
+                    ? "border-accent bg-blue-50 text-accent"
+                    : "border-line bg-surface text-muted hover:border-accent/50 hover:text-text"
+                }`}
+              >
+                {ticked ? (idx === 0 ? "★ " : "✓ ") : "+ "}
+                {INTENT[key]}
+                {idx === 0 ? " (chính)" : ""}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4. Từ khóa phụ & Ghi chú cho AI */}
+      <div className="grid gap-3.5 md:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">
+            Từ khóa phụ <span className="text-xs font-normal text-muted">(mỗi dòng 1 từ)</span>
+          </span>
+          <textarea
+            rows={3}
+            value={secondaryText}
+            onChange={(e) => edit("secondaryText", e.target.value)}
+            placeholder="thùng carton dọn nhà&#10;mua thùng carton chuyển nhà"
+            className={field}
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">
+            Ghi chú cho AI <span className="text-xs font-normal text-muted">(tùy chọn)</span>
+          </span>
+          <textarea
+            rows={3}
+            value={notes}
+            onChange={(e) => edit("notes", e.target.value)}
+            placeholder="Ví dụ: tập trung tư vấn thông số trước khi đặt xưởng, tránh bán hàng lộ liễu…"
+            className={field}
+          />
+        </label>
+      </div>
+
+      {/* Tùy chọn bổ sung gọn nhẹ (chỉ khi cần) */}
+      <details className="rounded-xl border border-line bg-raised/30 px-3.5 py-2.5">
+        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted hover:text-text">
+          <span>Thêm câu hỏi PAA hoặc thông tin riêng Hupuna (không bắt buộc)</span>
+          <span>
+            {parseLines(questionsText).length > 0 ? `${parseLines(questionsText).length} câu hỏi` : ""}
+            {facts.trim() ? `${parseLines(questionsText).length > 0 ? " · " : ""}Có dữ kiện Hupuna` : ""}
+          </span>
+        </summary>
+        <div className="mt-3 grid gap-3 border-t border-line pt-3 md:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Câu hỏi thường gặp (mỗi dòng 1 câu)</span>
+            <textarea
+              rows={3}
+              value={questionsText}
+              onChange={(e) => setQuestionsText(e.target.value)}
+              placeholder="Chuyển nhà nên dùng thùng carton mấy lớp?"
+              className={field}
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>
+            <textarea
+              rows={3}
+              value={facts}
+              onChange={(e) => setFacts(e.target.value)}
+              placeholder="Giá, chính sách, ưu điểm riêng (bỏ trống thì AI ghi [CẦN BỔ SUNG])"
+              className={field}
+            />
+          </label>
         </div>
       </details>
-    </form>
-  );
-}
 
-function Option({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
-  return (
-    <details className="group rounded-lg border bg-surface px-3">
-      <summary className="cursor-pointer py-2.5 font-medium">
-        {title}
-        <span className="ml-2 text-xs font-normal text-muted group-open:hidden">{summary}</span>
-      </summary>
-      <div className="pb-3">{children}</div>
-    </details>
+      {busy && <ArticleWait step="Đang tạo bài và chuyển sang lập dàn ý…" />}
+      {error && <Problem message={error} />}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+        <span className="text-xs text-muted">
+          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-[11px]">Ctrl + Enter</kbd> để tạo bài &amp; lập dàn ý nhanh.
+        </span>
+        <button
+          type="submit"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          disabled={busy || (pageType !== "rewrite" && !groups.data?.length)}
+          className={`${primary} min-h-[44px] px-6 text-sm`}
+        >
+          {busy && <Spinner />}
+          {busy ? "Đang tạo bài…" : "Tạo bài & lập dàn ý ngay →"}
+        </button>
+      </div>
+    </form>
   );
 }
