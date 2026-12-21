@@ -6,8 +6,8 @@ Trước khi trả, tự soát và sửa nếu sai:
 1. Mỗi ý trong <y_bat_buoc> có thật (không phải tên đối thủ, chữ menu) đều nằm trong covers của một mục.
 2. Không ý nào, thông số nào ở hai mục; mỗi từ khóa phụ, mỗi cụm terms chỉ ở một mục.
 3. Mỗi mustCover có chi tiết cụ thể và mục nào cũng có angle đúng một câu.
-4. Có ít nhất một mục khác biệt, và ý đó chưa có trong <heading_doi_thu>. Với bài sản phẩm hoặc tư vấn chọn mua bao bì, ưu tiên góc thực chiến giúp người mua quyết định (ưu và nhược điểm khách quan, cấu tạo hoặc cơ chế sử dụng, lỗi thường gặp khi đặt sản xuất và cách kiểm tra mẫu trước khi chạy hàng loạt, các yếu tố ảnh hưởng đến giá nếu mục bàn về báo giá); phần số liệu hoặc chính sách riêng của Hupuna chưa có dữ liệu vẫn ghi rõ trong needsData.
-5. Mục đầu trả lời thẳng từ khóa; thứ tự theo khung của <dang_bai> hoặc theo ý định.
+4. Chỉ đặt `differentiator: true` khi đầu vào thực sự có dữ liệu, quy cách, cách tính hoặc checklist hữu ích mà <heading_doi_thu> chưa nêu rõ; không ép có differentiator và không bịa trải nghiệm thực tế khi thiếu dữ liệu (thiếu thông tin riêng của Hupuna thì ghi rõ trong `needsData`).
+5. Kiểm tra đúng "Kiểu trang": nếu là `Trang sản phẩm / Danh mục (product)` (hàng có sẵn), tuyệt đối KHÔNG mở đầu bằng H2 "X là gì?" và KHÔNG lặp khung bài blog kiến thức dài dòng — phải đẩy bảng kích thước/giá tham khảo có sẵn (hoặc quy cách nổi bật) lên đầu và gộp gọn phần cấu tạo + thông số kỹ thuật vào 1 H2 ngắn. Nếu là `Bài blog (blog)`, mục đầu trả lời thẳng câu hỏi của từ khóa và đi sâu phân tích/tư vấn theo <dang_bai>.
 6. Tổng targetWords gần "Độ dài cả bài"; số H2 đúng yêu cầu.
 7. Không có mục H2 về câu hỏi thường gặp; FAQ không trùng heading mục nào.
 8. Mục đầu mà heading hỏi "X là gì" thì mustCover đầu tiên phải là định nghĩa X (là gì, làm từ gì, dùng để làm gì), không bắt đầu bằng cách chọn hay đặt hàng. Mọi mustCover của một mục phải trả lời đúng heading của mục đó; ý lệch heading thì chuyển sang mục khác hoặc bỏ.

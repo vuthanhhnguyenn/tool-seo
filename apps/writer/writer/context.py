@@ -61,14 +61,22 @@ def intent_line(article: dict) -> str:
     return f"{' + '.join(intents)}. Bố cục: {LAYOUTS[article.get('intent_layout') or 'blocks']}"
 
 
+PAGE_TYPES = {
+    "product": "Trang sản phẩm / Danh mục (product)",
+    "blog": "Bài blog / Kiến thức (blog)",
+    "rewrite": "Viết lại bài cũ (rewrite)",
+}
+
+
 def request_data(article: dict, brief: dict) -> str:
+    page_type = article.get("page_type") or "blog"
     lines = [
         f"Từ khóa chính: {article['focus_keyword']}",
         f"Từ khóa phụ: {'; '.join(article['secondary']) or '(không có)'}",
         f"Gợi ý câu hỏi (tham khảo, không bắt buộc): {'; '.join(article['questions']) or '(không có)'}",
         f"Ý định tìm kiếm: {intent_line(article)}",
-        f"Kiểu trang: {article['page_type']}",
-        f"Ghi chú: {article['notes'] or '(không có)'}",
+        f"Kiểu trang: {PAGE_TYPES.get(page_type, page_type)}",
+        f"Ghi chú của người biên tập: {article['notes'] or '(không có)'}",
         f"Kênh liên hệ: {'có' if brief['hasContactChannel'] else 'chưa có'}",
         f"Heading bắt buộc giữ: {'; '.join(brief['lockedHeadings']) or '(không có)'}",
         style_lines(style_of(article["style"])),
