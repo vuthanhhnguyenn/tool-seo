@@ -24,6 +24,19 @@ const jobsOf = (articleId: number) => [...runningJobs].filter(([, job]) => job.a
 /** Articles whose image ideas are being asked for, so reopening the tab does not ask twice. */
 const suggestingFor = new Set<number>();
 
+/** Generates a clean ASCII SEO filename (e.g. `hop-carton-3-lop-nap-gai.webp`) from image alt/focus keyword. */
+function seoImageFilename(alt: string, focusKeyword: string, index: number): string {
+  const base = (alt.trim() || focusKeyword.trim() || `anh-${index + 1}`)
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const slug = base.length > 64 ? base.slice(0, 64).replace(/-[^-]*$/, "") : base;
+  return `${slug || `anh-${index + 1}`}.webp`;
+}
+
 type Props = {
   detail: ArticleDetail;
   /** The report, approval or images changed. */
@@ -534,6 +547,23 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                         Sửa alt / chú thích
                       </button>
                     </div>
+                    <div className="flex items-center justify-between gap-1.5 border-t border-line/50 pt-1 text-[11px] text-muted">
+                      <span
+                        className="truncate font-mono"
+                        title={`Tên file SEO đề xuất: ${seoImageFilename(image.alt, detail.focusKeyword, i)}`}
+                      >
+                        {seoImageFilename(image.alt, detail.focusKeyword, i)}
+                      </span>
+                      {image.generatedImageId && (
+                        <a
+                          href={`/api/be/writing/articles/${detail.id}/images/generated/${encodeURIComponent(image.generatedImageId)}`}
+                          download={seoImageFilename(image.alt, detail.focusKeyword, i)}
+                          className="shrink-0 font-medium text-accent hover:underline"
+                        >
+                          Tải về
+                        </a>
+                      )}
+                    </div>
                   </div>
                 )}
               </li>
@@ -558,6 +588,13 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
               >
                 Sửa alt / chú thích
               </button>
+              <a
+                href={`/api/be/writing/articles/${detail.id}/images/generated/${encodeURIComponent(detail.images[zoomIndex].generatedImageId)}`}
+                download={seoImageFilename(detail.images[zoomIndex].alt, detail.focusKeyword, zoomIndex)}
+                className={button}
+              >
+                Tải ảnh chuẩn SEO
+              </a>
               <label className={`${button} cursor-pointer`}>
                 {busy === `upload-${zoomIndex}` ? "Đang tải…" : "Đổi ảnh từ máy"}
                 <input
