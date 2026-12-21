@@ -1,0 +1,20 @@
+# Cấu hình deploy worker keep-warm của tool-seo bằng Wrangler (CLI của Cloudflare).
+# Deploy: cd scripts/keep-warm && npx wrangler deploy
+# Hướng dẫn đầy đủ: README.md cùng thư mục.
+
+name = "hupuna-seo-keep-warm"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+account_id = "63132729f62f130c603a7354d7be7aee"
+workers_dev = true                    # bật link hupuna-seo-keep-warm.<tài-khoản>.workers.dev để chạy thử
+
+[triggers]
+# Giờ UTC (Việt Nam = UTC+7): 10 phút/lần, 8:00–18:59 giờ VN, thứ 2 đến thứ 7.
+# Lên gói Starter của Render thì đổi thành "*/10 * * * *" để thức 24/7.
+crons = ["*/10 1-11 * * 1-6"]
+
+[observability]
+enabled = true                        # lưu log để xem ở tab Logs
+
+# Secret tuỳ chọn (không ghi vào file này):
+#   npx wrangler secret put API_KEY
