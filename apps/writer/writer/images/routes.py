@@ -3,7 +3,7 @@ import binascii
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import Field
 
@@ -26,8 +26,14 @@ def _images(request: Request) -> ImageService:
 
 
 @standalone_router.get("")
-def list_standalone_images(request: Request, user: str = User) -> list[dict]:
-    return request.app.state.store.list_standalone_images()
+def list_standalone_images(
+    request: Request,
+    limit: int = Query(default=12, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: str = User,
+) -> dict:
+    items, total = request.app.state.store.list_standalone_images_page(limit, offset)
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @standalone_router.get("/muse-status")

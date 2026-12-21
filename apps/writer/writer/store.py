@@ -74,6 +74,15 @@ class Store:
             "model": doc.get("model"), "createdAt": doc["created_at"],
         } for doc in docs]
 
+    def list_standalone_images_page(self, limit: int, offset: int) -> tuple[list[dict], int]:
+        total = self.standalone_images.count_documents({})
+        docs = self.standalone_images.find().sort("created_at", DESCENDING).skip(offset).limit(limit)
+        items = [{
+            "id": doc["_id"], "prompt": doc["prompt"], "mime": doc["mime"],
+            "model": doc.get("model"), "createdAt": doc["created_at"],
+        } for doc in docs]
+        return items, total
+
     def get_standalone_image(self, image_id: str) -> dict | None:
         doc = self.standalone_images.find_one({"_id": image_id})
         if not doc:
@@ -108,6 +117,26 @@ class Store:
         # A MongoDB regex does not fold Vietnamese letters reliably, so the filter is done here.
         wanted = (q or "").strip().casefold()
         return [a for a in map(_article, docs) if not wanted or wanted in a["focus_keyword"].casefold()]
+
+    def list_articles_page(self, q: str | None, status: str | None, limit: int, offset: int) -> tuple[list[dict], int]:
+        query = {"status": status} if status else {}
+        sort = [("updated_at", DESCENDING), ("_id", DESCENDING)]
+        wanted = (q or "").strip().casefold()
+        if not wanted:
+            total = self.articles.count_documents(query)
+            docs = self.articles.find(query).sort(sort).skip(offset).limit(limit)
+            return list(map(_article, docs)), total
+
+        matches = [
+            doc["_id"]
+            for doc in self.articles.find(query, {"_id": 1, "focus_keyword": 1}).sort(sort)
+            if wanted in str(doc.get("focus_keyword", "")).casefold()
+        ]
+        selected_ids = matches[offset:offset + limit]
+        if not selected_ids:
+            return [], len(matches)
+        by_id = {doc["_id"]: _article(doc) for doc in self.articles.find({"_id": {"$in": selected_ids}})}
+        return [by_id[article_id] for article_id in selected_ids if article_id in by_id], len(matches)
 
     def update_article(self, article_id: int, **fields) -> None:
         self.articles.update_one({"_id": article_id}, {"$set": _fields(fields) | {"updated_at": now()}})

@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useLoad } from "@/lib/use-load";
-import { Card, primary, Problem, Spinner } from "../../_components/ui";
-import { batchStatuses, isBatchActive, WritingBatchListSchema, writingBatchListPath } from "../_utils/batch-api";
+import { Card, Pagination, primary, Problem, Spinner } from "../../_components/ui";
+import { batchStatuses, WritingBatchListSchema, writingBatchListPath } from "../_utils/batch-api";
 
-const poll = ({ batches }: ReturnType<typeof WritingBatchListSchema.parse>) =>
-  batches.some(({ status }) => isBatchActive(status));
+const poll = ({ hasActive }: ReturnType<typeof WritingBatchListSchema.parse>) => hasActive;
 
 export function BatchList() {
-  const { data, error, reload } = useLoad(WritingBatchListSchema, writingBatchListPath, poll, 5000);
+  const pageSize = 10;
+  const [offset, setOffset] = useState(0);
+  const { data, error, reload } = useLoad(WritingBatchListSchema, writingBatchListPath(pageSize, offset), poll, 5000);
   if (error) return <Problem message={error} retry={reload} />;
   if (!data) return <Spinner />;
-  if (!data.batches.length) return (
+  if (data.total === 0) return (
     <Card title="Danh sách lô"><p>Chưa có lượt viết nào</p><Link className={primary} href="/writing/batches/new">Tạo lượt mới</Link></Card>
   );
   return (
@@ -34,6 +36,7 @@ export function BatchList() {
           </li>;
         })}
       </ul>
+      <Pagination total={data.total} page={Math.floor(offset / pageSize)} pageSize={pageSize} onPageChange={(page) => setOffset(page * pageSize)} />
     </Card>
   );
 }

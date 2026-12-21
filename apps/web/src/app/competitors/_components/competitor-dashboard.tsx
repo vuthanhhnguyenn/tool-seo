@@ -42,7 +42,7 @@ import { CompetitorDomainsTree } from "./competitor-domains-tree";
 import { buildCandidatesCsv } from "./overview-metrics";
 import { SemanticKeywordsPanel } from "./semantic-keywords-panel";
 import { SendToWritingModal } from "./send-to-writing-modal";
-import { TaskLoading } from "../../_components/ui";
+import { Pagination, TaskLoading } from "../../_components/ui";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
   CONSENSUS_LABELS,
@@ -191,6 +191,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   const [domainFilterKeyword, setDomainFilterKeyword] = useState("");
   const [candidateDomainFilter, setCandidateDomainFilter] = useState<string>("all");
   const [runId, setRunId] = useState<number | null>(initialRunId);
+  const [runsOffset, setRunsOffset] = useState(0);
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [jobState, setJobState] = useState<{
     id: string;
@@ -207,9 +208,10 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     title: string | null;
   } | null>(null);
 
+  const RUNS_PAGE_SIZE = 15;
   const runsList = useLoad(
     CompetitorRunsResponseSchema,
-    "competitors/runs?limit=15&offset=0",
+    `competitors/runs?limit=${RUNS_PAGE_SIZE}&offset=${runsOffset}`,
   );
   const activeRunId = runId;
 
@@ -438,7 +440,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
       {/* Header & Search bar */}
       <header className="rounded-2xl border border-[#e3e7f3] bg-white p-5 shadow-xs">
         <div className="flex flex-col gap-3">
-          {runsList.data && runsList.data.items.length > 0 && (
+          {runsList.data && runsList.data.items.length > 0 && runsOffset === 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <select
                   aria-label="Chọn lượt chạy"
@@ -653,6 +655,14 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                 );
               })}
             </div>
+          )}
+          {runsList.data && runsList.data.total > 0 && (
+            <Pagination
+              total={runsList.data.total}
+              page={Math.floor(runsOffset / RUNS_PAGE_SIZE)}
+              pageSize={RUNS_PAGE_SIZE}
+              onPageChange={(page) => setRunsOffset(page * RUNS_PAGE_SIZE)}
+            />
           )}
         </header>
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { Card, Problem, Shell, TaskLoading, button, field, primary } from "../_components/ui";
+import { Card, Pagination, Problem, Shell, TaskLoading, button, field, primary } from "../_components/ui";
 import { BeHttpError, callBe, errorMessage } from "../../lib/be-client";
 
 const ImageRecordSchema = z.object({
@@ -12,7 +12,13 @@ const ImageRecordSchema = z.object({
   model: z.string().nullable(),
   createdAt: z.string(),
 });
-const ImageListSchema = z.array(ImageRecordSchema);
+const ImageListSchema = z.object({
+  items: z.array(ImageRecordSchema),
+  total: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+});
+const IMAGE_PAGE_SIZE = 12;
 const MuseStatusSchema = z.object({
   status: z.enum(["ready", "connected", "not_ready", "disconnected", "unauthorized", "not_configured", "error"]),
   message: z.string(),
@@ -39,7 +45,8 @@ export default function ImagesPage() {
   const [count, setCount] = useState(1);
   const [suggestions, setSuggestions] = useState<ImageSuggestion[]>([]);
   const [jobs, setJobs] = useState<ImageJob[]>([]);
-  const [images, setImages] = useState<ImageRecord[]>([]);
+  const [imagePage, setImagePage] = useState<z.infer<typeof ImageListSchema> | null>(null);
+  const [imageOffset, setImageOffset] = useState(0);
   const [museStatus, setMuseStatus] = useState<z.infer<typeof MuseStatusSchema> | null>(null);
   const [checkingMuse, setCheckingMuse] = useState(false);
   const [editPrompts, setEditPrompts] = useState<Record<string, string>>({});
@@ -47,10 +54,11 @@ export default function ImagesPage() {
   const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const polling = useRef(false);
+  const images = imagePage?.items ?? [];
 
   const loadImages = useCallback(async () => {
-    setImages(await callBe(ImageListSchema, "images"));
-  }, []);
+    setImagePage(await callBe(ImageListSchema, `images?limit=${IMAGE_PAGE_SIZE}&offset=${imageOffset}`));
+  }, [imageOffset]);
 
   const checkMuseStatus = useCallback(async () => {
     setCheckingMuse(true);
@@ -96,7 +104,10 @@ export default function ImagesPage() {
         }));
         // Merged by id: jobs added while this request was running stay in the list.
         setJobs((current) => current.map((job) => ({ ...job, ...updates.get(job.id) })));
-        if ([...updates.values()].some((job) => job.state === "completed")) await loadImages();
+        if ([...updates.values()].some((job) => job.state === "completed")) {
+          setImageOffset(0);
+          await callBe(ImageListSchema, `images?limit=${IMAGE_PAGE_SIZE}&offset=0`).then(setImagePage);
+        }
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
@@ -330,6 +341,7 @@ export default function ImagesPage() {
             ))}
           </ul>
         )}
+        {imagePage && <Pagination total={imagePage.total} page={Math.floor(imageOffset / IMAGE_PAGE_SIZE)} pageSize={IMAGE_PAGE_SIZE} onPageChange={(page) => setImageOffset(page * IMAGE_PAGE_SIZE)} />}
       </Card>
     </Shell>
   );

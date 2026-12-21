@@ -2,17 +2,24 @@
 
 import { ArticleStatusSchema } from "@seo/shared";
 import Link from "next/link";
+import { z } from "zod";
 import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything } from "@/lib/use-load";
-import { button, Card, field, Problem } from "../../_components/ui";
+import { button, Card, field, Pagination, Problem } from "../../_components/ui";
 import { StatusBadge } from "../../_components/status";
 import { statusInfo } from "../../_utils/status.util";
 import { ARTICLE_TYPES, ArticleDetailSchema, WritingSummarySchema } from "../_utils/article-contract";
 import { ArticleWait } from "./article-wait";
 
-const ArticleListSchema = WritingSummarySchema.array();
-type Articles = ReturnType<typeof ArticleListSchema.parse>;
+const ArticleListSchema = z.object({
+  items: WritingSummarySchema.array(),
+  total: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+});
+type Articles = z.infer<typeof ArticleListSchema>;
+const PAGE_SIZE = 20;
 
 export function ArticleList() {
   const [query, setQuery] = useState("");
@@ -23,11 +30,14 @@ export function ArticleList() {
   }, [query]);
 
   const [status, setStatus] = useState("");
+  const [offset, setOffset] = useState(0);
   const params = new URLSearchParams();
   if (debouncedQuery) params.set("q", debouncedQuery);
   if (status) params.set("status", status);
   const filters = params.toString();
-  const path = filters ? "writing/articles?" + filters : "writing/articles";
+  params.set("limit", String(PAGE_SIZE));
+  params.set("offset", String(offset));
+  const path = "writing/articles?" + params.toString();
   const [revision, setRevision] = useState(0);
   const request = JSON.stringify([path, revision]);
   const [result, setResult] = useState<{ request: string; data: Articles | null; error: string | null } | null>(null);
@@ -35,12 +45,17 @@ export function ArticleList() {
   useEffect(() => {
     let active = true;
     void callBe(ArticleListSchema, path).then((data) => {
-      if (active) setResult({ request, data, error: null });
+      if (active) {
+        setResult({ request, data, error: null });
+        if (offset > 0 && data.items.length === 0 && data.total <= offset) {
+          setOffset(Math.max(0, Math.floor((data.total - 1) / PAGE_SIZE) * PAGE_SIZE));
+        }
+      }
     }).catch((cause) => {
       if (active) setResult((current) => ({ request, data: current?.data ?? null, error: errorMessage(cause) }));
     });
     return () => { active = false; };
-  }, [path, request]);
+  }, [path, request, offset]);
 
   const articles = result?.data;
   const loading = query.trim() !== debouncedQuery || result?.request !== request;
@@ -77,14 +92,20 @@ export function ArticleList() {
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOffset(0);
+          }}
           placeholder="Tìm theo từ khóa hoặc tiêu đề…"
           aria-label="Tìm bài viết"
           className={field}
         />
         <select
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setOffset(0);
+          }}
           aria-label="Lọc theo trạng thái"
           className={field}
         >
@@ -96,15 +117,15 @@ export function ArticleList() {
       </div>
 
       {loading && <ArticleWait step={articles ? "Đang cập nhật danh sách" : "Đang tải danh sách bài viết"} />}
-      {loadError && <Problem message={articles?.length ? loadError + " Đang hiển thị kết quả trước đó." : loadError} retry={reload} />}
-      {actionError && !articles?.some((item) => item.id === actionError.id) && <Problem message={actionError.message} />}
+      {loadError && <Problem message={articles?.items.length ? loadError + " Đang hiển thị kết quả trước đó." : loadError} retry={reload} />}
+      {actionError && !articles?.items.some((item) => item.id === actionError.id) && <Problem message={actionError.message} />}
 
       {!articles && loading && (
         <div aria-hidden="true" className="grid gap-2">
           {[1, 2, 3].map((row) => <div key={row} className="skeleton h-16 w-full motion-reduce:animate-none" />)}
         </div>
       )}
-      {!loading && !loadError && articles?.length === 0 && (
+      {!loading && !loadError && articles?.total === 0 && (
         <div className="hint flex flex-wrap items-center gap-2">
           {filters ? "Không tìm thấy bài viết phù hợp." : "Chưa có bài viết nào."}
           {filters && (
@@ -112,13 +133,14 @@ export function ArticleList() {
               setQuery("");
               setDebouncedQuery("");
               setStatus("");
+              setOffset(0);
             }}>Xóa bộ lọc</button>
           )}
         </div>
       )}
-      {articles && articles.length > 0 && (
+      {articles && articles.items.length > 0 && (
         <ul className="divide-y divide-line">
-          {articles.map((item) => {
+          {articles.items.map((item) => {
             const pageType = ARTICLE_TYPES.find(({ value }) => value === item.pageType)?.label;
             return (
               <li key={item.id} className="grid min-w-0 gap-2 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
@@ -154,6 +176,7 @@ export function ArticleList() {
           })}
         </ul>
       )}
+      {articles && <Pagination total={articles.total} page={Math.floor(offset / PAGE_SIZE)} pageSize={PAGE_SIZE} onPageChange={(page) => setOffset(page * PAGE_SIZE)} />}
     </Card>
   );
 }

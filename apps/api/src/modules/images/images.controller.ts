@@ -10,6 +10,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { ENV, type Env } from '../../core/config/env';
@@ -17,6 +18,7 @@ import { IMAGES_QUEUE } from './queue';
 
 type ImageJobData = { prompt: string; imageId?: string };
 type ImageRecord = { id: string; prompt: string; mime: string; model: string | null; createdAt: string };
+type ImageList = { items: ImageRecord[]; total: number; limit: number; offset: number };
 
 @Controller('images')
 export class ImagesController {
@@ -26,13 +28,24 @@ export class ImagesController {
   ) {}
 
   @Get()
-  async list(): Promise<ImageRecord[]> {
-    const response = await fetch(`${this.env.WRITER_URL}/images`, {
+  async list(
+    @Query('limit') limitText = '12',
+    @Query('offset') offsetText = '0',
+  ): Promise<ImageList> {
+    const limit = Number(limitText);
+    const offset = Number(offsetText);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset phải là số nguyên không âm');
+    }
+    const response = await fetch(`${this.env.WRITER_URL}/images?limit=${limit}&offset=${offset}`, {
       headers: { 'x-internal-key': this.env.API_KEY },
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new BadGatewayException('Không tải được thư viện ảnh');
-    return response.json() as Promise<ImageRecord[]>;
+    return response.json() as Promise<ImageList>;
   }
 
   @Get('muse-status')
