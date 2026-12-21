@@ -21,7 +21,6 @@ const RunList = z.object({
   limit: z.number().int().positive(),
   offset: z.number().int().nonnegative(),
 });
-const PAGE_SIZE = 20;
 const MAX_SEEDS = 5;
 const QUICK_SAMPLES = ["hộp carton", "màng pe quấn hàng", "băng dính đóng hàng"];
 
@@ -45,6 +44,7 @@ export function Runs() {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [pageSize, setPageSize] = useState(20);
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [offset, setOffset] = useState(0);
   useEffect(() => {
@@ -55,7 +55,7 @@ export function Runs() {
   const matchingGroupIds = query
     ? (groups.data ?? []).filter((group) => groupLabel(group.name).toLowerCase().includes(query.toLowerCase())).map((group) => group.id)
     : [];
-  const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), status: statusFilter });
+  const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset), status: statusFilter });
   if (query) params.set("q", query);
   if (matchingGroupIds.length) params.set("groupIds", matchingGroupIds.join(","));
   const runs = useLoad(RunList, `research/runs?${params.toString()}`);
@@ -570,7 +570,16 @@ export function Runs() {
         </div>
         {runs.data && runs.data.total > 0 && (
           <div className="px-4 pb-4 sm:px-5">
-            <Pagination total={runs.data.total} page={Math.floor(offset / PAGE_SIZE)} pageSize={PAGE_SIZE} onPageChange={(page) => setOffset(page * PAGE_SIZE)} />
+            <Pagination
+              total={runs.data.total}
+              page={Math.floor(offset / pageSize)}
+              pageSize={pageSize}
+              onPageChange={(page) => setOffset(page * pageSize)}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setOffset(0);
+              }}
+            />
           </div>
         )}
       </section>

@@ -18,7 +18,6 @@ const ImageListSchema = z.object({
   limit: z.number().int().positive(),
   offset: z.number().int().nonnegative(),
 });
-const IMAGE_PAGE_SIZE = 12;
 const MuseStatusSchema = z.object({
   status: z.enum(["ready", "connected", "not_ready", "disconnected", "unauthorized", "not_configured", "error"]),
   message: z.string(),
@@ -46,7 +45,10 @@ export default function ImagesPage() {
   const [suggestions, setSuggestions] = useState<ImageSuggestion[]>([]);
   const [jobs, setJobs] = useState<ImageJob[]>([]);
   const [imagePage, setImagePage] = useState<z.infer<typeof ImageListSchema> | null>(null);
+  const [imagePageSize, setImagePageSize] = useState(12);
   const [imageOffset, setImageOffset] = useState(0);
+  const [imageSearch, setImageSearch] = useState("");
+  const [imageQuery, setImageQuery] = useState("");
   const [museStatus, setMuseStatus] = useState<z.infer<typeof MuseStatusSchema> | null>(null);
   const [checkingMuse, setCheckingMuse] = useState(false);
   const [editPrompts, setEditPrompts] = useState<Record<string, string>>({});
@@ -56,9 +58,16 @@ export default function ImagesPage() {
   const polling = useRef(false);
   const images = imagePage?.items ?? [];
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setImageQuery(imageSearch.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [imageSearch]);
+
   const loadImages = useCallback(async () => {
-    setImagePage(await callBe(ImageListSchema, `images?limit=${IMAGE_PAGE_SIZE}&offset=${imageOffset}`));
-  }, [imageOffset]);
+    const params = new URLSearchParams({ limit: String(imagePageSize), offset: String(imageOffset) });
+    if (imageQuery) params.set("q", imageQuery);
+    setImagePage(await callBe(ImageListSchema, `images?${params.toString()}`));
+  }, [imageOffset, imagePageSize, imageQuery]);
 
   const checkMuseStatus = useCallback(async () => {
     setCheckingMuse(true);
@@ -106,7 +115,9 @@ export default function ImagesPage() {
         setJobs((current) => current.map((job) => ({ ...job, ...updates.get(job.id) })));
         if ([...updates.values()].some((job) => job.state === "completed")) {
           setImageOffset(0);
-          await callBe(ImageListSchema, `images?limit=${IMAGE_PAGE_SIZE}&offset=0`).then(setImagePage);
+          const params = new URLSearchParams({ limit: String(imagePageSize), offset: "0" });
+          if (imageQuery) params.set("q", imageQuery);
+          await callBe(ImageListSchema, `images?${params.toString()}`).then(setImagePage);
         }
       } catch (cause) {
         setError(errorMessage(cause));
@@ -115,7 +126,7 @@ export default function ImagesPage() {
       }
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [jobs, loadImages]);
+  }, [jobs, imagePageSize, imageQuery, loadImages]);
 
   async function suggestScenes() {
     setSuggesting(true);
@@ -306,8 +317,19 @@ export default function ImagesPage() {
       )}
 
       <Card title="Ảnh đã tạo">
+        <input
+          type="search"
+          value={imageSearch}
+          onChange={(event) => {
+            setImageSearch(event.target.value);
+            setImageOffset(0);
+          }}
+          placeholder="Lọc ảnh theo mô tả/tên"
+          aria-label="Lọc ảnh theo tên"
+          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm sm:max-w-md"
+        />
         {images.length === 0 ? (
-          <p className="text-sm text-muted">Ảnh tạo độc lập sẽ xuất hiện tại đây.</p>
+          <p className="text-sm text-muted">{imageQuery ? "Không tìm thấy ảnh phù hợp." : "Ảnh tạo độc lập sẽ xuất hiện tại đây."}</p>
         ) : (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {images.map((image) => (
@@ -341,7 +363,16 @@ export default function ImagesPage() {
             ))}
           </ul>
         )}
-        {imagePage && <Pagination total={imagePage.total} page={Math.floor(imageOffset / IMAGE_PAGE_SIZE)} pageSize={IMAGE_PAGE_SIZE} onPageChange={(page) => setImageOffset(page * IMAGE_PAGE_SIZE)} />}
+        {imagePage && <Pagination
+          total={imagePage.total}
+          page={Math.floor(imageOffset / imagePageSize)}
+          pageSize={imagePageSize}
+          onPageChange={(page) => setImageOffset(page * imagePageSize)}
+          onPageSizeChange={(size) => {
+            setImagePageSize(size);
+            setImageOffset(0);
+          }}
+        />}
       </Card>
     </Shell>
   );

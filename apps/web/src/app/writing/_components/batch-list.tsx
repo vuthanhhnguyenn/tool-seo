@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLoad } from "@/lib/use-load";
 import { Card, Pagination, primary, Problem, Spinner } from "../../_components/ui";
 import { batchStatuses, WritingBatchListSchema, writingBatchListPath } from "../_utils/batch-api";
@@ -9,16 +9,34 @@ import { batchStatuses, WritingBatchListSchema, writingBatchListPath } from "../
 const poll = ({ hasActive }: ReturnType<typeof WritingBatchListSchema.parse>) => hasActive;
 
 export function BatchList() {
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [offset, setOffset] = useState(0);
-  const { data, error, reload } = useLoad(WritingBatchListSchema, writingBatchListPath(pageSize, offset), poll, 5000);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const { data, error, reload } = useLoad(WritingBatchListSchema, writingBatchListPath(pageSize, offset, debouncedQuery), poll, 5000);
   if (error) return <Problem message={error} retry={reload} />;
   if (!data) return <Spinner />;
-  if (data.total === 0) return (
+  if (data.total === 0 && !debouncedQuery) return (
     <Card title="Danh sách lô"><p>Chưa có lượt viết nào</p><Link className={primary} href="/writing/batches/new">Tạo lượt mới</Link></Card>
   );
   return (
     <Card title="Lượt viết gần đây">
+      <input
+        type="search"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOffset(0);
+        }}
+        placeholder="Lọc lô theo từ khóa/tên"
+        aria-label="Lọc lô viết theo tên"
+        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+      />
+      {data.total === 0 && <p className="text-sm text-muted">Không tìm thấy lô viết phù hợp.</p>}
       <ul className="divide-y divide-line">
         {data.batches.map(batch => {
           const keywords = batch.groups.map(group => group.keyword).join(", ");
@@ -36,7 +54,16 @@ export function BatchList() {
           </li>;
         })}
       </ul>
-      <Pagination total={data.total} page={Math.floor(offset / pageSize)} pageSize={pageSize} onPageChange={(page) => setOffset(page * pageSize)} />
+      <Pagination
+        total={data.total}
+        page={Math.floor(offset / pageSize)}
+        pageSize={pageSize}
+        onPageChange={(page) => setOffset(page * pageSize)}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setOffset(0);
+        }}
+      />
     </Card>
   );
 }

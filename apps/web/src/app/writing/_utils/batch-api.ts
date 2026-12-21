@@ -112,5 +112,9 @@ export const WritingBatchListSchema = z.object({
   offset: z.number().int().nonnegative(),
   hasActive: z.boolean(),
 });
-export const writingBatchListPath = (limit = 10, offset = 0) => `writing-batches?limit=${limit}&offset=${offset}`;
+export const writingBatchListPath = (limit = 10, offset = 0, query = "") => {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (query) params.set("q", query);
+  return `writing-batches?${params.toString()}`;
+};
 export const isBatchActive = (status: string) => ["preparing", "queued", "running"].includes(status);

@@ -90,25 +90,43 @@ export function Pagination({
   page,
   pageSize,
   onPageChange,
+  onPageSizeChange,
 }: {
   total: number;
   page: number;
   pageSize: number;
   onPageChange: (page: number) => void;
+  onPageSizeChange?: (pageSize: number) => void;
 }) {
   const pageCount = Math.ceil(total / pageSize);
-  if (pageCount < 2) return null;
+  if (pageCount < 2 && !onPageSizeChange) return null;
+  const pageSizes = [...new Set([10, pageSize, 20, 50])].sort((a, b) => a - b);
 
   return (
     <nav aria-label="Phân trang" className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-sm">
-      <span className="text-muted">Trang {page + 1}/{pageCount} · {total.toLocaleString("vi-VN")} kết quả</span>
+      <span className="text-muted">{pageCount === 0 ? "0 kết quả" : `Trang ${page + 1}/${pageCount} · ${total.toLocaleString("vi-VN")} kết quả`}</span>
       <div className="flex items-center gap-2">
-        <button type="button" className="btn" disabled={page === 0} onClick={() => onPageChange(page - 1)}>
-          Trước
-        </button>
-        <button type="button" className="btn" disabled={page + 1 >= pageCount} onClick={() => onPageChange(page + 1)}>
-          Sau
-        </button>
+        {onPageSizeChange && (
+          <label className="flex items-center gap-2 text-xs text-muted">
+            Số dòng/trang
+            <select
+              className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-text"
+              value={pageSize}
+              onChange={(event) => onPageSizeChange(Number(event.target.value))}
+              aria-label="Số dòng mỗi trang"
+            >
+              {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+        )}
+        {pageCount >= 2 && <>
+          <button type="button" className="btn" disabled={page === 0} onClick={() => onPageChange(page - 1)}>
+            Trước
+          </button>
+          <button type="button" className="btn" disabled={page + 1 >= pageCount} onClick={() => onPageChange(page + 1)}>
+            Sau
+          </button>
+        </>}
       </div>
     </nav>
   );

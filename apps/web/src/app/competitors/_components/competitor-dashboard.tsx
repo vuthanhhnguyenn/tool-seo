@@ -192,6 +192,8 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   const [candidateDomainFilter, setCandidateDomainFilter] = useState<string>("all");
   const [runId, setRunId] = useState<number | null>(initialRunId);
   const [runsOffset, setRunsOffset] = useState(0);
+  const [runsSearch, setRunsSearch] = useState("");
+  const [runsQuery, setRunsQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [jobState, setJobState] = useState<{
     id: string;
@@ -208,10 +210,15 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     title: string | null;
   } | null>(null);
 
-  const RUNS_PAGE_SIZE = 15;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRunsQuery(runsSearch.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [runsSearch]);
+
+  const [runsPageSize, setRunsPageSize] = useState(15);
   const runsList = useLoad(
     CompetitorRunsResponseSchema,
-    `competitors/runs?limit=${RUNS_PAGE_SIZE}&offset=${runsOffset}`,
+    `competitors/runs?${new URLSearchParams({ limit: String(runsPageSize), offset: String(runsOffset), q: runsQuery }).toString()}`,
   );
   const activeRunId = runId;
 
@@ -631,6 +638,17 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           )}
 
           {/* Recent searches chip bar (AIKTP style) */}
+          <input
+            type="search"
+            value={runsSearch}
+            onChange={(event) => {
+              setRunsSearch(event.target.value);
+              setRunsOffset(0);
+            }}
+            placeholder="Lọc lượt theo từ khóa/tên"
+            aria-label="Lọc lượt nghiên cứu đối thủ theo tên"
+            className="mt-3 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm sm:max-w-sm"
+          />
           {runsList.data && runsList.data.items.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
               <span className="mr-1 text-muted">Tìm gần đây:</span>
@@ -659,9 +677,13 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           {runsList.data && runsList.data.total > 0 && (
             <Pagination
               total={runsList.data.total}
-              page={Math.floor(runsOffset / RUNS_PAGE_SIZE)}
-              pageSize={RUNS_PAGE_SIZE}
-              onPageChange={(page) => setRunsOffset(page * RUNS_PAGE_SIZE)}
+              page={Math.floor(runsOffset / runsPageSize)}
+              pageSize={runsPageSize}
+              onPageChange={(page) => setRunsOffset(page * runsPageSize)}
+              onPageSizeChange={(size) => {
+                setRunsPageSize(size);
+                setRunsOffset(0);
+              }}
             />
           )}
         </header>

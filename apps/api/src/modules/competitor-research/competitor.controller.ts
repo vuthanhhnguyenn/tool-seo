@@ -84,6 +84,7 @@ export class CompetitorController {
   async runs(
     @Query('limit') limitText = '20',
     @Query('offset') offsetText = '0',
+    @Query('q') query?: string,
   ) {
     const limit = Number(limitText);
     const offset = Number(offsetText);
@@ -92,7 +93,7 @@ export class CompetitorController {
     if (!Number.isInteger(offset) || offset < 0)
       throw new BadRequestException('offset phải là số nguyên không âm');
     return CompetitorRunsResponseSchema.parse(
-      await this.service.runsPage(limit, offset),
+      await this.service.runsPage(limit, offset, query),
     );
   }
 

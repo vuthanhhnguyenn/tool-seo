@@ -667,10 +667,13 @@ export class BatchesService implements OnModuleInit, OnApplicationShutdown {
     };
   }
 
-  async list(owner: string, limit = 10, offset = 0) {
+  async list(owner: string, limit = 10, offset = 0, query?: string) {
+    const search = query?.trim();
+    const filter: Record<string, unknown> = { owner };
+    if (search) filter['groups.keyword'] = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     const [batches, total, hasActive] = await Promise.all([
-      this.batches.find({ owner }).sort({ createdAt: -1 }).skip(offset).limit(limit).toArray(),
-      this.batches.countDocuments({ owner }),
+      this.batches.find(filter).sort({ createdAt: -1 }).skip(offset).limit(limit).toArray(),
+      this.batches.countDocuments(filter),
       this.batches.countDocuments({ owner, status: { $in: ['preparing', 'queued', 'running'] } }),
     ]);
     return {

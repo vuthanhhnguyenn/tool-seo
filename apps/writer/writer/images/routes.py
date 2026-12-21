@@ -30,9 +30,10 @@ def list_standalone_images(
     request: Request,
     limit: int = Query(default=12, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    q: str | None = None,
     user: str = User,
 ) -> dict:
-    items, total = request.app.state.store.list_standalone_images_page(limit, offset)
+    items, total = request.app.state.store.list_standalone_images_page(limit, offset, q)
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 

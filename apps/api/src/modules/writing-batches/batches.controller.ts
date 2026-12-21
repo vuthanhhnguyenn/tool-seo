@@ -47,6 +47,7 @@ export class BatchesController {
     @Req() req: RequestWithUser,
     @Query('limit') limitText = '10',
     @Query('offset') offsetText = '0',
+    @Query('q') query?: string,
   ) {
     const limit = Number(limitText);
     const offset = Number(offsetText);
@@ -56,7 +57,7 @@ export class BatchesController {
     if (!Number.isInteger(offset) || offset < 0) {
       throw new BadRequestException('offset phải là số nguyên không âm');
     }
-    return this.batches.list(this.owner(req), limit, offset);
+    return this.batches.list(this.owner(req), limit, offset, query);
   }
 
   @Get(':id')

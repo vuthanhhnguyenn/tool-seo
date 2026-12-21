@@ -104,19 +104,24 @@ export class CompetitorRepo {
   async runsPage(
     limit: number,
     offset: number,
+    query?: string,
   ): Promise<{
     items: CompetitorRunRow[];
     total: number;
   }> {
     const collection = this.db.collection<CompetitorRunDoc>(COMPETITOR.runs);
+    const search = query?.trim();
+    const filter = search
+      ? { focusKeyword: { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }
+      : {};
     const [docs, total] = await Promise.all([
       collection
-        .find()
+        .find(filter)
         .sort({ createdAt: -1, _id: -1 })
         .skip(offset)
         .limit(limit)
         .toArray(),
-      collection.countDocuments(),
+      collection.countDocuments(filter),
     ]);
     return {
       items: docs.map(fromDoc),

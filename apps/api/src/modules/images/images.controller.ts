@@ -31,6 +31,7 @@ export class ImagesController {
   async list(
     @Query('limit') limitText = '12',
     @Query('offset') offsetText = '0',
+    @Query('q') query?: string,
   ): Promise<ImageList> {
     const limit = Number(limitText);
     const offset = Number(offsetText);
@@ -40,7 +41,9 @@ export class ImagesController {
     if (!Number.isInteger(offset) || offset < 0) {
       throw new BadRequestException('offset phải là số nguyên không âm');
     }
-    const response = await fetch(`${this.env.WRITER_URL}/images?limit=${limit}&offset=${offset}`, {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (query?.trim()) params.set('q', query.trim());
+    const response = await fetch(`${this.env.WRITER_URL}/images?${params}`, {
       headers: { 'x-internal-key': this.env.API_KEY },
       signal: AbortSignal.timeout(10000),
     });

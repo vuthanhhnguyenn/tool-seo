@@ -196,8 +196,8 @@ export class CompetitorService {
     return toDto(row);
   }
 
-  async runsPage(limit: number, offset: number) {
-    const result = await this.repo.runsPage(limit, offset);
+  async runsPage(limit: number, offset: number, query?: string) {
+    const result = await this.repo.runsPage(limit, offset, query);
     return {
       items: result.items.map(toDto),
       total: result.total,

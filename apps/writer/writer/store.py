@@ -74,9 +74,20 @@ class Store:
             "model": doc.get("model"), "createdAt": doc["created_at"],
         } for doc in docs]
 
-    def list_standalone_images_page(self, limit: int, offset: int) -> tuple[list[dict], int]:
-        total = self.standalone_images.count_documents({})
-        docs = self.standalone_images.find().sort("created_at", DESCENDING).skip(offset).limit(limit)
+    def list_standalone_images_page(self, limit: int, offset: int, q: str | None = None) -> tuple[list[dict], int]:
+        wanted = (q or "").strip().casefold()
+        if wanted:
+            docs = [
+                doc for doc in self.standalone_images.find(
+                    {}, {"_id": 1, "prompt": 1, "mime": 1, "model": 1, "created_at": 1},
+                ).sort("created_at", DESCENDING)
+                if wanted in str(doc.get("prompt", "")).casefold()
+            ]
+            total = len(docs)
+            docs = docs[offset:offset + limit]
+        else:
+            total = self.standalone_images.count_documents({})
+            docs = self.standalone_images.find().sort("created_at", DESCENDING).skip(offset).limit(limit)
         items = [{
             "id": doc["_id"], "prompt": doc["prompt"], "mime": doc["mime"],
             "model": doc.get("model"), "createdAt": doc["created_at"],
@@ -127,11 +138,34 @@ class Store:
             docs = self.articles.find(query).sort(sort).skip(offset).limit(limit)
             return list(map(_article, docs)), total
 
-        matches = [
-            doc["_id"]
-            for doc in self.articles.find(query, {"_id": 1, "focus_keyword": 1}).sort(sort)
-            if wanted in str(doc.get("focus_keyword", "")).casefold()
-        ]
+        docs = list(self.articles.find(
+            query,
+            {"_id": 1, "focus_keyword": 1, "draft_version_id": 1, "outline_version_id": 1},
+        ).sort(sort))
+        version_ids = list({
+            version_id
+            for doc in docs
+            for version_id in (doc.get("draft_version_id"), doc.get("outline_version_id"))
+            if version_id
+        })
+        titles: dict[int, str] = {}
+        if version_ids:
+            for version in self.versions.find({"_id": {"$in": version_ids}}, {"_id": 1, "content": 1}):
+                content = version.get("content") or {}
+                draft = content.get("draft") or {}
+                outline = content.get("outline") or {}
+                if draft.get("title"):
+                    titles[version["_id"]] = str(draft["title"])
+                else:
+                    outline_titles = outline.get("titles") or []
+                    chosen = outline.get("chosenTitle", 0)
+                    if isinstance(chosen, int) and 0 <= chosen < len(outline_titles):
+                        titles[version["_id"]] = str(outline_titles[chosen])
+        matches = []
+        for doc in docs:
+            title = titles.get(doc.get("draft_version_id")) or titles.get(doc.get("outline_version_id"), "")
+            if wanted in str(doc.get("focus_keyword", "")).casefold() or wanted in title.casefold():
+                matches.append(doc["_id"])
         selected_ids = matches[offset:offset + limit]
         if not selected_ids:
             return [], len(matches)

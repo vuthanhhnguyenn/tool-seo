@@ -19,7 +19,6 @@ const ArticleListSchema = z.object({
   offset: z.number().int().nonnegative(),
 });
 type Articles = z.infer<typeof ArticleListSchema>;
-const PAGE_SIZE = 20;
 
 export function ArticleList() {
   const [query, setQuery] = useState("");
@@ -30,12 +29,13 @@ export function ArticleList() {
   }, [query]);
 
   const [status, setStatus] = useState("");
+  const [pageSize, setPageSize] = useState(20);
   const [offset, setOffset] = useState(0);
   const params = new URLSearchParams();
   if (debouncedQuery) params.set("q", debouncedQuery);
   if (status) params.set("status", status);
   const filters = params.toString();
-  params.set("limit", String(PAGE_SIZE));
+  params.set("limit", String(pageSize));
   params.set("offset", String(offset));
   const path = "writing/articles?" + params.toString();
   const [revision, setRevision] = useState(0);
@@ -48,14 +48,14 @@ export function ArticleList() {
       if (active) {
         setResult({ request, data, error: null });
         if (offset > 0 && data.items.length === 0 && data.total <= offset) {
-          setOffset(Math.max(0, Math.floor((data.total - 1) / PAGE_SIZE) * PAGE_SIZE));
+          setOffset(Math.max(0, Math.floor((data.total - 1) / pageSize) * pageSize));
         }
       }
     }).catch((cause) => {
       if (active) setResult((current) => ({ request, data: current?.data ?? null, error: errorMessage(cause) }));
     });
     return () => { active = false; };
-  }, [path, request, offset]);
+  }, [path, request, offset, pageSize]);
 
   const articles = result?.data;
   const loading = query.trim() !== debouncedQuery || result?.request !== request;
@@ -176,7 +176,16 @@ export function ArticleList() {
           })}
         </ul>
       )}
-      {articles && <Pagination total={articles.total} page={Math.floor(offset / PAGE_SIZE)} pageSize={PAGE_SIZE} onPageChange={(page) => setOffset(page * PAGE_SIZE)} />}
+      {articles && <Pagination
+        total={articles.total}
+        page={Math.floor(offset / pageSize)}
+        pageSize={pageSize}
+        onPageChange={(page) => setOffset(page * pageSize)}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setOffset(0);
+        }}
+      />}
     </Card>
   );
 }
