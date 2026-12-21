@@ -112,144 +112,189 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
         </span>
         <span className="badge badge-blue">H{section.level}</span>
         <strong className="min-w-0 flex-1 break-words text-sm font-semibold">{section.heading || "Chưa đặt tiêu đề"}</strong>
-        {locked && <span className="badge text-[11px]">Giữ nguyên</span>}
-        {!!section.linkTargets?.length && <span className="badge text-[11px]">Link ({section.linkTargets.length})</span>}
-        {findings.length > 0 && <span className="badge bg-amber-100 text-[11px] text-amber-800">{findings.length} lỗi</span>}
-        <span className="text-[11px] tabular-nums text-muted">{section.targetWords} từ</span>
-        <div className="flex items-center gap-1" onClick={(e) => e.preventDefault()}>
-          <button type="button" className="rounded-md border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-slate-100 hover:text-text disabled:opacity-40" aria-label="Đưa lên" disabled={upTarget < 0} onClick={() => moveTo(upTarget)}>
-            ↑
-          </button>
-          <button type="button" className="rounded-md border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-slate-100 hover:text-text disabled:opacity-40" aria-label="Đưa xuống" disabled={downTarget < 0 || downTarget >= last + 1} onClick={() => moveTo(downTarget)}>
-            ↓
-          </button>
-        </div>
-        <span className="text-xs font-medium text-accent">Sửa ▾</span>
+        {locked && <span className="badge !py-0 text-[11px]">Giữ nguyên</span>}
+        {findings.length > 0 && <span className="badge bg-amber-100 !py-0 text-[11px] text-amber-800">{findings.length} lỗi</span>}
+        <span className="shrink-0 text-[11px] tabular-nums text-muted">
+          {section.targetWords} từ{section.linkTargets?.length ? ` · ${section.linkTargets.length} link` : ""}
+        </span>
+        <span className="shrink-0 text-xs text-muted" aria-hidden="true">▾</span>
       </summary>
 
-      <div className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
-        <div className="flex items-center justify-end gap-1.5 text-xs text-muted">
-          <span>Độ dài</span>
-          <input
-            type="number"
-            aria-label="Độ dài (từ)"
-            min={1}
-            step={50}
-            className={`${field} w-20 !px-2 !py-1 !text-xs`}
-            value={section.targetWords}
-            onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
-          />
-          <span>từ</span>
-        </div>
-        <header className="flex flex-wrap items-center gap-2">
-          <button type="button" className="badge badge-blue cursor-pointer" disabled={index === 0} title="Đổi H2 / H3" onClick={() => change(setLevel(doc, index, section.level === 2 ? 3 : 2))}>
+      <div className="mt-2.5 flex flex-col gap-2.5 border-t border-line pt-2.5">
+        <header className="flex flex-wrap items-end gap-2">
+          <button
+            type="button"
+            className="badge badge-blue h-[38px] shrink-0 cursor-pointer px-2.5"
+            disabled={index === 0}
+            title="Đổi H2 / H3"
+            onClick={() => change(setLevel(doc, index, section.level === 2 ? 3 : 2))}
+          >
             Đổi H{section.level} / H{section.level === 2 ? 3 : 2}
           </button>
-          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-            <span className="font-medium">Tiêu đề mục</span>
-            <input id={`outline-heading-${index}`} type="text" aria-label={`Heading mục ${index + 1}`} className={`${field} font-semibold`} value={section.heading} onChange={(e) => patch({ heading: e.target.value })} />
+          <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs">
+            <span className="font-medium text-muted">Tiêu đề mục</span>
+            <input
+              id={`outline-heading-${index}`}
+              type="text"
+              aria-label={`Heading mục ${index + 1}`}
+              className={`${field} !py-1.5 text-sm font-semibold`}
+              value={section.heading}
+              onChange={(e) => patch({ heading: e.target.value })}
+            />
+          </label>
+          <label className="flex shrink-0 flex-col gap-1 text-xs">
+            <span className="font-medium text-muted">Độ dài (từ)</span>
+            <input
+              type="number"
+              aria-label="Độ dài (từ)"
+              min={1}
+              step={50}
+              className={`${field} w-20 !px-2 !py-1.5 text-sm`}
+              value={section.targetWords}
+              onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
+            />
           </label>
         </header>
 
-        <details className="rounded-lg border border-line px-3 py-2">
-          <summary className="cursor-pointer text-xs font-medium text-muted hover:text-text">
-            Liên kết mục này{!!section.linkTargets?.length && ` (${section.linkTargets.length})`}
-          </summary>
-          <div className="mt-2 grid gap-2">
-            {!!section.linkTargets?.length && (
-              <ul className="grid gap-2">
-                {section.linkTargets.map(target => (
-                  <li key={target.targetId} className="flex flex-wrap items-start justify-between gap-2 text-sm">
-                    <div className="min-w-0">
-                      <span className="badge">{target.kind === "external" ? "Liên kết ngoài" : "Liên kết nội bộ"}</span>
-                      <p className="break-words font-medium">{target.title}</p>
-                      <p className="break-all text-xs text-muted">{target.url}</p>
-                      {target.purpose && <p className="text-muted">{target.purpose}</p>}
-                    </div>
-                    <button type="button" className={button} onClick={() => patch({
-                      linkTargets: section.linkTargets?.filter(item => item.targetId !== target.targetId),
-                    })}>Bỏ liên kết</button>
-                  </li>
-                ))}
-              </ul>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="flex items-center gap-2 font-medium text-muted">
+            Mục này nói gì
+            {angle.label && (
+              <span className={`badge ${angle.label === "Giữ" ? "bg-emerald-100 text-emerald-700" : angle.label === "Sửa" ? "bg-amber-100 text-amber-800" : "badge-blue"}`}>
+                {angle.label}
+              </span>
             )}
-            {(section.linkTargets?.length ?? 0) < 2 && (
-              <AddLink add={(title, url, kind, purpose) => patch({
-                linkTargets: [...(section.linkTargets ?? []), { targetId: `manual:${url}`, title, url, kind, purpose }],
-              })} />
+          </span>
+          <textarea
+            rows={2}
+            className={`${field} !py-1.5 text-sm`}
+            value={angle.text}
+            onChange={(e) => patch({ angle: angle.label ? `${angle.label}: ${e.target.value}` : e.target.value })}
+          />
+        </label>
+
+        <ChipRow
+          label="Phải nói"
+          values={section.mustCover}
+          placeholder="Thêm ý phải nói"
+          add={(text) => change(addMustCover(doc, index, text))}
+          remove={(text) => change(removeMustCover(doc, index, text))}
+        />
+
+        <details className="rounded-lg border border-line bg-raised/20 px-3 py-2">
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted hover:text-text">
+            <span>Tùy chọn SEO, Liên kết &amp; Căn cứ</span>
+            <span className="text-[11px]">
+              {[
+                section.linkTargets?.length ? `${section.linkTargets.length} link` : "",
+                section.terms.length ? `${section.terms.length} cụm LSI` : "",
+                section.secondary.length ? `${section.secondary.length} từ phụ` : "",
+                section.needsData.length ? `${section.needsData.length} cần bổ sung` : "",
+                evidence ? `${selectedIds.length}/${evidence.length} căn cứ` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Mở rộng để chỉnh"}
+            </span>
+          </summary>
+
+          <div className="mt-2.5 flex flex-col gap-2.5 border-t border-line pt-2.5">
+            <div className="grid gap-2.5 md:grid-cols-2">
+              <ChipRow
+                label="Cụm nên có"
+                values={section.terms}
+                placeholder="Thêm cụm LSI hoặc thực thể"
+                add={(text) => change(addTerm(doc, index, text))}
+                remove={(text) => change(removeTerm(doc, index, text))}
+              />
+
+              <ChipRow
+                inputId={`outline-secondary-${index}`}
+                label="Từ khóa phụ"
+                values={section.secondary}
+                placeholder="Thêm từ khóa phụ"
+                add={addSecondary}
+                remove={(text) => patch({ secondary: section.secondary.filter((x) => x !== text) })}
+                badge={(text) => (longTail.has(deaccent(text)) ? "dài" : null)}
+              />
+            </div>
+
+            <ChipRow
+              label="Cần bổ sung"
+              values={section.needsData}
+              placeholder="Thêm thông tin mục này cần"
+              add={(text) => change(addNeedsData(doc, index, text))}
+              remove={(text) => change(removeNeedsData(doc, index, text))}
+            />
+
+            <details className="rounded-md border border-line bg-surface px-2.5 py-1.5">
+              <summary className="cursor-pointer text-xs font-medium text-muted hover:text-text">
+                Liên kết mục này{!!section.linkTargets?.length && ` (${section.linkTargets.length})`}
+              </summary>
+              <div className="mt-2 grid gap-2">
+                {!!section.linkTargets?.length && (
+                  <ul className="grid gap-1.5">
+                    {section.linkTargets.map(target => (
+                      <li key={target.targetId} className="flex flex-wrap items-start justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="badge !py-0 !text-[10px]">{target.kind === "external" ? "Liên kết ngoài" : "Liên kết nội bộ"}</span>
+                          <p className="break-words font-medium">{target.title}</p>
+                          <p className="break-all text-[11px] text-muted">{target.url}</p>
+                          {target.purpose && <p className="text-[11px] text-muted">{target.purpose}</p>}
+                        </div>
+                        <button type="button" className={`${button} !px-2 !py-1 text-xs`} onClick={() => patch({
+                          linkTargets: section.linkTargets?.filter(item => item.targetId !== target.targetId),
+                        })}>Bỏ liên kết</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {(section.linkTargets?.length ?? 0) < 2 && (
+                  <AddLink add={(title, url, kind, purpose) => patch({
+                    linkTargets: [...(section.linkTargets ?? []), { targetId: `manual:${url}`, title, url, kind, purpose }],
+                  })} />
+                )}
+              </div>
+            </details>
+
+            {evidence && (
+              <details className="rounded-md border border-line bg-surface px-2.5 py-1.5">
+                <summary className="cursor-pointer text-xs font-medium text-muted hover:text-text">
+                  Căn cứ cho mục này ({selectedIds.length}/{evidence.length} đã chọn)
+                </summary>
+                <div className="mt-2">
+                  {evidence.length === 0 ? (
+                    <p className="text-xs text-muted">Chưa có nguồn được lưu trong dàn ý.</p>
+                  ) : (
+                    <ul className="grid gap-1.5">
+                      {evidence.map((item) => (
+                        <li key={item.id} className="rounded-md bg-raised/60 px-2 py-1.5 text-xs">
+                          <label className="flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5"
+                              checked={selectedIds.includes(item.id)}
+                              onChange={(e) => changeSources(item.id, e.target.checked)}
+                            />
+                            <span className="grid min-w-0 gap-0.5">
+                              <span className="font-medium">
+                                {item.title} <span className="badge !py-0 !text-[10px]">{item.kind}</span>
+                              </span>
+                              {item.url && <span className="truncate text-[11px] text-muted">{item.url}</span>}
+                            </span>
+                          </label>
+                          <details className="mt-1 pl-6">
+                            <summary className="link cursor-pointer text-[11px]">Xem nội dung</summary>
+                            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px] text-muted">{item.excerpt}</p>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </details>
             )}
           </div>
         </details>
-
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="flex items-center gap-2 font-medium">Mục này nói gì {angle.label && <span className={`badge ${angle.label === "Giữ" ? "bg-emerald-100 text-emerald-700" : angle.label === "Sửa" ? "bg-amber-100 text-amber-800" : "badge-blue"}`}>{angle.label}</span>}</span>
-            <textarea rows={2} className={field} value={angle.text} onChange={(e) => patch({ angle: angle.label ? `${angle.label}: ${e.target.value}` : e.target.value })} />
-          </label>
-
-          <ChipRow
-            label="Phải nói"
-            values={section.mustCover}
-            placeholder="Thêm ý phải nói"
-            add={(text) => change(addMustCover(doc, index, text))}
-            remove={(text) => change(removeMustCover(doc, index, text))}
-          />
-
-          <ChipRow
-            label="Cụm nên có"
-            values={section.terms}
-            placeholder="Thêm cụm LSI hoặc thực thể"
-            add={(text) => change(addTerm(doc, index, text))}
-            remove={(text) => change(removeTerm(doc, index, text))}
-          />
-
-          <ChipRow
-            inputId={`outline-secondary-${index}`}
-            label="Từ khóa phụ"
-            values={section.secondary}
-            placeholder="Thêm từ khóa phụ"
-            add={addSecondary}
-            remove={(text) => patch({ secondary: section.secondary.filter((x) => x !== text) })}
-            badge={(text) => (longTail.has(deaccent(text)) ? "dài" : null)}
-          />
-
-          <ChipRow
-            label="Cần bổ sung"
-            values={section.needsData}
-            placeholder="Thêm thông tin mục này cần"
-            add={(text) => change(addNeedsData(doc, index, text))}
-            remove={(text) => change(removeNeedsData(doc, index, text))}
-          />
-
-          {evidence && (
-            <section className="grid gap-2 rounded-lg border border-line p-3">
-              <h3 className="font-medium">Căn cứ cho mục này</h3>
-              {evidence.length === 0 ? (
-                <p className="text-sm text-muted">Chưa có nguồn được lưu trong dàn ý.</p>
-              ) : (
-                <ul className="grid gap-2">
-                  {evidence.map((item) => (
-                    <li key={item.id} className="rounded-md bg-raised p-2 text-sm">
-                      <label className="flex items-start gap-2">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(item.id)}
-                          onChange={(e) => changeSources(item.id, e.target.checked)}
-                        />
-                        <span className="grid min-w-0 gap-1">
-                          <span className="font-medium">{item.title} <span className="badge">{item.kind}</span></span>
-                          {item.url && <span className="break-all text-xs text-muted">{item.url}</span>}
-                        </span>
-                      </label>
-                      <details className="mt-1 pl-6">
-                        <summary className="link cursor-pointer text-xs">Xem nội dung</summary>
-                        <p className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap text-muted">{item.excerpt}</p>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
 
           {findings.length > 0 && (
             <ul className="flex flex-col gap-1 text-sm">
@@ -262,17 +307,25 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
             </ul>
           )}
 
-          <footer className="flex flex-wrap gap-2">
-            <button type="button" className={button} aria-expanded={asking} onClick={() => setAsking(!asking)}>
+          <footer className="flex flex-wrap items-center gap-1.5">
+            <button type="button" className={`${button} !px-2.5 !py-1 text-xs`} aria-expanded={asking} onClick={() => setAsking(!asking)}>
               AI viết lại mục này
             </button>
-            <button type="button" className={button} onClick={() => change(addSection(doc, index, section.level))}>
+            <button type="button" className={`${button} !px-2.5 !py-1 text-xs`} onClick={() => change(addSection(doc, index, section.level))}>
               Thêm mục dưới
             </button>
-            <button type="button" className={button} onClick={() => change(duplicateSection(doc, index))}>
+            <button type="button" className={`${button} !px-2.5 !py-1 text-xs`} onClick={() => change(duplicateSection(doc, index))}>
               Nhân bản
             </button>
-            <button type="button" className="link ml-auto" onClick={() => window.confirm(`Xóa mục "${section.heading}"?`) && change(removeSection(doc, index))}>
+            <div className="flex items-center gap-1">
+              <button type="button" className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-raised hover:text-text disabled:opacity-40" aria-label="Đưa lên" title="Đưa mục lên" disabled={upTarget < 0} onClick={() => moveTo(upTarget)}>
+                ↑
+              </button>
+              <button type="button" className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-raised hover:text-text disabled:opacity-40" aria-label="Đưa xuống" title="Đưa mục xuống" disabled={downTarget < 0 || downTarget >= last + 1} onClick={() => moveTo(downTarget)}>
+                ↓
+              </button>
+            </div>
+            <button type="button" className="link ml-auto text-xs" onClick={() => window.confirm(`Xóa mục "${section.heading}"?`) && change(removeSection(doc, index))}>
               Xóa mục
             </button>
           </footer>

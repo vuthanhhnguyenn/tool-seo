@@ -19,6 +19,7 @@ type Props = {
 };
 
 const KIND = { internal: "Nội bộ", external: "Link ngoài" } as const;
+const GENERIC_REASON = "Tên trang đích xuất hiện trong câu phù hợp với mục này.";
 
 export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }: Props) {
   const [suggestions, setSuggestions] = useState<LinkSuggestion[]>(() => freshSuggestions(doc, draftVersionId));
@@ -27,6 +28,19 @@ export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }:
   const [error, setError] = useState<string | null>(null);
   const texts = textsOf(doc);
   const where = (index: number) => (index === -1 ? "Mở bài" : (doc.draft.sections[index]?.heading ?? `Mục ${index + 1}`));
+
+  function jumpToAnchor(sectionIndex: number, anchor: string) {
+    const container = document.getElementById(`part-${sectionIndex}`);
+    if (!container) return;
+    container.scrollIntoView({ behavior: "smooth", block: "center" });
+    const textarea = container.querySelector("textarea");
+    if (!textarea) return;
+    const pos = textarea.value.indexOf(anchor);
+    window.setTimeout(() => {
+      textarea.focus({ preventScroll: true });
+      if (pos >= 0) textarea.setSelectionRange(pos, pos + anchor.length);
+    }, 250);
+  }
 
   async function suggest() {
     setError(null);
@@ -54,49 +68,118 @@ export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }:
     }
   }
 
+  function acceptAll() {
+    const next = suggestions.reduce((acc, s) => acceptSuggestion(acc, s), doc.links);
+    void change(next, () => setSuggestions([]));
+  }
+
   return (
-    <section id="part-links" className="card flex scroll-mt-4 flex-col gap-3">
+    <section id="part-links" className="card flex scroll-mt-4 flex-col gap-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Link trong bài</h2>
-        <button type="button" className={suggestions.length ? button : primary} disabled={busy || loading} onClick={suggest}>
-          {loading && <span className="spinner" aria-hidden="true" />}
-          Gợi ý link
-        </button>
+        <div className="flex items-center gap-2">
+          <h2 className="font-semibold">Link trong bài</h2>
+          {doc.links.length > 0 && (
+            <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-muted">
+              {doc.links.length} đã gắn
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {suggestions.length >= 2 && (
+            <button type="button" className={`${primary} !px-3 !py-1.5 text-xs`} disabled={busy || loading} onClick={acceptAll}>
+              Nhận tất cả ({suggestions.length})
+            </button>
+          )}
+          <button type="button" className={`${suggestions.length ? button : primary} !px-3 !py-1.5 text-xs`} disabled={busy || loading} onClick={suggest}>
+            {loading && <span className="spinner" aria-hidden="true" />}
+            Gợi ý link
+          </button>
+        </div>
       </div>
       {error && <Problem message={error} />}
-      {note && <p className="text-sm text-muted">{note}</p>}
+      {note && <p className="text-xs text-muted">{note}</p>}
       {loading && <TaskLoading label="Đang tìm gợi ý liên kết…" detail="Bạn có thể xem từng gợi ý rồi chọn nhận hoặc bỏ." />}
       {suggestions.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {suggestions.map((s) => (
-            <li key={s.url} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2 text-sm">
-              <span className="badge">{KIND[s.kind]}</span>
-              <span className="min-w-0 flex-1">
-                <span className="font-medium">“{s.anchor}”</span> trong {where(s.sectionIndex)} → {s.title}
-                <span className="block text-muted">{s.reason}</span>
-              </span>
-              <button type="button" className={primary} disabled={busy} onClick={() => change(acceptSuggestion(doc.links, s), () => setSuggestions((all) => all.filter((x) => x !== s)))}>
-                Nhận
-              </button>
-              <button type="button" className={button} onClick={() => setSuggestions((all) => all.filter((x) => x !== s))}>
-                Bỏ
-              </button>
-            </li>
-          ))}
+        <ul className="flex flex-col gap-1.5">
+          {suggestions.map((s) => {
+            const extraReason = s.reason && s.reason.trim() !== GENERIC_REASON ? s.reason.trim() : "";
+            return (
+              <li key={s.url} className="flex items-center justify-between gap-2.5 rounded-lg border border-line bg-raised/20 px-2.5 py-2 text-xs">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 leading-snug">
+                    <span className="badge !py-0 !text-[11px]">{KIND[s.kind]}</span>
+                    <button
+                      type="button"
+                      onClick={() => jumpToAnchor(s.sectionIndex, s.anchor)}
+                      title={`Bấm để nhảy tới chữ “${s.anchor}” trong ${where(s.sectionIndex)}`}
+                      className="cursor-pointer rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-accent transition-colors hover:bg-blue-100 hover:underline dark:bg-blue-950/50 dark:hover:bg-blue-900/60"
+                    >
+                      {s.anchor}
+                    </button>
+                    <span className="text-muted">→</span>
+                    <a
+                      href={s.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-text hover:text-accent hover:underline"
+                      title={s.url}
+                    >
+                      {s.title}
+                    </a>
+                  </div>
+                  <p className="truncate text-[11px] text-muted" title={`Tại mục: ${where(s.sectionIndex)}${extraReason ? ` · ${extraReason}` : ""}`}>
+                    Tại mục: <span className="text-text/80">{where(s.sectionIndex)}</span>
+                    {extraReason && <> · {extraReason}</>}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    className={`${primary} !min-h-0 !px-2.5 !py-1 text-xs`}
+                    disabled={busy}
+                    onClick={() => change(acceptSuggestion(doc.links, s), () => setSuggestions((all) => all.filter((x) => x !== s)))}
+                  >
+                    Nhận
+                  </button>
+                  <button
+                    type="button"
+                    className={`${button} !min-h-0 !px-2.5 !py-1 text-xs`}
+                    onClick={() => setSuggestions((all) => all.filter((x) => x !== s))}
+                  >
+                    Bỏ
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {doc.links.length === 0 ? (
-        <p className="text-sm text-muted">Chưa chọn link nào. Link được ghép vào HTML khi xuất, văn bản trong ô soạn không đổi.</p>
+        <p className="text-xs text-muted">Chưa gắn link nào — link đã nhận sẽ tự chèn vào HTML khi xuất bài.</p>
       ) : (
-        <ul className="flex flex-col gap-1.5 text-sm">
+        <ul className="flex flex-col gap-1.5 text-xs">
           {doc.links.map((l, i) => (
-            <li key={`${l.url}-${i}`} className="flex flex-wrap items-center gap-2 rounded-md border border-line px-2 py-1">
-              <span className="badge">{KIND[l.kind]}</span>
-              <span className="min-w-0 flex-1 break-words">
-                <span className="font-medium">“{l.anchor}”</span> trong {where(l.sectionIndex)} → <span className="text-muted">{l.url}</span>
-                {isStale(l, texts) && <span className="block text-danger">Chữ này đã bị sửa, link sẽ không được xuất.</span>}
-              </span>
-              <button type="button" className={button} disabled={busy} onClick={() => change(removeLink(doc.links, i))}>
+            <li key={`${l.url}-${i}`} className="flex items-center justify-between gap-2 rounded-lg border border-line px-2.5 py-1.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex flex-wrap items-center gap-1.5 leading-snug">
+                  <span className="badge !py-0 !text-[11px]">{KIND[l.kind]}</span>
+                  <button
+                    type="button"
+                    onClick={() => jumpToAnchor(l.sectionIndex, l.anchor)}
+                    title={`Bấm để nhảy tới chữ “${l.anchor}” trong ${where(l.sectionIndex)}`}
+                    className="cursor-pointer rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-accent transition-colors hover:bg-blue-100 hover:underline dark:bg-blue-950/50 dark:hover:bg-blue-900/60"
+                  >
+                    {l.anchor}
+                  </button>
+                  <span className="text-muted">→</span>
+                  <a href={l.url} target="_blank" rel="noreferrer" className="truncate text-accent hover:underline" title={l.url}>
+                    {l.url}
+                  </a>
+                </div>
+                <span className="truncate text-[11px] text-muted">Tại mục: {where(l.sectionIndex)}</span>
+                {isStale(l, texts) && <span className="text-[11px] text-danger">Chữ này đã bị sửa, link sẽ không được xuất.</span>}
+              </div>
+              <button type="button" className={`${button} !min-h-0 shrink-0 !px-2.5 !py-1 text-xs`} disabled={busy} onClick={() => change(removeLink(doc.links, i))}>
                 Xóa
               </button>
             </li>
