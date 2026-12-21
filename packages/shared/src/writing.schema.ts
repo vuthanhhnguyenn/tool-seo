@@ -388,3 +388,16 @@ export type WritingEvent = (typeof WRITING_EVENTS)[number];
 export const OutlineSavedSchema = z.object({ versionId: z.number(), report: RuleReportSchema });
 export const OutlineProposalSchema = z.object({ proposal: OutlineDocSchema, report: RuleReportSchema });
 export type OutlineProposal = z.infer<typeof OutlineProposalSchema>;
+
+export const OutlineChatTurnSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string(),
+});
+export type OutlineChatTurn = z.infer<typeof OutlineChatTurnSchema>;
+
+export const OutlineChatResponseSchema = z.object({
+  reply: z.string(),
+  proposal: OutlineDocSchema.nullable(),
+  report: RuleReportSchema.nullable(),
+});
+export type OutlineChatResponse = z.infer<typeof OutlineChatResponseSchema>;

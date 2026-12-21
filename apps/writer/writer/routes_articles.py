@@ -20,6 +20,7 @@ from writer.models import (
     ArticleProducts,
     ArticleSummary,
     OutlineAiEdit,
+    OutlineChatRequest,
     OutlineDoc,
     WritingStyle,
     ArticleTypeBody,
@@ -299,6 +300,18 @@ def edit_outline(request: Request, article_id: int, body: OutlineAiEdit, user: s
     def job():
         try:
             return _outlines(request).ai_edit(article_id, body.instruction, body.section_index)
+        except LlmError as error:
+            raise ApiError(502, "AI_ERROR", str(error)) from None
+
+    return _held(request, article_id, job)
+
+
+@router.post("/{article_id}/outline/chat")
+def chat_outline(request: Request, article_id: int, body: OutlineChatRequest, user: str = User) -> dict:
+    def job():
+        try:
+            history = [{"role": t.role, "content": t.content} for t in body.history]
+            return _outlines(request).chat(article_id, body.message, history, body.section_index)
         except LlmError as error:
             raise ApiError(502, "AI_ERROR", str(error)) from None
 

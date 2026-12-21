@@ -14,7 +14,7 @@ from writer.context import render_facts, render_reference, request_data, tagged
 from writer.errors import ApiError
 from writer.keywords import SEMANTIC_LIMIT, deaccent
 from writer.llm import Llm, LlmError, LlmIncomplete
-from writer.models import Outline, OutlineDoc, OutlineSection
+from writer.models import Outline, OutlineChatModelOutput, OutlineDoc, OutlineSection
 from writer.knowledge import fold
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
@@ -935,6 +935,80 @@ class OutlineService:
             changed = sections[:index] + [edited_section] + sections[index + 1:]
             proposal = {"outline": doc["outline"] | {"sections": changed}, "chosenTitle": doc["chosenTitle"], "brief": brief, "evidence": evidence}
         return {"proposal": proposal, "report": self._check(article, proposal, facts, catalog_text)}
+
+    def chat(self, article_id: int, message: str, history: list[dict], index: int | None = None) -> dict:
+        """Conversational outline assistant: natural Q&A + partial-patch edits (titles, h1, meta, slug, sections, faq)."""
+        article = views.require_article(self.store, article_id)
+        doc = current_outline(self.store, article)["content"]
+        sections = doc["outline"]["sections"]
+        if index is not None and not 0 <= index < len(sections):
+            raise ApiError(400, "BAD_SECTION", "Không có mục này")
+        evidence = verified_evidence_records(doc.get("evidence", []))
+        brief, facts, catalog_text, _cached, _competitor_insights, _ = self._context(
+            article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"], evidence)
+        clean_sections = [
+            {k: v for k, v in s.items() if k not in ("linkTargets", "linkTargetIds")}
+            for s in sections
+        ]
+        article_meta = {
+            "focusKeyword": article.get("focusKeyword", ""),
+            "secondaryKeywords": article.get("secondaryKeywords", [])[:15],
+            "intent": article.get("intent", ""),
+            "intents": article.get("intents") or [],
+            "pageType": article.get("pageType", ""),
+            "chosenTitleIndex": doc["chosenTitle"],
+        }
+        outline_snapshot = {**doc["outline"], "sections": clean_sections}
+        parts = [
+            tagged("thong_tin_bai", json.dumps(article_meta, ensure_ascii=False)),
+            tagged("dan_y_hien_tai", json.dumps(outline_snapshot, ensure_ascii=False)),
+        ]
+        if index is not None:
+            parts.append(tagged("pham_vi", f"Người dùng đang chọn tập trung vào mục số {index + 1}: {sections[index]['heading']}"))
+        if history:
+            recent = history[-10:]
+            rendered_history = "\n".join(
+                f"{'Người dùng' if turn['role'] == 'user' else 'Trợ lý'}: {turn['content']}"
+                for turn in recent
+            )
+            parts.append(tagged("lich_su_chat", rendered_history))
+        parts.append(tagged("yeu_cau", message))
+        prompt = load_prompt("outline-chat")
+        answer = self.llm.json_call("outline-chat", prompt, [], "\n".join(parts), OutlineChatModelOutput, 2200)
+        reply = answer.reply.strip()
+        patch = answer.patch
+        has_changes = patch is not None and any(
+            getattr(patch, field) is not None
+            for field in ("titles", "h1", "meta", "slug", "sections", "faq")
+        )
+        if not has_changes or patch is None:
+            return {
+                "reply": reply or "Mình đã xem dàn ý — bạn muốn mình góp ý hay sửa cụ thể phần nào?",
+                "proposal": None,
+                "report": None,
+            }
+        merged_outline_dict = {**doc["outline"], "sections": clean_sections}
+        if patch.titles is not None:
+            merged_outline_dict["titles"] = list(patch.titles)
+        if patch.h1 is not None:
+            merged_outline_dict["h1"] = patch.h1
+        if patch.meta is not None:
+            merged_outline_dict["meta"] = patch.meta
+        if patch.slug is not None:
+            merged_outline_dict["slug"] = patch.slug
+        if patch.sections is not None:
+            merged_outline_dict["sections"] = [dump(s) for s in patch.sections]
+        if patch.faq is not None:
+            merged_outline_dict["faq"] = list(patch.faq)
+        merged_outline = Outline.model_validate(merged_outline_dict)
+        drop_faq_sections(merged_outline)
+        proposal = self._doc(article, merged_outline, brief, doc["chosenTitle"], evidence, doc["outline"])
+        self._plan_outline_links(article, proposal, doc["outline"], add_new=False)
+        return {
+            "reply": reply or "Mình đã sửa các phần bạn yêu cầu, bạn xem trước rồi bấm Áp dụng nhé.",
+            "proposal": proposal,
+            "report": self._check(article, proposal, facts, catalog_text),
+        }
 
     def check(self, article_id: int, judge: bool) -> dict:
         article = views.require_article(self.store, article_id)

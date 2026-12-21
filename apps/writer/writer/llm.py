@@ -33,7 +33,7 @@ HEADROOM_GPT = 8000
 TASK_KIND = {
     "outline": "planning", "outline-fix": "planning", "outline-edit": "planning", "outline-edit-section": "planning",
     "intro": "writing", "section": "writing", "section-fix": "polish", "drop-missing": "polish", "edit": "polish", "review": "polish",
-    "refine": "editing",
+    "refine": "editing", "outline-chat": "editing",
     "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
     "faq": "light", "images": "light", "standalone-images": "light", "links": "light",
 }
@@ -135,8 +135,9 @@ class Llm:
         # Everything up to here is the same from call to call, so it is cached.
         system[-1]["cache_control"] = {"type": "ephemeral"}
         model = self.model_for(task)
-        # 9Router exposes provider-prefixed IDs and named GPT combos.
-        is_gpt = model.rsplit("/", 1)[-1].startswith("gpt") or model.endswith("-gpt")
+        # 9Router exposes provider-prefixed IDs and named GPT-5 reasoning combos; GPT-4* models are non-reasoning.
+        short = model.rsplit("/", 1)[-1]
+        is_gpt = (short.startswith("gpt") and not short.startswith("gpt-4")) or model.endswith("-gpt")
         request = {
             "model": model,
             "max_tokens": max_tokens + (HEADROOM_CLAUDE if model.startswith("claude") else HEADROOM_GPT if is_gpt else HEADROOM_OTHER),

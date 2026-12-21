@@ -527,6 +527,47 @@ class OutlineAiEdit(Camel):
     section_index: int | None
 
 
+class OutlineChatTurn(Camel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class OutlineChatRequest(Camel):
+    message: str = Field(min_length=1, max_length=1500)
+    history: list[OutlineChatTurn] = Field(default_factory=list, max_length=20)
+    section_index: int | None = None
+
+
+class OutlinePatch(Camel):
+    titles: tuple[str, str, str] | None = None
+    h1: str | None = None
+    meta: str | None = None
+    slug: str | None = None
+    sections: list[OutlineSection] | None = None
+    faq: list[str] | None = None
+
+    @field_validator("sections", mode="before")
+    @classmethod
+    def _clean_section_links(cls, value):
+        if not isinstance(value, list):
+            return value
+        cleaned = []
+        for sec in value:
+            if isinstance(sec, dict):
+                item = dict(sec)
+                item.pop("linkTargets", None)
+                item.pop("linkTargetIds", None)
+                cleaned.append(item)
+            else:
+                cleaned.append(sec)
+        return cleaned
+
+
+class OutlineChatModelOutput(Camel):
+    reply: str = ""
+    patch: OutlinePatch | None = None
+
+
 class DraftEditRange(Camel):
     version_id: int = Field(gt=0, strict=True)
     start: int = Field(ge=0, strict=True)
