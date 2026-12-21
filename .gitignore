@@ -25,3 +25,6 @@ __pycache__/
 .vercel
 .env*
 !.env.example
+
+# Cloudflare Wrangler local state
+.wrangler/
