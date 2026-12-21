@@ -105,6 +105,12 @@ export const BatchStatusSchema = z.object({
 export type BatchDetail = z.infer<typeof BatchStatusSchema>;
 
 
-export const WritingBatchListSchema = z.object({ batches: z.array(BatchStatusSchema) });
-export const writingBatchListPath = "writing-batches";
+export const WritingBatchListSchema = z.object({
+  batches: z.array(BatchStatusSchema),
+  total: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+  hasActive: z.boolean(),
+});
+export const writingBatchListPath = (limit = 10, offset = 0) => `writing-batches?limit=${limit}&offset=${offset}`;
 export const isBatchActive = (status: string) => ["preparing", "queued", "running"].includes(status);

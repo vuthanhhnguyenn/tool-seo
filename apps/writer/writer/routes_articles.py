@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from writer import views
@@ -78,8 +78,18 @@ def _held(request: Request, article_id: int, job):
 
 
 @router.get("")
-def list_articles(request: Request, q: str | None = None, status: str | None = None, user: str = User) -> list[ArticleSummary]:
+def list_articles(
+    request: Request,
+    q: str | None = None,
+    status: str | None = None,
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: str = User,
+) -> list[ArticleSummary] | dict:
     store = request.app.state.store
+    if limit is not None:
+        items, total = store.list_articles_page(q, status, limit, offset)
+        return {"items": [views.summary(store, article) for article in items], "total": total, "limit": limit, "offset": offset}
     return [views.summary(store, a) for a in store.list_articles(q, status)]
 
 

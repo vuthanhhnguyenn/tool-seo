@@ -85,6 +85,35 @@ export function Shell({ title, description, actions, children }: { title: string
   );
 }
 
+export function Pagination({
+  total,
+  page,
+  pageSize,
+  onPageChange,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+}) {
+  const pageCount = Math.ceil(total / pageSize);
+  if (pageCount < 2) return null;
+
+  return (
+    <nav aria-label="Phân trang" className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-sm">
+      <span className="text-muted">Trang {page + 1}/{pageCount} · {total.toLocaleString("vi-VN")} kết quả</span>
+      <div className="flex items-center gap-2">
+        <button type="button" className="btn" disabled={page === 0} onClick={() => onPageChange(page - 1)}>
+          Trước
+        </button>
+        <button type="button" className="btn" disabled={page + 1 >= pageCount} onClick={() => onPageChange(page + 1)}>
+          Sau
+        </button>
+      </div>
+    </nav>
+  );
+}
+
 export function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="card flex flex-col gap-3">

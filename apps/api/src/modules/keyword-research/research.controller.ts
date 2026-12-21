@@ -1,5 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ClusterEditSchema,
@@ -72,8 +74,38 @@ export class ResearchController {
   }
 
   @Get('runs')
-  runs() {
-    return this.repo.runs();
+  runs(
+    @Query('limit') limitText?: string,
+    @Query('offset') offsetText?: string,
+    @Query('status') status?: string,
+    @Query('q') query?: string,
+    @Query('groupIds') groupIdsText?: string,
+  ) {
+    if (limitText === undefined && offsetText === undefined && status === undefined && query === undefined && groupIdsText === undefined) {
+      return this.repo.runs();
+    }
+    limitText ??= '20';
+    offsetText ??= '0';
+    const limit = Number(limitText);
+    const offset = Number(offsetText);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset phải là số nguyên không âm');
+    }
+    if (status && !['all', 'done', 'busy', 'awaiting_budget', 'failed'].includes(status)) {
+      throw new BadRequestException('status không hợp lệ');
+    }
+    const groupIds = (groupIdsText ?? '')
+      .split(',')
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0);
+    return this.repo.runsPage(limit, offset, status, query, groupIds).then((result) => ({
+      ...result,
+      limit,
+      offset,
+    }));
   }
 
   @Get('runs/:id')

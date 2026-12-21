@@ -110,6 +110,40 @@ export class ResearchRepo {
     return docs.map((doc) => this.withNewProduct(fromDoc(doc))).reverse();
   }
 
+  async runsPage(
+    limit: number,
+    offset: number,
+    status: string | undefined,
+    query: string | undefined,
+    groupIds: number[],
+  ): Promise<{ items: RunRow[]; total: number }> {
+    const filter: Record<string, unknown> = {};
+    if (status === 'done') filter.status = 'done';
+    else if (status === 'busy') filter.status = { $in: ['collecting', 'filtering', 'searching', 'clustering'] };
+    else if (status && status !== 'all') filter.status = status;
+
+    const search = query?.trim();
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const alternatives: Record<string, unknown>[] = [
+        { seeds: { $elemMatch: { $regex: escaped, $options: 'i' } } },
+      ];
+      const id = Number(search.replace(/^#/, ''));
+      if (Number.isSafeInteger(id) && id > 0) alternatives.push({ _id: id });
+      if (groupIds.length > 0) alternatives.push({ groupId: { $in: groupIds } });
+      filter.$or = alternatives;
+    }
+
+    const [docs, total] = await Promise.all([
+      this.runCol.find(filter).sort({ _id: -1 }).skip(offset).limit(limit).toArray(),
+      this.runCol.countDocuments(filter),
+    ]);
+    return {
+      items: docs.map((doc) => this.withNewProduct(fromDoc(doc))),
+      total,
+    };
+  }
+
   /** Runs written before the new product switch existed read as switched off. */
   private withNewProduct(row: RunRow): RunRow {
     return { ...row, newProduct: row.newProduct ?? false };

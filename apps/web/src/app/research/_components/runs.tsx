@@ -3,10 +3,11 @@
 import { CreateRunResultSchema, isWholeCatalog, ProductGroupSchema, RunSchema, type CreateRun } from "@seo/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { z } from "zod";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
-import { button, primary, Problem } from "../../_components/ui";
+import { button, Pagination, primary, Problem } from "../../_components/ui";
 import { readCreateRun } from "../_utils/create-run";
 import { StatusBadge } from "../../_components/status";
 import { statusInfo } from "../../_utils/status.util";
@@ -14,14 +15,19 @@ import { BUSY } from "./labels";
 
 const Groups = ProductGroupSchema.array();
 const groupLabel = (name?: string) => (name && isWholeCatalog(name) ? "Toàn bộ catalog" : name ?? "—");
-const RunList = RunSchema.array();
+const RunList = z.object({
+  items: RunSchema.array(),
+  total: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+});
+const PAGE_SIZE = 20;
 const MAX_SEEDS = 5;
 const QUICK_SAMPLES = ["hộp carton", "màng pe quấn hàng", "băng dính đóng hàng"];
 
 type StatusFilter = "all" | "done" | "busy" | "awaiting_budget" | "failed";
 
 export function Runs() {
-  const runs = useLoad(RunList, "research/runs");
   const groups = useLoad(Groups, "catalog/groups");
   const router = useRouter();
 
@@ -39,6 +45,20 @@ export function Runs() {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearchQuery(searchQuery.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+  const query = debouncedSearchQuery;
+  const matchingGroupIds = query
+    ? (groups.data ?? []).filter((group) => groupLabel(group.name).toLowerCase().includes(query.toLowerCase())).map((group) => group.id)
+    : [];
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), status: statusFilter });
+  if (query) params.set("q", query);
+  if (matchingGroupIds.length) params.set("groupIds", matchingGroupIds.join(","));
+  const runs = useLoad(RunList, `research/runs?${params.toString()}`);
 
   function addSeeds(items: string[]) {
     setSeedList((prev) => {
@@ -117,45 +137,15 @@ export function Runs() {
     return map;
   }, [groups.data]);
 
-  const counts = useMemo(() => {
-    const list = runs.data ?? [];
-    return {
-      total: list.length,
-      done: list.filter((r) => r.status === "done").length,
-      busy: list.filter((r) => BUSY.includes(r.status)).length,
-      awaiting: list.filter((r) => r.status === "awaiting_budget").length,
-      failed: list.filter((r) => r.status === "failed").length,
-    };
-  }, [runs.data]);
-
-  const filteredRuns = useMemo(() => {
-    const list = runs.data ?? [];
-    const q = searchQuery.trim().toLowerCase();
-    return list.filter((r) => {
-      if (statusFilter === "done" && r.status !== "done") return false;
-      if (statusFilter === "busy" && !BUSY.includes(r.status)) return false;
-      if (statusFilter === "awaiting_budget" && r.status !== "awaiting_budget") return false;
-      if (statusFilter === "failed" && r.status !== "failed") return false;
-      if (q) {
-        const grp = groupMap.get(r.groupId) ?? "";
-        const hay = `#${r.id} ${r.seeds.join(" ")} ${grp}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [runs.data, statusFilter, searchQuery, groupMap]);
-
-  const recentRuns = useMemo(() => (runs.data ?? []).slice(0, 6), [runs.data]);
-  const filterTabs = useMemo<[StatusFilter, string][]>(() => {
-    const items: [StatusFilter, string][] = [
-      ["all", `Tất cả (${counts.total})`],
-      ["done", `Xong (${counts.done})`],
-    ];
-    if (counts.busy > 0) items.push(["busy", `Đang chạy (${counts.busy})`]);
-    if (counts.awaiting > 0) items.push(["awaiting_budget", `Chờ gom cụm (${counts.awaiting})`]);
-    if (counts.failed > 0) items.push(["failed", `Lỗi (${counts.failed})`]);
-    return items;
-  }, [counts]);
+  const filteredRuns = runs.data?.items ?? [];
+  const recentRuns = useMemo(() => offset === 0 ? (runs.data?.items ?? []).slice(0, 6) : [], [offset, runs.data]);
+  const filterTabs: [StatusFilter, string][] = [
+    ["all", "Tất cả"],
+    ["done", "Xong"],
+    ["busy", "Đang chạy"],
+    ["awaiting_budget", "Chờ gom cụm"],
+    ["failed", "Lỗi"],
+  ];
   const activeSeedCount = bulkMode
     ? bulkText.split(/\r?\n/).filter((l) => l.trim()).length
     : seedList.length + (draftSeed.trim() ? 1 : 0);
@@ -434,13 +424,15 @@ export function Runs() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-text">Các lượt đã chạy</h2>
-            {runs.data && runs.data.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1 text-xs">
-                {filterTabs.map(([key, label]) => (
+            <div className="flex flex-wrap items-center gap-1 text-xs">
+              {filterTabs.map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setStatusFilter(key)}
+                    onClick={() => {
+                      setStatusFilter(key);
+                      setOffset(0);
+                    }}
                     className={`rounded-lg px-2.5 py-1 font-medium transition ${
                       statusFilter === key
                         ? "bg-accent text-white"
@@ -449,20 +441,20 @@ export function Runs() {
                   >
                     {label}
                   </button>
-                ))}
-              </div>
-            )}
+              ))}
+            </div>
           </div>
 
-          {runs.data && runs.data.length > 0 && (
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm từ khóa gốc hoặc #ID..."
-              className="w-full rounded-lg border border-line bg-raised/40 px-3 py-1.5 text-xs text-text outline-none transition focus:border-accent focus:bg-surface sm:w-64"
-            />
-          )}
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setOffset(0);
+            }}
+            placeholder="Tìm từ khóa gốc, nhóm hoặc #ID"
+            className="w-full rounded-lg border border-line bg-raised/40 px-3 py-1.5 text-xs text-text outline-none transition focus:border-accent focus:bg-surface sm:w-64"
+          />
         </div>
 
         <div className="p-0">
@@ -478,12 +470,14 @@ export function Runs() {
               <div className="skeleton h-4 w-60" />
             </div>
           )}
-          {runs.data?.length === 0 && (
+          {runs.data?.total === 0 && (
             <p className="p-6 text-center text-sm text-muted">
-              Chưa có lượt nghiên cứu nào. Hãy nhập từ khóa gốc ở phía trên để bắt đầu.
+              {query || statusFilter !== "all"
+                ? "Không tìm thấy lượt nghiên cứu phù hợp với bộ lọc."
+                : "Chưa có lượt nghiên cứu nào. Hãy nhập từ khóa gốc ở phía trên để bắt đầu."}
             </p>
           )}
-          {runs.data && runs.data.length > 0 && (
+          {runs.data && runs.data.total > 0 && (
             <div className="overflow-x-auto">
               <table className="table w-full min-w-[700px]">
                 <thead>
@@ -574,6 +568,11 @@ export function Runs() {
             </div>
           )}
         </div>
+        {runs.data && runs.data.total > 0 && (
+          <div className="px-4 pb-4 sm:px-5">
+            <Pagination total={runs.data.total} page={Math.floor(offset / PAGE_SIZE)} pageSize={PAGE_SIZE} onPageChange={(page) => setOffset(page * PAGE_SIZE)} />
+          </div>
+        )}
       </section>
     </div>
   );

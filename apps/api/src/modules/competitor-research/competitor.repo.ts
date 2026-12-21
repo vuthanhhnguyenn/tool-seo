@@ -108,10 +108,19 @@ export class CompetitorRepo {
     items: CompetitorRunRow[];
     total: number;
   }> {
-    const all = await this.runs();
+    const collection = this.db.collection<CompetitorRunDoc>(COMPETITOR.runs);
+    const [docs, total] = await Promise.all([
+      collection
+        .find()
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(offset)
+        .limit(limit)
+        .toArray(),
+      collection.countDocuments(),
+    ]);
     return {
-      items: all.slice(offset, offset + limit),
-      total: all.length,
+      items: docs.map(fromDoc),
+      total,
     };
   }
 

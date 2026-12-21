@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Param,
   Post,
   Req,
+  Query,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
@@ -41,8 +43,20 @@ export class BatchesController {
   }
 
   @Get()
-  list(@Req() req: RequestWithUser) {
-    return this.batches.list(this.owner(req));
+  list(
+    @Req() req: RequestWithUser,
+    @Query('limit') limitText = '10',
+    @Query('offset') offsetText = '0',
+  ) {
+    const limit = Number(limitText);
+    const offset = Number(offsetText);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 50');
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset phải là số nguyên không âm');
+    }
+    return this.batches.list(this.owner(req), limit, offset);
   }
 
   @Get(':id')
