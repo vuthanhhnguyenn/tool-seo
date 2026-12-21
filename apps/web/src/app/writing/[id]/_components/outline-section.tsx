@@ -88,8 +88,8 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
   const angle = splitAngleLabel(section.angle ?? section.goal);
 
   return (
-    <section
-      className={`card flex flex-col gap-3 ${section.level === 3 ? "ml-6" : ""}`}
+    <details
+      className={`rounded-xl border border-line bg-surface px-3 py-2 transition-colors open:border-accent/40 ${section.level === 3 ? "ml-5" : ""}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -101,82 +101,85 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
         else change(moveSection(doc, fromIndex, index));
       }}
     >
-      <header className="flex flex-wrap items-center gap-2">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 [&::-webkit-details-marker]:hidden">
         <span
           draggable
           onDragStart={(e) => e.dataTransfer.setData("text/section", String(index))}
           title="Kéo để đổi chỗ"
-          className="cursor-grab px-1 text-muted select-none"
+          className="cursor-grab px-0.5 text-muted select-none"
         >
           ⠿
         </span>
         <span className="badge badge-blue">H{section.level}</span>
-        <strong className="min-w-0 flex-1 break-words">{section.heading || "Chưa đặt tiêu đề"}</strong>
-        {locked && <span className="badge">Đã sửa, AI giữ nguyên</span>}
-        {findings.length > 0 && <span className="badge">{findings.length} lỗi</span>}
-        <button type="button" className={button} aria-label="Đưa lên" disabled={upTarget < 0} onClick={() => moveTo(upTarget)}>
-          ↑
-        </button>
-        <button type="button" className={button} aria-label="Đưa xuống" disabled={downTarget < 0 || downTarget >= last + 1} onClick={() => moveTo(downTarget)}>
-          ↓
-        </button>
-      </header>
-
-      <details className="rounded-lg border border-line px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium">
-          Liên kết{!!section.linkTargets?.length && ` (${section.linkTargets.length})`}
-        </summary>
-        <div className="mt-2 grid gap-2">
-          {!!section.linkTargets?.length && (
-            <ul className="grid gap-2">
-              {section.linkTargets.map(target => (
-                <li key={target.targetId} className="flex flex-wrap items-start justify-between gap-2 text-sm">
-                  <div className="min-w-0">
-                    <span className="badge">{target.kind === "external" ? "Liên kết ngoài" : "Liên kết nội bộ"}</span>
-                    <p className="break-words font-medium">{target.title}</p>
-                    <p className="break-all text-xs text-muted">{target.url}</p>
-                    {target.purpose && <p className="text-muted">{target.purpose}</p>}
-                  </div>
-                  <button type="button" className={button} onClick={() => patch({
-                    linkTargets: section.linkTargets?.filter(item => item.targetId !== target.targetId),
-                  })}>Bỏ liên kết</button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {(section.linkTargets?.length ?? 0) < 2 && (
-            <AddLink add={(title, url, kind, purpose) => patch({
-              linkTargets: [...(section.linkTargets ?? []), { targetId: `manual:${url}`, title, url, kind, purpose }],
-            })} />
-          )}
+        <strong className="min-w-0 flex-1 break-words text-sm font-semibold">{section.heading || "Chưa đặt tiêu đề"}</strong>
+        {locked && <span className="badge text-[11px]">Giữ nguyên</span>}
+        {!!section.linkTargets?.length && <span className="badge text-[11px]">Link ({section.linkTargets.length})</span>}
+        {findings.length > 0 && <span className="badge bg-amber-100 text-[11px] text-amber-800">{findings.length} lỗi</span>}
+        <span className="text-[11px] tabular-nums text-muted">{section.targetWords} từ</span>
+        <div className="flex items-center gap-1" onClick={(e) => e.preventDefault()}>
+          <button type="button" className="rounded-md border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-slate-100 hover:text-text disabled:opacity-40" aria-label="Đưa lên" disabled={upTarget < 0} onClick={() => moveTo(upTarget)}>
+            ↑
+          </button>
+          <button type="button" className="rounded-md border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-slate-100 hover:text-text disabled:opacity-40" aria-label="Đưa xuống" disabled={downTarget < 0 || downTarget >= last + 1} onClick={() => moveTo(downTarget)}>
+            ↓
+          </button>
         </div>
-      </details>
+        <span className="text-xs font-medium text-accent">Sửa ▾</span>
+      </summary>
 
-      <details>
-        <summary className="cursor-pointer text-sm font-medium">Chi tiết và chỉnh sửa mục</summary>
-        <div className="mt-3 flex flex-col gap-3">
-          <div className="flex items-center justify-end gap-1.5 text-xs text-muted">
-            <span>Độ dài</span>
-            <input
-              type="number"
-              aria-label="Độ dài (từ)"
-              min={1}
-              step={50}
-              className={`${field} w-20 !px-2 !py-1 !text-xs`}
-              value={section.targetWords}
-              onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
-            />
-            <span>từ</span>
+      <div className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
+        <div className="flex items-center justify-end gap-1.5 text-xs text-muted">
+          <span>Độ dài</span>
+          <input
+            type="number"
+            aria-label="Độ dài (từ)"
+            min={1}
+            step={50}
+            className={`${field} w-20 !px-2 !py-1 !text-xs`}
+            value={section.targetWords}
+            onChange={(e) => Number(e.target.value) >= 1 && patch({ targetWords: Math.round(Number(e.target.value)) })}
+          />
+          <span>từ</span>
+        </div>
+        <header className="flex flex-wrap items-center gap-2">
+          <button type="button" className="badge badge-blue cursor-pointer" disabled={index === 0} title="Đổi H2 / H3" onClick={() => change(setLevel(doc, index, section.level === 2 ? 3 : 2))}>
+            Đổi H{section.level} / H{section.level === 2 ? 3 : 2}
+          </button>
+          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
+            <span className="font-medium">Tiêu đề mục</span>
+            <input id={`outline-heading-${index}`} type="text" aria-label={`Heading mục ${index + 1}`} className={`${field} font-semibold`} value={section.heading} onChange={(e) => patch({ heading: e.target.value })} />
+          </label>
+        </header>
+
+        <details className="rounded-lg border border-line px-3 py-2">
+          <summary className="cursor-pointer text-xs font-medium text-muted hover:text-text">
+            Liên kết mục này{!!section.linkTargets?.length && ` (${section.linkTargets.length})`}
+          </summary>
+          <div className="mt-2 grid gap-2">
+            {!!section.linkTargets?.length && (
+              <ul className="grid gap-2">
+                {section.linkTargets.map(target => (
+                  <li key={target.targetId} className="flex flex-wrap items-start justify-between gap-2 text-sm">
+                    <div className="min-w-0">
+                      <span className="badge">{target.kind === "external" ? "Liên kết ngoài" : "Liên kết nội bộ"}</span>
+                      <p className="break-words font-medium">{target.title}</p>
+                      <p className="break-all text-xs text-muted">{target.url}</p>
+                      {target.purpose && <p className="text-muted">{target.purpose}</p>}
+                    </div>
+                    <button type="button" className={button} onClick={() => patch({
+                      linkTargets: section.linkTargets?.filter(item => item.targetId !== target.targetId),
+                    })}>Bỏ liên kết</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(section.linkTargets?.length ?? 0) < 2 && (
+              <AddLink add={(title, url, kind, purpose) => patch({
+                linkTargets: [...(section.linkTargets ?? []), { targetId: `manual:${url}`, title, url, kind, purpose }],
+              })} />
+            )}
           </div>
-          <header className="flex flex-wrap items-center gap-2">
-            <button type="button" className="badge badge-blue cursor-pointer" disabled={index === 0} title="Đổi H2 / H3" onClick={() => change(setLevel(doc, index, section.level === 2 ? 3 : 2))}>
-              Đổi H{section.level} / H{section.level === 2 ? 3 : 2}
-            </button>
-            <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-              <span className="font-medium">Tiêu đề mục</span>
-              <input id={`outline-heading-${index}`} type="text" aria-label={`Heading mục ${index + 1}`} className={`${field} font-semibold`} value={section.heading} onChange={(e) => patch({ heading: e.target.value })} />
-            </label>
-          </header>
+        </details>
 
           <label className="flex flex-col gap-1 text-sm">
             <span className="flex items-center gap-2 font-medium">Mục này nói gì {angle.label && <span className={`badge ${angle.label === "Giữ" ? "bg-emerald-100 text-emerald-700" : angle.label === "Sửa" ? "bg-amber-100 text-amber-800" : "badge-blue"}`}>{angle.label}</span>}</span>
@@ -274,9 +277,8 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
             </button>
           </footer>
           {asking && prompt}
-        </div>
-      </details>
-    </section>
+      </div>
+    </details>
   );
 }
 

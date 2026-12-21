@@ -118,5 +118,12 @@ export function sectionText(s: OutlineDoc["outline"]["sections"][number]): strin
 export function outlineText(doc: OutlineDoc): string {
   const o = doc.outline;
   const sections = o.sections.map(sectionText);
-  return [...o.titles.map((t, i) => `Tiêu đề ${i + 1}: ${t}`), `Meta: ${o.meta}`, `Slug: ${o.slug}`, ...sections, ...o.faq.map((q) => `Hỏi: ${q}`)].join("\n");
+  return [
+    ...o.titles.map((t, i) => `Title SEO ${i + 1}: ${t}`),
+    ...(o.h1 ? [`H1: ${o.h1}`] : []),
+    `Meta: ${o.meta}`,
+    `Slug: ${o.slug}`,
+    ...sections,
+    ...o.faq.map((q) => `Hỏi: ${q}`),
+  ].join("\n");
 }

@@ -36,6 +36,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   const [style, setStyle] = useState(detail.style);
   const [facts, setFacts] = useState(detail.facts);
   const [target, setTarget] = useState<number | null>(null);
+  const [rightTab, setRightTab] = useState<"chat" | "rules">("chat");
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
@@ -220,7 +221,9 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
     </div>
   ) : !hits.length && <p role="status" className="mt-2">Không xác định được một vị trí cụ thể. Hãy xem lại yêu cầu trên và lưu dàn ý để cập nhật lỗi.</p>;
 
-  const blocked = openBlocking(report, detail.skips).length > 0;
+  const blockingCount = openBlocking(report, detail.skips).length;
+  const blocked = blockingCount > 0;
+  const totalFindings = report?.findings.length ?? 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -257,7 +260,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
         )}
         {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa hoặc cho qua các lỗi đó rồi mới duyệt được.</p>}
         {error && <Problem message={error} />}
-        <details open={!doc}>
+        <details open={!doc && !stream.busy}>
           <summary className="cursor-pointer text-sm font-semibold">Giọng văn và khung bài (áp dụng khi tạo dàn ý)</summary>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             <StyleFields value={style} onChange={setStyle} />
@@ -267,49 +270,124 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
 
       <fieldset disabled={stream.busy} className="flex flex-col gap-4">
         {doc && (
-          <>
-            <TitleMeta articleId={detail.id} doc={doc} change={change} before={autosave.flush} />
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-              <div className="flex min-w-0 flex-col gap-4">
-                {doc.outline.sections.map((section, i) => (
-                  <OutlineSectionCard
-                    key={i}
-                    doc={doc}
-                    index={i}
-                    findings={(report?.findings ?? []).filter((f) => f.quote === section.heading)}
-                    change={change}
-                    prompt={<AiPrompt articleId={detail.id} doc={doc} target={i} before={autosave.flush} accept={change} />}
-                  />
-                ))}
-                <button type="button" className={`${button} self-start`} onClick={() => change(addSection(doc, doc.outline.sections.length - 1, 2))}>
-                  Thêm mục cuối
-                </button>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:items-start">
+            {/* CỘT TRÁI: Title SEO, H1, Meta, Slug + Cấu trúc H2/H3 + FAQ + Tham khảo */}
+            <div className="flex min-w-0 flex-col gap-4">
+              <TitleMeta articleId={detail.id} doc={doc} change={change} before={autosave.flush} />
 
-                <KeywordCard doc={doc} change={change} />
-                <BriefCard detail={detail} doc={doc} patch={patch} facts={facts} setFacts={setFacts} />
-
-                <section className="card flex flex-col gap-2">
-                  <h2 className="font-semibold">Câu hỏi thường gặp (FAQ)</h2>
-                  {doc.outline.faq.map((q, i) => (
-                    <div key={i} className="flex gap-2">
-                      <input type="text" aria-label={`Câu hỏi ${i + 1}`} className={`${field} flex-1`} value={q} onChange={(e) => change(updateFaq(doc, i, e.target.value))} />
-                      <button type="button" className={button} onClick={() => change(removeFaq(doc, i))}>
-                        Xóa
-                      </button>
-                    </div>
-                  ))}
-                  <button type="button" className={`${button} self-start`} onClick={() => change(addFaq(doc))}>
-                    Thêm câu hỏi
+              <section className="card flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold">Cấu trúc bài viết ({doc.outline.sections.length} mục H2/H3)</h2>
+                  <button type="button" className={button} onClick={() => change(addSection(doc, doc.outline.sections.length - 1, 2))}>
+                    + Thêm mục cuối
                   </button>
-                </section>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {doc.outline.sections.map((section, i) => (
+                    <OutlineSectionCard
+                      key={i}
+                      doc={doc}
+                      index={i}
+                      findings={(report?.findings ?? []).filter((f) => f.quote === section.heading)}
+                      change={change}
+                      prompt={<AiPrompt articleId={detail.id} doc={doc} target={i} before={autosave.flush} accept={change} />}
+                    />
+                  ))}
+                </div>
+              </section>
+
+              <section className="card flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-semibold">Câu hỏi thường gặp ({doc.outline.faq.length})</h2>
+                  <button type="button" className={button} onClick={() => change(addFaq(doc))}>
+                    + Thêm câu hỏi
+                  </button>
+                </div>
+                {doc.outline.faq.map((q, i) => (
+                  <div key={i} className="flex gap-2">
+                    <input type="text" aria-label={`Câu hỏi ${i + 1}`} className={`${field} flex-1`} value={q} onChange={(e) => change(updateFaq(doc, i, e.target.value))} />
+                    <button type="button" className={button} onClick={() => change(removeFaq(doc, i))}>
+                      Xóa
+                    </button>
+                  </div>
+                ))}
+              </section>
+
+              <details className="card">
+                <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-text">
+                  Thông tin tham khảo (Bộ từ khóa &amp; Dữ kiện Hupuna)
+                </summary>
+                <div className="mt-3 flex flex-col gap-4">
+                  <KeywordCard doc={doc} change={change} />
+                  <BriefCard detail={detail} doc={doc} patch={patch} facts={facts} setFacts={setFacts} />
+                </div>
+              </details>
+            </div>
+
+            {/* CỘT PHẢI STICKY: Mở sẵn Trợ lý Chat AI song song ngay từ đầu trang + Tab Kiểm tra lỗi */}
+            <aside className="flex flex-col gap-3 lg:sticky lg:top-16">
+              <div
+                role="tablist"
+                aria-label="Trợ lý và kiểm tra dàn ý"
+                className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-surface p-1 shadow-xs"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === "chat"}
+                  onClick={() => setRightTab("chat")}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                    rightTab === "chat"
+                      ? "bg-accent text-white shadow-xs"
+                      : "text-muted hover:bg-slate-100 hover:text-text"
+                  }`}
+                >
+                  Trợ lý AI dàn ý
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === "rules"}
+                  onClick={() => setRightTab("rules")}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                    rightTab === "rules"
+                      ? "bg-accent text-white shadow-xs"
+                      : "text-muted hover:bg-slate-100 hover:text-text"
+                  }`}
+                >
+                  <span>Kiểm tra lỗi</span>
+                  {totalFindings > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                        rightTab === "rules"
+                          ? "bg-white/20 text-white"
+                          : blockingCount > 0
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {blockingCount > 0 ? `${blockingCount} chặn` : totalFindings}
+                    </span>
+                  )}
+                </button>
               </div>
 
-              <aside className="flex flex-col gap-4">
-                <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
+              <div className={rightTab === "chat" ? "block" : "hidden"}>
+                <AiPrompt
+                  articleId={detail.id}
+                  doc={doc}
+                  target={target}
+                  setTarget={setTarget}
+                  before={autosave.flush}
+                  accept={change}
+                />
+              </div>
+
+              {rightTab === "rules" && (
                 <RulePanel autoFixed={detail.outline?.autoFixed} report={report} judge={judge} skips={detail.skips} navigate={goToIssue} active={issue} choices={choices} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
-              </aside>
-            </div>
-          </>
+              )}
+            </aside>
+          </div>
         )}
       </fieldset>
     </div>
