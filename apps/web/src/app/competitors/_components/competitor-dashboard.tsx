@@ -42,7 +42,7 @@ import { CompetitorDomainsTree } from "./competitor-domains-tree";
 import { buildCandidatesCsv } from "./overview-metrics";
 import { SemanticKeywordsPanel } from "./semantic-keywords-panel";
 import { SendToWritingModal } from "./send-to-writing-modal";
-import { Pagination, TaskLoading } from "../../_components/ui";
+import { TaskLoading } from "../../_components/ui";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
   CONSENSUS_LABELS,
@@ -191,9 +191,6 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   const [domainFilterKeyword, setDomainFilterKeyword] = useState("");
   const [candidateDomainFilter, setCandidateDomainFilter] = useState<string>("all");
   const [runId, setRunId] = useState<number | null>(initialRunId);
-  const [runsOffset, setRunsOffset] = useState(0);
-  const [runsSearch, setRunsSearch] = useState("");
-  const [runsQuery, setRunsQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [jobState, setJobState] = useState<{
     id: string;
@@ -210,15 +207,9 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
     title: string | null;
   } | null>(null);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setRunsQuery(runsSearch.trim()), 300);
-    return () => window.clearTimeout(timer);
-  }, [runsSearch]);
-
-  const [runsPageSize, setRunsPageSize] = useState(15);
   const runsList = useLoad(
     CompetitorRunsResponseSchema,
-    `competitors/runs?${new URLSearchParams({ limit: String(runsPageSize), offset: String(runsOffset), q: runsQuery }).toString()}`,
+    "competitors/runs?limit=30&offset=0",
   );
   const activeRunId = runId;
 
@@ -445,214 +436,203 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   return (
     <div className="flex flex-col gap-5 text-text">
       {/* Header & Search bar */}
-      <header className="rounded-2xl border border-[#e3e7f3] bg-white p-5 shadow-xs">
-        <div className="flex flex-col gap-3">
-          {runsList.data && runsList.data.items.length > 0 && runsOffset === 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <select
-                  aria-label="Chọn lượt chạy"
-                  className={`${fieldCls} h-9 min-w-[240px] max-w-full py-0 text-sm sm:max-w-[380px]`}
-                  value={activeRunId ?? ""}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    if (!raw) {
-                      setRunId(null);
-                      setConfirmDeleteRun(false);
-                      return;
-                    }
-                    const next = Number(raw);
-                    if (next > 0) {
-                      setRunId(next);
-                      setConfirmDeleteRun(false);
-                    }
-                  }}
-                >
-                  <option value="">-- Chọn lượt đã nghiên cứu --</option>
-                  {runsList.data.items.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      #{r.id} ·{" "}
-                      {r.researchMode === "domain" && r.secondaryKeywords[0]
-                        ? `${r.secondaryKeywords[0]} (${r.focusKeyword})`
-                        : r.focusKeyword}{" "}
-                      ({RUN_STATUS_LABELS[r.status]})
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {activeRunId &&
-                    (confirmDeleteRun ? (
-                      <div className="flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs">
-                        <span className="font-medium text-red-800">
-                          Xóa #{activeRunId}?
-                        </span>
-                        <button
-                          type="button"
-                          disabled={deletingRun}
-                          onClick={() => void deleteActiveRun()}
-                          className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                        >
-                          {deletingRun ? "Đang xóa..." : "Xác nhận"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingRun}
-                          onClick={() => setConfirmDeleteRun(false)}
-                          className="rounded border border-red-200 bg-white px-2 py-0.5 text-red-700 hover:bg-red-100"
-                        >
-                          Hủy
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={deletingRun || backendRunning}
-                        onClick={() => setConfirmDeleteRun(true)}
-                        className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
-                        title="Xóa lượt nghiên cứu đang chọn"
-                      >
-                        Xóa lượt này
-                      </button>
-                    ))}
-
-                  {wsData && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={candItems.length === 0}
-                        onClick={exportCandidatesCsv}
-                        className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text hover:bg-raised disabled:opacity-40"
-                        title="Xuất bảng từ khóa đề xuất sang Excel/CSV"
-                      >
-                        Xuất CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={openSendToWritingFromCurrent}
-                        className="inline-flex h-9 items-center rounded-lg bg-[#0f1b3d] px-3.5 text-xs font-semibold text-white hover:bg-[#243252]"
-                      >
-                        Viết bài →
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
+      <header className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
+        {/* 1. Tạo lượt phân tích mới */}
+        <div className="flex min-w-0 flex-col items-start gap-3">
+          <div className="flex shrink-0 items-center rounded-lg border border-line bg-raised p-1">
+            {(["research", "keyword", "domain"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                title={
+                  value === "research"
+                    ? "Chọn từ cụm đã tạo ở Nghiên cứu từ khóa"
+                    : value === "keyword"
+                      ? "Tìm theo từ khóa (SERP + Sitemap đối thủ)"
+                      : "Soi trực tiếp sitemap miễn phí của 1 domain đối thủ"
+                }
+                className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                  mode === value
+                    ? "bg-accent text-white"
+                    : "text-muted hover:bg-surface"
+                }`}
+                onClick={() => setMode(value)}
+              >
+                {value === "research"
+                  ? "Từ cụm đã NC"
+                  : value === "keyword"
+                    ? "Từ khóa"
+                    : "Domain"}
+              </button>
+            ))}
           </div>
 
-          <div className="mt-4 flex min-w-0 flex-col items-start gap-3">
-            <div className="flex shrink-0 items-center rounded-lg border border-line bg-raised p-1">
-              {(["research", "keyword", "domain"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={mode === value}
-                  title={
-                    value === "research"
-                      ? "Chọn từ cụm đã tạo ở Nghiên cứu từ khóa"
-                      : value === "keyword"
-                        ? "Tìm theo từ khóa (SERP + Sitemap đối thủ)"
-                        : "Soi trực tiếp sitemap miễn phí của 1 domain đối thủ"
-                  }
-                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium ${
-                    mode === value
-                      ? "bg-accent text-white"
-                      : "text-muted hover:bg-surface"
-                  }`}
-                  onClick={() => setMode(value)}
-                >
-                  {value === "research"
-                    ? "Từ cụm đã NC"
-                    : value === "keyword"
-                      ? "Từ khóa"
-                      : "Domain"}
-                </button>
-              ))}
-            </div>
-
-            {mode === "research" ? (
-              <FromResearch
-                onStarted={(id, jobId) => {
-                  setRunId(id);
-                  setCandidateDomainFilter("all");
-                  setActiveTab("overview");
-                  setProblem(null);
-                  setJobState({ id: jobId, label: "Lấy SERP & đọc sitemap đối thủ" });
-                  refresh();
+          {mode === "research" ? (
+            <FromResearch
+              onStarted={(id, jobId) => {
+                setRunId(id);
+                setCandidateDomainFilter("all");
+                setActiveTab("overview");
+                setProblem(null);
+                setJobState({ id: jobId, label: "Lấy SERP & đọc sitemap đối thủ" });
+                refresh();
+              }}
+            />
+          ) : (
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+              <input
+                aria-label="Từ khóa hoặc domain"
+                className={`${fieldCls} h-10 w-full min-w-0 flex-[1_1_14rem] py-0`}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) void startResearch();
                 }}
+                placeholder={
+                  mode === "keyword"
+                    ? "Nhập từ khóa tiếng Việt (ví dụ: hộp carton đóng hàng)..."
+                    : "Nhập domain đối thủ (vd: cartongiare.com)..."
+                }
               />
-            ) : (
-              <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+              {mode === "domain" && (
                 <input
-                  aria-label="Từ khóa hoặc domain"
-                  className={`${fieldCls} h-10 w-full min-w-0 flex-[1_1_14rem] py-0`}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Từ khóa lọc chủ đề (tùy chọn)"
+                  className={`${fieldCls} h-10 w-full min-w-0 flex-[1_1_10rem] py-0`}
+                  value={domainFilterKeyword}
+                  onChange={(e) => setDomainFilterKeyword(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) void startResearch();
                   }}
-                  placeholder={
-                    mode === "keyword"
-                      ? "Nhập từ khóa tiếng Việt (ví dụ: hộp carton đóng hàng)..."
-                      : "Nhập domain đối thủ (vd: cartongiare.com)..."
-                  }
+                  placeholder="Lọc chủ đề (vd: hộp carton)..."
                 />
-                {mode === "domain" && (
-                  <input
-                    aria-label="Từ khóa lọc chủ đề (tùy chọn)"
-                    className={`${fieldCls} h-10 w-full min-w-0 flex-[1_1_10rem] py-0`}
-                    value={domainFilterKeyword}
-                    onChange={(e) => setDomainFilterKeyword(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) void startResearch();
-                    }}
-                    placeholder="Lọc chủ đề (vd: hộp carton)..."
-                  />
+              )}
+              <button
+                type="button"
+                className={`${primaryBtn} h-10 shrink-0 whitespace-nowrap`}
+                disabled={isSubmitting || jobState !== null}
+                onClick={() => void startResearch()}
+              >
+                {(isSubmitting || jobState !== null) && (
+                  <span className="spinner" aria-hidden="true" />
                 )}
-                <button
-                  type="button"
-                  className={`${primaryBtn} h-10 shrink-0 whitespace-nowrap`}
-                  disabled={isSubmitting || jobState !== null}
-                  onClick={() => void startResearch()}
-                >
-                  {(isSubmitting || jobState !== null) && (
-                    <span className="spinner" aria-hidden="true" />
-                  )}
-                  {jobState
-                    ? "Đang xử lý..."
-                    : isSubmitting
-                      ? "Đang gửi..."
-                      : "Tìm & phân tích"}
-                </button>
-              </div>
-            )}
-          </div>
+                {jobState
+                  ? "Đang xử lý..."
+                  : isSubmitting
+                    ? "Đang gửi..."
+                    : "Tìm & phân tích"}
+              </button>
+            </div>
+          )}
+        </div>
 
-          {mode === "domain" && (
-            <p className="mt-2 text-xs text-muted">
-              Miễn phí 100%: hệ thống tự đọc <code>robots.txt</code> và{" "}
-              <code>sitemap.xml</code> của domain đối thủ để lọc các trang con
-              viết về chủ đề cần soi, crawl chi tiết và trích xuất từ khóa đề
-              xuất.
-            </p>
+        {mode === "domain" && (
+          <p className="mt-2 text-xs text-muted">
+            Miễn phí 100%: hệ thống tự đọc <code>robots.txt</code> và{" "}
+            <code>sitemap.xml</code> của domain đối thủ để lọc các trang con
+            viết về chủ đề cần soi, crawl chi tiết và trích xuất từ khóa đề
+            xuất.
+          </p>
+        )}
+
+        {/* 2. Chọn lượt đã nghiên cứu & tìm gần đây gọn 1 hàng */}
+        <div className="mt-4 flex flex-col gap-2.5 border-t border-line pt-3.5">
+          {runsList.data && runsList.data.items.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <select
+                aria-label="Chọn lượt chạy"
+                className={`${fieldCls} h-9 min-w-[240px] max-w-full py-0 text-sm sm:max-w-[380px]`}
+                value={activeRunId ?? ""}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (!raw) {
+                    setRunId(null);
+                    setConfirmDeleteRun(false);
+                    return;
+                  }
+                  const next = Number(raw);
+                  if (next > 0) {
+                    setRunId(next);
+                    setConfirmDeleteRun(false);
+                  }
+                }}
+              >
+                <option value="">-- Chọn lượt đã nghiên cứu --</option>
+                {runsList.data.items.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    #{r.id} ·{" "}
+                    {r.researchMode === "domain" && r.secondaryKeywords[0]
+                      ? `${r.secondaryKeywords[0]} (${r.focusKeyword})`
+                      : r.focusKeyword}{" "}
+                    ({RUN_STATUS_LABELS[r.status]})
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {activeRunId &&
+                  (confirmDeleteRun ? (
+                    <div className="flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs">
+                      <span className="font-medium text-red-800">
+                        Xóa #{activeRunId}?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={deletingRun}
+                        onClick={() => void deleteActiveRun()}
+                        className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {deletingRun ? "Đang xóa..." : "Xác nhận"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingRun}
+                        onClick={() => setConfirmDeleteRun(false)}
+                        className="rounded border border-red-200 bg-white px-2 py-0.5 text-red-700 hover:bg-red-100"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={deletingRun || backendRunning}
+                      onClick={() => setConfirmDeleteRun(true)}
+                      className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-surface px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                      title="Xóa lượt nghiên cứu đang chọn"
+                    >
+                      Xóa lượt này
+                    </button>
+                  ))}
+
+                {wsData && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={candItems.length === 0}
+                      onClick={exportCandidatesCsv}
+                      className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text hover:bg-raised disabled:opacity-40"
+                      title="Xuất bảng từ khóa đề xuất sang Excel/CSV"
+                    >
+                      Xuất CSV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openSendToWritingFromCurrent}
+                      className="inline-flex h-9 items-center rounded-lg bg-accent px-3.5 text-xs font-semibold text-white hover:opacity-90"
+                    >
+                      Viết bài →
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
           )}
 
-          {/* Recent searches chip bar (AIKTP style) */}
-          <input
-            type="search"
-            value={runsSearch}
-            onChange={(event) => {
-              setRunsSearch(event.target.value);
-              setRunsOffset(0);
-            }}
-            placeholder="Lọc lượt theo từ khóa/tên"
-            aria-label="Lọc lượt nghiên cứu đối thủ theo tên"
-            className="mt-3 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm sm:max-w-sm"
-          />
           {runsList.data && runsList.data.items.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="mr-1 text-muted">Tìm gần đây:</span>
-              {runsList.data.items.slice(0, 6).map((r) => {
+            <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+              <span className="mr-1 shrink-0 text-muted">Tìm gần đây:</span>
+              {runsList.data.items.slice(0, 4).map((r) => {
                 const isActive = r.id === activeRunId;
                 return (
                   <button
@@ -662,9 +642,9 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                       setRunId(r.id);
                       setConfirmDeleteRun(false);
                     }}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                       isActive
-                        ? "bg-[#0f1b3d] text-white"
+                        ? "bg-accent text-white"
                         : "border border-line bg-raised text-text hover:border-accent"
                     }`}
                   >
@@ -674,19 +654,8 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               })}
             </div>
           )}
-          {runsList.data && runsList.data.total > 0 && (
-            <Pagination
-              total={runsList.data.total}
-              page={Math.floor(runsOffset / runsPageSize)}
-              pageSize={runsPageSize}
-              onPageChange={(page) => setRunsOffset(page * runsPageSize)}
-              onPageSizeChange={(size) => {
-                setRunsPageSize(size);
-                setRunsOffset(0);
-              }}
-            />
-          )}
-        </header>
+        </div>
+      </header>
 
         {jobState && (
           <JobProgressBar
