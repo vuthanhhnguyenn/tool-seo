@@ -9,9 +9,10 @@ account_id = "63132729f62f130c603a7354d7be7aee"
 workers_dev = true                    # bật link hupuna-seo-keep-warm.<tài-khoản>.workers.dev để chạy thử
 
 [triggers]
-# Giờ UTC (Việt Nam = UTC+7): 10 phút/lần, 8:00–18:59 giờ VN, thứ 2 đến thứ 7.
-# Lên gói Starter của Render thì đổi thành "*/10 * * * *" để thức 24/7.
-crons = ["*/10 1-11 * * 1-6"]
+# Giờ UTC (Việt Nam = UTC+7): 5 phút/lần, 8:00–18:59 giờ VN, thứ 2 đến thứ 7.
+# Lên gói Starter của Render thì đổi thành "*/5 * * * *" để thức 24/7.
+# Ghi thứ bằng chữ (mon-sat): Cloudflare đánh số 1 = Chủ nhật, nên "1-6" là CN–T6, không phải T2–T7.
+crons = ["*/5 1-11 * * mon-sat"]
 
 [observability]
 enabled = true                        # lưu log để xem ở tab Logs
