@@ -124,6 +124,19 @@ class OutlineSection(Camel):
     @classmethod
     def _legacy_source_ids(cls, value):
         return [] if value is None else value
+
+    @field_validator("link_target_ids", mode="before")
+    @classmethod
+    def _cap_link_target_ids(cls, value):
+        if not isinstance(value, list):
+            return value
+        seen: list[str] = []
+        for item in value:
+            if isinstance(item, str) and item.strip() and item not in seen:
+                seen.append(item)
+                if len(seen) >= 2:
+                    break
+        return seen
     target_words: int = Field(gt=0)
     covers: list[str] | None = None
     differentiator: bool | None = None

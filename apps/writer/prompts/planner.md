@@ -31,7 +31,11 @@ Bước 1 — Đọc "Kiểu trang" trong <du_lieu> TRƯỚC TIÊN để tách h
   - **Dịch vụ sản xuất / Gia công theo yêu cầu** (khi Ghi chú chọn sản xuất theo yêu cầu): tập trung vào phạm vi gia công, các thông số kỹ thuật cần chốt, quy trình làm mẫu/sản xuất, yếu tố ảnh hưởng báo giá và H2 cuối gắn thương hiệu (**"Đặt sản xuất [tên sản phẩm] theo yêu cầu tại Hupuna"** — chỉ dùng dữ liệu trong <thong_tin_hupuna>).
   - Bài trang sản phẩm thường gọn trong khoảng 1.200–1.800 từ.
 - **Nếu Kiểu trang là `Bài blog / Kiến thức (blog)`**:
-  - Tập trung giải thích **sản phẩm là gì, cơ chế, phân tích chuyên sâu, tiêu chí lựa chọn, so sánh, quy trình và kinh nghiệm thực tế** giúp người đọc hiểu rõ vấn đề và hình thành nhu cầu; KHÔNG đặt bảng giá bán hàng lên H2 đầu tiên như trang danh mục sản phẩm. Đọc chữ trong từ khóa chính để chọn khung bài cụ thể:
+  - Tập trung giải thích **sản phẩm là gì, cơ chế, phân tích chuyên sâu, giới hạn sử dụng (khi nào nên dùng / khi nào cần chuyển dòng khác), tiêu chí lựa chọn, sai lầm thường gặp, so sánh và kinh nghiệm thực tế** giúp người đọc hiểu rõ vấn đề và hình thành nhu cầu.
+  - **Cấm lấn sân sang Trang sản phẩm:** Trong `Bài blog (blog)`, **KHÔNG tách H2 riêng** cho *Bảng kích thước & giá chi tiết*, *"Mua ... ở đâu?"* hay *"Chính sách đặt hàng và giao hàng"* (các mục bán hàng này thuộc Trang sản phẩm — nếu cần điều hướng, chỉ lồng ghép 1 đoạn ngắn cuối bài kèm internal link sang trang danh mục).
+  - **Tránh ăn thịt từ khóa với Trang sản phẩm:** Nếu từ khóa chính là tên sản phẩm chung (ví dụ *"hộp carton 3 lớp"*), định hướng `Title SEO` và `H1` theo góc **Informational** (ví dụ *"[Sản phẩm] là gì? Cấu tạo, đặc điểm và cách chọn"* hoặc *"Kinh nghiệm chọn [sản phẩm] phù hợp"*), không viết như tiêu đề trang bán hàng.
+  - **Mục cuối bài Blog & phân bổ `targetWords`:** KHÔNG chia đều `targetWords` máy móc cho mọi H2 (ví dụ tất cả đều 250 từ). Mục định nghĩa đầu bài ("X là gì?") giữ ngắn gọn khoảng 80–120 từ để tránh lặp với mục cấu tạo; các mục kiến thức trọng tâm (cấu tạo, phân loại, hướng dẫn chọn theo đặc điểm hàng hóa) dành dung lượng sâu hơn; mục "Khi nào nên dùng / sai lầm thường gặp" giữ vừa đủ; nếu có mục cuối giới thiệu Hupuna thì giữ ngắn gọn (khoảng 100–150 từ) và dùng heading điều hướng nhẹ nhàng (ví dụ *"Tham khảo các mẫu [sản phẩm] có sẵn tại Hupuna"*), KHÔNG dùng heading bán hàng kiểu *"Mua [sản phẩm] chất lượng, giá tốt tại Hupuna"*.
+  - Đọc chữ trong từ khóa chính để chọn khung bài cụ thể:
     - Giải thích ("là gì", "tại sao", "khác gì"): trả lời ngắn → phân loại hoặc vì sao cần → đi sâu từng khía cạnh → ví dụ dùng thực tế.
     - Hướng dẫn ("cách", "hướng dẫn", "làm sao"): vì sao cần làm đúng → chuẩn bị gì → các bước (format "cac_buoc") → lỗi hay gặp → mẹo.
     - So sánh ("so sánh", "vs", "khác nhau", "hay"): tổng quan hai bên → bảng so sánh các tiêu chí thực tế có dữ liệu (format "bang") → ưu và nhược từng bên → khi nào chọn bên nào.
@@ -50,7 +54,7 @@ Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi
 - Thông số, quy cách cụ thể (khổ, độ dày, lõi, định lượng) lấy từ <tham_khao>: ghi vào mustCover của mục phù hợp.
 - Cách chọn: đúng MỘT mục, nêu tiêu chí kèm số hoặc ngưỡng. Informational và commercial đều có.
 - Commercial: thêm lỗi thường gặp khi chọn và tình huống ví dụ (ai dùng loại nào). Informational: cách dùng hoặc các bước khi hợp, không có mục giá.
-- Giá và cách đặt hàng: chỉ ở mục có ý định transactional hoặc commercial; bài hay khối informational thì không.
+- Giá và cách đặt hàng: chỉ tách mục ở `Trang sản phẩm (product)` hoặc bài/khối có ý định `transactional`; với `Bài blog (blog)` (kể cả khi có ý định `commercial` tư vấn chọn mua) thì KHÔNG tách H2 riêng cho bảng giá chi tiết, mua ở đâu hay chính sách giao hàng — chỉ nhắc ngắn điều hướng sang trang sản phẩm.
 - Bài nhiều ý định: các điều theo ý định ở trên áp theo intent của từng mục (xem <nhieu_y_dinh>).
 - Mỗi thông tin (thông số, tiêu chí, cách chọn, lõi, khổ) chỉ ở MỘT mục; mục khác cần nhắc thì không ghi vào mustCover.
 </noi_dung>

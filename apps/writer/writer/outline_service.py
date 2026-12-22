@@ -183,7 +183,7 @@ class OutlineService:
                     "Lập dàn ý theo ý định tìm kiếm và các trang đích đã chọn trong <lien_ket_du_kien>. "
                     "Đây là các trang sản phẩm/bài viết đã có thật trên website Hupuna: KHÔNG tách H2 đào sâu trùng chủ đề "
                     "với các trang này (tránh ăn thịt từ khóa nội bộ); chỉ nhắc ngắn vừa đủ để dẫn sang rồi ghi targetId "
-                    "vào linkTargetIds của mục phù hợp. Mỗi ID chỉ dùng một lần, tối đa một link nội bộ và "
+                    "vào linkTargetIds của mục phù hợp. Không bắt buộc mọi H2 đều phải có link — chỉ gắn ở mục thật sự khớp ngữ cảnh và hữu ích cho người đọc. Mỗi ID chỉ dùng một lần, tối đa một link nội bộ và "
                     "một link ngoài mỗi mục. Bỏ qua trang lệch chủ đề hoặc sai quy cách. "
                     "Không tạo mục chỉ để đặt link. Không trả URL hay linkTargets."
                 )

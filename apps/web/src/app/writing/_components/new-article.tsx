@@ -106,7 +106,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
   const [fields, setFields] = useState<{ focusKeyword: string; secondaryText: string; intents: Intent[]; notes: string }>({
     focusKeyword: prefill.focus,
     secondaryText: prefill.secondary.join("\n"),
-    intents: prefill.intents.length > 0 ? prefill.intents : ["commercial"],
+    intents: prefill.intents.length > 0 ? prefill.intents : ["informational"],
     notes: "",
   });
   const { focusKeyword, secondaryText, intents, notes } = fields;
