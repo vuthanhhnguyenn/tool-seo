@@ -11,11 +11,11 @@
  *   ~45–60 giây (đo ngày 21/12/2026: Writer mất 44,7 giây).
  *
  * Lịch chạy (Cron Trigger, giờ UTC; giờ Việt Nam = UTC+7), khai báo trong wrangler.toml:
- *   "*\/10 1-11 * * 1-6" → 10 phút/lần, 8:00–18:59 giờ VN, thứ 2 đến thứ 7.
+ *   "*\/5 1-11 * * mon-sat" → 5 phút/lần, 8:00–18:59 giờ VN, thứ 2 đến thứ 7.
  * Chỉ ping giờ hành chính vì gói free Render có 750 giờ chạy/tháng cho cả tài khoản:
  * giữ API và Writer thức 24/7 tốn ~1.490 giờ, hết hạn mức khoảng giữa tháng và Render
  * tạm dừng service tới đầu tháng sau. Lịch này tốn ~610 giờ.
- * Lên gói Starter thì đổi cron thành "*\/10 * * * *" để thức 24/7.
+ * Lên gói Starter thì đổi cron thành "*\/5 * * * *" để thức 24/7.
  *
  * Secret tuỳ chọn API_KEY (cùng giá trị API_KEY của API Nest và Writer):
  * - Có: API và Writer trả 200 kèm trạng thái.
