@@ -47,49 +47,59 @@ export function TitleMeta({ articleId, doc, change, before }: Props) {
         })}
       </fieldset>
 
-      <div className="grid gap-3 border-t border-line pt-3 md:grid-cols-2 md:items-start">
-        <div className="flex flex-col gap-2.5">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5">
-                <span className="badge badge-blue">H1</span>
-                <span className="font-semibold">Tiêu đề bài viết</span>
-              </span>
-              <span className="flex items-center gap-2">
-                {!h1.trim() && chosenTitle.trim() && (
-                  <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => patch({ h1: chosenTitle })}>
-                    Lấy từ Title
-                  </button>
-                )}
-                <Counter text={h1.trim() || chosenTitle} range={LIMITS.h1} />
-              </span>
+      <div className="flex flex-col gap-2.5 border-t border-line pt-3">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <span className="badge badge-blue">H1</span>
+              <span className="font-semibold">Tiêu đề bài viết</span>
             </span>
-            <input
-              id="outline-h1"
-              type="text"
-              className={`${field} !py-1.5 font-semibold`}
-              value={h1}
-              placeholder={chosenTitle || "Nhập tiêu đề H1 hiển thị đầu bài viết..."}
-              onChange={(e) => patch({ h1: e.target.value })}
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-semibold">Đường dẫn (slug)</span>
-            <input id="outline-slug" type="text" className={`${field} !py-1.5`} value={slug} onChange={(e) => patch({ slug: e.target.value })} />
-          </label>
-        </div>
+            <span className="flex items-center gap-2">
+              {!h1.trim() && chosenTitle.trim() && (
+                <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => patch({ h1: chosenTitle })}>
+                  Lấy từ Title
+                </button>
+              )}
+              <Counter text={h1.trim() || chosenTitle} range={LIMITS.h1} />
+            </span>
+          </span>
+          <input
+            id="outline-h1"
+            type="text"
+            className={`${field} w-full !py-1.5 font-semibold`}
+            value={h1}
+            placeholder={chosenTitle || "Nhập tiêu đề H1 hiển thị đầu bài viết..."}
+            onChange={(e) => patch({ h1: e.target.value })}
+          />
+        </label>
 
         <div className="flex flex-col gap-1.5">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="flex items-center justify-between gap-2">
-              <span className="font-semibold">Meta description</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <label htmlFor="outline-meta" className="font-semibold">Meta description</label>
+            <div className="flex items-center gap-2">
               <Counter text={meta} range={LIMITS.meta} />
-            </span>
-            <textarea id="outline-meta" rows={3} className={`${field} !py-1.5`} value={meta} onChange={(e) => patch({ meta: e.target.value })} />
-          </label>
-          <Ideas articleId={articleId} field="meta" before={before} use={(o) => patch({ meta: o.text })} />
+              <Ideas articleId={articleId} field="meta" before={before} use={(o) => patch({ meta: o.text })} />
+            </div>
+          </div>
+          <textarea
+            id="outline-meta"
+            rows={2}
+            className={`${field} w-full !py-1.5`}
+            value={meta}
+            onChange={(e) => patch({ meta: e.target.value })}
+          />
         </div>
+
+        <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2.5">
+          <span className="shrink-0 font-semibold">Đường dẫn (slug)</span>
+          <input
+            id="outline-slug"
+            type="text"
+            className={`${field} min-w-0 flex-1 !py-1.5 font-mono text-xs`}
+            value={slug}
+            onChange={(e) => patch({ slug: e.target.value })}
+          />
+        </label>
       </div>
     </section>
   );
