@@ -31,18 +31,25 @@ const Question = memo(function Question({ text }: { text: string }) {
   );
 });
 
-export const MessageView = memo(function MessageView({ message, last, onRetry, onFix }: {
+export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving }: {
   message: ClaudeMessage;
   last: boolean;
   onRetry: () => void;
   onFix: (message: ClaudeMessage) => void;
+  onSave: (message: ClaudeMessage) => void;
+  saving: boolean;
 }) {
   const article = useMemo(() => (message.role === "assistant" ? parseWrittenArticle(message.text) : null), [message]);
   if (message.role === "user") return <Question text={message.text} />;
   return (
     <div className="group/answer flex flex-col gap-3">
       {article ? (
-        <ArticleView article={article} findings={message.findings} onFix={last ? () => onFix(message) : undefined} />
+        <ArticleView
+          article={article}
+          findings={message.findings} onFix={last ? () => onFix(message) : undefined}
+          // An article cut off by an error or a stop is not worth saving.
+          save={message.error || message.stopped ? undefined : { articleId: message.articleId, busy: saving, run: () => onSave(message) }}
+        />
       ) : (
         message.text && <MarkdownView text={message.text} />
       )}

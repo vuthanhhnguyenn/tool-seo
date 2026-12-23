@@ -535,6 +535,12 @@ class ArticleDetail(Camel):
     similar_titles: list[SimilarTitle]
 
 
+class ArticleImport(ArticleCreate):
+    """A finished article written outside the writing flow, saved as a draft to edit and approve here."""
+
+    draft: DraftDoc
+
+
 class OutlineAiEdit(Camel):
     instruction: str = Field(min_length=1, max_length=1000)
     section_index: int | None

@@ -8,6 +8,7 @@ from writer.auth import require_internal_key
 from writer.be_client import BeError
 from writer.backlink_store import BacklinkHistoryStore
 from writer.backlinks import validate_backlink_urls, verify_backlink
+from writer.edit_service import EditService
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
 from writer.llm import LlmError, use_model
@@ -15,6 +16,7 @@ from writer.models import (
     Camel,
     AiModelSelection,
     ArticleCreate,
+    ArticleImport,
     ArticleDetail,
     ArticleFacts,
     ArticleProductList,
@@ -179,6 +181,51 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     except BeError:
         similar = []
     return views.detail(store, article_id, similar)
+
+
+@router.post("/import")
+def import_article(request: Request, body: ArticleImport, user: str = User) -> dict:
+    """Saves a finished article as a draft. Its outline is read back from its headings, so every later step works."""
+    s = request.app.state
+    focus = " ".join(body.focus_keyword.split())
+    if not focus or body.page_type == "rewrite":
+        raise ApiError(400, "BAD_REQUEST", "Bài lưu vào cần có từ khóa chính và là blog hoặc trang sản phẩm")
+    content = dump(body.draft)
+    draft = content["draft"]
+    draft.update(focusKeyword=focus, claims=[])
+    secondary = _lines(body.secondary_keywords)
+    intents = body.intents or [body.intent]
+    outline = dump(OutlineDoc.model_validate({
+        "outline": {
+            "titles": [draft["title"]] * 3, "h1": draft["h1"], "meta": draft["meta"], "slug": draft["slug"],
+            "focusKeyword": focus, "faq": [item["question"] for item in content["faq"]],
+            "sections": [{
+                "heading": section["heading"], "level": section["level"], "angle": section["heading"],
+                "secondary": [], "targetWords": max(40, len(section["text"].split())),
+            } for section in draft["sections"]],
+        },
+        "chosenTitle": 0,
+        "brief": {"intent": body.intent, "intents": intents, "intentLayout": body.intent_layout,
+                  "pageType": body.page_type, "secondaryKeywords": secondary, "facts": body.facts.strip()},
+    }))
+    article_id = s.store.create_article({
+        "idea_links": [], "focus_keyword": focus, "secondary": secondary, "questions": _lines(body.questions),
+        "group_id": body.group_id, "intent": body.intent, "intents": intents, "intent_layout": body.intent_layout,
+        "page_type": body.page_type, "research_mode": False, "notes": body.notes.strip(), "facts": body.facts.strip(),
+        "competitor_run_id": body.competitor_run_id, "source_url": None, "style": dump(body.style),
+    }, user)
+    try:
+        version = s.store.add_version(article_id, "outline", outline, None, "ai", "Dàn ý của bài lưu vào", user)
+        s.store.update_article(article_id, outline_version_id=version, outline_approval_version_id=version)
+        service = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir)
+        report = service.check(s.store.get_article(article_id), outline, content)
+        service._save(article_id, content, report, "ai", "Bài viết ở Trợ lý riêng", user)
+    except Exception as error:
+        s.store.delete_article(article_id)  # Never leave half an article in the list.
+        if isinstance(error, BeError):
+            raise ApiError(502, "BE_ERROR", str(error)) from None
+        raise
+    return {"id": article_id}
 
 
 @router.get("/{article_id}")

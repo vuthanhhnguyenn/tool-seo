@@ -2,6 +2,7 @@
 
 import { effective, ProductGroupSchema, RunDetailSchema, VolumeResultSchema, type RunDetailDto } from "@seo/shared";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
@@ -58,6 +59,7 @@ function VolumeUpload({ runId, done }: { runId: number; done: () => void }) {
 }
 
 export function RunView({ runId }: { runId: number }) {
+  const router = useRouter();
   const [version, setVersion] = useState(0);
   const detail = useLoad(RunDetailSchema, `research/runs/${runId}?v=${version}`, isBusy);
   const groups = useLoad(Groups, "catalog/groups");
@@ -199,6 +201,7 @@ export function RunView({ runId }: { runId: number }) {
               <details className="menu">
               <summary className={button}>Thao tác khác ▾</summary>
               <div>
+                <MenuItem title="Phân tích bằng Trợ lý riêng" hint="Claude chọn bài nên viết trước, cần mật khẩu riêng" onClick={() => router.push(`/my-assistant?source=keywords:${runId}`)} />
                 <MenuItem title="Tải CSV" hint="Toàn bộ cụm và từ khóa" onClick={() => downloadCsv(d)} />
                 <MenuItem title="Lọc lại" hint="AI chấm lại giữ / loại" onClick={() => rerun("filter")} disabled={sending} />
                 <MenuItem title="Phân cụm lại" hint="AI gom lại từ đầu" onClick={() => rerun("cluster")} disabled={sending} />

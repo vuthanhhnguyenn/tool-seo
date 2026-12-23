@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { markdownToHtml, type FindingDto, type WrittenArticle } from "@seo/shared";
 import { CopyButton } from "./copy-button";
@@ -58,7 +59,13 @@ function Findings({ findings, onFix }: { findings: FindingDto[]; onFix?: () => v
   );
 }
 
-export function ArticleView({ article, findings, onFix, writing }: { article: WrittenArticle; findings?: FindingDto[]; onFix?: () => void; writing?: boolean }) {
+export function ArticleView({ article, findings, onFix, save, writing }: {
+  article: WrittenArticle;
+  findings?: FindingDto[];
+  onFix?: () => void;
+  save?: { articleId?: number; busy: boolean; run: () => void };
+  writing?: boolean;
+}) {
   const html = useMemo(() => (writing ? "" : markdownToHtml(article.body)), [article.body, writing]);
   return (
     <article className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -66,6 +73,12 @@ export function ArticleView({ article, findings, onFix, writing }: { article: Wr
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3 sm:px-7">
           <CopyButton label="Chép bài" text={html} html={html} />
           <CopyButton label="Chép HTML" text={html} />
+          {save &&
+            (save.articleId ? (
+              <Link href={`/writing/${save.articleId}`} className="btn btn-primary rounded-full">Mở trong Bài viết</Link>
+            ) : (
+              <button type="button" className="btn btn-primary rounded-full" disabled={save.busy} onClick={save.run}>Lưu vào Bài viết</button>
+            ))}
         </div>
       )}
       <dl className="divide-y divide-line px-5 sm:px-7">

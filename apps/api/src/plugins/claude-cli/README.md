@@ -73,6 +73,12 @@ Nguồn: https://code.claude.com/docs/en/legal-and-compliance và https://code.c
 - Đăng nhập chỉ qua lệnh gốc của Claude Code. Trang web không có ô nhập mật khẩu hay token Claude; token nằm trong cấu hình máy chủ do chính chủ tài khoản đặt, tool chỉ chuyển cho Claude Code và không ghi vào database hay log.
 - Không dùng tên hay logo Claude làm tên tính năng.
 
+## Nối với các luồng SEO
+
+- **Từ khóa, đối thủ:** chọn một lượt nghiên cứu đã xong trong ô "Dữ liệu trong tool", hoặc bấm "Phân tích bằng Trợ lý riêng" ở trang của lượt đó. `research-source.ts` chỉ đọc dữ liệu đã lưu, không chạy lại nghiên cứu và không sửa gì.
+- **Viết bài:** chọn lượt nghiên cứu và chủ đề, Claude viết theo dữ liệu đó. Nút "Lưu vào Bài viết" tạo bài nháp qua `POST /writing/articles/import` của Writer; từ đó sửa, kiểm tra và duyệt như bài khác. Link nội bộ không có trong catalog bị bỏ.
+- Các nút AI chung của team vẫn dùng khóa API ở trang Quản trị AI, vì gói thuê bao chỉ dành cho chủ tài khoản. Mọi lượt gọi Claude ở đây đều do chủ tài khoản tự bấm sau khi nhập mật khẩu.
+
 ## Cách hoạt động
 
 - `claude-cli.runner.ts` là nơi duy nhất gọi `claude -p`. Câu hỏi đi qua stdin. Claude chỉ có hai công cụ tìm web và đọc trang web, không có lệnh máy hay quyền đọc file.

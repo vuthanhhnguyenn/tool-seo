@@ -214,3 +214,49 @@ def test_the_product_route_fails_instead_of_showing_an_empty_list_when_the_catal
     be.products_error = None
     got = client.get(f"/writing/articles/{made['id']}/products", headers=HEADERS).json()
     assert got["storedIds"] == [1, 7] and [i["id"] for i in got["items"]] == [1]  # 7 left the catalog but stays saved
+
+
+def _finished(**over):
+    return {
+        "focusKeyword": "băng dính  trong", "secondaryKeywords": ["băng keo trong"], "groupId": 3,
+        "pageType": "blog", "intent": "commercial", "facts": "", "competitorRunId": None,
+        "draft": {
+            "draft": {"title": "Băng dính trong", "h1": "Băng dính trong là gì", "meta": "Mô tả", "slug": "bang-dinh-trong",
+                      "focusKeyword": "băng dính trong", "intro": "Mở bài.",
+                      "sections": [{"heading": "Cấu tạo", "level": 2, "text": "Xem băng dính dán thùng."},
+                                   {"heading": "Màng", "level": 3, "text": "Màng BOPP."}]},
+            "faq": [{"question": "Có bền không?", "answer": "Có."}], "incomplete": [],
+            "links": [{"sectionIndex": 0, "anchor": "băng dính dán thùng", "url": "https://hupuna.com/b", "kind": "internal"}],
+        }, **over,
+    }
+
+
+def test_import_saves_a_finished_article_as_an_editable_draft(client, store, be):
+    created = client.post("/writing/articles/import", json=_finished(), headers=HEADERS)
+    assert created.status_code == 200, created.text
+    url = f"/writing/articles/{created.json()['id']}"
+    article = client.get(url, headers=HEADERS).json()
+    assert (article["status"], article["focusKeyword"]) == ("draft", "băng dính trong")
+    assert [s["heading"] for s in article["outline"]["outline"]["sections"]] == ["Cấu tạo", "Màng"]
+    assert article["draft"]["links"][0]["url"] == "https://hupuna.com/b"
+    assert be.article_calls[-1]["useJudge"] is False
+    # The usual steps go on from here: edit by hand, then approve.
+    doc = article["draft"]
+    doc["draft"]["intro"] = "Mở bài mới."
+    assert client.put(f"{url}/draft", json=doc, headers=HEADERS).status_code == 200
+    current = client.get(url, headers=HEADERS).json()["draftVersionId"]
+    approved = client.post(f"{url}/approve", json={"draftVersionId": current, "expectedRevision": None}, headers=HEADERS)
+    assert approved.status_code == 200, approved.text
+
+
+def test_a_failed_import_leaves_no_article(client, store, be, monkeypatch):
+    from writer.be_client import BeError
+
+    def down(*_args, **_kwargs):
+        raise BeError("API chưa chạy")
+
+    monkeypatch.setattr(be, "check_article", down)
+    assert client.post("/writing/articles/import", json=_finished(), headers=HEADERS).status_code == 502
+    assert store.list_articles(None, None) == []
+    assert client.post("/writing/articles/import", json=_finished(pageType="rewrite", sourceUrl="https://a.vn/b"),
+                       headers=HEADERS).status_code == 400

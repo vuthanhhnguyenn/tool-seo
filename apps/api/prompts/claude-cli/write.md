@@ -14,6 +14,10 @@ Yêu cầu thêm: {{notes}}
 {{products}}
 </san_pham>
 
+<nghien_cuu>
+{{research}}
+</nghien_cuu>
+
 <trang_da_co>
 {{pages}}
 </trang_da_co>
@@ -26,6 +30,7 @@ Cách viết:
 - Blog thì giải thích là chính, chỉ mời liên hệ một lần ở cuối. Trang sản phẩm thì đi từ quy cách, ứng dụng tới cách đặt hàng.
 - Chèn 3 đến 5 link nội bộ, mỗi link một trang khác nhau, chỉ chọn URL có trong <trang_da_co>, anchor mô tả đúng trang đích. Không có trang phù hợp thì bỏ qua.
 - Nếu <trang_da_co> đã có trang nhắm đúng từ khóa này, chọn góc khác để hai trang không tranh nhau.
+- Có <nghien_cuu> thì dùng để chọn ý: trả lời đủ điều các trang đang xếp hạng cùng trả lời, thêm điều họ bỏ sót mà người mua cần. Bỏ tiêu đề lạc chủ đề, tên cửa hàng, menu trang. Không chép tiêu đề, không nêu tên đối thủ, không lấy số liệu hay giá của họ gán cho Hupuna.
 - Nếu tra web, chỉ dùng để hiểu ý người tìm và kiểm tra kiến thức chung. Không chép câu, không nêu tên đối thủ.
 
 Chỉ trả đúng khuôn này, không thêm lời dẫn hay giải thích trước và sau:

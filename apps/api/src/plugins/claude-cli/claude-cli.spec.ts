@@ -1,4 +1,4 @@
-import { type INestApplication } from '@nestjs/common';
+import { NotFoundException, type INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { ClaudeStatus, ClaudeThread } from '@seo/shared';
@@ -10,10 +10,14 @@ import type { App } from 'supertest/types';
 import { ApiKeyGuard } from '../../core/auth/api-key.guard';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { ENV, loadEnv } from '../../core/config/env';
+import { CompetitorService } from '../../modules/competitor-research/competitor.service';
+import { ResearchService } from '../../modules/keyword-research/research.service';
+import { ArticleSaver } from './article-saver';
 import { ClaudeCliController } from './claude-cli.controller';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import { ClaudeCliService } from './claude-cli.service';
 import { MemoryThreadStore } from './testing/memory-thread.store';
+import { ResearchSource } from './research-source';
 import { ThreadStore } from './thread.store';
 
 const KEY = 'k'.repeat(32);
@@ -37,6 +41,7 @@ const catalog = {
       price: '95000',
     },
   ],
+  groups: () => [{ id: 36, parentId: 0, name: 'Tất cả sản phẩm', count: 1 }],
   linkTargets: () => [
     {
       id: 'p1',
@@ -45,6 +50,118 @@ const catalog = {
       kind: 'product',
     },
   ],
+};
+
+const pick = <T>(ai: T) => ({
+  ai,
+  aiReason: null,
+  edited: null,
+  editedBy: null,
+  editedAt: null,
+});
+const word = (id: number, text: string, status: string, volume: number) => ({
+  id,
+  text,
+  volume,
+  status: pick(status),
+  clusterId: pick(status === 'keep' ? 9 : null),
+  groupId: pick(37),
+});
+const research = {
+  finishedRuns: () =>
+    Promise.resolve([
+      { id: 40, seeds: ['màng PE'], createdAt: '2026-12-01T00:00:00Z' },
+    ]),
+  detail: (id: number) => {
+    if (id !== 40) throw new NotFoundException(`Không có lượt chạy ${id}`);
+    return Promise.resolve({
+      run: {
+        seeds: ['màng PE'],
+        groupId: 16,
+        createdAt: '2026-12-01T00:00:00Z',
+      },
+      keywords: [
+        word(1, 'màng PE quấn pallet', 'keep', 900),
+        word(2, 'màng PE quấn tay', 'keep', 300),
+        word(3, 'tranh chibi', 'drop', 50),
+      ],
+      clusters: [
+        {
+          id: 9,
+          name: pick('Chọn màng PE quấn pallet'),
+          headKeywordId: pick(1),
+          intent: pick('commercial'),
+          reason: 'Cùng ý mua',
+          ownPosition: null,
+        },
+      ],
+    });
+  },
+};
+const competitors = {
+  runsPage: () =>
+    Promise.resolve({
+      items: [
+        {
+          id: 55,
+          focusKeyword: 'thùng carton',
+          status: 'done',
+          createdAt: '2026-12-02T00:00:00Z',
+        },
+        {
+          id: 56,
+          focusKeyword: 'đang chạy',
+          status: 'crawling',
+          createdAt: '2026-12-02T00:00:00Z',
+        },
+      ],
+    }),
+  reportDetail: () =>
+    Promise.resolve({
+      run: {
+        focusKeyword: 'thùng carton',
+        clusterName: 'thùng carton',
+        secondaryKeywords: [],
+        intent: null,
+        createdAt: '2026-12-02T00:00:00Z',
+      },
+      serpResults: [
+        { position: 1, title: 'Thùng carton giá xưởng', domain: 'doithu.vn' },
+      ],
+      pages: [
+        {
+          id: 1,
+          url: 'https://doithu.vn/loi',
+          domain: 'doithu.vn',
+          title: 'Trang lỗi',
+          httpStatus: 404,
+          crawlError: null,
+          position: 2,
+          wordCount: null,
+        },
+        {
+          id: 2,
+          url: 'https://doithu.vn/thung',
+          domain: 'doithu.vn',
+          title: 'Thùng carton',
+          httpStatus: 200,
+          crawlError: null,
+          position: 1,
+          wordCount: 1400,
+        },
+      ],
+      sections: [
+        {
+          id: 1,
+          pageId: 2,
+          tag: 'h2',
+          text: 'Thùng 3 lớp và 5 lớp',
+          position: 1,
+        },
+      ],
+      comparison: null,
+      insight: null,
+    }),
 };
 
 // The fake program is a script with a shebang, which Windows cannot start directly.
@@ -64,6 +181,10 @@ const catalog = {
           ClaudeCliRunner,
           { provide: ThreadStore, useClass: MemoryThreadStore },
           { provide: CatalogService, useValue: catalog },
+          ResearchSource,
+          ArticleSaver,
+          { provide: ResearchService, useValue: research },
+          { provide: CompetitorService, useValue: competitors },
           {
             provide: ENV,
             useValue: loadEnv({
@@ -191,6 +312,132 @@ const catalog = {
 
       process.env.CLAUDE_CODE_OAUTH_TOKEN = 'sk-ant-oat01-a\nb';
       expect((await read()).problem).toContain('ngắt dòng');
+    });
+
+    it('lists finished runs and the topics to write', async () => {
+      const { body } = await call('get', 'sources').expect(200);
+      expect(body).toEqual([
+        {
+          type: 'keywords',
+          id: 40,
+          label: 'màng PE',
+          createdAt: '2026-12-01T00:00:00Z',
+        },
+        {
+          type: 'competitors',
+          id: 55,
+          label: 'thùng carton',
+          createdAt: '2026-12-02T00:00:00Z',
+        },
+      ]);
+      const topics = await call('get', 'sources/keywords/40/topics').expect(
+        200,
+      );
+      expect(topics.body).toEqual([
+        {
+          name: 'Chọn màng PE quấn pallet',
+          keyword: 'màng PE quấn pallet',
+          secondary: ['màng PE quấn tay'],
+          intent: 'commercial',
+        },
+      ]);
+      await call('get', 'sources/keywords/41/topics').expect(404);
+      await call('get', 'sources/khac/40/topics').expect(400);
+    });
+
+    it('analyzes a keyword run and a competitor run without pasted text', async () => {
+      const first = await ask({
+        mode: 'analyze',
+        source: { type: 'keywords', id: 40 },
+      }).expect(201);
+      const { thread } = await answer(idOf(first));
+      expect(thread.title).toBe('Phân tích từ khóa: màng PE');
+      expect(lastRun().prompt).toContain(
+        'màng PE quấn pallet (900 lượt tìm/tháng)',
+      );
+      expect(lastRun().prompt).not.toContain('tranh chibi');
+
+      const second = await ask({
+        mode: 'analyze',
+        source: { type: 'competitors', id: 55 },
+        text: 'Xem kỹ giá',
+      }).expect(201);
+      await answer(idOf(second));
+      expect(lastRun().prompt).toContain('H2: Thùng 3 lớp và 5 lớp');
+      expect(lastRun().prompt).toContain('Xem kỹ giá');
+      expect(lastRun().prompt).not.toContain('Trang lỗi');
+      await ask({ mode: 'analyze' }).expect(400);
+    });
+
+    it('writes from a run and saves the article once to "Bài viết"', async () => {
+      const sent: { url: string; body: Record<string, unknown> }[] = [];
+      let failing = true;
+      const fetching = jest
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation((url, init) => {
+          if (init?.method !== 'POST')
+            return Promise.resolve(Response.json({ id: 98 }));
+          sent.push({
+            url: String(url),
+            body: JSON.parse(init.body as string) as Record<string, unknown>,
+          });
+          return Promise.resolve(
+            failing
+              ? Response.json(
+                  { code: 'BE_ERROR', message: 'Chưa lưu được' },
+                  { status: 502 },
+                )
+              : Response.json({ id: 98 }),
+          );
+        });
+      try {
+        const id = idOf(
+          await ask({
+            mode: 'write',
+            source: { type: 'keywords', id: 40 },
+            brief: {
+              keyword: 'màng PE quấn pallet',
+              secondary: ['màng PE quấn tay'],
+            },
+          }).expect(201),
+        );
+        const { last } = await answer(id);
+        expect(lastRun().prompt).toContain('Cụm: Chọn màng PE quấn pallet');
+        const path = `threads/${id}/messages/${last.id}/article`;
+        const failed = await call('post', path).expect(502);
+        expect(failed.body).toMatchObject({ message: 'Chưa lưu được' });
+        failing = false;
+        const saves = await Promise.all([
+          call('post', path),
+          call('post', path),
+        ]);
+        expect(saves.map((s) => s.body as unknown)).toEqual([
+          { articleId: 98 },
+          { articleId: 98 },
+        ]);
+        await call('post', path).expect(201, { articleId: 98 });
+        expect(sent).toHaveLength(2);
+        expect(sent[1].url).toMatch(/\/writing\/articles\/import$/);
+        expect(sent[1].body).toMatchObject({
+          focusKeyword: 'màng PE quấn pallet',
+          groupId: 37,
+          intent: 'commercial',
+        });
+        const { links } = sent[1].body.draft as { links: { url: string }[] };
+        expect(
+          links.every((l) => l.url.startsWith('https://hupuna.com/mang-pe-17')),
+        ).toBe(true);
+        expect((await answer(id)).last.articleId).toBe(98);
+
+        const chat = idOf(await ask({ text: 'Chào' }).expect(201));
+        const plain = (await answer(chat)).last;
+        await call(
+          'post',
+          `threads/${chat}/messages/${plain.id}/article`,
+        ).expect(409);
+      } finally {
+        fetching.mockRestore();
+      }
     });
 
     it('says so when Claude Code is not installed', async () => {

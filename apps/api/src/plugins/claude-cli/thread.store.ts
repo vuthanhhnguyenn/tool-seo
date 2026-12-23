@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  ClaudeArticleBrief,
   ClaudeMessage,
   ClaudeModel,
   ClaudeThreadSummary,
+  Intent,
 } from '@seo/shared';
 import type { Collection, Db } from 'mongodb';
 import { CORE, type SettingDoc } from '../../core/db/collections';
@@ -22,7 +24,18 @@ export type ThreadDoc = {
   /** Session of the CLI on this machine; null until one answer came back. */
   sessionId: string | null;
   /** Set once an article was asked for: later versions are checked against it too. */
-  article: { keyword: string; facts: string; catalogText: string } | null;
+  article: {
+    keyword: string;
+    facts: string;
+    catalogText: string;
+    /** For saving to "Bài viết"; absent in threads older than that button. */
+    secondary?: string[];
+    briefFacts?: string;
+    pageType?: ClaudeArticleBrief['pageType'];
+    groupId?: number | null;
+    intent?: Intent | null;
+    competitorRunId?: number | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
   messages: StoredMessage[];
@@ -93,6 +106,17 @@ export class ThreadStore {
     await this.threads.updateOne(
       { _id: id },
       { $pull: { messages: { id: messageId } } },
+    );
+  }
+
+  async setArticleId(
+    id: string,
+    messageId: string,
+    articleId: number,
+  ): Promise<void> {
+    await this.threads.updateOne(
+      { _id: id, 'messages.id': messageId },
+      { $set: { 'messages.$.articleId': articleId } },
     );
   }
 

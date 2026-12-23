@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { ClaudeMode, ClaudeModel, ClaudeSend } from "@seo/shared";
+import type { ClaudeMode, ClaudeModel, ClaudeSend, ClaudeSource, ClaudeSourceItem, ClaudeSourceTopic } from "@seo/shared";
 import { Icon } from "./icon";
+import { SourcePicker } from "./source-picker";
 
 export const MODES: { id: ClaudeMode; label: string }[] = [
   { id: "ask", label: "Hỏi" },
@@ -29,11 +30,16 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   );
 }
 
-export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, onStop }: {
+export function Composer({ mode, onMode, draft, onDraft, sources, source, onSource, topics, busy, sending, onSend, onStop }: {
   mode: ClaudeMode;
   onMode: (mode: ClaudeMode) => void;
   draft: string;
   onDraft: (text: string) => void;
+  sources: ClaudeSourceItem[];
+  source: ClaudeSource | null;
+  onSource: (source: ClaudeSource | null) => void;
+  /** The articles the chosen run suggests; null while they load. */
+  topics: ClaudeSourceTopic[] | null;
   /** An answer is being written in this conversation. */
   busy: boolean;
   sending: boolean;
@@ -47,7 +53,9 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
   const box = useRef<HTMLTextAreaElement>(null);
   const busySince = useRef(0);
   const writing = mode === "write";
-  const ready = (writing ? brief.keyword : draft).trim() !== "" && !busy && !sending;
+  const picked = mode === "ask" ? null : source;
+  const filled = writing ? brief.keyword.trim() !== "" : draft.trim() !== "" || picked !== null;
+  const ready = filled && !busy && !sending;
 
   useEffect(() => {
     const area = box.current;
@@ -70,10 +78,10 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
     const sent = await onSend(
       writing
         ? {
-            mode, model, web,
+            mode, model, web, ...(picked && { source: picked }),
             brief: { ...brief, secondary: brief.secondary.split(/[,\n]/).map((k) => k.trim()).filter(Boolean) },
           }
-        : { mode, model, web, text: draft },
+        : { mode, model, web, text: draft, ...(picked && { source: picked }) },
     );
     if (!sent) return;
     if (writing) {
@@ -82,6 +90,7 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
     } else onDraft("");
   }
 
+  const hint = mode === "write" ? undefined : picked ? "Bạn muốn Claude chú ý điều gì? Có thể để trống" : PLACEHOLDER[mode];
   const set = <K extends keyof typeof brief>(key: K, value: (typeof brief)[K]) => setBrief((b) => ({ ...b, [key]: value }));
 
   return (
@@ -106,8 +115,36 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
         ))}
       </div>
 
+      {mode === "analyze" && (sources.length > 0 || source) && (
+        <div className="px-1.5 pb-1.5">
+          <Field label="Dữ liệu trong tool">
+            <SourcePicker className={input} items={sources} value={source} onChange={onSource} />
+          </Field>
+        </div>
+      )}
       {writing ? (
         <div className="grid max-h-[45dvh] gap-3 overflow-y-auto p-1.5 sm:grid-cols-2">
+          {(sources.length > 0 || source) && (
+            <Field label="Dựa trên kết quả nghiên cứu" wide={!source}>
+              <SourcePicker className={input} items={sources} value={source} onChange={onSource} />
+            </Field>
+          )}
+          {source && (
+            <Field label="Chủ đề trong lượt này">
+              <select
+                className={input}
+                disabled={!topics?.length}
+                value={topics?.findIndex((t) => t.keyword === brief.keyword) ?? -1}
+                onChange={(event) => {
+                  const topic = topics?.[Number(event.target.value)];
+                  if (topic) setBrief((b) => ({ ...b, keyword: topic.keyword, secondary: topic.secondary.slice(0, 30).join(", ") }));
+                }}
+              >
+                <option value={-1} disabled>{!topics ? "Đang tải" : topics.length ? "Chọn để điền từ khóa" : "Lượt này chưa có chủ đề"}</option>
+                {topics?.map((topic, i) => <option key={i} value={i}>{topic.name}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="Từ khóa chính" wide>
             <input className={input} value={brief.keyword} maxLength={200} onChange={(e) => set("keyword", e.target.value)} placeholder="Ví dụ: màng PE quấn pallet" required />
           </Field>
@@ -153,8 +190,8 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
             event.preventDefault();
             void submit();
           }}
-          aria-label={PLACEHOLDER[mode]}
-          placeholder={PLACEHOLDER[mode]}
+          aria-label={hint}
+          placeholder={hint}
           className="block max-h-55 w-full resize-none bg-transparent! px-3 py-2 text-[16px] leading-relaxed outline-none placeholder:text-muted"
         />
       )}

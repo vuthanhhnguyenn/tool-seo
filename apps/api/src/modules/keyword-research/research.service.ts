@@ -44,6 +44,10 @@ const touched = (...fields: Editable<unknown>[]) =>
 export class ResearchService {
   constructor(private readonly repo: ResearchRepo) {}
 
+  async finishedRuns(limit: number) {
+    return (await this.repo.runsPage(limit, 0, 'done', undefined, [])).items;
+  }
+
   async detail(runId: number) {
     const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt chạy ${runId}`);

@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { ClaudeThreadSummarySchema, type ClaudeMessage, type ClaudeMode, type ClaudeSend, type ClaudeThreadSummary } from "@seo/shared";
+import {
+  ClaudeSourceItemSchema,
+  ClaudeSourceTopicSchema,
+  ClaudeThreadSummarySchema,
+  type ClaudeMessage,
+  type ClaudeMode,
+  type ClaudeSend,
+  type ClaudeSource,
+  type ClaudeSourceItem,
+  type ClaudeSourceTopic,
+  type ClaudeThreadSummary,
+} from "@seo/shared";
 import { errorMessage } from "@/lib/be-client";
 import { anything } from "@/lib/use-load";
 import type { OwnerCall } from "../_utils/owner-call";
@@ -10,13 +21,17 @@ import { useConversation } from "../_utils/use-conversation";
 import { Composer } from "./composer";
 import { Icon, type IconName } from "./icon";
 import { LiveView, MessageView } from "./message-view";
+import { readSource, sourceKey } from "./source-picker";
 
 const ThreadListSchema = z.array(ClaudeThreadSummarySchema);
+const SourcesSchema = z.array(ClaudeSourceItemSchema);
+const TopicsSchema = z.array(ClaudeSourceTopicSchema);
+const SavedSchema = z.object({ articleId: z.number() });
 const SentSchema = z.object({ threadId: z.string() });
 const STARTERS: { mode: ClaudeMode; icon: IconName; title: string; hint: string; draft: string }[] = [
   { mode: "ask", icon: "ask", title: "Hỏi", hint: "Màng PE và màng POF khác nhau chỗ nào?", draft: "Màng PE và màng POF khác nhau chỗ nào? Lập bảng so sánh." },
-  { mode: "analyze", icon: "analyze", title: "Phân tích", hint: "Dán một đường dẫn, nhận danh sách việc cần sửa", draft: "" },
-  { mode: "write", icon: "write", title: "Viết bài", hint: "Từ một từ khóa ra bài hoàn chỉnh, đã chấm luật SEO", draft: "" },
+  { mode: "analyze", icon: "analyze", title: "Phân tích", hint: "Đọc kết quả từ khóa, đối thủ trong tool, hoặc một đường dẫn", draft: "" },
+  { mode: "write", icon: "write", title: "Viết bài", hint: "Từ kết quả nghiên cứu ra bài hoàn chỉnh, lưu vào Bài viết", draft: "" },
 ];
 const day = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 const iconButton = "grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-text";
@@ -30,7 +45,11 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
   const [threads, setThreads] = useState<ClaudeThreadSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
-  const [mode, setMode] = useState<ClaudeMode>("ask");
+  // The research pages link here with the run to read.
+  const [source, setSource] = useState<ClaudeSource | null>(() => readSource(new URLSearchParams(window.location.search).get("source")));
+  const [mode, setMode] = useState<ClaudeMode>(source ? "analyze" : "ask");
+  const [sources, setSources] = useState<ClaudeSourceItem[]>([]);
+  const [topics, setTopics] = useState<{ key: string; items: ClaudeSourceTopic[] } | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -49,6 +68,27 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
     }
     void first();
   }, [loadList]);
+
+  useEffect(() => {
+    // Without the list the assistant still answers, so a failure only hides the choice.
+    call(SourcesSchema, "sources").then(setSources, () => setSources([]));
+  }, [call]);
+  const key = source && sourceKey(source);
+  useEffect(() => {
+    if (!key) return;
+    let current = true;
+    call(TopicsSchema, `sources/${key.replace(":", "/")}/topics`).then(
+      (items) => current && setTopics({ key, items }),
+      (cause) => {
+        if (!current) return;
+        setTopics({ key, items: [] });
+        setProblem(errorMessage(cause));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [call, key]);
 
   const { thread, live, error, refresh } = useConversation(selected, password, call, loadList);
   const busy = live !== null;
@@ -95,6 +135,11 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
     act(async () => {
       await call(SentSchema, `threads/${selected}/retry`, "POST");
       following.current = true;
+      refresh();
+    });
+  const save = (message: ClaudeMessage) =>
+    act(async () => {
+      await call(SavedSchema, `threads/${selected}/messages/${message.id}/article`, "POST");
       refresh();
     });
   const remove = (id: string) =>
@@ -197,6 +242,8 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
                 message={message}
                 last={!busy && i === messages.length - 1}
                 onRetry={retry}
+                onSave={save}
+                saving={sending}
                 onFix={(m) => send({ mode: "ask", web: false, model: "sonnet", text: fixRequest(m) })}
               />
             ))}
@@ -217,6 +264,10 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
             onMode={setMode}
             draft={draft}
             onDraft={setDraft}
+            sources={sources}
+            source={source}
+            onSource={setSource}
+            topics={topics?.key === key ? topics.items : null}
             busy={busy}
             sending={sending}
             onSend={send}

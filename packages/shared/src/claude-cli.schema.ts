@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IntentSchema } from "./handoff.schema";
 import { FindingSchema } from "./rules.schema";
 
 /** Plugin "Trợ lý riêng": the owner talks to Claude Code installed on the API machine. */
@@ -24,6 +25,25 @@ export const ClaudeStatusSchema = z.object({
 });
 export type ClaudeStatus = z.infer<typeof ClaudeStatusSchema>;
 
+/** A finished run of the tool whose data Claude reads. */
+export const ClaudeSourceSchema = z.object({
+  type: z.enum(["keywords", "competitors"]),
+  id: z.number().int().positive(),
+});
+export type ClaudeSource = z.infer<typeof ClaudeSourceSchema>;
+
+export const ClaudeSourceItemSchema = ClaudeSourceSchema.extend({ label: z.string(), createdAt: z.string() });
+export type ClaudeSourceItem = z.infer<typeof ClaudeSourceItemSchema>;
+
+/** The articles a run suggests: one per keyword cluster, or the one topic of a competitor run. */
+export const ClaudeSourceTopicSchema = z.object({
+  name: z.string(),
+  keyword: z.string(),
+  secondary: z.array(z.string()),
+  intent: IntentSchema.nullable(),
+});
+export type ClaudeSourceTopic = z.infer<typeof ClaudeSourceTopicSchema>;
+
 export const ClaudeArticleBriefSchema = z.object({
   keyword: z.string().trim().min(1).max(200),
   secondary: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
@@ -44,11 +64,12 @@ export const ClaudeSendSchema = z
     web: z.boolean().default(true),
     text: z.string().trim().max(60_000).default(""),
     brief: ClaudeArticleBriefSchema.optional(),
+    source: ClaudeSourceSchema.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.mode === "write" && !value.brief)
       ctx.addIssue({ code: "custom", path: ["brief"], message: "Nhập từ khóa chính của bài" });
-    if (value.mode !== "write" && value.text === "")
+    if (value.mode !== "write" && value.text === "" && !(value.mode === "analyze" && value.source))
       ctx.addIssue({ code: "custom", path: ["text"], message: "Nhập nội dung cần hỏi" });
   });
 export type ClaudeSend = z.input<typeof ClaudeSendSchema>;
@@ -65,6 +86,8 @@ export const ClaudeMessageSchema = z.object({
   /** Findings of the code rules, for a written article only. */
   findings: z.array(FindingSchema).optional(),
   keyword: z.string().optional(),
+  /** The article in "Bài viết" this answer was saved as. */
+  articleId: z.number().int().positive().optional(),
 });
 export type ClaudeMessage = z.infer<typeof ClaudeMessageSchema>;
 

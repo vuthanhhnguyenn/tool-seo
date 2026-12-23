@@ -616,6 +616,15 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                     >
                       Xuất CSV
                     </button>
+                    {wsData.run.status === "done" && (
+                      <Link
+                        href={`/my-assistant?source=competitors:${wsData.run.id}`}
+                        className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text hover:bg-raised"
+                        title="Claude đọc lượt này và tìm khoảng trống nội dung, cần mật khẩu riêng"
+                      >
+                        Phân tích bằng Trợ lý riêng
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={openSendToWritingFromCurrent}

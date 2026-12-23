@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Param,
   Post,
@@ -11,7 +12,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ClaudeSendSchema } from '@seo/shared';
+import { ClaudeSendSchema, ClaudeSourceSchema } from '@seo/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { parse } from '../../core/common/parse';
@@ -54,6 +55,27 @@ export class ClaudeCliController {
   async delete(@Param('id') threadId: string) {
     await this.service.delete(id(threadId));
     return { ok: true };
+  }
+
+  @Get('sources')
+  sources() {
+    return this.service.listSources();
+  }
+
+  @Get('sources/:type/:id/topics')
+  topics(@Param('type') type: string, @Param('id') run: string) {
+    return this.service.topics(
+      parse(ClaudeSourceSchema, { type, id: Number(run) }),
+    );
+  }
+
+  @Post('threads/:id/messages/:messageId/article')
+  saveArticle(
+    @Param('id') threadId: string,
+    @Param('messageId') messageId: string,
+    @Headers('x-user-email') user = 'local@seo-tool',
+  ) {
+    return this.service.saveArticle(id(threadId), id(messageId), user);
   }
 
   @Post('messages')

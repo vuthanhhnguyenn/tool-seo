@@ -73,6 +73,7 @@ import { ResearchService } from './research.service';
     LocationService,
     ResearchProcessor,
   ],
+  exports: [ResearchService],
 })
 export class ResearchModule implements OnModuleInit {
   constructor(@Inject(MONGO) private readonly db: Db) {}

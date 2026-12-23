@@ -44,6 +44,11 @@ export class MemoryThreadStore implements Pick<ThreadStore, keyof ThreadStore> {
     if (doc) doc.messages = doc.messages.filter((m) => m.id !== messageId);
     return Promise.resolve();
   }
+  setArticleId(id: string, messageId: string, articleId: number) {
+    const message = this.docs.get(id)?.messages.find((m) => m.id === messageId);
+    if (message) message.articleId = articleId;
+    return Promise.resolve();
+  }
   delete(id: string) {
     this.docs.delete(id);
     return Promise.resolve();

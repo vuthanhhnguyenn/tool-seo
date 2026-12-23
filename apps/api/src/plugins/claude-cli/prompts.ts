@@ -1,4 +1,4 @@
-import type { ClaudeArticleBrief } from '@seo/shared';
+import type { ClaudeArticleBrief, ClaudeSource } from '@seo/shared';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { CatalogService } from '../../core/catalog/catalog.service';
@@ -17,10 +17,25 @@ export const systemPrompt = () => load('system').trim();
 
 export const analyzePrompt = (text: string) => fill(load('analyze'), { text });
 
+export const analyzeRunPrompt = (
+  type: ClaudeSource['type'],
+  data: string,
+  pages: string,
+  text: string,
+) => fill(load(`analyze-${type}`), { data, pages, text });
+
+export const pageList = (catalog: Catalog, terms: string[]) =>
+  catalog
+    .linkTargets(terms)
+    .slice(0, 20)
+    .map((t) => `- ${t.title}: ${t.url}`)
+    .join('\n');
+
 /** The request for an article, with the same facts and catalog text kept for the rule check. */
 export function writePrompt(
   brief: ClaudeArticleBrief,
   catalog: Catalog,
+  research = '',
 ): { prompt: string; facts: string; catalogText: string } {
   const company = catalog.company();
   const targets = catalog.linkTargets([brief.keyword, ...brief.secondary]);
@@ -60,6 +75,7 @@ export function writePrompt(
     notes: brief.notes,
     facts,
     products,
+    research,
     pages: targets
       .slice(0, 20)
       .map((t) => `- ${t.title}: ${t.url}`)

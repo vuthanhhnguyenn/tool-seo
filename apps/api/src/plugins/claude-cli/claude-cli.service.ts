@@ -5,20 +5,32 @@ import {
   NotFoundException,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import type {
-  ClaudeMessage,
-  ClaudeSendSchema,
-  ClaudeStatus,
-  ClaudeStreamEvent,
-  ClaudeThread,
-  ClaudeThreadSummary,
+import {
+  parseWrittenArticle,
+  type ClaudeMessage,
+  type ClaudeSendSchema,
+  type ClaudeSource,
+  type ClaudeSourceItem,
+  type ClaudeSourceTopic,
+  type ClaudeStatus,
+  type ClaudeStreamEvent,
+  type ClaudeThread,
+  type ClaudeThreadSummary,
 } from '@seo/shared';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
+import { ArticleSaver } from './article-saver';
 import { checkArticle } from './check-article';
 import { ClaudeCliRunner } from './claude-cli.runner';
-import { analyzePrompt, systemPrompt, writePrompt } from './prompts';
+import {
+  analyzePrompt,
+  analyzeRunPrompt,
+  pageList,
+  systemPrompt,
+  writePrompt,
+} from './prompts';
+import { ResearchSource } from './research-source';
 import {
   ThreadStore,
   type StoredMessage,
@@ -47,11 +59,14 @@ const conflict = (code: string, message: string) =>
 export class ClaudeCliService implements OnModuleDestroy {
   private readonly log = new Logger(ClaudeCliService.name);
   private readonly runs = new Map<string, Run>();
+  private readonly saving = new Map<string, Promise<{ articleId: number }>>();
 
   constructor(
     private readonly runner: ClaudeCliRunner,
     private readonly store: ThreadStore,
     private readonly catalog: CatalogService,
+    private readonly sources: ResearchSource,
+    private readonly saver: ArticleSaver,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -107,15 +122,41 @@ export class ClaudeCliService implements OnModuleDestroy {
     let prompt = input.text;
     let text = input.text;
     let article: ThreadDoc['article'] = null;
-    if (input.mode === 'analyze') prompt = analyzePrompt(input.text);
+    const source = input.source && (await this.sources.load(input.source));
+    if (input.mode === 'analyze') {
+      if (input.source && source) {
+        const terms = source.topics.flatMap((t) => [t.keyword, t.name]);
+        prompt = analyzeRunPrompt(
+          input.source.type,
+          source.text(),
+          pageList(this.catalog, terms),
+          input.text,
+        );
+        const what = input.source.type === 'keywords' ? 'từ khóa' : 'đối thủ';
+        text = `Phân tích ${what}: ${source.label}${input.text && `\n\n${input.text}`}`;
+      } else prompt = analyzePrompt(input.text);
+    }
     if (input.mode === 'write' && input.brief) {
-      const written = writePrompt(input.brief, this.catalog);
+      const written = writePrompt(
+        input.brief,
+        this.catalog,
+        source?.text(input.brief.keyword),
+      );
       prompt = written.prompt;
       text = `Viết bài: ${input.brief.keyword}`;
       article = {
         keyword: input.brief.keyword,
         facts: written.facts,
         catalogText: written.catalogText,
+        secondary: input.brief.secondary,
+        briefFacts: input.brief.facts,
+        pageType: input.brief.pageType,
+        groupId: source?.groupId ?? null,
+        intent:
+          source?.topics.find((t) => t.keyword === input.brief?.keyword)
+            ?.intent ?? null,
+        competitorRunId:
+          input.source?.type === 'competitors' ? input.source.id : null,
       };
     }
     const message: StoredMessage = {
@@ -144,6 +185,55 @@ export class ClaudeCliService implements OnModuleDestroy {
         });
     });
     return { threadId };
+  }
+
+  listSources(): Promise<ClaudeSourceItem[]> {
+    return this.sources.list();
+  }
+
+  async topics(source: ClaudeSource): Promise<ClaudeSourceTopic[]> {
+    return (await this.sources.load(source)).topics;
+  }
+
+  /** Two quick clicks share one save; an article already saved is not saved twice. */
+  saveArticle(
+    threadId: string,
+    messageId: string,
+    user: string,
+  ): Promise<{ articleId: number }> {
+    const running = this.saving.get(messageId);
+    if (running) return running;
+    const save = this.saveOnce(threadId, messageId, user).finally(() =>
+      this.saving.delete(messageId),
+    );
+    this.saving.set(messageId, save);
+    return save;
+  }
+
+  private async saveOnce(threadId: string, messageId: string, user: string) {
+    const thread = await this.require(threadId);
+    const message = thread.messages.find((m) => m.id === messageId);
+    const article =
+      message?.role === 'assistant' && !message.stopped && !message.error
+        ? parseWrittenArticle(message.text)
+        : null;
+    if (!article || !thread.article)
+      throw conflict(
+        'NOT_AN_ARTICLE',
+        'Câu trả lời này không phải một bài viết hoàn chỉnh',
+      );
+    if (message?.articleId && (await this.saver.exists(message.articleId)))
+      return { articleId: message.articleId };
+    const articleId = await this.saver.save(
+      article,
+      {
+        ...thread.article,
+        keyword: message?.keyword ?? thread.article.keyword,
+      },
+      user,
+    );
+    await this.store.setArticleId(threadId, messageId, articleId);
+    return { articleId };
   }
 
   /** Asks the last question again after an error, a stop or a restart of the API. */
