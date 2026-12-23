@@ -45,6 +45,7 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
   const [web, setWeb] = useState(true);
   const [brief, setBrief] = useState({ keyword: "", secondary: "", pageType: "blog" as "blog" | "product", words: 1200, facts: "", notes: "" });
   const box = useRef<HTMLTextAreaElement>(null);
+  const busySince = useRef(0);
   const writing = mode === "write";
   const ready = (writing ? brief.keyword : draft).trim() !== "" && !busy && !sending;
 
@@ -54,6 +55,15 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
     area.style.height = "auto";
     area.style.height = `${Math.min(area.scrollHeight, 220)}px`;
   }, [draft, mode]);
+
+  useEffect(() => {
+    if (busy) busySince.current = Date.now();
+  }, [busy]);
+
+  /** Stop appears where Send was, so the second tap of a double tap must not cancel the question. */
+  function stop() {
+    if (Date.now() - busySince.current > 600) onStop();
+  }
 
   async function submit() {
     if (!ready) return;
@@ -89,7 +99,7 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
           style={{ transform: `translateX(${MODES.findIndex((m) => m.id === mode) * 100}%)` }}
         />
         {MODES.map((m) => (
-          <label key={m.id} className={`relative cursor-pointer rounded-full py-1.5 text-center text-sm transition-colors has-focus-visible:outline-2 has-focus-visible:outline-accent ${mode === m.id ? "font-semibold text-text" : "text-muted hover:text-text"}`}>
+          <label key={m.id} className={`relative cursor-pointer rounded-full py-1.5 pointer-coarse:py-2.5 text-center text-sm transition-colors has-focus-visible:outline-2 has-focus-visible:outline-accent ${mode === m.id ? "font-semibold text-text" : "text-muted hover:text-text"}`}>
             <input type="radio" name="mode" className="sr-only" checked={mode === m.id} onChange={() => onMode(m.id)} />
             {m.label}
           </label>
@@ -113,7 +123,7 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
             </select>
           </Field>
           <details className="group sm:col-span-2">
-            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-accent">
+            <summary className="flex min-h-9 pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-accent">
               <span className="transition-transform group-open:rotate-45"><Icon name="plus" size={15} /></span>
               Từ khóa phụ, thông tin Hupuna, yêu cầu khác
             </summary>
@@ -155,7 +165,7 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
           aria-pressed={web}
           onClick={() => setWeb(!web)}
           title="Cho phép tìm trên web và đọc trang công khai"
-          className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${web ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-raised"}`}
+          className={`inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${web ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-raised"}`}
         >
           <Icon name="globe" size={16} />
           Tra web
@@ -164,16 +174,16 @@ export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, 
           aria-label="Model"
           value={model}
           onChange={(e) => setModel(e.target.value as ClaudeModel)}
-          className="min-h-9 min-w-0 cursor-pointer rounded-full bg-transparent! px-2.5 text-sm text-muted hover:bg-raised"
+          className="min-h-9 pointer-coarse:min-h-11 min-w-0 cursor-pointer rounded-full bg-transparent! px-2.5 text-sm text-muted hover:bg-raised"
         >
           {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
         {busy ? (
-          <button type="button" onClick={onStop} aria-label="Dừng trả lời" title="Dừng trả lời" className="ml-auto grid size-10 place-items-center rounded-full bg-text text-surface transition-transform active:scale-95">
+          <button type="button" onClick={stop} aria-label="Dừng trả lời" title="Dừng trả lời" className="ml-auto grid size-10 pointer-coarse:size-11 place-items-center rounded-full bg-text text-surface transition-transform active:scale-95">
             <span aria-hidden="true" className="size-3.5 rounded-[3px] bg-current" />
           </button>
         ) : (
-          <button type="submit" disabled={!ready} aria-label={writing ? "Viết bài" : "Gửi"} className="ml-auto grid size-10 place-items-center rounded-full bg-accent text-on-accent transition-[transform,opacity] active:scale-95 disabled:opacity-35">
+          <button type="submit" disabled={!ready} aria-label={writing ? "Viết bài" : "Gửi"} className="ml-auto grid size-10 pointer-coarse:size-11 place-items-center rounded-full bg-accent text-on-accent transition-[transform,opacity] active:scale-95 disabled:opacity-35">
             <Icon name="send" size={19} />
           </button>
         )}

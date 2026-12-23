@@ -31,7 +31,7 @@ export function CopyButton({ label, text, html, compact }: { label: string; text
       onClick={copy}
       aria-label={compact ? shown : undefined}
       title={compact ? shown : undefined}
-      className={`inline-flex min-h-8 items-center gap-1.5 rounded-full text-[13px] font-medium transition-colors hover:bg-raised hover:text-accent ${compact ? "min-w-8 justify-center text-muted" : "border border-line px-3"} ${state === "failed" ? "text-danger" : ""}`}
+      className={`inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full text-[13px] font-medium transition-colors hover:bg-raised hover:text-accent ${compact ? "min-w-8 pointer-coarse:min-w-11 justify-center text-muted" : "border border-line px-3"} ${state === "failed" ? "text-danger" : ""}`}
     >
       <Icon name={state === "done" ? "check" : "copy"} size={15} />
       {!compact && <span aria-live="polite">{shown}</span>}

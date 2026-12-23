@@ -19,7 +19,7 @@ const STARTERS: { mode: ClaudeMode; icon: IconName; title: string; hint: string;
   { mode: "write", icon: "write", title: "Viết bài", hint: "Từ một từ khóa ra bài hoàn chỉnh, đã chấm luật SEO", draft: "" },
 ];
 const day = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-const iconButton = "grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-text";
+const iconButton = "grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-text";
 
 function fixRequest(message: ClaudeMessage): string {
   const list = (message.findings ?? []).map((f) => `- ${f.message}${f.quote ? ` (đoạn: "${f.quote}")` : ""}`);
@@ -129,8 +129,8 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
               {removing === t.id ? (
                 <div className="flex w-full items-center gap-2 px-3 py-2 text-sm">
                   <span className="flex-1">Xóa hẳn?</span>
-                  <button type="button" className="min-h-8 px-2 text-muted" onClick={() => setRemoving(null)}>Giữ lại</button>
-                  <button type="button" className="min-h-8 px-2 font-medium text-danger" onClick={() => remove(t.id)}>Xóa</button>
+                  <button type="button" className="min-h-8 pointer-coarse:min-h-11 px-2 text-muted" onClick={() => setRemoving(null)}>Giữ lại</button>
+                  <button type="button" className="min-h-8 pointer-coarse:min-h-11 px-2 font-medium text-danger" onClick={() => remove(t.id)}>Xóa</button>
                 </div>
               ) : (
                 <>
@@ -138,7 +138,7 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
                     <span className="block truncate text-[15px]">{t.title}</span>
                     <span className="block text-[13px] text-muted">{t.running ? "Đang trả lời" : day.format(new Date(t.updatedAt))}</span>
                   </button>
-                  <button type="button" aria-label={`Xóa ${t.title}`} onClick={() => setRemoving(t.id)} className="mr-1 grid size-8 place-items-center rounded-full text-muted transition-opacity hover:text-danger focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100">
+                  <button type="button" aria-label={`Xóa ${t.title}`} onClick={() => setRemoving(t.id)} className="mr-1 grid size-8 pointer-coarse:size-11 place-items-center rounded-full text-muted transition-opacity hover:text-danger focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100">
                     <Icon name="trash" size={16} />
                   </button>
                 </>
