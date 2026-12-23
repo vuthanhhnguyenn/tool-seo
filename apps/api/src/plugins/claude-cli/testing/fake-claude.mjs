@@ -16,9 +16,24 @@ if (has('--version')) {
   console.log('2.1.357 (Claude Code)');
   process.exit(0);
 }
+const token = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+if (args[0] === 'auth' && token) {
+  // Like the real program: any token counts as signed in here, and no account is named.
+  console.log(JSON.stringify({ loggedIn: true, authMethod: 'oauth_token' }));
+  process.exit(0);
+}
 if (args[0] === 'auth') {
-  const method = existsSync(join(home, 'method')) ? readFileSync(join(home, 'method'), 'utf8') : 'none';
-  console.log(JSON.stringify({ loggedIn: method !== 'none', authMethod: method, email: 'chu@example.com', subscriptionType: 'max' }));
+  const method = existsSync(join(home, 'method'))
+    ? readFileSync(join(home, 'method'), 'utf8')
+    : 'none';
+  console.log(
+    JSON.stringify({
+      loggedIn: method !== 'none',
+      authMethod: method,
+      email: 'chu@example.com',
+      subscriptionType: 'max',
+    }),
+  );
   process.exit(method === 'none' ? 1 : 0);
 }
 
@@ -29,27 +44,67 @@ const file = join(home, `session-${session}`);
 if (has('--resume') && !existsSync(file)) {
   const message = `No conversation found with session ID: ${session}`;
   console.error(message);
-  say({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: [message], startup_failure_reason: 'resume_target_not_found' });
+  say({
+    type: 'result',
+    subtype: 'error_during_execution',
+    is_error: true,
+    errors: [message],
+    startup_failure_reason: 'resume_target_not_found',
+  });
   process.exit(1);
 }
 writeFileSync(file, prompt);
-writeFileSync(join(home, 'last-run.json'), JSON.stringify({ args, prompt, env: Object.keys(process.env) }));
+writeFileSync(
+  join(home, 'last-run.json'),
+  JSON.stringify({ args, prompt, env: Object.keys(process.env) }),
+);
 
-const stream = (event) => say({ type: 'stream_event', event, parent_tool_use_id: null, session_id: session });
+const stream = (event) =>
+  say({
+    type: 'stream_event',
+    event,
+    parent_tool_use_id: null,
+    session_id: session,
+  });
 const text = async (value, pause) => {
-  stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+  stream({
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'text', text: '' },
+  });
   for (const piece of value.match(/[\s\S]{1,24}/g) ?? []) {
-    stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } });
+    stream({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: piece },
+    });
     await sleep(pause);
   }
   stream({ type: 'content_block_stop', index: 0 });
 };
 const pause = Number(readable('pause') ?? 1);
 function readable(name) {
-  return existsSync(join(home, name)) ? readFileSync(join(home, name), 'utf8') : undefined;
+  return existsSync(join(home, name))
+    ? readFileSync(join(home, name), 'utf8')
+    : undefined;
 }
 
-say({ type: 'system', subtype: 'init', session_id: session, tools: flag('--tools').split(',').filter(Boolean), apiKeySource: 'none' });
+say({
+  type: 'system',
+  subtype: 'init',
+  session_id: session,
+  tools: flag('--tools').split(',').filter(Boolean),
+  apiKeySource: 'none',
+});
+if (token?.includes('expired')) {
+  say({
+    type: 'result',
+    subtype: 'success',
+    is_error: true,
+    result: 'Not logged in · Please run /login',
+  });
+  process.exit(1);
+}
 if (prompt.includes('HẾT HẠN MỨC')) {
   const message = "You've hit your session limit · resets 3pm";
   say({ type: 'result', subtype: 'success', is_error: true, result: message });
@@ -59,11 +114,19 @@ if (prompt.includes('CHẾT ĐỘT NGỘT')) {
   await text('Đang viết dở', pause);
   process.exit(9);
 }
-stream({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+stream({
+  type: 'content_block_start',
+  index: 0,
+  content_block: { type: 'thinking', thinking: '' },
+});
 await sleep(pause * 20);
 if (flag('--tools')) {
   await text('Để tôi tra thử.', pause);
-  stream({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', name: 'WebSearch', input: {} } });
+  stream({
+    type: 'content_block_start',
+    index: 1,
+    content_block: { type: 'tool_use', name: 'WebSearch', input: {} },
+  });
   await sleep(pause * 40);
 }
 const answer = prompt.includes('Viết một bài SEO')
@@ -72,4 +135,10 @@ const answer = prompt.includes('Viết một bài SEO')
     ? 'Một câu trả lời rất dài. '.repeat(2000)
     : 'Có, **màng PE 17 micron** hợp để quấn tay.\n\n| Loại | Độ dày | Dùng khi |\n|---|---|---|\n| Quấn tay | 17 micron | Kiện nhỏ, quấn thủ công |\n| Quấn máy | 23 micron | Kiện nặng, quấn hàng loạt |\n\n### Cách chọn\n\n- Kiện dưới 500 kg: quấn tay 3 vòng.\n- Kiện nặng hơn: quấn máy.\n\nXem thêm [màng PE quấn pallet](https://hupuna.com/mang-pe).';
 await text(answer, pause);
-say({ type: 'result', subtype: 'success', is_error: false, result: answer, session_id: session });
+say({
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  result: answer,
+  session_id: session,
+});

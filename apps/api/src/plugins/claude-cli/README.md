@@ -7,27 +7,74 @@ Trang `/my-assistant` để chủ tài khoản Claude hỏi, phân tích và vi�
 Làm trên **máy đang chạy API**, bằng đúng người dùng hệ thống chạy API:
 
 1. `npm install -g @anthropic-ai/claude-code`
-2. `claude auth login`, rồi đăng nhập trong trình duyệt.
+2. Đăng nhập bằng một trong hai cách ở mục dưới.
 3. Trong `apps/api/.env`: đặt `CLAUDE_CLI_PASSWORD` (từ 12 ký tự), khởi động lại API.
 4. Mở `/my-assistant`, nhập mật khẩu đó, gạt công tắc bật.
 
 Lệnh `claude` không nằm trong PATH thì điền đường dẫn đầy đủ vào `CLAUDE_CLI_PATH`.
 
+## Hai cách đăng nhập
+
+**Cách 1, đăng nhập trên máy:** chạy `claude auth login` rồi đăng nhập trong trình duyệt. Claude Code tự giữ file đăng nhập.
+
+**Cách 2, dùng token:** hợp với máy chủ chỉ vào được qua SSH, hoặc nơi không giữ được file.
+
+1. Chạy `claude setup-token` trên máy chủ, hoặc trên máy cá nhân có trình duyệt. Mở đường dẫn lệnh in ra, đồng ý, dán mã về terminal nếu được hỏi.
+2. Chép token vừa in vào `CLAUDE_CODE_OAUTH_TOKEN` trong `apps/api/.env` (hoặc phần Environment của Render), viết liền một dòng.
+3. Khởi động lại API.
+
+Cần biết:
+
+- Cần gói Pro, Max, Ultra, Team hoặc Enterprise. Token có hạn một năm, hết hạn thì tạo lại.
+- Coi token như mật khẩu: không commit, không gửi qua chat, không dán vào trang web.
+- Có token thì Claude Code dùng token, bỏ qua đăng nhập của cách 1. Muốn quay lại cách 1 thì xóa biến này.
+- `claude auth status` nhận mọi token, kể cả token sai. Trang chỉ biết token hỏng khi Claude từ chối câu hỏi đầu tiên, lúc đó trang báo và khóa ô hỏi tới khi bấm "Kiểm tra lại".
+
 ## Máy nào chạy được
 
-| Nơi chạy API | Được không |
-|---|---|
-| Máy cá nhân, VPS | Được. File đăng nhập nằm trong thư mục người dùng, khởi động lại vẫn còn |
-| Render có ổ đĩa (gói trả phí) | Được. Đặt `CLAUDE_CONFIG_DIR` trỏ vào ổ đĩa, đăng nhập một lần qua Shell |
-| Render miễn phí | Không. Không có ổ đĩa nên mất đăng nhập mỗi lần khởi động lại |
-| Vercel | Không. Chỉ chạy phần web; phần web trên Vercel vẫn dùng được khi `BE_URL` trỏ tới máy có plugin |
+- **Máy cá nhân, VPS từ 4 GB RAM:** được, dùng cách nào cũng được.
+- **Render trả phí từ 4 GB RAM** (gói `2c-4g`, tên cũ là Pro): được, dùng token nên không cần ổ đĩa.
+- **Render miễn phí, Starter (512 MB), Standard (2 GB):** dưới mức 4 GB RAM mà Claude Code yêu cầu. Token giải quyết được việc mất đăng nhập, không giải quyết được việc thiếu bộ nhớ: hết bộ nhớ thì cả API của team khởi động lại. Chưa chạy thử trên Render.
+- **Vercel:** không, chỉ chạy phần web.
+
+Web chỉ gọi một API, là địa chỉ trong `BE_URL`. Cài trên cả VPS và Render thì trang dùng máy mà `BE_URL` đang trỏ tới; cuộc trò chuyện vẫn thấy ở cả hai nếu chung database.
+
+### VPS
+
+Vào VPS qua SSH, bằng đúng người dùng hệ thống chạy API:
+
+```bash
+npm install -g @anthropic-ai/claude-code
+claude setup-token
+```
+
+Mở đường dẫn vừa in ra trên máy của bạn, đồng ý, dán mã về terminal nếu được hỏi. Rồi thêm vào `apps/api/.env`:
+
+```
+CLAUDE_CLI_PASSWORD=<mật khẩu từ 12 ký tự>
+CLAUDE_CODE_OAUTH_TOKEN=<token vừa in>
+```
+
+Chạy `chmod 600 apps/api/.env` để người dùng khác trên VPS không đọc được, rồi khởi động lại API.
+
+### Render
+
+1. Trên máy cá nhân: `npm install -g @anthropic-ai/claude-code`, rồi `claude setup-token` và chép token.
+2. Service của API, Settings, Build Command: thêm vào cuối `&& npm install --prefix .claude-cli @anthropic-ai/claude-code`.
+3. Service của API, Environment, thêm ba biến:
+   - `CLAUDE_CLI_PASSWORD`: mật khẩu từ 12 ký tự.
+   - `CLAUDE_CODE_OAUTH_TOKEN`: token ở bước 1.
+   - `CLAUDE_CLI_PATH`: `/opt/render/project/src/.claude-cli/node_modules/.bin/claude`
+4. Lưu và deploy lại. Ai vào được trang Environment của Render thì đọc được token.
+
+Render khởi động lại thì cuộc trò chuyện vẫn tiếp được, vì lịch sử nằm trong MongoDB.
 
 ## Giới hạn theo điều khoản của Anthropic
 
 Nguồn: https://code.claude.com/docs/en/legal-and-compliance và https://code.claude.com/docs/en/authentication (đọc ngày 23/12/2026).
 
 - Gói thuê bao dành cho chính người mua dùng. Không đưa mật khẩu trang này cho người khác, và **không nối plugin vào luồng viết bài chung của team**. Việc chung dùng API key ở trang Quản trị AI.
-- Tool không nhận, đọc hay lưu mật khẩu hoặc token Claude. Đăng nhập chỉ qua lệnh `claude auth login`.
+- Đăng nhập chỉ qua lệnh gốc của Claude Code. Trang web không có ô nhập mật khẩu hay token Claude; token nằm trong cấu hình máy chủ do chính chủ tài khoản đặt, tool chỉ chuyển cho Claude Code và không ghi vào database hay log.
 - Không dùng tên hay logo Claude làm tên tính năng.
 
 ## Cách hoạt động

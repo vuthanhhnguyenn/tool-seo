@@ -15,6 +15,8 @@ export const ClaudeStatusSchema = z.object({
   version: z.string().nullable(),
   /** Signed in with a Claude account. An API key login does not count. */
   signedIn: z.boolean(),
+  /** `token`: CLAUDE_CODE_OAUTH_TOKEN on the API machine. Claude only checks it when a question is asked. */
+  method: z.enum(["login", "token"]).nullable(),
   account: z.string().nullable(),
   plan: z.string().nullable(),
   /** Why the plugin cannot answer yet, ready to show. Null when only `active` is missing. */

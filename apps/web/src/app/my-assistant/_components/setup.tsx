@@ -74,12 +74,19 @@ export function Setup({ status, call, onStatus, onClose }: {
         </Step>
         <Step done={status.signedIn} title="Đăng nhập tài khoản Claude">
           {status.signedIn ? (
-            <p>{status.account ?? "Đã đăng nhập"}{status.plan && `, gói ${status.plan}`}</p>
+            <p>{status.method === "token" ? "Đã nhận token. Claude kiểm tra token khi bạn gửi câu hỏi đầu tiên." : <>{status.account ?? "Đã đăng nhập"}{status.plan && `, gói ${status.plan}`}</>}</p>
           ) : (
             <>
               {status.installed && status.problem && <p>{status.problem}</p>}
-              <p>Chạy lệnh này trên cùng máy rồi đăng nhập trong trình duyệt. Trang này không nhận mật khẩu Claude.</p>
+              <p>Chọn một trong hai cách. Trang này không nhận mật khẩu hay token Claude.</p>
+              <h3 className="mt-3 text-[15px]">Cách 1: đăng nhập trên máy</h3>
+              <p>Chạy lệnh trên máy đang chạy API rồi đăng nhập trong trình duyệt.</p>
               <Command text="claude auth login" />
+              <h3 className="mt-4 text-[15px]">Cách 2: dùng token, hợp với máy chủ qua SSH</h3>
+              <p>Chạy lệnh, mở đường dẫn nó in ra và đồng ý. Token có hạn một năm.</p>
+              <Command text="claude setup-token" />
+              <p className="mt-2">Dán token vào sau dấu bằng trong file <code>apps/api/.env</code>, viết liền một dòng, rồi khởi động lại API. Trên Render thì thêm biến này ở mục Environment và chạy lệnh trên máy cá nhân.</p>
+              <Command text="CLAUDE_CODE_OAUTH_TOKEN=" />
             </>
           )}
         </Step>

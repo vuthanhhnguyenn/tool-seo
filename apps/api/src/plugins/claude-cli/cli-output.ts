@@ -83,7 +83,7 @@ export function errorEvent(
       type: 'error',
       code: 'auth',
       message:
-        'Claude Code chưa đăng nhập hoặc phiên đã hết hạn. Chạy "claude auth login" trên máy chạy API rồi thử lại.',
+        'Claude Code chưa đăng nhập hoặc phiên đã hết hạn. Đăng nhập lại trên máy chạy API rồi thử lại, xem hướng dẫn ở phần cài đặt của trang này.',
     };
   if (/limit|\b429\b/i.test(raw))
     return {

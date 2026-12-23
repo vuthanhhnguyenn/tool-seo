@@ -109,6 +109,7 @@ const catalog = {
       home = mkdtempSync(join(tmpdir(), 'claude-cli-'));
       process.env.CLAUDE_CONFIG_DIR = home;
       process.env.ANTHROPIC_API_KEY = 'sk-must-not-leak';
+      delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
       process.env.MONGODB_URI = 'mongodb://must-not-leak';
       password = PASSWORD;
       signIn('claude.ai');
@@ -151,6 +152,7 @@ const catalog = {
         installed: true,
         version: '2.1.357',
         signedIn: true,
+        method: 'login',
         account: 'chu@example.com',
         plan: 'max',
         problem: null,
@@ -162,6 +164,33 @@ const catalog = {
       expect(withKey.signedIn).toBe(false);
       expect(withKey.problem).toContain('API key');
       await ask({ text: 'Chào' }).expect(409);
+    });
+
+    it('signs in with the token of the owner, and says when Claude refuses it', async () => {
+      const read = async (fresh = '?fresh=1') =>
+        (await call('get', `status${fresh}`).expect(200)).body as ClaudeStatus;
+      signIn('none');
+      process.env.CLAUDE_CODE_OAUTH_TOKEN = 'sk-ant-oat01-good';
+      expect(await read()).toMatchObject({
+        signedIn: true,
+        method: 'token',
+        account: null,
+        problem: null,
+      });
+      const good = idOf(await ask({ text: 'Chào' }).expect(201));
+      expect((await answer(good)).last.error).toBeUndefined();
+      expect(lastRun().env).toContain('CLAUDE_CODE_OAUTH_TOKEN');
+
+      process.env.CLAUDE_CODE_OAUTH_TOKEN = 'sk-ant-oat01-expired';
+      const bad = idOf(await ask({ text: 'Chào' }).expect(201));
+      expect((await answer(bad)).last.error).toContain('claude setup-token');
+      const refused = await read('');
+      expect(refused).toMatchObject({ signedIn: false, method: null });
+      expect(JSON.stringify(refused)).not.toContain('sk-ant');
+      await ask({ text: 'Chào' }).expect(409);
+
+      process.env.CLAUDE_CODE_OAUTH_TOKEN = 'sk-ant-oat01-a\nb';
+      expect((await read()).problem).toContain('ngắt dòng');
     });
 
     it('says so when Claude Code is not installed', async () => {

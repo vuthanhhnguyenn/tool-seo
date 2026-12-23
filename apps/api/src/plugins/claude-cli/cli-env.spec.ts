@@ -24,6 +24,15 @@ describe('cliEnv', () => {
   });
 });
 
+describe('the sign-in token', () => {
+  it('passes a trimmed token and drops a blank one', () => {
+    expect(cliEnv({ CLAUDE_CODE_OAUTH_TOKEN: ' abc\n' })).toEqual({
+      CLAUDE_CODE_OAUTH_TOKEN: 'abc',
+    });
+    expect(cliEnv({ CLAUDE_CODE_OAUTH_TOKEN: ' ' })).toEqual({});
+  });
+});
+
 describe('findCli', () => {
   const on = (files: string[]) => (path: string) => files.includes(path);
 

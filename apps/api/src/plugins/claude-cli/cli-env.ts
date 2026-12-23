@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 
+const TOKEN = 'CLAUDE_CODE_OAUTH_TOKEN';
+
 /**
  * Only these variables reach the CLI. Everything else stays out: an ANTHROPIC_API_KEY would
  * silently replace the subscription login in `claude -p`, and the API's own secrets
@@ -22,7 +24,7 @@ const ALLOWED = new Set([
   // Where the CLI keeps its own login; the plugin never reads that folder.
   'CLAUDE_CONFIG_DIR',
   // Set by the owner from `claude setup-token` when the machine has no browser login.
-  'CLAUDE_CODE_OAUTH_TOKEN',
+  TOKEN,
   'HTTP_PROXY',
   'HTTPS_PROXY',
   'NO_PROXY',
@@ -45,10 +47,22 @@ const ALLOWED = new Set([
 ]);
 
 export function cliEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(
+  const env: NodeJS.ProcessEnv = Object.fromEntries(
     Object.entries(source).filter(([name]) => ALLOWED.has(name.toUpperCase())),
   );
+  // A blank line in .env must not hide the login made with `claude auth login`.
+  const token = env[TOKEN]?.trim();
+  if (token) env[TOKEN] = token;
+  else delete env[TOKEN];
+  return env;
 }
+
+export const usesToken = (source: NodeJS.ProcessEnv): boolean =>
+  Boolean(source[TOKEN]?.trim());
+
+/** A long token copied from a terminal often keeps the line break of the screen. */
+export const tokenIsBroken = (source: NodeJS.ProcessEnv): boolean =>
+  /\s/.test(source[TOKEN]?.trim() ?? '');
 
 /**
  * Finds the claude program. On Windows npm installs a claude.cmd wrapper that cannot start

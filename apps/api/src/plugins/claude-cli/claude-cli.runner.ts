@@ -6,13 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ENV, type Env } from '../../core/config/env';
-import { cliEnv, findCli } from './cli-env';
+import { cliEnv, findCli, tokenIsBroken, usesToken } from './cli-env';
 import { errorEvent, readCliLine, type CliEvent } from './cli-output';
 
 const STATUS_TTL_MS = 30_000;
 const COMMAND_TIMEOUT_MS = 10_000;
 /** A run that lasts longer is stuck. */
 const RUN_TIMEOUT_MS = 15 * 60_000;
+const TOKEN_BROKEN =
+  'CLAUDE_CODE_OAUTH_TOKEN bị ngắt dòng hoặc có khoảng trắng. Chép lại token thành một dòng liền rồi khởi động lại API.';
+const TOKEN_REJECTED =
+  'Claude không nhận token trong CLAUDE_CODE_OAUTH_TOKEN: token sai, đã hết hạn hoặc bị thu hồi. Chạy "claude setup-token" để tạo token mới, thay vào cấu hình API rồi khởi động lại API.';
 
 export type RunInput = {
   prompt: string;
@@ -30,12 +34,15 @@ export type RunInput = {
 export class ClaudeCliRunner {
   private cached: { at: number; value: Omit<ClaudeStatus, 'active'> } | null =
     null;
+  /** `claude auth status` accepts any token, so a refusal is only known from a real question. */
+  private tokenRejected = false;
 
   constructor(@Inject(ENV) private readonly env: Env) {}
 
   async status(fresh = false): Promise<Omit<ClaudeStatus, 'active'>> {
     if (!fresh && this.cached && Date.now() - this.cached.at < STATUS_TTL_MS)
       return this.cached.value;
+    if (fresh) this.tokenRejected = false;
     const value = await this.readStatus();
     this.cached = { at: Date.now(), value };
     return value;
@@ -46,6 +53,7 @@ export class ClaudeCliRunner {
       installed: false,
       version: null,
       signedIn: false,
+      method: null,
       account: null,
       plan: null,
     };
@@ -68,20 +76,30 @@ export class ClaudeCliRunner {
       typeof auth[key] === 'string' && auth[key] ? auth[key] : null;
     const method = text('authMethod');
     // Console and API key logins bill per token: the owner asked for the Claude account only.
-    const signedIn =
+    const accepted =
       auth.loggedIn === true &&
       (method === 'claude.ai' || method === 'oauth_token');
+    const tokenProblem = !usesToken(process.env)
+      ? null
+      : tokenIsBroken(process.env)
+        ? TOKEN_BROKEN
+        : this.tokenRejected
+          ? TOKEN_REJECTED
+          : null;
+    const signedIn = accepted && !tokenProblem;
     return {
       installed: true,
       version,
       signedIn,
+      method: !signedIn ? null : method === 'oauth_token' ? 'token' : 'login',
       account: signedIn ? text('email') : null,
       plan: signedIn ? text('subscriptionType') : null,
       problem: signedIn
         ? null
-        : auth.loggedIn === true
-          ? 'Claude Code đang đăng nhập bằng API key. Đăng xuất rồi đăng nhập lại bằng tài khoản Claude.'
-          : 'Claude Code chưa đăng nhập tài khoản Claude.',
+        : (tokenProblem ??
+          (auth.loggedIn === true
+            ? 'Claude Code đang đăng nhập bằng API key. Đăng xuất rồi đăng nhập lại bằng tài khoản Claude.'
+            : 'Claude Code chưa đăng nhập tài khoản Claude.')),
     };
   }
 
@@ -159,7 +177,15 @@ export class ClaudeCliRunner {
       ) => {
         clearTimeout(timer);
         input.signal.removeEventListener('abort', stop);
-        resolve(event);
+        if (
+          event?.type === 'error' &&
+          event.code === 'auth' &&
+          usesToken(process.env)
+        ) {
+          this.tokenRejected = true;
+          this.cached = null;
+          resolve({ ...event, message: TOKEN_REJECTED });
+        } else resolve(event);
       };
 
       createInterface({ input: child.stdout }).on('line', (line) => {
