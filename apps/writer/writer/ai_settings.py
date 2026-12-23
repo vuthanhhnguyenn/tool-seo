@@ -17,8 +17,11 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pymongo.errors import PyMongoError
 
+from writer.be_client import BeError
+
 SETTINGS_ID = "ai_config"
 CACHE_SECONDS = 15
+SHARED_SECONDS = 60
 
 log = logging.getLogger(__name__)
 
@@ -44,10 +47,15 @@ def open_sealed(sealed: str, secret: str) -> str | None:
 
 class AiSettings:
     def __init__(self, collection, secret: str, make_client: Callable[[str, str], object],
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic,
+                 shared: Callable[[], list[dict]] | None = None):
         self.collection, self.secret, self.make_client, self.clock = collection, secret, make_client, clock
         self._value: dict = {}
         self._read_at: float | None = None
+        # Providers whose key is set on the API server, which this service cannot read from the database.
+        self.shared = shared
+        self._shared: dict[str, dict] = {}
+        self._shared_at: float | None = None
         self._clients: dict[tuple[str, str], object] = {}
 
     def _settings(self) -> dict:
@@ -60,6 +68,29 @@ class AiSettings:
                 log.warning("Không đọc được cấu hình AI: %s", type(error).__name__)
             self._read_at = self.clock()
         return self._value
+
+    def _shared_providers(self) -> dict[str, dict]:
+        if self.shared and (self._shared_at is None or self.clock() - self._shared_at >= SHARED_SECONDS):
+            try:
+                self._shared = {str(provider["id"]): provider for provider in self.shared()}
+            except BeError as error:
+                # The last list read stays in use.
+                log.warning("Không đọc được nhà cung cấp AI từ API: %s", error)
+            self._shared_at = self.clock()
+        return self._shared
+
+    def _access(self, provider_id: str) -> tuple[str, str, str] | None:
+        """Key, base URL and kind of a usable provider: saved on the admin page, else set on the API server."""
+        saved = (self._settings().get("providers") or {}).get(provider_id) or {}
+        if saved.get("enabled") is False:
+            return None
+        key = open_sealed(saved.get("key") or "", self.secret)
+        if key and saved.get("baseUrl"):
+            found = (key, saved["baseUrl"], saved.get("kind"))
+        else:
+            provider = self._shared_providers().get(provider_id) or {}
+            found = (provider.get("apiKey"), provider.get("baseUrl"), provider.get("kind"))
+        return found if found[0] and found[1] and found[2] in ("anthropic", "openai") else None
 
     def _build_client(self, key: str, base_url: str, kind: str) -> object:
         cache_key = (key, base_url, kind)
@@ -74,34 +105,28 @@ class AiSettings:
         refs = (settings.get("routes") or {}).get(f"writer-{kind}") or []
         if not refs:
             return None
-        provider = (settings.get("providers") or {}).get(refs[0]["providerId"]) or {}
-        key = open_sealed(provider.get("key") or "", self.secret)
-        base_url = provider.get("baseUrl")
-        pkind = provider.get("kind")
-        if not key or not base_url or pkind not in ("anthropic", "openai") or provider.get("enabled") is False:
+        access = self._access(refs[0]["providerId"])
+        if not access:
             log.warning("Model đã chọn cho writer-%s không dùng được, dùng model mặc định", kind)
             return None
-        return Choice(self._build_client(key, base_url, pkind), refs[0]["model"], key)
+        return Choice(self._build_client(*access), refs[0]["model"], access[0])
 
     def for_provider(self, provider_id: str, model: str) -> Choice | None:
         """Resolve an explicit per-request provider + model override."""
         clean_model = (model or "").strip()
         if not provider_id or not clean_model:
             return None
-        settings = self._settings()
-        provider = (settings.get("providers") or {}).get(provider_id) or {}
-        key = open_sealed(provider.get("key") or "", self.secret)
-        base_url = provider.get("baseUrl")
-        pkind = provider.get("kind")
-        if not key or not base_url or pkind not in ("anthropic", "openai") or provider.get("enabled") is False:
+        access = self._access(provider_id)
+        if not access:
             log.warning("Provider %s không dùng được cho override, quay về mặc định", provider_id)
             return None
-        return Choice(self._build_client(key, base_url, pkind), clean_model, key)
+        return Choice(self._build_client(*access), clean_model, access[0])
 
     def list_writer_providers(self) -> list[dict]:
         """Safe provider metadata for UI pickers (never returns secrets or base URLs)."""
         settings = self._settings()
-        providers = settings.get("providers") or {}
+        # The API's list already has the saved providers; the database alone is enough while it is unreachable.
+        providers = {**(settings.get("providers") or {}), **self._shared_providers()}
         routes = settings.get("routes") or {}
         routed_by_provider: dict[str, list[str]] = {}
         for feature_id, refs in routes.items():
@@ -114,9 +139,7 @@ class AiSettings:
         for pid, provider in providers.items():
             if not isinstance(provider, dict):
                 continue
-            if provider.get("kind") not in ("anthropic", "openai") or provider.get("enabled") is False:
-                continue
-            if not provider.get("baseUrl") or not open_sealed(provider.get("key") or "", self.secret):
+            if not self._access(str(pid)):
                 continue
             raw_models = [
                 *(provider.get("models") or []),

@@ -1,5 +1,6 @@
 // Browser side: talks only to this app's /api/be proxy and validates what comes back.
 import { ErrorResponseSchema } from "@seo/shared";
+import { aiModelHeaders } from "./ai-model";
 
 export class BeHttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -29,6 +30,7 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
       const response = await fetch(`/api/be/${path}`, {
         cache: "no-store",
         ...init,
+        headers: { ...aiModelHeaders(path), ...Object.fromEntries(new Headers(init?.headers)) },
         signal: controller.signal,
       });
       const data: unknown = await response.json().catch(() => null);

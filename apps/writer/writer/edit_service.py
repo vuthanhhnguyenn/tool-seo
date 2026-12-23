@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from hashlib import sha256
 
 from writer import views
@@ -599,7 +600,7 @@ class EditService(DraftService):
             cached = self._cached(article, outline)
             with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
                 jobs = {
-                    pool.submit(self._rewrite, outline, index, cached,
+                    pool.submit(copy_context().run, self._rewrite, outline, index, cached,
                                 self._fix_question(outline, parts[index + 1], findings)): (index, findings)
                     for index, findings in targets.items()
                 }
@@ -689,7 +690,7 @@ class EditService(DraftService):
             cached = self._cached(article, outline)
             with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
                 jobs = {
-                    pool.submit(self._rewrite, outline, index, cached, "\n".join([
+                    pool.submit(copy_context().run, self._rewrite, outline, index, cached, "\n".join([
                         section_packet(outline, index),
                         tagged("du_lieu", "Nội dung hiện tại:\n" + part.text),
                         tagged("cho_thieu", "\n".join(found)),

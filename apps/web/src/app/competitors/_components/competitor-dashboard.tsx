@@ -42,6 +42,8 @@ import { CompetitorDomainsTree } from "./competitor-domains-tree";
 import { buildCandidatesCsv } from "./overview-metrics";
 import { SemanticKeywordsPanel } from "./semantic-keywords-panel";
 import { SendToWritingModal } from "./send-to-writing-modal";
+import { ReviewModelPicker } from "../../_components/review-model-picker";
+import { ModelPicker } from "../../writing/_components/model-picker";
 import { TaskLoading } from "../../_components/ui";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import {
@@ -524,6 +526,11 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               </button>
             </div>
           )}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <ModelPicker flow="competitors" compact disabled={jobState !== null} />
+          <ReviewModelPicker disabled={jobState !== null} />
         </div>
 
         {mode === "domain" && (
@@ -1926,11 +1933,13 @@ function CandidatesTab({
                 : ""}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
+              <ReviewModelPicker disabled={startingReview || loadingEstimate} onChange={() => void loadEstimate()} />
               <button
                 type="button"
                 className={primaryBtn}
                 disabled={
                   startingReview ||
+                  loadingEstimate ||
                   estimate.providers.length === 0 ||
                   estimate.candidateCount === 0
                 }

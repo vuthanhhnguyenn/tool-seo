@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
+import { ModelPicker } from "../../../writing/_components/model-picker";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
 import { button, Problem, Spinner, TaskLoading } from "../../../_components/ui";
@@ -195,6 +196,7 @@ export function RunView({ runId }: { runId: number }) {
           </div>
           {!isBusy(d) && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <ModelPicker flow="research" compact disabled={sending} />
               <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />
               <details className="menu">
               <summary className={button}>Thao tác khác ▾</summary>

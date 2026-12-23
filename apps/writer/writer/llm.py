@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
+from urllib.parse import unquote
 
 import anthropic
 from pydantic import BaseModel, ValidationError
@@ -59,6 +60,46 @@ def use_model(provider_id: str | None, model: str | None) -> Iterator[None]:
         yield
     finally:
         MODEL_OVERRIDE.reset(token)
+
+
+def stream_with_model(provider_id: str | None, model: str | None, events: Iterator[str]) -> Iterator[str]:
+    """`use_model` for a streamed answer.
+
+    The server runs every step of a stream in a fresh copy of the request's context, so the
+    choice must be set again for each step: set once, it is lost after the first event and
+    cannot be reset at the end.
+    """
+    try:
+        while True:
+            with use_model(provider_id, model):
+                try:
+                    item = next(events)
+                except StopIteration:
+                    return
+            yield item
+    finally:
+        events.close()
+
+
+class ModelChoiceMiddleware:
+    """Applies the model picked on the web (header x-ai-models, see packages/shared) to the whole request."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        ref = _picked(dict(scope["headers"]).get(b"x-ai-models")) if scope["type"] == "http" else None
+        with use_model(*(ref or (None, None))):
+            await self.app(scope, receive, send)
+
+
+def _picked(header: bytes | None) -> tuple[str, str] | None:
+    # The API has already refused a malformed header; anything unreadable here means no choice.
+    try:
+        ref = json.loads(unquote((header or b"").decode()))["models"][0]
+        return str(ref["providerId"]), str(ref["model"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
 
 
 class LlmError(Exception):
@@ -125,13 +166,15 @@ class Llm:
             provider_id, model = override
             if provider_id == "env":
                 return (self.client, model, "")
+            # The admin page's key wins over the same provider's key in this service's environment.
+            chosen = self.chosen.for_provider(provider_id, model) if self.chosen else None
+            if chosen:
+                return (chosen.client, chosen.model, chosen.secret)
             if provider_id in self.extra_clients:
                 extra_client, extra_secret = self.extra_clients[provider_id]
                 return (extra_client, model, extra_secret)
-            if self.chosen:
-                chosen = self.chosen.for_provider(provider_id, model)
-                if chosen:
-                    return (chosen.client, chosen.model, chosen.secret)
+            # Writing with another model than the one picked would go unnoticed.
+            raise LlmError("Model AI đã chọn không còn dùng được, hãy chọn model khác.")
         choice = self.chosen.for_kind(TASK_KIND.get(task, "planning")) if self.chosen else None
         return (choice.client, choice.model, choice.secret) if choice else (self.client, self.model_for(task), "")
 
@@ -302,7 +345,7 @@ class Llm:
             return
 
 
-def make_llm(settings: Settings, store: Store) -> Llm:
+def make_llm(settings: Settings, store: Store, shared: Callable[[], list[dict]] | None = None) -> Llm:
     session = f"seo-writer-{uuid.uuid4()}"
 
     def make_client(api_key: str, base_url: str, kind: str = "anthropic"):
@@ -331,7 +374,7 @@ def make_llm(settings: Settings, store: Store) -> Llm:
             OpenAiCompatClient(groq_key, "https://api.groq.com/openai/v1", timeout=120.0),
             groq_key,
         )
-    chosen = AiSettings(store.articles.database["settings"], settings.api_key, make_client) if store else None
+    chosen = AiSettings(store.articles.database["settings"], settings.api_key, make_client, shared=shared) if store else None
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
                 "light": settings.model_light, "editing": settings.model_editing},
                settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort,

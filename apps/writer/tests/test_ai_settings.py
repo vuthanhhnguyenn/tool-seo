@@ -1,11 +1,18 @@
+import json
+from urllib.parse import quote
+
 import mongomock
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pymongo.errors import PyMongoError
 
 from tests.test_llm import Answer, FakeClient, FakeStream, tool
 from writer.ai_settings import AiSettings, open_sealed
-from writer.llm import Llm, LlmError
+from writer.be_client import BeError
+from writer.llm import MODEL_OVERRIDE, Llm, LlmError, ModelChoiceMiddleware, stream_with_model, use_model
 from writer.prompts import Prompt
+from writer.sse import sse
 
 SECRET = "k" * 32
 # Sealed by apps/api/src/core/llm/secret-box.ts, so both services are checked against one text.
@@ -103,3 +110,86 @@ def test_database_failure_does_not_stop_writing():
             raise PyMongoError("down")
 
     assert AiSettings(Down(), SECRET, lambda *_: None).for_kind("writing") is None
+
+
+SHARED = [{"id": "claude", "name": "claude", "kind": "anthropic", "baseUrl": "https://hh.test", "apiKey": "env-key", "models": ["c1"]}]
+
+
+def test_provider_with_a_key_on_the_api_server_can_be_picked():
+    settings, made, _ = chosen(None)
+    settings.shared = lambda: SHARED
+    assert settings.for_provider("claude", "c1").secret == "env-key"
+    assert made == [("env-key", "https://hh.test")]
+    assert settings.list_writer_providers() == [{"id": "claude", "name": "claude", "models": ["c1"]}]
+
+
+def test_provider_turned_off_stays_off():
+    settings, _, _ = chosen({"_id": "ai_config", "value": {"providers": {"claude": {"enabled": False}}}})
+    settings.shared = lambda: SHARED
+    assert settings.for_provider("claude", "c1") is None
+
+
+def test_api_failure_keeps_the_saved_providers():
+    def down():
+        raise BeError("API lỗi")
+
+    settings, _, _ = chosen(settings_doc())
+    settings.shared = down
+    assert settings.for_provider("hh", "m").model == "m"
+
+
+def picked(ref=("claude", "c1")):
+    return quote(json.dumps({"models": [{"providerId": ref[0], "model": ref[1]}]}))
+
+
+def streaming_app():
+    app = FastAPI()
+    app.add_middleware(ModelChoiceMiddleware)
+
+    def events():
+        for _ in range(3):
+            yield f"{MODEL_OVERRIDE.get()}\n"
+
+    @app.get("/body")
+    def by_body():
+        return sse(stream_with_model("p", "m", events()))
+
+    @app.get("/header")
+    def by_header():
+        return sse(events())
+
+    return TestClient(app)
+
+
+def test_picked_model_lasts_for_the_whole_stream():
+    client = streaming_app()
+    assert client.get("/body").text.splitlines() == ["('p', 'm')"] * 3
+    assert client.get("/header", headers={"x-ai-models": picked()}).text.splitlines() == ["('claude', 'c1')"] * 3
+
+
+@pytest.mark.parametrize("header", ["", "abc", quote('{"reviewModels":[]}'), quote('{"models":[]}'), quote("[1]")])
+def test_no_usable_header_means_the_default_model(header):
+    assert streaming_app().get("/header", headers={"x-ai-models": header}).text.splitlines() == ["None"] * 3
+
+
+def test_closing_the_stream_closes_the_model_call():
+    closed = []
+
+    def events():
+        try:
+            yield "a"
+            yield "b"
+        finally:
+            closed.append(True)
+
+    stream = stream_with_model("p", "m", events())
+    next(stream)
+    stream.close()
+    assert closed == [True]
+
+
+def test_unusable_pick_is_reported_not_replaced():
+    settings, _, _ = chosen(None)
+    llm = Llm(object(), "env-writer", "env-planner", 5, chosen=settings)
+    with use_model("claude", "c1"), pytest.raises(LlmError, match="chọn model khác"):
+        llm._route("section")

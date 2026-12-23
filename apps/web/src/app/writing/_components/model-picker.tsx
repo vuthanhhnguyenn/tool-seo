@@ -1,16 +1,17 @@
 "use client";
 
 import {
-  AiModelSelectionSchema,
   WritingModelsResponseSchema,
   type AiModelSelection,
 } from "@seo/shared";
 import { useEffect, useRef, useState } from "react";
+import { readAiModels, type ModelFlow } from "@/lib/ai-model";
 import { useLoad } from "@/lib/use-load";
 import { button, field } from "../../_components/ui";
+import { useAiModels } from "../../_utils/use-ai-models";
 
-const STORAGE_KEY = "seo.writing.aiModel";
-const SYNC_EVENT = "seo:ai-model-change";
+/** The analysis flows have no default of their own to show. */
+const OptionsSchema = WritingModelsResponseSchema.partial({ defaultPlanning: true, defaultWriting: true });
 
 const KNOWN_LABELS: Record<string, { name: string; tag?: string }> = {
   "nvidia/nemotron-3-ultra-550b-a55b:free": { name: "Nemotron 3 Ultra 550B", tag: "Miễn phí" },
@@ -27,47 +28,7 @@ const KNOWN_LABELS: Record<string, { name: string; tag?: string }> = {
 };
 
 export function readStoredAiModel(): AiModelSelection | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = AiModelSelectionSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeStoredAiModel(next: AiModelSelection | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (next) window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else window.sessionStorage.removeItem(STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent(SYNC_EVENT));
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-export function useAiModel(): [AiModelSelection | null, (next: AiModelSelection | null) => void] {
-  const [selection, setSelectionState] = useState<AiModelSelection | null>(null);
-
-  useEffect(() => {
-    const sync = () => setSelectionState(readStoredAiModel());
-    const timer = window.setTimeout(sync, 0);
-    window.addEventListener(SYNC_EVENT, sync);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener(SYNC_EVENT, sync);
-    };
-  }, []);
-
-  function setSelection(next: AiModelSelection | null) {
-    setSelectionState(next);
-    writeStoredAiModel(next);
-  }
-
-  return [selection, setSelection];
+  return readAiModels("writing")[0] ?? null;
 }
 
 function modelDisplay(model: string): { name: string; tag?: string } {
@@ -85,15 +46,17 @@ function providerLabel(id: string, name: string): string {
 }
 
 type Props = {
+  flow?: Exclude<ModelFlow, "review">;
   kind?: "planning" | "writing";
   compact?: boolean;
   disabled?: boolean;
   label?: string;
 };
 
-export function ModelPicker({ kind = "writing", compact = false, disabled = false, label }: Props) {
-  const models = useLoad(WritingModelsResponseSchema, "writing/articles/models");
-  const [selection, setSelection] = useAiModel();
+export function ModelPicker({ flow = "writing", kind = "writing", compact = false, disabled = false, label }: Props) {
+  const models = useLoad(OptionsSchema, flow === "writing" ? "writing/articles/models" : "ai-models");
+  const [picked, setPicked] = useAiModels(flow);
+  const selection = picked[0] ?? null;
   const [open, setOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customProvider, setCustomProvider] = useState("env");
@@ -133,7 +96,7 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
       : { name: "Mặc định hệ thống" };
 
   function pick(next: AiModelSelection | null) {
-    setSelection(next);
+    setPicked(next ? [next] : []);
     setOpen(false);
     setCustomOpen(false);
   }
@@ -163,7 +126,7 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
       <span className="flex min-w-0 items-center gap-1.5">
         <span className={`h-2 w-2 shrink-0 rounded-full ${selection ? "bg-accent" : "bg-emerald-500"}`} aria-hidden="true" />
         <span className="truncate">
-          {selection ? activeInfo.name : `Mặc định · ${activeInfo.name}`}
+          {selection ? activeInfo.name : defaultModel ? `Mặc định · ${activeInfo.name}` : "Mặc định"}
         </span>
       </span>
       <svg
@@ -185,7 +148,7 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
     <div
       role="listbox"
       aria-label="Danh sách AI và Model"
-      className="absolute left-0 top-[calc(100%+6px)] z-50 w-72 max-w-[90vw] overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
+      className={`absolute left-0 top-[calc(100%+6px)] z-50 w-72 max-w-[90vw] overflow-hidden rounded-xl border border-line bg-surface shadow-lg ${compact ? "" : "lg:left-auto lg:right-0"}`}
     >
       <div className="max-h-80 overflow-y-auto p-1.5">
         {/* Default option */}

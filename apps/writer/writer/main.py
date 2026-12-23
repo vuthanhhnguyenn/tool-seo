@@ -12,7 +12,7 @@ from writer.group_repository import GroupRepository
 from writer.images import routes as image_routes
 from writer.images.config import ImageSettings
 from writer.job_service import WritingJobService
-from writer.llm import Llm, make_llm
+from writer.llm import Llm, ModelChoiceMiddleware, make_llm
 from writer.store import Store
 from writer.topic_prepare_service import TopicPrepareService
 
@@ -26,13 +26,14 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     """Run with `uvicorn --factory writer.main:create_app`."""
     settings = settings or Settings()
     app = FastAPI(title="SEO writer")
+    app.add_middleware(ModelChoiceMiddleware)
     app.state.settings = settings
     app.state.image_settings = ImageSettings()
     app.state.store = store or Store.connect(settings.mongodb_uri, settings.mongodb_db)
     app.state.group_repository = GroupRepository(app.state.store)
     app.state.group_repository.ensure_indexes()
     app.state.be = be or make_be_client(settings)
-    app.state.llm = llm or make_llm(settings, app.state.store)
+    app.state.llm = llm or make_llm(settings, app.state.store, app.state.be.ai_providers)
     app.state.writing_jobs = WritingJobService(
         app.state.store, app.state.group_repository, settings, app.state.be, app.state.llm,
     )

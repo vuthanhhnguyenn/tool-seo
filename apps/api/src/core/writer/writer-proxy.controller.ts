@@ -1,4 +1,5 @@
 import { All, Controller, Inject, Req, Res } from '@nestjs/common';
+import { AI_MODELS_HEADER } from '@seo/shared';
 import type { Request, Response } from 'express';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -20,6 +21,8 @@ export class WriterProxyController {
       'x-internal-key': this.env.API_KEY,
       'x-user-email': String(req.headers['x-user-email'] ?? 'local@seo-tool'),
     };
+    const models = req.headers[AI_MODELS_HEADER];
+    if (typeof models === 'string') headers[AI_MODELS_HEADER] = models;
     const hasBody =
       !['GET', 'HEAD'].includes(req.method) && req.body !== undefined;
     if (hasBody) headers['content-type'] = 'application/json';

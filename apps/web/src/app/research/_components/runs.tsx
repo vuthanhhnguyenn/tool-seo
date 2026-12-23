@@ -9,6 +9,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useLoad } from "@/lib/use-load";
 import { button, Pagination, primary, Problem } from "../../_components/ui";
 import { readCreateRun } from "../_utils/create-run";
+import { ModelPicker } from "../../writing/_components/model-picker";
 import { StatusBadge } from "../../_components/status";
 import { statusInfo } from "../../_utils/status.util";
 import { BUSY } from "./labels";
@@ -161,7 +162,8 @@ export function Runs() {
               Google VN · Gợi ý miễn phí
             </span>
           </div>
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <ModelPicker flow="research" compact disabled={state.busy} />
             <span className="font-mono tabular-nums text-muted">
               {Math.min(activeSeedCount, MAX_SEEDS)} / {MAX_SEEDS} từ
             </span>

@@ -8,7 +8,6 @@ import {
 import {
   AI_DEFAULT_FEATURE,
   AI_FEATURES,
-  isWriterFeature,
   type AiModelRef,
   type AiModelTestResult,
   type AiProviderDto,
@@ -26,6 +25,7 @@ import { normalizeBaseUrl } from './base-url';
 import { createProvider } from './create-provider';
 import type { LlmProvider, ModelTier, ProviderConfig } from './llm.type';
 import { builtinProviders } from './providers.config';
+import { runModels } from './run-models';
 import { open, seal } from './secret-box';
 
 export const AI_SETTINGS_ID = 'ai_config';
@@ -50,6 +50,16 @@ type StoredSettings = {
   routes?: Record<string, AiModelRef[]>;
 };
 export type AiSettingsDoc = { _id: string; value?: StoredSettings };
+
+/** A provider that is on and has a key. Holds the key: never send it to a browser. */
+export type UsableProvider = {
+  id: string;
+  name: string;
+  kind: AiProviderKind;
+  baseUrl: string;
+  apiKey: string;
+  models: string[];
+};
 
 type Resolved = {
   dto: AiProviderDto;
@@ -164,11 +174,34 @@ export class AiSettingsService {
     };
   }
 
+  async usableProviders(): Promise<UsableProvider[]> {
+    return this.resolve(await this.stored())
+      .filter(({ dto }) => dto.enabled && dto.hasKey)
+      .map(({ dto, cfg }) => ({
+        id: dto.id,
+        name: dto.name,
+        kind: dto.kind,
+        baseUrl: dto.baseUrl,
+        apiKey: cfg.apiKey,
+        models: dto.models,
+      }));
+  }
+
   private featureOf(task: string | undefined): string | undefined {
     return AI_FEATURES.find((f) => task && f.tasks.includes(task))?.id;
   }
 
+  /** The models picked for this run; the comparing step has a list of its own. */
+  private pickedFor(task: string | undefined): AiModelRef[] {
+    const parallel =
+      AI_FEATURES.find((f) => f.id === this.featureOf(task))?.mode ===
+      'parallel';
+    const picked = runModels();
+    return (parallel ? picked?.reviewModels : picked?.models) ?? [];
+  }
+
   async hasRoute(task: string): Promise<boolean> {
+    if (this.pickedFor(task).length > 0) return true;
     const id = this.featureOf(task);
     return Boolean(id && (await this.stored()).routes?.[id]?.length);
   }
@@ -180,7 +213,10 @@ export class AiSettingsService {
       ({ dto }) => dto.enabled && dto.hasKey,
     );
     const feature = this.featureOf(task);
-    const own = (feature && settings.routes?.[feature]) || [];
+    const picked = this.pickedFor(task);
+    const own = picked.length
+      ? picked
+      : (feature && settings.routes?.[feature]) || [];
     // The review compares providers, so one default model must not shrink it.
     const parallel =
       AI_FEATURES.find((f) => f.id === feature)?.mode === 'parallel';
@@ -291,8 +327,7 @@ export class AiSettingsService {
     const routes = (await this.stored(true)).routes ?? {};
     const set: Record<string, unknown> = {};
     for (const [feature, refs] of Object.entries(routes))
-      // A built-in provider loses its saved key here, and the writer needs one.
-      if (!dto.builtin || isWriterFeature(feature))
+      if (!dto.builtin)
         if (refs.some((r) => r.providerId === id))
           set[`value.routes.${feature}`] = refs.filter(
             (r) => r.providerId !== id,
@@ -323,14 +358,6 @@ export class AiSettingsService {
       if (!found)
         throw new BadRequestException(
           `Không có nhà cung cấp ${ref.providerId}`,
-        );
-      if (isWriterFeature(feature) && found.dto.kind !== 'anthropic')
-        throw new BadRequestException(
-          'Phần viết bài chỉ dùng được nhà cung cấp kiểu Anthropic',
-        );
-      if (isWriterFeature(feature) && found.dto.keySource !== 'saved')
-        throw new BadRequestException(
-          'Phần viết bài cần API key được nhập ở trang này, không đọc được key đặt trên máy chủ API',
         );
     }
     await this.write({ [`value.routes.${feature}`]: refs });

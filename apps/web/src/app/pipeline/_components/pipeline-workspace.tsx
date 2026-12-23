@@ -30,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BeHttpError, callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
+import { ReviewModelPicker } from "../../_components/review-model-picker";
 import { ModelPicker } from "../../writing/_components/model-picker";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
@@ -1334,6 +1335,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         {activeItem.competitorRunId ? "Quét lại đối thủ" : "Phân tích đối thủ ngay →"}
                       </button>
                     </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ModelPicker flow="competitors" compact disabled={busy !== "" || jobState !== null} />
+                    <ReviewModelPicker disabled={busy !== "" || jobState !== null} />
                   </div>
 
                   {!activeItem.competitorRunId && matchingPastRun && (
