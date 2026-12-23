@@ -2,14 +2,17 @@
 # Cài hoặc cập nhật API của tool cùng Claude Code trên VPS Ubuntu/Debian. Chạy lại bao nhiêu lần cũng được.
 #   bash scripts/vps/install.sh [ten-mien]
 # Không có tên miền thì dùng <ip>.sslip.io để có HTTPS.
+# VPS đang chạy nginx thì thêm một trang riêng vào nginx đó, các trang khác giữ nguyên. Không thì cài Caddy.
 set -euo pipefail
 
 APP_USER=toolseo
 APP_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 ENV_FILE=$APP_DIR/apps/api/.env
 NODE_DIR=/opt/tool-seo-node
-SITES=/etc/caddy/sites
-SITE=$SITES/tool-seo.caddy
+CADDY_SITES=/etc/caddy/sites
+NGINX_SITE=
+DOMAIN_FILE=/etc/tool-seo-domain
+WEBROOT=/var/www/tool-seo
 UNIT=/etc/systemd/system/tool-seo-api.service
 export DEBIAN_FRONTEND=noninteractive
 
@@ -26,24 +29,52 @@ say "Kiểm tra máy"
 ram_mb=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
 echo "RAM: $ram_mb MB"
 [ "$ram_mb" -ge 3500 ] || echo "CẢNH BÁO: Claude Code yêu cầu từ 4 GB RAM. Máy này có thể bị thiếu bộ nhớ."
+proxy=caddy
 for port in 80 443; do
   owner=$(ss -ltnpH "sport = :$port" | grep -o '"[^"]*"' | head -1 || true)
-  [ -z "$owner" ] || [ "$owner" = '"caddy"' ] ||
-    fail "Cổng $port đang được $owner dùng. File này cần Caddy giữ cổng 80 và 443, nên chưa thay đổi gì trên máy."
+  case $owner in
+    '' | '"caddy"') ;;
+    '"nginx"') proxy=nginx ;;
+    *) fail "Cổng $port đang được $owner dùng. File này chỉ dùng chung được với nginx, nên chưa thay đổi gì trên máy." ;;
+  esac
 done
+if [ "$proxy" = nginx ]; then
+  command -v nginx >/dev/null || fail "Không thấy lệnh nginx trên máy, có thể nginx chạy trong Docker. Chưa thay đổi gì trên máy."
+  current=$(nginx -T 2>/dev/null) || fail "Cấu hình nginx hiện tại đang lỗi (chạy: nginx -t). Sửa xong rồi chạy lại, chưa thay đổi gì trên máy."
+  # Đứng cuối cùng (zz-): trang đọc trước là trang mặc định của nginx, không được chiếm chỗ đó.
+  if grep -qE '^[[:space:]]*include[[:space:]]+/etc/nginx/sites-enabled/\*;' <<<"$current"; then
+    NGINX_SITE=/etc/nginx/sites-enabled/zz-tool-seo.conf
+  elif grep -qE '^[[:space:]]*include[[:space:]]+/etc/nginx/conf\.d/\*\.conf;' <<<"$current"; then
+    NGINX_SITE=/etc/nginx/conf.d/zz-tool-seo.conf
+  else
+    fail "nginx trên máy dùng cách chia file khác thường, nên chưa thay đổi gì. Gửi kết quả của: nginx -T | grep include"
+  fi
+  echo "Dùng chung nginx đang chạy."
+fi
+# Giữ cổng của lần cài trước, không thì lấy cổng trống đầu tiên.
+api_port=$(sed -n 's/^Environment=PORT=//p' "$UNIT" 2>/dev/null || true)
+if [ -z "$api_port" ]; then
+  for api_port in $(seq 4000 4020); do
+    [ -n "$(ss -ltnH "sport = :$api_port")" ] || break
+  done
+fi
 
 say "Cài gói hệ thống"
 apt-get update -qq
 apt-get install -y -qq git curl ca-certificates gnupg xz-utils >/dev/null
-# Ubuntu 24.04 có sẵn Caddy, bản cũ hơn thì lấy từ kho của Caddy.
-command -v caddy >/dev/null || apt-get install -y -qq caddy >/dev/null 2>&1 || true
-if ! command -v caddy >/dev/null; then
-  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
-    gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
-  chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
-  apt-get update -qq
-  apt-get install -y -qq caddy >/dev/null
+if [ "$proxy" = nginx ]; then
+  command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+else
+  # Ubuntu 24.04 có sẵn Caddy, bản cũ hơn thì lấy từ kho của Caddy.
+  command -v caddy >/dev/null || apt-get install -y -qq caddy >/dev/null 2>&1 || true
+  if ! command -v caddy >/dev/null; then
+    curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
+      gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
+    chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -qq
+    apt-get install -y -qq caddy >/dev/null
+  fi
 fi
 
 # Bản Node riêng cho tool, không đụng tới Node có sẵn của ứng dụng khác trên VPS.
@@ -87,11 +118,12 @@ chown "$APP_USER:$APP_USER" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
 domain=${1:-}
-[ -n "$domain" ] || domain=$(awk 'NR == 1 {print $1}' "$SITE" 2>/dev/null || true)
+[ -n "$domain" ] || domain=$(cat "$DOMAIN_FILE" 2>/dev/null || true)
 ip=$(curl -4fsS --max-time 15 https://api.ipify.org)
 [ -n "$domain" ] || domain=${ip//./-}.sslip.io
+printf '%s\n' "$domain" >"$DOMAIN_FILE"
 
-say "Cấu hình tự khởi động và HTTPS"
+say "Cấu hình tự khởi động"
 cat >"$UNIT" <<UNIT_FILE
 [Unit]
 Description=tool-seo API
@@ -101,7 +133,7 @@ Wants=network-online.target
 [Service]
 User=$APP_USER
 WorkingDirectory=$APP_DIR/apps/api
-Environment=PORT=4000
+Environment=PORT=$api_port
 Environment=PATH=$NODE_DIR/bin:/usr/bin:/bin
 ExecStart=$NODE_DIR/bin/node dist/main
 Restart=always
@@ -110,9 +142,6 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 UNIT_FILE
-mkdir -p "$SITES"
-printf '%s {\n\treverse_proxy 127.0.0.1:4000\n}\n' "$domain" >"$SITE"
-grep -qF "import $SITES/*.caddy" /etc/caddy/Caddyfile || printf '\nimport %s/*.caddy\n' "$SITES" >>/etc/caddy/Caddyfile
 systemctl daemon-reload
 if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
   ufw allow 80/tcp >/dev/null
@@ -138,16 +167,76 @@ case $(env_value REDIS_URL) in *@red-* | *//red-*) echo "CẢNH BÁO: REDIS_URL 
 say "Khởi động"
 systemctl enable --quiet tool-seo-api
 systemctl restart tool-seo-api
-systemctl reload-or-restart caddy
 ok=
 for _ in $(seq 30); do
   # Không gửi khóa thì API trả 401: nghĩa là đang chạy và đang khóa.
-  [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:4000/health || true)" = 401 ] && ok=1 && break
+  [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:$api_port/health || true)" = 401 ] && ok=1 && break
   sleep 2
 done
 if [ -z "$ok" ]; then
   journalctl -u tool-seo-api -n 30 --no-pager || true
   fail "API chưa chạy được. Xem lỗi ở trên. Hay gặp nhất là Atlas chưa cho phép IP $ip."
+fi
+
+say "Mở HTTPS cho $domain"
+write_nginx() {
+  local previous=
+  [ ! -f "$NGINX_SITE" ] || previous=$(cat "$NGINX_SITE")
+  cat >"$NGINX_SITE"
+  if ! nginx -t; then
+    # Không để file lỗi lại: nginx sẽ không khởi động lại được cùng các trang khác.
+    if [ -n "$previous" ]; then printf '%s\n' "$previous" >"$NGINX_SITE"; else rm -f "$NGINX_SITE"; fi
+    fail "nginx không nhận cấu hình mới. Đã trả lại như cũ, các trang khác không bị ảnh hưởng."
+  fi
+  systemctl reload nginx
+}
+if [ "$proxy" = nginx ]; then
+  cert=/etc/letsencrypt/live/$domain
+  if [ ! -f "$cert/fullchain.pem" ]; then
+    mkdir -p "$WEBROOT"
+    write_nginx <<NGINX
+server {
+    listen 80;
+    server_name $domain;
+    location /.well-known/acme-challenge/ { root $WEBROOT; }
+    location / { return 404; }
+}
+NGINX
+    certbot certonly --webroot -w "$WEBROOT" -d "$domain" --non-interactive --agree-tos \
+      --register-unsafely-without-email --deploy-hook "systemctl reload nginx" ||
+      fail "Chưa xin được chứng chỉ HTTPS cho $domain. Kiểm tra tên miền đã trỏ về $ip và cổng 80 đã mở."
+  fi
+  write_nginx <<NGINX
+server {
+    listen 80;
+    server_name $domain;
+    location /.well-known/acme-challenge/ { root $WEBROOT; }
+    location / { return 301 https://\$host\$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name $domain;
+    ssl_certificate $cert/fullchain.pem;
+    ssl_certificate_key $cert/privkey.pem;
+    client_max_body_size 8m;
+    location / {
+        proxy_pass http://127.0.0.1:$api_port;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        # Câu trả lời hiện dần và có thể chạy tới 15 phút.
+        proxy_buffering off;
+        proxy_read_timeout 20m;
+    }
+}
+NGINX
+else
+  mkdir -p "$CADDY_SITES"
+  printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$domain" "$api_port" >"$CADDY_SITES/tool-seo.caddy"
+  grep -qF "import $CADDY_SITES/*.caddy" /etc/caddy/Caddyfile || printf '\nimport %s/*.caddy\n' "$CADDY_SITES" >>/etc/caddy/Caddyfile
+  systemctl reload-or-restart caddy
 fi
 for _ in $(seq 20); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "https://$domain/health" || true)" = 401 ] &&

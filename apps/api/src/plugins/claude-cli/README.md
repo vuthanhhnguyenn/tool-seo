@@ -41,7 +41,7 @@ Web chỉ gọi một API, là địa chỉ trong `BE_URL`. Cài trên cả VPS 
 
 ### VPS
 
-Ubuntu hoặc Debian, cổng 80 và 443 còn trống. Vào VPS qua SSH:
+Ubuntu hoặc Debian. Máy đang chạy nginx thì lệnh thêm một trang riêng tên `zz-tool-seo.conf` vào nginx, các trang khác giữ nguyên; cổng 80, 443 còn trống thì lệnh cài Caddy. Vào VPS qua SSH:
 
 ```bash
 sudo apt install -y git
