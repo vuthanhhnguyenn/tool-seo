@@ -23,6 +23,17 @@ const envSchema = z
         (value) => value === '' || value.length >= 12,
         'ADMIN_PASSWORD must be at least 12 characters',
       ),
+    // Plugin "Trợ lý riêng" (src/plugins/claude-cli). Its own password: the page spends the
+    // owner's Claude subscription, so it is not shared with the AI settings page. Empty = locked.
+    CLAUDE_CLI_PASSWORD: z
+      .string()
+      .default('')
+      .refine(
+        (value) => value === '' || value.length >= 12,
+        'CLAUDE_CLI_PASSWORD must be at least 12 characters',
+      ),
+    // Full path of the claude program when it is not on PATH.
+    CLAUDE_CLI_PATH: z.string().default(''),
     MONGODB_URI: z
       .string({
         error: 'MONGODB_URI is required (MongoDB Atlas connection string)',

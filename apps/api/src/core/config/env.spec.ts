@@ -8,6 +8,8 @@ describe('loadEnv', () => {
       PORT: 4000,
       API_KEY: key,
       ADMIN_PASSWORD: '',
+      CLAUDE_CLI_PASSWORD: '',
+      CLAUDE_CLI_PATH: '',
       AUTH_ENABLED: false,
       AUTH_SECRET: '',
       MONGODB_URI: 'mongodb://test',

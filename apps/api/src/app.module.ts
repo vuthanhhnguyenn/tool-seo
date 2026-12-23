@@ -16,6 +16,7 @@ import { BatchesModule } from './modules/writing-batches/batches.module';
 import { ArticleImagesModule } from './modules/article-images/article-images.module';
 import { ImagesModule } from './modules/images/images.module';
 import { SeoPipelineModule } from './modules/seo-pipeline/pipeline.module';
+import { ClaudeCliModule } from './plugins/claude-cli/claude-cli.module';
 
 @Global()
 @Module({
@@ -41,6 +42,7 @@ class EnvModule {}
     ArticleImagesModule,
     ImagesModule,
     SeoPipelineModule,
+    ClaudeCliModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }],
 })

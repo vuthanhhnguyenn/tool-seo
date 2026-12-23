@@ -1,0 +1,91 @@
+import { z } from "zod";
+import { FindingSchema } from "./rules.schema";
+
+/** Plugin "Trợ lý riêng": the owner talks to Claude Code installed on the API machine. */
+export const ClaudeModeSchema = z.enum(["ask", "analyze", "write"]);
+export type ClaudeMode = z.infer<typeof ClaudeModeSchema>;
+
+/** Aliases the CLI resolves to its latest model of that size. */
+export const ClaudeModelSchema = z.enum(["sonnet", "opus", "haiku"]);
+export type ClaudeModel = z.infer<typeof ClaudeModelSchema>;
+
+export const ClaudeStatusSchema = z.object({
+  active: z.boolean(),
+  installed: z.boolean(),
+  version: z.string().nullable(),
+  /** Signed in with a Claude account. An API key login does not count. */
+  signedIn: z.boolean(),
+  account: z.string().nullable(),
+  plan: z.string().nullable(),
+  /** Why the plugin cannot answer yet, ready to show. Null when only `active` is missing. */
+  problem: z.string().nullable(),
+});
+export type ClaudeStatus = z.infer<typeof ClaudeStatusSchema>;
+
+export const ClaudeArticleBriefSchema = z.object({
+  keyword: z.string().trim().min(1).max(200),
+  secondary: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
+  pageType: z.enum(["blog", "product"]).default("blog"),
+  words: z.number().int().min(500).max(4000).default(1200),
+  /** The only source for prices, promises and claims about Hupuna. */
+  facts: z.string().trim().max(4000).default(""),
+  notes: z.string().trim().max(4000).default(""),
+});
+export type ClaudeArticleBrief = z.infer<typeof ClaudeArticleBriefSchema>;
+
+export const ClaudeSendSchema = z
+  .object({
+    threadId: z.uuid().optional(),
+    mode: ClaudeModeSchema,
+    model: ClaudeModelSchema.default("sonnet"),
+    /** Lets Claude search the web and read public pages. */
+    web: z.boolean().default(true),
+    text: z.string().trim().max(60_000).default(""),
+    brief: ClaudeArticleBriefSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.mode === "write" && !value.brief)
+      ctx.addIssue({ code: "custom", path: ["brief"], message: "Nhập từ khóa chính của bài" });
+    if (value.mode !== "write" && value.text === "")
+      ctx.addIssue({ code: "custom", path: ["text"], message: "Nhập nội dung cần hỏi" });
+  });
+export type ClaudeSend = z.input<typeof ClaudeSendSchema>;
+
+export const ClaudeMessageSchema = z.object({
+  id: z.string(),
+  role: z.enum(["user", "assistant"]),
+  mode: ClaudeModeSchema,
+  text: z.string(),
+  createdAt: z.string(),
+  /** Set when the owner pressed stop: the text ends early. */
+  stopped: z.boolean().optional(),
+  error: z.string().optional(),
+  /** Findings of the code rules, for a written article only. */
+  findings: z.array(FindingSchema).optional(),
+  keyword: z.string().optional(),
+});
+export type ClaudeMessage = z.infer<typeof ClaudeMessageSchema>;
+
+export const ClaudeThreadSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  updatedAt: z.string(),
+  running: z.boolean(),
+});
+export type ClaudeThreadSummary = z.infer<typeof ClaudeThreadSummarySchema>;
+
+export const ClaudeThreadSchema = ClaudeThreadSummarySchema.extend({
+  messages: z.array(ClaudeMessageSchema),
+});
+export type ClaudeThread = z.infer<typeof ClaudeThreadSchema>;
+
+/** Events of GET claude-cli/threads/:id/stream. `snapshot` comes first, so a dropped connection can just reconnect. */
+export const ClaudeStreamEventSchema = z.discriminatedUnion("name", [
+  z.object({ name: z.literal("snapshot"), data: z.object({ text: z.string(), activity: z.string().nullable() }) }),
+  z.object({ name: z.literal("delta"), data: z.object({ text: z.string() }) }),
+  /** What Claude is doing; the text so far was only a remark before using a tool. */
+  z.object({ name: z.literal("activity"), data: z.object({ label: z.string(), clear: z.boolean() }) }),
+  /** The answer is saved: load the thread again. */
+  z.object({ name: z.literal("done"), data: z.object({}) }),
+]);
+export type ClaudeStreamEvent = z.infer<typeof ClaudeStreamEventSchema>;

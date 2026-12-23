@@ -11,4 +11,6 @@ export * from "./writing.schema";
 export * from "./writing-batch.schema";
 export * from "./pipeline.schema";
 export * from "./ai-settings.schema";
+export * from "./article-markdown";
+export * from "./claude-cli.schema";
 export * from "./jwt";

@@ -1,0 +1,229 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { ClaudeThreadSummarySchema, type ClaudeMessage, type ClaudeMode, type ClaudeSend, type ClaudeThreadSummary } from "@seo/shared";
+import { errorMessage } from "@/lib/be-client";
+import { anything } from "@/lib/use-load";
+import type { OwnerCall } from "../_utils/owner-call";
+import { useConversation } from "../_utils/use-conversation";
+import { Composer } from "./composer";
+import { Icon, type IconName } from "./icon";
+import { LiveView, MessageView } from "./message-view";
+
+const ThreadListSchema = z.array(ClaudeThreadSummarySchema);
+const SentSchema = z.object({ threadId: z.string() });
+const STARTERS: { mode: ClaudeMode; icon: IconName; title: string; hint: string; draft: string }[] = [
+  { mode: "ask", icon: "ask", title: "Hỏi", hint: "Màng PE và màng POF khác nhau chỗ nào?", draft: "Màng PE và màng POF khác nhau chỗ nào? Lập bảng so sánh." },
+  { mode: "analyze", icon: "analyze", title: "Phân tích", hint: "Dán một đường dẫn, nhận danh sách việc cần sửa", draft: "" },
+  { mode: "write", icon: "write", title: "Viết bài", hint: "Từ một từ khóa ra bài hoàn chỉnh, đã chấm luật SEO", draft: "" },
+];
+const day = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+const iconButton = "grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-text";
+
+function fixRequest(message: ClaudeMessage): string {
+  const list = (message.findings ?? []).map((f) => `- ${f.message}${f.quote ? ` (đoạn: "${f.quote}")` : ""}`);
+  return `Sửa bài trên theo các mục dưới đây, giữ nguyên phần còn lại. Trả lại toàn bộ bài theo đúng khuôn cũ, gồm cả title, meta và slug.\n\n${list.join("\n")}`;
+}
+
+export function Workspace({ password, call, onSettings, onLock }: { password: string; call: OwnerCall; onSettings: () => void; onLock: () => void }) {
+  const [threads, setThreads] = useState<ClaudeThreadSummary[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [mode, setMode] = useState<ClaudeMode>("ask");
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  const loadList = useCallback(async () => {
+    try {
+      setThreads(await call(ThreadListSchema, "threads"));
+    } catch (cause) {
+      setProblem(errorMessage(cause));
+    }
+  }, [call]);
+  useEffect(() => {
+    async function first() {
+      await loadList();
+    }
+    void first();
+  }, [loadList]);
+
+  const { thread, live, error, refresh } = useConversation(selected, password, call, loadList);
+  const busy = live !== null;
+
+  // Follow the text while the reader is at the bottom; leave them alone once they scroll up.
+  const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  useLayoutEffect(() => {
+    const area = scroller.current;
+    if (area && following.current) area.scrollTop = area.scrollHeight;
+  }, [thread, live]);
+
+  function open(id: string | null) {
+    following.current = true;
+    setProblem(null);
+    setSelected(id);
+    setListOpen(false);
+    if (id === null) setMode("ask");
+  }
+
+  async function act(work: () => Promise<void>): Promise<boolean> {
+    setSending(true);
+    setProblem(null);
+    try {
+      await work();
+      return true;
+    } catch (cause) {
+      setProblem(errorMessage(cause));
+      return false;
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const send = (body: ClaudeSend) =>
+    act(async () => {
+      const { threadId } = await call(SentSchema, "messages", "POST", { ...body, ...(selected && { threadId: selected }) });
+      following.current = true;
+      setSelected(threadId);
+      refresh();
+      void loadList();
+    });
+  const retry = () =>
+    act(async () => {
+      await call(SentSchema, `threads/${selected}/retry`, "POST");
+      following.current = true;
+      refresh();
+    });
+  const remove = (id: string) =>
+    act(async () => {
+      await call(anything, `threads/${id}`, "DELETE");
+      setRemoving(null);
+      if (selected === id) open(null);
+      await loadList();
+    });
+
+  const messages = thread?.messages ?? [];
+  const unanswered = !busy && messages.at(-1)?.role === "user";
+
+  return (
+    <main className="relative flex h-[calc(100dvh-3.5rem)] w-full min-w-0 flex-none overflow-hidden lg:h-dvh">
+      {listOpen && <button type="button" aria-label="Đóng danh sách" className="absolute inset-0 z-10 bg-navy/30 xl:hidden" onClick={() => setListOpen(false)} />}
+      <aside
+        id="threads"
+        aria-label="Các cuộc trò chuyện"
+        className={`absolute inset-y-0 left-0 z-20 flex w-72 flex-col border-r border-line bg-surface transition-[translate,visibility] duration-300 ease-(--ease) xl:visible xl:static xl:translate-x-0 ${listOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`}
+      >
+        <div className="p-3">
+          <button type="button" onClick={() => open(null)} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 font-medium text-accent transition-colors hover:bg-raised">
+            <Icon name="plus" />
+            Cuộc trò chuyện mới
+          </button>
+        </div>
+        <ul className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
+          {threads?.length === 0 && <li className="px-3 py-2 text-sm text-muted">Chưa có cuộc trò chuyện nào.</li>}
+          {threads?.map((t) => (
+            <li key={t.id} className={`group/row flex items-center rounded-xl transition-colors ${t.id === selected ? "bg-accent/10" : "hover:bg-raised"}`}>
+              {removing === t.id ? (
+                <div className="flex w-full items-center gap-2 px-3 py-2 text-sm">
+                  <span className="flex-1">Xóa hẳn?</span>
+                  <button type="button" className="min-h-8 px-2 text-muted" onClick={() => setRemoving(null)}>Giữ lại</button>
+                  <button type="button" className="min-h-8 px-2 font-medium text-danger" onClick={() => remove(t.id)}>Xóa</button>
+                </div>
+              ) : (
+                <>
+                  <button type="button" aria-current={t.id === selected ? "true" : undefined} onClick={() => open(t.id)} className="min-w-0 flex-1 px-3 py-2 text-left">
+                    <span className="block truncate text-[15px]">{t.title}</span>
+                    <span className="block text-[13px] text-muted">{t.running ? "Đang trả lời" : day.format(new Date(t.updatedAt))}</span>
+                  </button>
+                  <button type="button" aria-label={`Xóa ${t.title}`} onClick={() => setRemoving(t.id)} className="mr-1 grid size-8 place-items-center rounded-full text-muted transition-opacity hover:text-danger focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100">
+                    <Icon name="trash" size={16} />
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="flex min-h-14 items-center gap-1 px-3 sm:px-4">
+          <button type="button" className={`${iconButton} xl:hidden`} aria-label="Các cuộc trò chuyện" aria-expanded={listOpen} aria-controls="threads" onClick={() => setListOpen(true)}><Icon name="menu" /></button>
+          <h1 className="min-w-0 flex-1 truncate px-1.5 text-base">{thread?.title ?? "Trợ lý riêng"}</h1>
+          <button type="button" className={iconButton} aria-label="Cài đặt trợ lý" title="Cài đặt trợ lý" onClick={onSettings}><Icon name="settings" /></button>
+          <button type="button" className={iconButton} aria-label="Khóa trang" title="Khóa trang" onClick={onLock}><Icon name="lock" /></button>
+        </header>
+
+        <div
+          ref={scroller}
+          onScroll={(event) => {
+            const area = event.currentTarget;
+            following.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
+          }}
+          className="flex-1 overflow-y-auto overscroll-contain"
+        >
+          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-7 px-4 pb-8 pt-4">
+            {selected === null ? (
+              <div className="my-auto flex flex-col gap-7">
+                <h2 className="text-center text-[28px] leading-tight text-balance">Hôm nay bạn cần gì?</h2>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {STARTERS.map((s) => (
+                    <button
+                      key={s.mode}
+                      type="button"
+                      onClick={() => {
+                        setMode(s.mode);
+                        setDraft(s.draft);
+                      }}
+                      className={`flex gap-3 rounded-2xl border bg-surface p-4 text-left transition-colors hover:border-accent sm:flex-col ${mode === s.mode ? "border-accent" : "border-line"}`}
+                    >
+                      <span className="text-accent"><Icon name={s.icon} size={22} /></span>
+                      <span>
+                        <span className="block font-semibold">{s.title}</span>
+                        <span className="block text-sm text-muted">{s.hint}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              !thread && !error && <div className="flex flex-col gap-3" role="status" aria-label="Đang tải"><div className="skeleton ml-auto h-10 w-1/2" /><div className="skeleton h-24" /></div>
+            )}
+            {messages.map((message, i) => (
+              <MessageView
+                key={message.id}
+                message={message}
+                last={!busy && i === messages.length - 1}
+                onRetry={retry}
+                onFix={(m) => send({ mode: "ask", web: false, model: "sonnet", text: fixRequest(m) })}
+              />
+            ))}
+            {live && <LiveView answer={live} />}
+            {unanswered && (
+              <p className="flex flex-wrap items-center gap-3 text-muted">
+                Câu này chưa có trả lời.
+                <button type="button" className="btn rounded-full" onClick={retry}>Gửi lại</button>
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
+          {(problem ?? error) && <p role="alert" className="mb-2 rounded-xl bg-danger/10 px-4 py-2.5 text-[15px] text-danger">{problem ?? error}</p>}
+          <Composer
+            mode={mode}
+            onMode={setMode}
+            draft={draft}
+            onDraft={setDraft}
+            busy={busy}
+            sending={sending}
+            onSend={send}
+            onStop={() => act(async () => void (await call(anything, `threads/${selected}/stop`, "POST")))}
+          />
+        </div>
+      </section>
+    </main>
+  );
+}

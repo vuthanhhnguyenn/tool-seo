@@ -19,6 +19,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest();
  */
 @Injectable()
 export class AdminGuard implements CanActivate {
+  protected readonly wrongPassword: string = 'Mật khẩu quản trị không đúng';
   private wrong: number[] = [];
 
   constructor(@Inject(ENV) private readonly env: Env) {}
@@ -56,7 +57,7 @@ export class AdminGuard implements CanActivate {
     this.wrong.push(now);
     throw new ForbiddenException({
       code: 'ADMIN_PASSWORD_WRONG',
-      message: 'Mật khẩu quản trị không đúng',
+      message: this.wrongPassword,
     });
   }
 }

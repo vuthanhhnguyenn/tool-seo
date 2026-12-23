@@ -131,8 +131,9 @@ describe("admin password", () => {
     return headers.get("x-admin-password");
   };
 
-  it("reaches only the AI settings", async () => {
+  it("reaches only the AI settings and my assistant", async () => {
     expect(await sent(["ai-settings"])).toBe("mat-khau");
+    expect(await sent(["claude-cli", "status"])).toBe("mat-khau");
     expect(await sent(["writing", "articles"])).toBeNull();
   });
 });

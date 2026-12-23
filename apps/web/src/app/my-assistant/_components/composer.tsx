@@ -1,0 +1,183 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ClaudeMode, ClaudeModel, ClaudeSend } from "@seo/shared";
+import { Icon } from "./icon";
+
+export const MODES: { id: ClaudeMode; label: string }[] = [
+  { id: "ask", label: "Hỏi" },
+  { id: "analyze", label: "Phân tích" },
+  { id: "write", label: "Viết bài" },
+];
+const MODELS: { id: ClaudeModel; label: string }[] = [
+  { id: "sonnet", label: "Sonnet, cân bằng" },
+  { id: "opus", label: "Opus, kỹ nhất" },
+  { id: "haiku", label: "Haiku, nhanh nhất" },
+];
+const PLACEHOLDER = {
+  ask: "Hỏi về từ khóa, nội dung, Rank Math…",
+  analyze: "Dán đường dẫn trang hoặc nội dung bài cần phân tích",
+};
+const input = "w-full rounded-xl bg-raised px-3.5 py-2.5 text-[16px] placeholder:text-muted";
+
+function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <label className={`flex flex-col gap-1 text-sm text-muted [&>*]:text-text ${wide ? "sm:col-span-2" : ""}`}>
+      {label}
+      {children}
+    </label>
+  );
+}
+
+export function Composer({ mode, onMode, draft, onDraft, busy, sending, onSend, onStop }: {
+  mode: ClaudeMode;
+  onMode: (mode: ClaudeMode) => void;
+  draft: string;
+  onDraft: (text: string) => void;
+  /** An answer is being written in this conversation. */
+  busy: boolean;
+  sending: boolean;
+  /** Resolves true when the question was accepted, so the form can be emptied. */
+  onSend: (body: ClaudeSend) => Promise<boolean>;
+  onStop: () => void;
+}) {
+  const [model, setModel] = useState<ClaudeModel>("sonnet");
+  const [web, setWeb] = useState(true);
+  const [brief, setBrief] = useState({ keyword: "", secondary: "", pageType: "blog" as "blog" | "product", words: 1200, facts: "", notes: "" });
+  const box = useRef<HTMLTextAreaElement>(null);
+  const writing = mode === "write";
+  const ready = (writing ? brief.keyword : draft).trim() !== "" && !busy && !sending;
+
+  useEffect(() => {
+    const area = box.current;
+    if (!area) return;
+    area.style.height = "auto";
+    area.style.height = `${Math.min(area.scrollHeight, 220)}px`;
+  }, [draft, mode]);
+
+  async function submit() {
+    if (!ready) return;
+    const sent = await onSend(
+      writing
+        ? {
+            mode, model, web,
+            brief: { ...brief, secondary: brief.secondary.split(/[,\n]/).map((k) => k.trim()).filter(Boolean) },
+          }
+        : { mode, model, web, text: draft },
+    );
+    if (!sent) return;
+    if (writing) {
+      setBrief((b) => ({ ...b, keyword: "", secondary: "", notes: "" }));
+      onMode("ask");
+    } else onDraft("");
+  }
+
+  const set = <K extends keyof typeof brief>(key: K, value: (typeof brief)[K]) => setBrief((b) => ({ ...b, [key]: value }));
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      className="rounded-3xl border border-line bg-surface p-2.5 shadow-(--glow-soft) transition-shadow focus-within:shadow-(--glow)"
+    >
+      <div role="radiogroup" aria-label="Việc cần làm" className="relative mb-2 grid w-full grid-cols-3 rounded-full bg-raised p-1 sm:w-80">
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-surface shadow-sm transition-transform duration-300 ease-(--ease)"
+          style={{ transform: `translateX(${MODES.findIndex((m) => m.id === mode) * 100}%)` }}
+        />
+        {MODES.map((m) => (
+          <label key={m.id} className={`relative cursor-pointer rounded-full py-1.5 text-center text-sm transition-colors has-focus-visible:outline-2 has-focus-visible:outline-accent ${mode === m.id ? "font-semibold text-text" : "text-muted hover:text-text"}`}>
+            <input type="radio" name="mode" className="sr-only" checked={mode === m.id} onChange={() => onMode(m.id)} />
+            {m.label}
+          </label>
+        ))}
+      </div>
+
+      {writing ? (
+        <div className="grid max-h-[45dvh] gap-3 overflow-y-auto p-1.5 sm:grid-cols-2">
+          <Field label="Từ khóa chính" wide>
+            <input className={input} value={brief.keyword} maxLength={200} onChange={(e) => set("keyword", e.target.value)} placeholder="Ví dụ: màng PE quấn pallet" required />
+          </Field>
+          <Field label="Loại trang">
+            <select className={input} value={brief.pageType} onChange={(e) => set("pageType", e.target.value as "blog" | "product")}>
+              <option value="blog">Bài blog</option>
+              <option value="product">Trang sản phẩm</option>
+            </select>
+          </Field>
+          <Field label="Độ dài">
+            <select className={input} value={brief.words} onChange={(e) => set("words", Number(e.target.value))}>
+              {[800, 1200, 1600, 2000, 2500].map((n) => <option key={n} value={n}>{`Khoảng ${n.toLocaleString("vi-VN")} từ`}</option>)}
+            </select>
+          </Field>
+          <details className="group sm:col-span-2">
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-accent">
+              <span className="transition-transform group-open:rotate-45"><Icon name="plus" size={15} /></span>
+              Từ khóa phụ, thông tin Hupuna, yêu cầu khác
+            </summary>
+            <div className="grid gap-3 pt-2">
+              <Field label="Từ khóa phụ, cách nhau bằng dấu phẩy">
+                <input className={input} value={brief.secondary} onChange={(e) => set("secondary", e.target.value)} />
+              </Field>
+              <Field label="Thông tin của Hupuna: giá, giao hàng, bảo hành. Không ghi thì bài để chỗ trống cho bạn bổ sung">
+                <textarea className={input} rows={2} maxLength={4000} value={brief.facts} onChange={(e) => set("facts", e.target.value)} />
+              </Field>
+              <Field label="Yêu cầu khác">
+                <textarea className={input} rows={2} maxLength={4000} value={brief.notes} onChange={(e) => set("notes", e.target.value)} />
+              </Field>
+            </div>
+          </details>
+        </div>
+      ) : (
+        <textarea
+          ref={box}
+          rows={1}
+          maxLength={60_000}
+          value={draft}
+          onChange={(event) => onDraft(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter also ends a Vietnamese input method composition; that one must not send.
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void submit();
+          }}
+          aria-label={PLACEHOLDER[mode]}
+          placeholder={PLACEHOLDER[mode]}
+          className="block max-h-55 w-full resize-none bg-transparent! px-3 py-2 text-[16px] leading-relaxed outline-none placeholder:text-muted"
+        />
+      )}
+
+      <div className="flex items-center gap-1.5 pt-1.5">
+        <button
+          type="button"
+          aria-pressed={web}
+          onClick={() => setWeb(!web)}
+          title="Cho phép tìm trên web và đọc trang công khai"
+          className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${web ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-raised"}`}
+        >
+          <Icon name="globe" size={16} />
+          Tra web
+        </button>
+        <select
+          aria-label="Model"
+          value={model}
+          onChange={(e) => setModel(e.target.value as ClaudeModel)}
+          className="min-h-9 min-w-0 cursor-pointer rounded-full bg-transparent! px-2.5 text-sm text-muted hover:bg-raised"
+        >
+          {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+        {busy ? (
+          <button type="button" onClick={onStop} aria-label="Dừng trả lời" title="Dừng trả lời" className="ml-auto grid size-10 place-items-center rounded-full bg-text text-surface transition-transform active:scale-95">
+            <span aria-hidden="true" className="size-3.5 rounded-[3px] bg-current" />
+          </button>
+        ) : (
+          <button type="submit" disabled={!ready} aria-label={writing ? "Viết bài" : "Gửi"} className="ml-auto grid size-10 place-items-center rounded-full bg-accent text-on-accent transition-[transform,opacity] active:scale-95 disabled:opacity-35">
+            <Icon name="send" size={19} />
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

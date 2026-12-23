@@ -17,7 +17,7 @@ export type BeRequest = {
   body?: ArrayBuffer;
   contentType?: string | null;
   userEmail: string;
-  /** Typed by the admin; the BE checks it. */
+  /** Typed by the admin or the owner of the Claude account; the BE checks it. */
   adminPassword?: string | null;
   /** Fires when the browser goes away, so a running stream is not left writing. */
   signal?: AbortSignal;
@@ -34,7 +34,9 @@ export const timeoutFor = (path: string[]) => {
     path.includes("playground")
   )
     return 60_000;
-  if (path[0] === "ai-settings") return 29_000;
+  // The answer stream; the page reconnects when it is cut.
+  if (path[0] === "claude-cli" && path.at(-1) === "stream") return 300_000;
+  if (path[0] === "ai-settings" || path[0] === "claude-cli") return 29_000;
   return 15_000;
 };
 
@@ -56,7 +58,7 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
     const jwt = await signJwt({ sub: input.userEmail, iat: now, exp: now + 300, iss: "seo-tool" }, env.AUTH_SECRET);
     headers.set("Authorization", `Bearer ${jwt}`);
   }
-  if (input.adminPassword && input.path[0] === "ai-settings") headers.set("x-admin-password", input.adminPassword);
+  if (input.adminPassword && ["ai-settings", "claude-cli"].includes(input.path[0])) headers.set("x-admin-password", input.adminPassword);
   if (input.contentType) headers.set("content-type", input.contentType);
   if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
     headers.set("CF-Access-Client-Id", env.CF_ACCESS_CLIENT_ID);

@@ -45,7 +45,8 @@ function loadPosition(): Point {
 
 export function Assistant() {
   const page = usePathname();
-  return page === "/login" || page.startsWith("/login/") ? null : <AssistantWidget page={page} />;
+  // My assistant has its own composer in the same corner.
+  return page === "/login" || page.startsWith("/login/") || page === "/my-assistant" ? null : <AssistantWidget page={page} />;
 }
 
 function AssistantWidget({ page }: { page: string }) {

@@ -1,0 +1,186 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { ClaudeModel, ClaudeStatus } from '@seo/shared';
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { ENV, type Env } from '../../core/config/env';
+import { cliEnv, findCli } from './cli-env';
+import { errorEvent, readCliLine, type CliEvent } from './cli-output';
+
+const STATUS_TTL_MS = 30_000;
+const COMMAND_TIMEOUT_MS = 10_000;
+/** A run that lasts longer is stuck. */
+const RUN_TIMEOUT_MS = 15 * 60_000;
+
+export type RunInput = {
+  prompt: string;
+  systemPrompt: string;
+  model: ClaudeModel;
+  web: boolean;
+  sessionId: string;
+  /** Continue the session instead of starting it. */
+  resume: boolean;
+  signal: AbortSignal;
+};
+
+/** The only place that starts Claude Code. It runs the program as published and never touches its login files. */
+@Injectable()
+export class ClaudeCliRunner {
+  private cached: { at: number; value: Omit<ClaudeStatus, 'active'> } | null =
+    null;
+
+  constructor(@Inject(ENV) private readonly env: Env) {}
+
+  async status(fresh = false): Promise<Omit<ClaudeStatus, 'active'>> {
+    if (!fresh && this.cached && Date.now() - this.cached.at < STATUS_TTL_MS)
+      return this.cached.value;
+    const value = await this.readStatus();
+    this.cached = { at: Date.now(), value };
+    return value;
+  }
+
+  private async readStatus(): Promise<Omit<ClaudeStatus, 'active'>> {
+    const missing = {
+      installed: false,
+      version: null,
+      signedIn: false,
+      account: null,
+      plan: null,
+    };
+    const version = (await this.command(['--version'])).match(
+      /\d+\.\d+\.\d+/,
+    )?.[0];
+    if (!version)
+      return {
+        ...missing,
+        problem:
+          'Máy chạy API chưa cài Claude Code, hoặc lệnh claude không chạy được.',
+      };
+    let auth: Record<string, unknown> = {};
+    try {
+      auth = JSON.parse(await this.command(['auth', 'status'])) as typeof auth;
+    } catch {
+      /* unreadable: treated as signed out */
+    }
+    const text = (key: string) =>
+      typeof auth[key] === 'string' && auth[key] ? auth[key] : null;
+    const method = text('authMethod');
+    // Console and API key logins bill per token: the owner asked for the Claude account only.
+    const signedIn =
+      auth.loggedIn === true &&
+      (method === 'claude.ai' || method === 'oauth_token');
+    return {
+      installed: true,
+      version,
+      signedIn,
+      account: signedIn ? text('email') : null,
+      plan: signedIn ? text('subscriptionType') : null,
+      problem: signedIn
+        ? null
+        : auth.loggedIn === true
+          ? 'Claude Code đang đăng nhập bằng API key. Đăng xuất rồi đăng nhập lại bằng tài khoản Claude.'
+          : 'Claude Code chưa đăng nhập tài khoản Claude.',
+    };
+  }
+
+  /** Output of a short command; empty when the program is missing. Signed out exits with 1 but still prints JSON. */
+  private async command(args: string[]): Promise<string> {
+    const program = findCli(this.env.CLAUDE_CLI_PATH, process.env);
+    if (!program) return '';
+    return new Promise((resolve) => {
+      let out = '';
+      const child = spawn(program, args, {
+        env: cliEnv(process.env),
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: COMMAND_TIMEOUT_MS,
+        windowsHide: true,
+      });
+      child.stdout.setEncoding('utf8').on('data', (part: string) => {
+        out += part;
+      });
+      child.on('error', () => resolve(''));
+      child.on('close', () => resolve(out));
+    });
+  }
+
+  /** Runs one turn. Resolves with the final event; an aborted run resolves with null. */
+  async run(
+    input: RunInput,
+    onEvent: (event: Extract<CliEvent, { type: 'delta' | 'activity' }>) => void,
+  ): Promise<Extract<CliEvent, { type: 'result' | 'error' }> | null> {
+    const program = findCli(this.env.CLAUDE_CLI_PATH, process.env);
+    if (!program) return errorEvent('không tìm thấy lệnh claude');
+    // An empty folder: no project files, settings or CLAUDE.md for the CLI to pick up.
+    const cwd = join(tmpdir(), 'hupuna-claude-cli');
+    await mkdir(cwd, { recursive: true });
+    if (input.signal.aborted) return null;
+
+    const tools = input.web ? 'WebSearch,WebFetch' : '';
+    const args = [
+      '-p',
+      ...['--output-format', 'stream-json'],
+      '--verbose',
+      '--include-partial-messages',
+      ...['--model', input.model],
+      ...['--system-prompt', input.systemPrompt],
+      // No shell and no file tools; anything not listed is refused.
+      ...['--tools', tools],
+      ...(tools ? ['--allowedTools', tools] : []),
+      ...['--permission-mode', 'dontAsk'],
+      ...['--setting-sources', ''],
+      '--strict-mcp-config',
+      '--disable-slash-commands',
+      ...[input.resume ? '--resume' : '--session-id', input.sessionId],
+    ];
+
+    return new Promise((resolve) => {
+      let last: Extract<CliEvent, { type: 'result' | 'error' }> | null = null;
+      let stderr = '';
+      let timedOut = false;
+      const child = spawn(program, args, {
+        cwd,
+        env: cliEnv(process.env),
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      const stop = () => {
+        child.kill('SIGTERM');
+        setTimeout(() => child.kill('SIGKILL'), 5_000).unref();
+      };
+      const timer = setTimeout(() => {
+        timedOut = true;
+        stop();
+      }, RUN_TIMEOUT_MS);
+      input.signal.addEventListener('abort', stop, { once: true });
+      const finish = (
+        event: Extract<CliEvent, { type: 'result' | 'error' }> | null,
+      ) => {
+        clearTimeout(timer);
+        input.signal.removeEventListener('abort', stop);
+        resolve(event);
+      };
+
+      createInterface({ input: child.stdout }).on('line', (line) => {
+        const event = readCliLine(line);
+        if (!event) return;
+        if (event.type === 'result' || event.type === 'error') last = event;
+        else onEvent(event);
+      });
+      child.stderr.setEncoding('utf8').on('data', (part: string) => {
+        stderr = (stderr + part).slice(-2_000);
+      });
+      child.on('error', (error) => finish(errorEvent(error.message)));
+      child.on('close', () => {
+        if (input.signal.aborted) finish(null);
+        else if (timedOut)
+          finish(errorEvent('chạy quá 15 phút nên đã bị dừng'));
+        else finish(last ?? errorEvent(stderr.trim()));
+      });
+      // The prompt goes through stdin: no length limit and it never shows in the process list.
+      child.stdin.on('error', () => undefined);
+      child.stdin.end(input.prompt);
+    });
+  }
+}
