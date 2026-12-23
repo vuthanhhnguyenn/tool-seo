@@ -29,6 +29,8 @@ const PACKET_LABEL =
 // Accents stay: without them "phù hợp" would read as "hộp".
 const BOX_TOPIC = /(?<!\p{L})(?:hộp|thùng|carton|túi)(?!\p{L})/iu;
 const BOX_SIZE = /D\s*[×x]\s*R\s*[×x]\s*C|dài\s*[×x]\s*rộng\s*[×x]\s*cao/iu;
+/** An idea that tells the writer what to avoid or where to point is not content to look for. */
+const WRITER_NOTE = /^\s*(?:không|chỉ nhắc|dẫn (?:sang|người đọc))(?!\p{L})/iu;
 const STOP = new Set(
   'va la cua cho theo voi duoc cac nhung mot khi thi de hay hoac khong co trong tu den nay do phai can nen neu bang rieng'.split(
     ' ',
@@ -68,7 +70,8 @@ export const onpageRules: Rule<ArticleCheckInput>[] = [
       if (!text.trim()) return [];
       const have = new Set(tokens(`${draft.sections[i].heading} ${text}`));
       return (p.mustCover ?? []).flatMap((idea) => {
-        const need = contentWords(idea);
+        if (WRITER_NOTE.test(nfc(idea))) return [];
+        const need = contentWords(idea.split(';')[0]);
         if (need.length < MIN_IDEA_WORDS) return [];
         const share = need.filter((w) => have.has(w)).length / need.length;
         return share < IDEA_SHARE

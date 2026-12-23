@@ -335,7 +335,11 @@
     "chưa thống nhất",
     "không xác nhận",
     "theo nguồn",
-    "nguồn tham khảo ghi"
+    "nguồn tham khảo ghi",
+    "hiện chưa có",
+    "chưa có số đo",
+    "chưa thể hiện rõ",
+    "trong quy cách hiện có"
   ],
   "linkLeadIns": ["tham khảo", "đọc thêm", "xem thêm", "bạn có thể đọc", "bạn có thể xem"]
 }

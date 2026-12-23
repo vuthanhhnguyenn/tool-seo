@@ -55,8 +55,10 @@ _FORBIDDEN = {_bare(a) for a in FORBIDDEN_ANCHORS}
 _EMPTY_WORDS = {_bare(w) for w in (
     "địa chỉ công dụng tái sử hướng dẫn cách lựa chọn giá rẻ tốt chất lượng mua bán ở đâu là gì có thể bạn "
     "nên hay không các loại những và của trong cho theo với được phù hợp đúng tối ưu chi phí bật mí mách "
-    "ưu điểm nhược đặc lợi ích quan trọng cần thiết hiện nay uy tín tại khi để"
+    "đúng ưu điểm nhược đặc lợi ích quan trọng cần thiết hiện nay uy tín tại khi để"
 ).split()}
+# Cụm dừng ở các chữ này là bị cắt giữa chừng ("xốp nổ đúng" của "đúng cách").
+_DANGLING = {_bare(w) for w in "đúng và của trong cho theo với được các những có để khi là hay nên không cách tối bán mua".split()}
 STRONG_WORDS = 3
 
 
@@ -196,7 +198,7 @@ def check_picks(
         if _blocked(text, start, end):
             continue
         if (not MIN_WORDS <= len(pick.anchor.split()) <= MAX_WORDS or _bare(pick.anchor) in _FORBIDDEN
-                or _topic_words(pick.anchor) == 0):
+                or _topic_words(pick.anchor) == 0 or _bare(pick.anchor).split()[-1] in _DANGLING):
             continue
         if pick.section_index == INTRO and start < _first_sentence_end(text):
             continue
@@ -228,7 +230,8 @@ def deterministic_picks(parts: dict[int, str], targets_by_section: dict[int, lis
                 for offset in range(len(words) - size + 1):
                     phrase = " ".join(words[offset:offset + size])
                     match = re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text, re.IGNORECASE)
-                    if match and _topic_words(phrase) and len(_occurrences(text, match.group())) == 1 and not _blocked(text, *match.span()):
+                    if (match and _topic_words(phrase) and _bare(phrase).split()[-1] not in _DANGLING
+                            and len(_occurrences(text, match.group())) == 1 and not _blocked(text, *match.span())):
                         anchor = match.group()
                         break
                 if anchor:

@@ -48,6 +48,9 @@ def select_products(products: list[dict], keywords: list[str], product_ids: list
 
 
 PRODUCT_LIMIT = 4000
+SPEC_LIMIT = 1200
+_SPEC_ROW = re.compile(r"^\s*[^|\[]{2,40}\s\|\s*\S")
+_PRICE_ROW = re.compile(r"^\s*(?:đơn\s+)?giá\b", re.IGNORECASE)
 
 
 def _attribute_text(attrs) -> str:
@@ -97,8 +100,17 @@ def render_product_doc(product: dict) -> dict:
         head.append(f"Quy cách: {attributes}")
     if short := str(product.get("shortDescription") or "").strip():
         head.append(f"Tóm tắt: {short}")
-    text = "\n".join(head)
     lines = [line for line in str(product.get("description") or "").splitlines() if line.strip()]
+    # Bảng thông số của trang sản phẩm đứng đầu, để số của file tay không lấn át số trên website.
+    specs, size = [], 0
+    for line in lines:
+        if _SPEC_ROW.match(line) and not _PRICE_ROW.match(line) and size + len(line) <= SPEC_LIMIT:
+            specs.append(line.strip())
+            size += len(line)
+    if specs:
+        head += ["Bảng thông số trên trang sản phẩm (dùng trước mọi tài liệu khác):", *specs]
+        lines = [line for line in lines if line.strip() not in specs]
+    text = "\n".join(head)
     if lines:
         text += "\nMô tả:"
         for line in lines:

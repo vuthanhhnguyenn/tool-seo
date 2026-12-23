@@ -71,6 +71,14 @@ describe('onpage rules', () => {
       },
       0,
     ],
+    [
+      'WR-88',
+      {
+        text: 'Bạn nên xem giá trước.',
+        mustCover: ['Không nêu kênh liên hệ hay thời gian giao hàng trong bài'],
+      },
+      0,
+    ],
     ['WR-89', {}, 0],
     ['WR-89', { title: 'Mua hàng' }, 2],
     ['WR-89', { meta: 'Ngắn' }, 2],
