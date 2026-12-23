@@ -75,7 +75,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 
 ## Quy tắc bắt buộc với AI
 
-- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Ngoại lệ chốt 2026-12-15: giá có thể lấy từ giá sản phẩm trên website (plugin API sản phẩm, đi vào khối "Sản phẩm trên website Hupuna" của `<thong_tin_hupuna>`), ghi là giá tham khảo kèm đúng tên sản phẩm; mọi điều khác về Hupuna vẫn chỉ từ ô thông tin. Không bao giờ bịa lượt tìm.
+- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Ngoại lệ chốt 2026-12-15: giá có thể lấy từ giá sản phẩm trên website (plugin API sản phẩm, đi vào khối "Sản phẩm trên website Hupuna" của `<thong_tin_hupuna>`), gồm cả bảng giá theo quy cách trên trang sản phẩm, ghi là giá tham khảo kèm đúng tên sản phẩm và quy cách; mọi điều khác về Hupuna vẫn chỉ từ ô thông tin. Không bao giờ bịa lượt tìm.
 - Catalog chỉ là tài liệu tham khảo: có thể thiếu hoặc thừa, không bắt bài viết phải trích nguồn theo catalog.
 - Mọi quyết định tự động của AI (lọc, phân cụm, keyword map, ưu tiên) phải lưu kèm lý do để hiện trên UI.
 - Output của LLM luôn yêu cầu JSON theo schema, validate (ví dụ zod) trước khi dùng. Retry khi parse lỗi.

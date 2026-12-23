@@ -7,7 +7,7 @@ import pytest
 
 from writer.parts import clean_text
 from writer.links import LinkPick, Target, check_picks, deterministic_picks, strong_internal
-from writer.site_products import render_product_doc
+from writer.site_products import render_product_doc, render_products_section
 
 GOLDEN = Path(__file__).parents[2] / "api/src/core/rules/golden"
 
@@ -46,6 +46,15 @@ def test_website_specs_come_before_the_description_and_never_carry_a_price():
                                "Giới thiệu dài.\nChiều rộng | 4.8cm, 5cm\nGiá bán lẻ | 9.000đ"})["text"]
     assert text.index("Chiều rộng | 4.8cm") < text.index("Giới thiệu dài.") and text.count("4.8cm") == 1
     assert "Giá bán lẻ" not in text.split("Mô tả:")[0]
+
+
+def test_the_page_price_table_reaches_the_facts_with_its_header():
+    page = "Tiêu đề | Thông số\nMàng | 45 mic\nLời dẫn\nLoại lõi | Trọng lượng | Giá lẻ\nLõi giấy | 0.2kg | 9.000 đ/cuộn\nHết"
+    product = {"name": "Băng dính", "url": "u", "price": "9000", "description": page}
+    facts = render_products_section([product])
+    assert "Loại lõi | Trọng lượng | Giá lẻ\n  Lõi giấy | 0.2kg | 9.000 đ/cuộn" in facts and "45 mic" not in facts
+    specs = render_product_doc(product)["text"].split("Mô tả:")[0]
+    assert "45 mic" in specs and "9.000" not in specs
 
 
 def test_only_anchors_that_name_the_target_are_inserted_without_asking():

@@ -50,7 +50,9 @@ def select_products(products: list[dict], keywords: list[str], product_ids: list
 PRODUCT_LIMIT = 4000
 SPEC_LIMIT = 1200
 _SPEC_ROW = re.compile(r"^\s*[^|\[]{2,40}\s\|\s*\S")
-_PRICE_ROW = re.compile(r"^\s*(?:đơn\s+)?giá\b", re.IGNORECASE)
+_PRICE_ROW = re.compile(r"^\s*(?:đơn\s+)?giá\b|\d\s*(?:đ|vnđ|₫)(?!\w)|\|\s*giá\b", re.IGNORECASE)
+_AMOUNT = re.compile(r"\d{1,3}(?:[.,]\d{3})+\s*(?:đ|vnđ|₫)(?!\w)", re.IGNORECASE)
+PRICE_ROWS = 24
 
 
 def _attribute_text(attrs) -> str:
@@ -75,8 +77,25 @@ def _price_text(price) -> str:
     return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".") + "đ"
 
 
+def _price_table(description) -> list[str]:
+    """The rows of the product page's price tables, each with the header row that says what the price is for."""
+    rows, header = [], ""
+    for line in map(str.strip, str(description or "").splitlines()):
+        if "|" not in line:
+            header = ""
+        elif not _AMOUNT.search(line):
+            header = line
+        else:
+            if header:
+                rows.append(header)
+                header = ""
+            rows.append(line)
+    return rows[:PRICE_ROWS]
+
+
 def render_products_section(products: list[dict]) -> str:
-    """The "Sản phẩm trên website" block of the Hupuna facts: only name, URL and price, which the writer may cite.
+    """The "Sản phẩm trên website" block of the Hupuna facts: only name, URL, price and the
+    page's own price table, which the writer may cite.
 
     Specs and descriptions stay in the reference, so site copy never backs a commitment."""
     if not products:
@@ -88,6 +107,8 @@ def render_products_section(products: list[dict]) -> str:
         lines += [f"- Tên: {product.get('name') or ''}", f"  URL: {product.get('url') or ''}"]
         if price := _price_text(product.get("price")):
             lines.append(f"  Giá: {price}")
+        if table := _price_table(product.get("description")):
+            lines += ["  Bảng giá tham khảo theo quy cách (giá chỉ đúng cho dòng của nó):", *(f"  {row}" for row in table)]
     return "\n".join(lines)
 
 
@@ -104,7 +125,7 @@ def render_product_doc(product: dict) -> dict:
     # Bảng thông số của trang sản phẩm đứng đầu, để số của file tay không lấn át số trên website.
     specs, size = [], 0
     for line in lines:
-        if _SPEC_ROW.match(line) and not _PRICE_ROW.match(line) and size + len(line) <= SPEC_LIMIT:
+        if _SPEC_ROW.match(line) and not _PRICE_ROW.search(line) and size + len(line) <= SPEC_LIMIT:
             specs.append(line.strip())
             size += len(line)
     if specs:
