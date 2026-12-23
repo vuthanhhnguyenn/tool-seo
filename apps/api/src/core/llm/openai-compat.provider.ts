@@ -6,6 +6,7 @@ import {
   type ProviderConfig,
 } from './llm.type';
 import { parseDuration, RateLimiter } from './rate-limiter';
+import { readJson } from './read-json';
 
 const MAX_429 = 3;
 const timeoutError = (name: string) =>
@@ -161,7 +162,7 @@ export class OpenAiCompatProvider implements LlmProvider {
         );
       }
 
-      const data = (await res.json()) as ChatResponse;
+      const data = await readJson<ChatResponse>(res, this.cfg.name);
       const text = data.choices?.[0]?.message?.content ?? '';
       if (!text.trim())
         throw new LlmError(

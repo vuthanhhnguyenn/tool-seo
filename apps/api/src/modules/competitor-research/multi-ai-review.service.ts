@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import {
   ContentTypeSchema,
   FitLevelSchema,
@@ -18,6 +23,7 @@ import type { Db } from 'mongodb';
 import { CORE, type AiCallDoc } from '../../core/db/collections';
 import { nextId } from '../../core/db/counters';
 import { MONGO } from '../../core/db/mongo.module';
+import { AiSettingsService } from '../../core/llm/ai-settings.service';
 import { createProvider } from '../../core/llm/create-provider';
 import {
   LlmError,
@@ -77,9 +83,15 @@ export class MultiAiReviewService {
     @Inject(MONGO) private readonly db: Db,
     private readonly repo: CompetitorRepo,
     private readonly catalog: CatalogService,
+    @Optional()
+    @Inject(AiSettingsService)
+    private readonly aiSettings: AiSettingsService | null = null,
   ) {}
 
-  configuredProviders(): ProviderConfig[] {
+  /** The models chosen on the admin page, or every provider that has a key. */
+  async configuredProviders(): Promise<ProviderConfig[]> {
+    if (this.aiSettings)
+      return this.aiSettings.configsForTask('competitor_candidate_review');
     try {
       return providersFromEnv(this.env);
     } catch {
@@ -91,11 +103,14 @@ export class MultiAiReviewService {
     const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
-    const configured = this.configuredProviders();
+    const configured = await this.configuredProviders();
     const configuredNames = new Set<string>(configured.map((p) => p.name));
-    const missingProviders = ALL_PROVIDER_NAMES.filter(
-      (n) => !configuredNames.has(n),
-    );
+    const chosen =
+      (await this.aiSettings?.hasRoute('competitor_candidate_review')) ?? false;
+    // Leaving a provider out on purpose is not a missing configuration.
+    const missingProviders = chosen
+      ? []
+      : ALL_PROVIDER_NAMES.filter((n) => !configuredNames.has(n));
     const allCandidates = await this.repo.candidates(runId);
     const candidateCount = this.selectReviewShortlist(allCandidates).length;
     const batches =
@@ -106,7 +121,7 @@ export class MultiAiReviewService {
     let warning: string;
     if (configured.length === 0) {
       warning =
-        'Chưa cấu hình API key AI nào (OPENCODE_API_KEY, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY) trong apps/api/.env.';
+        'Chưa cấu hình API key AI nào (OPENCODE_API_KEY, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY). Thêm key ở trang Quản trị AI.';
     } else if (configured.length === 1) {
       warning = `Chỉ có 1 provider (${configured[0].name}) được cấu hình; dự kiến chấm nhanh top ${candidateCount}/${allCandidates.length} từ (${plannedCalls} lượt) + 1 lượt tổng hợp dàn ý. Kết quả sẽ là partial.`;
     } else {
@@ -135,7 +150,7 @@ export class MultiAiReviewService {
     const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt đối thủ ${runId}`);
 
-    const configured = this.configuredProviders();
+    const configured = await this.configuredProviders();
     const allCandidates = await this.repo.candidates(runId);
 
     if (configured.length === 0) {

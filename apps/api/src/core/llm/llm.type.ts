@@ -2,6 +2,8 @@
 export type ModelTier = 'write' | 'lite' | 'cluster' | 'judge' | 'plan';
 
 export type LlmRequest = {
+  /** Name of the tool step, used to pick the model chosen for it on the admin page. */
+  task?: string;
   tier: ModelTier;
   system: string;
   prompt: string;
@@ -36,7 +38,9 @@ export class LlmError extends Error {
 }
 
 export type ProviderConfig = {
-  name: 'opencode' | 'claude' | 'gemini' | 'groq' | 'openrouter';
+  name: string;
+  /** Defaults to openai. */
+  kind?: 'openai' | 'anthropic';
   baseUrl: string;
   apiKey: string;
   models: Record<ModelTier, string>;

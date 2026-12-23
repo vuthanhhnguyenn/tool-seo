@@ -15,6 +15,14 @@ const envSchema = z
         (value) => value === '' || value.length >= 32,
         'AUTH_SECRET must be at least 32 characters',
       ),
+    // Password of the AI settings page. Empty = the page stays locked.
+    ADMIN_PASSWORD: z
+      .string()
+      .default('')
+      .refine(
+        (value) => value === '' || value.length >= 12,
+        'ADMIN_PASSWORD must be at least 12 characters',
+      ),
     MONGODB_URI: z
       .string({
         error: 'MONGODB_URI is required (MongoDB Atlas connection string)',

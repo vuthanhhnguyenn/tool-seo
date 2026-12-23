@@ -7,6 +7,7 @@ describe('loadEnv', () => {
     expect(loadEnv({ API_KEY: key, MONGODB_URI: 'mongodb://test' })).toEqual({
       PORT: 4000,
       API_KEY: key,
+      ADMIN_PASSWORD: '',
       AUTH_ENABLED: false,
       AUTH_SECRET: '',
       MONGODB_URI: 'mongodb://test',

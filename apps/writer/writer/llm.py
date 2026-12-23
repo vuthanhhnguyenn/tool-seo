@@ -14,6 +14,7 @@ from dataclasses import replace
 import anthropic
 from pydantic import BaseModel, ValidationError
 
+from writer.ai_settings import AiSettings
 from writer.config import Settings
 from writer.prompts import RULE_VERSION_PREFIX, Prompt, load_prompt, prompt_version
 from writer.store import Store
@@ -72,19 +73,30 @@ def _parse_answer(content) -> object:
 class Llm:
     def __init__(self, store: Store, client, models: dict[str, str], effort: str = "low", secret: str = "",
                  sleep: Callable[[float], None] = time.sleep, gpt_effort: str = "medium",
-                 stream_calls: bool = False, force_tool: bool = False):
+                 stream_calls: bool = False, force_tool: bool = False,
+                 chosen: AiSettings | None = None):
         self.store, self.client, self.models = store, client, models
         self.effort, self.secret, self.sleep, self.gpt_effort = effort, secret, sleep, gpt_effort
         self.stream_calls, self.force_tool = stream_calls, force_tool
+        self.chosen = chosen
 
-    def _scrub(self, error: Exception) -> str:
+    def _scrub(self, error: Exception, secret: str = "") -> str:
         text = str(error) or type(error).__name__
-        if self.secret:
-            text = text.replace(self.secret, "***")
+        for value in (self.secret, secret):
+            if value:
+                text = text.replace(value, "***")
         return text[:300]
 
     def model_for(self, task: str) -> str:
         return self.models.get(TASK_KIND.get(task, "planning")) or self.models["polish"]
+
+    def _route(self, task: str) -> tuple[object, str, str]:
+        """Client, model and key for an interactive call: the admin page's choice, else the environment's.
+
+        Budgeted batches keep the environment's model (model_for): their price list names it.
+        """
+        choice = self.chosen.for_kind(TASK_KIND.get(task, "planning")) if self.chosen else None
+        return (choice.client, choice.model, choice.secret) if choice else (self.client, self.model_for(task), "")
 
     def live_request(self, task: str, prompt: Prompt, cached: list[str], user: str,
                      output_token_limit: int) -> tuple[dict, str]:
@@ -128,13 +140,14 @@ class Llm:
             "durationMs": round((time.monotonic() - started) * 1000),
         }
 
-    def _request(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> dict:
+    def _request(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int,
+                 model: str | None = None) -> dict:
         system = [{"type": "text", "text": t} for t in [prompt.text, *cached]]
         if prompt.task:
             user = f"{user}\n\n{prompt.task}"
         # Everything up to here is the same from call to call, so it is cached.
         system[-1]["cache_control"] = {"type": "ephemeral"}
-        model = self.model_for(task)
+        model = model or self.model_for(task)
         # 9Router exposes provider-prefixed IDs and named GPT-5 reasoning combos; GPT-4* models are non-reasoning.
         short = model.rsplit("/", 1)[-1]
         is_gpt = (short.startswith("gpt") and not short.startswith("gpt-4")) or model.endswith("-gpt")
@@ -162,16 +175,16 @@ class Llm:
             ok, error, duration_ms,
         )
 
-    def _create(self, task: str, prompt: Prompt, request: dict):
+    def _create(self, task: str, prompt: Prompt, request: dict, client, secret: str):
         for attempt in range(ATTEMPTS):
             started = time.monotonic()
             try:
                 if self.stream_calls:
                     # Some gateways (9router) answer a plain call with an event stream; read it as one.
-                    with self.client.messages.stream(**request) as stream:
+                    with client.messages.stream(**request) as stream:
                         answer = stream.get_final_message()
                 else:
-                    answer = self.client.messages.create(**request)
+                    answer = client.messages.create(**request)
                 if not getattr(answer, "content", None):
                     raise _Empty("Claude không trả về nội dung")
                 return answer, round((time.monotonic() - started) * 1000)
@@ -180,7 +193,7 @@ class Llm:
                 if _retryable(error) and attempt < ATTEMPTS - 1:
                     self.sleep(WAITS[attempt])
                     continue
-                message = self._scrub(error)
+                message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, duration)
                 raise LlmError(f"Không gọi được Claude: {message}") from None
 
@@ -190,19 +203,20 @@ class Llm:
         tool_instruction = load_prompt("tool-call").text
         question = f"{user}\n\n{tool_instruction}"
         retry_instruction = ""
+        client, model, secret = self._route(task)
         content, problem = question, ""
         for _ in range(2):
             rule_blocks = (block for block in cached if block.startswith(RULE_VERSION_PREFIX))
             instructions = "\0".join((prompt.text, *rule_blocks, tool_instruction, retry_instruction, prompt.task))
             prompt = replace(prompt, version=prompt_version(instructions))
-            request = self._request(task, prompt, cached, content, max_tokens)
+            request = self._request(task, prompt, cached, content, max_tokens, model)
             # "any" stops Haiku on hhtech from writing thousands of tokens around the tool call (4x slower).
             request |= {"tools": [tool], "tool_choice": {"type": "any" if self.force_tool else "auto"}}
             # With a large brief Haiku thought until the limit and never sent the result.
             if request["model"].startswith("claude"):
                 request.pop("output_config", None)
                 request["thinking"] = {"type": "disabled"}
-            answer, duration = self._create(task, prompt, request)
+            answer, duration = self._create(task, prompt, request, client, secret)
             try:
                 if answer.stop_reason == "max_tokens":
                     raise ValueError("Câu trả lời bị cắt vì quá dài, hãy viết gọn hơn")
@@ -222,12 +236,13 @@ class Llm:
         rule_blocks = [block for block in cached if block.startswith(RULE_VERSION_PREFIX)]
         if rule_blocks:
             prompt = replace(prompt, version=prompt_version("\0".join((prompt.text, *rule_blocks, prompt.task))))
-        request = self._request(task, prompt, cached, user, max_tokens)
+        client, model, secret = self._route(task)
+        request = self._request(task, prompt, cached, user, max_tokens, model)
         for attempt in range(ATTEMPTS):
             started = False
             began = time.monotonic()
             try:
-                with self.client.messages.stream(**request) as stream:
+                with client.messages.stream(**request) as stream:
                     for chunk in stream.text_stream:
                         started = True
                         yield chunk
@@ -238,7 +253,7 @@ class Llm:
                 if not started and _retryable(error) and attempt < ATTEMPTS - 1:
                     self.sleep(WAITS[attempt])
                     continue
-                message = self._scrub(error)
+                message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, round((time.monotonic() - began) * 1000))
                 kind = LlmIncomplete if started else LlmError
                 raise kind(f"Claude ngắt giữa chừng: {message}" if started else f"Không gọi được Claude: {message}") from None
@@ -251,16 +266,21 @@ class Llm:
 
 
 def make_llm(settings: Settings, store: Store) -> Llm:
-    client = anthropic.Anthropic(
-        api_key=settings.opencode_api_key, base_url=settings.opencode_base_url,
-        # OpenCode Go groups requests by this header; one id per process is enough.
-        # The endpoint reads x-api-key; the SDK alone only sends Authorization.
-        default_headers={"x-api-key": settings.opencode_api_key,
-                         "x-opencode-session": f"seo-writer-{uuid.uuid4()}"},
-        # Retries are handled here, so the log shows what really happened.
-        max_retries=0, timeout=120.0,
-    )
+    session = f"seo-writer-{uuid.uuid4()}"
+
+    def make_client(api_key: str, base_url: str) -> anthropic.Anthropic:
+        return anthropic.Anthropic(
+            api_key=api_key, base_url=base_url,
+            # OpenCode Go groups requests by this header; one id per process is enough.
+            # The endpoint reads x-api-key; the SDK alone only sends Authorization.
+            default_headers={"x-api-key": api_key, "x-opencode-session": session},
+            # Retries are handled here, so the log shows what really happened.
+            max_retries=0, timeout=120.0,
+        )
+
+    client = make_client(settings.opencode_api_key, settings.opencode_base_url)
+    chosen = AiSettings(store.articles.database["settings"], settings.api_key, make_client) if store else None
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
                 "light": settings.model_light, "editing": settings.model_editing},
                settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort,
-               stream_calls=settings.writer_stream_calls, force_tool=settings.writer_force_tool)
+               stream_calls=settings.writer_stream_calls, force_tool=settings.writer_force_tool, chosen=chosen)

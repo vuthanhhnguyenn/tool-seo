@@ -6,6 +6,7 @@ import {
   type ProviderConfig,
 } from './llm.type';
 import { RateLimiter } from './rate-limiter';
+import { readJson } from './read-json';
 
 const MAX_429 = 3;
 // A healthy answer takes a few seconds; waiting longer only delays the fallback.
@@ -116,7 +117,7 @@ export class AnthropicProvider implements LlmProvider {
         );
       }
 
-      const data = (await res.json()) as MessagesResponse;
+      const data = await readJson<MessagesResponse>(res, this.cfg.name);
       if (data.stop_reason === 'max_tokens')
         throw new LlmError('SCHEMA', `${this.cfg.name}: đầu ra bị cắt cụt`);
       const input = data.content?.find((c) => c.type === 'tool_use')?.input;

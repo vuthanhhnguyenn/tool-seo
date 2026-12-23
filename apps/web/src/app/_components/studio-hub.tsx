@@ -128,6 +128,14 @@ const FEATURE_TOOLS: FeatureTool[] = [
     icon: "M4 20V10m6 10V4m6 16v-7m4 7H2",
   },
   {
+    id: "ai-settings",
+    name: "Quản trị AI",
+    category: "Hệ thống",
+    description: "Thêm API key và chọn model AI cho từng chức năng.",
+    href: "/ai-settings",
+    icon: "M15 7a4 4 0 11-3.9 5H8v3H5v3H2v-3l7.2-7.2A4 4 0 0115 7zm0 3h.01",
+  },
+  {
     id: "rules",
     name: "Quản lý Rule SEO",
     category: "Hệ thống",

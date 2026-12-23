@@ -96,6 +96,7 @@ export class AiCallService {
       let usage: { inputTokens?: number; outputTokens?: number } | undefined;
       try {
         const r = await this.provider.generate({
+          task: o.task,
           tier: o.tier,
           system: system.trim(),
           prompt,

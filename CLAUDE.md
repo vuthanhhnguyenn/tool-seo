@@ -119,6 +119,6 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 ## Cách làm việc
 
 - Hỏi trước khi chọn thư viện lớn, database, hoặc thay đổi kiến trúc.
-- Secret (API key) chỉ để trong `.env`, không commit. Có `.env.example`.
+- Secret (API key) chỉ để trong `.env`, không commit. Có `.env.example`. Ngoại lệ: key AI nhập ở trang Quản trị AI (`/ai-settings`, cần `ADMIN_PASSWORD`) lưu mã hóa trong collection `settings`; đổi `API_KEY` thì phải nhập lại các key này.
 - Làm theo thứ tự ưu tiên: giai đoạn C chạy được với một từ khóa trước, rồi mới tới A và B.
 - Viết test cho phần logic thuần: chuẩn hóa URL, phân cụm, rule engine onpage.

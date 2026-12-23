@@ -111,6 +111,7 @@ const WORKSPACES: ToolWorkspace[] = [
         label: "Hệ thống",
         items: [
           { href: "/data", label: "Website & Dữ liệu", icon: "M4 20V10m6 10V4m6 16v-7m4 7H2" },
+          { href: "/ai-settings", label: "Quản trị AI", icon: "M15 7a4 4 0 11-3.9 5H8v3H5v3H2v-3l7.2-7.2A4 4 0 0115 7zm0 3h.01" },
           { href: "/rules", label: "Quản lý Rule", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 013 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
         ],
       },

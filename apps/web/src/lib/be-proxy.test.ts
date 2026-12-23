@@ -116,3 +116,23 @@ describe("forwardToBe", () => {
     expect(f.seen.url).toBe("http://be/jobs/x%3Fy%23z");
   });
 });
+
+describe("admin password", () => {
+  const sent = async (path: string[]) => {
+    let headers = new Headers();
+    await forwardToBe(
+      { method: "GET", path, search: "", userEmail: "a@hupuna.vn", adminPassword: "mat-khau" },
+      { BE_URL: "http://be.test", BE_API_KEY: "k" },
+      async (_url, init) => {
+        headers = new Headers(init?.headers);
+        return Response.json({});
+      },
+    );
+    return headers.get("x-admin-password");
+  };
+
+  it("reaches only the AI settings", async () => {
+    expect(await sent(["ai-settings"])).toBe("mat-khau");
+    expect(await sent(["writing", "articles"])).toBeNull();
+  });
+});

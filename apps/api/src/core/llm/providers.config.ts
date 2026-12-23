@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { Env } from '../config/env';
+import { normalizeBaseUrl } from './base-url';
 import type { ProviderConfig } from './llm.type';
 
 /** One id per process: OpenCode Go groups requests by it. */
 const OPENCODE_SESSION = `seo-api-${randomUUID()}`;
 
-/** OpenCode Go first, then Claude, Gemini, Groq, OpenRouter; a provider without key is skipped. */
-export function providersFromEnv(env: Env): ProviderConfig[] {
+/** Every built-in provider in the order tried, with or without a key. */
+export function builtinProviders(env: Env): ProviderConfig[] {
   const groqIsReasoning =
     /gpt-oss/i.test(env.GROQ_MODEL_LITE) &&
     /gpt-oss/i.test(env.GROQ_MODEL_WRITE);
-  const all: ProviderConfig[] = [
+  return [
     {
       name: 'opencode',
-      baseUrl: env.OPENCODE_BASE_URL,
+      baseUrl: normalizeBaseUrl('openai', env.OPENCODE_BASE_URL),
       apiKey: env.OPENCODE_API_KEY,
       models: {
         write: env.OPENCODE_MODEL_TEXT,
@@ -38,7 +39,8 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
     },
     {
       name: 'claude',
-      baseUrl: env.CLAUDE_BASE_URL,
+      kind: 'anthropic',
+      baseUrl: normalizeBaseUrl('anthropic', env.CLAUDE_BASE_URL),
       apiKey: env.CLAUDE_API,
       models: {
         write: env.CLAUDE_MODEL_WRITE,
@@ -98,7 +100,11 @@ export function providersFromEnv(env: Env): ProviderConfig[] {
       },
     },
   ];
-  const usable = all.filter((p) => p.apiKey.trim());
+}
+
+/** OpenCode Go first, then Claude, Gemini, Groq, OpenRouter; a provider without key is skipped. */
+export function providersFromEnv(env: Env): ProviderConfig[] {
+  const usable = builtinProviders(env).filter((p) => p.apiKey.trim());
   if (usable.length === 0)
     throw new Error(
       'Chưa có API key AI nào (OPENCODE_API_KEY, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY)',
