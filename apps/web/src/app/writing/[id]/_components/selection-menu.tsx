@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { button, field, primary } from "../../../_components/ui";
+import { ModelPicker } from "../../_components/model-picker";
 import { MENU_GAP, isComposing, menuPosition, replacementFor, selectionRects, type SelectionSpan } from "../_utils/selection";
 import { DiffView } from "./diff-view";
 
@@ -138,6 +139,7 @@ export function SelectionMenu({
     if (pending || preview || editError || needsSelection) return;
     function clickOutside(event: PointerEvent) {
       const node = event.target;
+      if (node instanceof Element && node.closest("[data-model-layer]")) return;
       if (node instanceof Node && !panel.current?.contains(node) && node !== textarea.current && node !== wholeButton.current) {
         dismissIdle();
       }
@@ -215,6 +217,7 @@ export function SelectionMenu({
             </button>
           ))}
         </div>
+        {!pending && !preview && <ModelPicker mine kind="writing" compact disabled={busy} />}
         {(pending || preview && !preview.done) && (
           <p role={delta ? undefined : "status"} className="wrap-anywhere whitespace-pre-wrap">{delta || "Đang chuẩn bị đề xuất…"}</p>
         )}

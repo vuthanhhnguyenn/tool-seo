@@ -539,6 +539,8 @@ class ArticleImport(ArticleCreate):
     """A finished article written outside the writing flow, saved as a draft to edit and approve here."""
 
     draft: DraftDoc
+    # Pictures the text asks for; made and chosen later in the article's picture step.
+    images: list[ImageIdea] = Field(default_factory=list, max_length=6)
 
 
 class OutlineAiEdit(Camel):

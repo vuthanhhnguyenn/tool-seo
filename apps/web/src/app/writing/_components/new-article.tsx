@@ -6,7 +6,6 @@ import {
   TopicSnapshotTargetSchema,
   RewritePreviewSchema,
   WritingStyleSchema,
-  type ClaudeModel,
   type Intent,
   type IntentLayout,
   type RewritePreview,
@@ -26,8 +25,8 @@ import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { ArticleWait } from "./article-wait";
 import { ToneField } from "./style-fields";
-import { ClaudeWriting, savedClaudeModel, type ClaudeJob } from "./claude-writing";
-import { ModelPicker } from "./model-picker";
+import { ClaudeWriting, type ClaudeJob } from "./claude-writing";
+import { ModelPicker, useMyClaude } from "./model-picker";
 
 const Groups = ProductGroupSchema.array();
 
@@ -113,11 +112,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   onReset: () => void;
 }) {
   const groups = useLoad(Groups, "catalog/groups");
-  const [claudeModel, setClaudeModel] = useState<ClaudeModel | null>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setClaudeModel(savedClaudeModel.get()), 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const claudeModel = useMyClaude();
   const router = useRouter();
   const mounted = useRef(false);
   useEffect(() => {
@@ -522,13 +517,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           kind="planning"
           disabled={busy}
           label="Model AI"
-          mine={{
-            model: claudeModel,
-            onChange: (model) => {
-              setClaudeModel(model);
-              savedClaudeModel.set(model);
-            },
-          }}
+          mine
         />
       </div>
 

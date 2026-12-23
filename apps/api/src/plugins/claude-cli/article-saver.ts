@@ -1,5 +1,9 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
-import type { DraftLink, WrittenArticle } from '@seo/shared';
+import {
+  EXTERNAL_LINKS,
+  type DraftLink,
+  type WrittenArticle,
+} from '@seo/shared';
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { ENV, type Env } from '../../core/config/env';
@@ -7,6 +11,8 @@ import type { ThreadDoc } from './thread.store';
 
 const TIMEOUT_MS = 60_000;
 const FACTS_CHARS = 2000;
+const MAX_IMAGES = 4;
+const OUTSIDE = new Set(EXTERNAL_LINKS.map((l) => l.url));
 const Created = z.object({ id: z.number().int().positive() });
 const Failed = z.object({ code: z.string(), message: z.string() });
 
@@ -41,6 +47,7 @@ export class ArticleSaver {
         ...(request.intents?.length && { intents: request.intents }),
         ...(request.style && { style: request.style }),
         competitorRunId: request.competitorRunId ?? null,
+        images: this.images(article),
         draft: {
           draft: {
             title: article.title,
@@ -70,7 +77,7 @@ export class ArticleSaver {
     );
   }
 
-  /** Claude is told to pick from the list, but only pages the catalog knows may become links. */
+  /** Claude is told to pick from the list, but only pages the catalog knows and approved outside pages may become links. */
   private known(
     links: DraftLink[],
     request: { keyword: string; secondary?: string[] },
@@ -81,7 +88,25 @@ export class ArticleSaver {
         .linkTargets([request.keyword, ...(request.secondary ?? [])])
         .map((t) => path(t.url)),
     );
-    return links.filter((l) => l.kind === 'internal' && urls.has(path(l.url)));
+    return links.filter((l) =>
+      l.kind === 'internal' ? urls.has(path(l.url)) : OUTSIDE.has(l.url),
+    );
+  }
+
+  /** Ideas for the picture step of the article: one under the opening, the others in their sections. */
+  private images(article: WrittenArticle) {
+    return article.images
+      .filter((image) => image.alt)
+      .slice(0, MAX_IMAGES)
+      .map((image, i) => {
+        const cover = image.sectionIndex === -1 && i === 0;
+        return {
+          shot: image.shot,
+          alt: image.alt,
+          sectionIndex: cover ? -1 : Math.max(0, image.sectionIndex),
+          ...(!cover && { placement: 'bottom' }),
+        };
+      });
   }
 
   private allProducts(): number {

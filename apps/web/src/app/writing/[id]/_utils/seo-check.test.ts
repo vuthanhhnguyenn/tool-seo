@@ -6,6 +6,7 @@ const words = (n: number) => Array.from({ length: n }, (_, i) => `từ${i}`).joi
 
 const doc = (over: Partial<DraftDoc["draft"]> = {}, links: DraftDoc["links"] = [
   { sectionIndex: 0, anchor: "thùng carton", url: "https://hupuna.com/thung-carton/", kind: "internal" },
+  { sectionIndex: 0, anchor: "từ1", url: "https://vi.wikipedia.org/wiki/HDPE", kind: "external" },
 ]): DraftDoc => ({
   draft: {
     title: "Thùng carton giá rẻ cho shop online: cách chọn đúng cỡ",
@@ -112,8 +113,9 @@ describe("seoCheck", () => {
         { heading: "Lưu ý", level: 3, text: `${words(60)}\n\nBạn chọn thùng carton theo hàng.`, sourceIds: [] },
       ],
     }))).toEqual(["subheading-keyword"]);
-    expect(failed(doc({}, []))).toEqual(["internal-link"]);
+    expect(failed(doc({}, []))).toEqual(["internal-link", "external-link"]);
     expect(failed(doc({}, [{ sectionIndex: 0, anchor: "ngoài", url: "https://example.com", kind: "external" }]))).toEqual(["internal-link"]);
+    expect(failed(doc({}, [{ sectionIndex: 0, anchor: "thùng carton", url: "https://hupuna.com/thung-carton/", kind: "internal" }]))).toEqual(["external-link"]);
     expect(failed(doc(), [])).toEqual(["image-alt-keyword"]);
     expect(failed(doc(), [{ alt: "Ảnh kho hàng", selected: true }])).toEqual(["image-alt-keyword"]);
     expect(failed(doc(), [{ alt: "Thùng carton 3 lớp", selected: false }])).toEqual(["image-alt-keyword"]);

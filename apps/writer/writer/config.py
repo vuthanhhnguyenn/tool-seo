@@ -1,5 +1,7 @@
+import json
 from pathlib import Path
-from pydantic import Field
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +19,9 @@ def _fallback_api_env(key: str) -> str:
     except OSError:
         return ""
     return ""
+
+
+_EXTERNAL_LINKS = Path(__file__).resolve().parent / "external-links.json"
 
 
 class Settings(BaseSettings):
@@ -49,7 +54,7 @@ class Settings(BaseSettings):
     model_light: str = "claude-haiku-5-5"
     writing_batch_live_enabled: bool = False
     writing_batch_provider_id: str = ""
-    # Outside links the user allows, as JSON [{"title": "...", "url": "..."}]; empty means none are suggested.
+    # Outside links the user allows, as JSON [{"title": "...", "url": "..."}], added to external-links.json.
     external_links: str = "[]"
     writer_effort: str = "low"
     # Reasoning effort of GPT models (medium was as good as high on trials, and faster).
@@ -73,3 +78,16 @@ class Settings(BaseSettings):
     research_timeout: float = 200
     assistant_max_tokens: int = 1500
     assistant_timeout: float = 40
+
+    @model_validator(mode="after")
+    def _add_known_links(self) -> "Settings":
+        """The pages every article may link to, next to the ones set for this server."""
+        try:
+            own = json.loads(self.external_links or "[]")
+        except ValueError:
+            own = []
+        own = own if isinstance(own, list) else []
+        urls = {item.get("url") for item in own if isinstance(item, dict)}
+        known = json.loads(_EXTERNAL_LINKS.read_text(encoding="utf-8"))
+        self.external_links = json.dumps(own + [item for item in known if item["url"] not in urls], ensure_ascii=False)
+        return self

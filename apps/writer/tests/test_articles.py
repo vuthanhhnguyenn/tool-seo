@@ -227,7 +227,7 @@ def _finished(**over):
                                    {"heading": "Màng", "level": 3, "text": "Màng BOPP."}]},
             "faq": [{"question": "Có bền không?", "answer": "Có."}], "incomplete": [],
             "links": [{"sectionIndex": 0, "anchor": "băng dính dán thùng", "url": "https://hupuna.com/b", "kind": "internal"}],
-        }, **over,
+        }, "images": [{"shot": "Cuộn băng dính trên thùng", "alt": "Băng dính trong", "sectionIndex": -1}], **over,
     }
 
 
@@ -239,6 +239,7 @@ def test_import_saves_a_finished_article_as_an_editable_draft(client, store, be)
     assert (article["status"], article["focusKeyword"]) == ("draft", "băng dính trong")
     assert [s["heading"] for s in article["outline"]["outline"]["sections"]] == ["Cấu tạo", "Màng"]
     assert article["draft"]["links"][0]["url"] == "https://hupuna.com/b"
+    assert [image["alt"] for image in article["images"]] == ["Băng dính trong"]
     assert be.article_calls[-1]["useJudge"] is False
     # The usual steps go on from here: edit by hand, then approve.
     doc = article["draft"]

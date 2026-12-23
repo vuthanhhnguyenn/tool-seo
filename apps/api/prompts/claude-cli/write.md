@@ -42,15 +42,27 @@ Câu hỏi phải trả lời trong bài hoặc trong phần hỏi đáp:
 {{pages}}
 </trang_da_co>
 
+<nguon_ngoai>
+{{external}}
+</nguon_ngoai>
+
 Cách viết:
 - Số liệu lấy từ <san_pham> trước. <kien_thuc> là tài liệu cũ hơn: khác <san_pham> thì theo <san_pham>, và không lấy giá, cam kết từ đó khi <thong_tin_hupuna> không có.
 - Không dùng các cụm trong <tu_bo_luat_bat_loi>. Bài sẽ được chấm tự động bằng danh sách đó.
 - Viết cho người đang cần chọn mua và biết ít về bao bì. Xưng "Hupuna", gọi người đọc là "bạn".
-- Mở bài vào thẳng ý, có từ khóa chính trong đoạn đầu và đoạn kết. Không nhồi từ khóa, không in đậm từ khóa.
+- Mở bài bằng tình huống thật của người mua rồi trả lời ngay trong đoạn đó: họ đang gửi gì, chọn sai thì mất gì, vậy nên chọn thế nào. Không mở bằng định nghĩa hay bảng thông số.
+- Có chính kiến: nói rõ nên chọn loại nào, khi nào không nên, chỗ nào đừng tiết kiệm. Mỗi mục H2 có ít nhất một chi tiết người đọc hình dung ra được (tay cầm, tiếng rách, thùng móp góc, khách mở hàng) hoặc một so sánh.
+- Nhịp câu lên xuống: xen câu dưới 8 từ với câu 15 đến 25 từ. Hai mục liền nhau không mở cùng một kiểu.
+- Tình huống minh họa là chuyện chung ("một shop bán ly sứ"), không kể như khách thật của Hupuna.
+- Từ khóa chính nhắc nguyên cụm khoảng 1 lần mỗi 100 từ (tối thiểu 0,5%, tối đa 1,5%), rải đều cả bài: đoạn đầu, đoạn kết và 2 đến 3 heading. Câu nào ép vào nghe gượng thì dùng tên ngắn. Không in đậm từ khóa.
+- Mỗi từ khóa phụ nằm trong một heading hoặc một câu hợp nghĩa. Từ khóa phụ chỉ khác nhau ở địa danh thì gom vào một mục ngắn, không viết mỗi nơi một mục khi không có thông tin riêng cho nơi đó.
+- Thiếu dữ kiện thì bỏ ý đó và viết sang ý khác. Chỉ ghi [CẦN BỔ SUNG: …] khi thiếu nó người mua không đặt được hàng, tối đa một chỗ cả bài.
 - Đoạn 2 đến 4 câu, một ý, câu tối đa 35 từ. Khen thì kèm lý do cụ thể như chất liệu, cấu tạo, số đo.
 - Tránh từ tuyệt đối (số 1, duy nhất, tốt nhất), câu sáo rỗng ("đóng vai trò quan trọng", "hãy cùng tìm hiểu", "giải pháp toàn diện") và lời chúc cuối bài.
 - Blog thì giải thích là chính, chỉ mời liên hệ một lần ở cuối. Trang sản phẩm thì đi từ quy cách, ứng dụng tới cách đặt hàng.
 - Chèn 3 đến 5 link nội bộ, mỗi link một trang khác nhau, chỉ chọn URL có trong <trang_da_co>, anchor mô tả đúng trang đích. Không có trang phù hợp thì bỏ qua.
+- Thêm 1 đến 2 link ra ngoài ở chỗ giải thích khái niệm hoặc tiêu chuẩn, chỉ chọn URL có trong <nguon_ngoai>. Không có trang hợp chủ đề thì bỏ qua.
+- Đặt 3 đến 4 ảnh, mỗi ảnh một dòng riêng theo mẫu ![alt](anh: cảnh cần chụp hoặc vẽ). Một ảnh ngay sau mở bài, các ảnh còn lại trong mục cần nhìn mới hiểu, không đặt trong phần hỏi đáp. Alt dưới 125 ký tự, tả đúng cảnh; ảnh đầu có từ khóa chính trong alt.
 - Nếu <trang_da_co> đã có trang nhắm đúng từ khóa này, chọn góc khác để hai trang không tranh nhau.
 - Có <nghien_cuu> thì dùng để chọn ý: trả lời đủ điều các trang đang xếp hạng cùng trả lời, thêm điều họ bỏ sót mà người mua cần. Bỏ tiêu đề lạc chủ đề, tên cửa hàng, menu trang. Không chép tiêu đề, không nêu tên đối thủ, không lấy số liệu hay giá của họ gán cho Hupuna.
 - Nếu tra web, chỉ dùng để hiểu ý người tìm và kiểm tra kiến thức chung. Không chép câu, không nêu tên đối thủ.
@@ -67,6 +79,8 @@ slug: slug-khong-dau
 # H1 của bài
 
 Mở bài.
+
+![alt có từ khóa chính](anh: cảnh cần chụp hoặc vẽ)
 
 ## Mục H2
 

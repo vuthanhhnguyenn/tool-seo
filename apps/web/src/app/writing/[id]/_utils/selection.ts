@@ -9,6 +9,21 @@ export function readSelection(value: string, start: number, end: number) {
   return start < end ? { text: value.slice(start, end), span: { start, end } } : null;
 }
 
+/** Whether the text holds Markdown that reads badly as plain text: a table, a list or bold words. */
+export const hasFormatting = (text: string) => /\*\*\S|^\s*\|.*\|/m.test(text) || /^\s*(?:[-*]|\d+[.)])\s+\S/m.test(text);
+
+/** Where words selected in the formatted view stand in its Markdown; null unless there is exactly one place. */
+export function sourceSpan(text: string, selected: string): SelectionSpan | null {
+  const words = selected.match(/[\p{L}\p{M}\p{N}]+|[^\s\p{L}\p{M}\p{N}]/gu);
+  if (!words) return null;
+  const escaped = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  // Between two words the source may hold spaces, bold marks, table bars and list markers.
+  const found = [...text.matchAll(new RegExp(escaped.join("(?:[\\s*|]|^\\s*(?:[-+]|\\d+[.)]|\\|?[-:| ]+\\|)\\s)*"), "gmu"))];
+  if (found.length !== 1) return null;
+  const start = found[0].index;
+  return { start, end: start + found[0][0].length };
+}
+
 export function spliceRange(text: string, start: number, end: number, replacement: string): string {
   return text.slice(0, start) + replacement + text.slice(end);
 }

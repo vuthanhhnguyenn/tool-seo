@@ -190,6 +190,9 @@ function AssistantWidget({ page }: { page: string }) {
     launcher.current?.focus();
   }
 
+  // An article has its own assistant beside the text; a second one would cover its buttons.
+  if (/^\/writing\/\d+/.test(page)) return null;
+
   const onRight = !position || position.x + BUTTON_SIZE / 2 >= size.width / 2;
   const narrow = size.width < 520;
   const panelWidth = Math.min(380, size.width - 24);

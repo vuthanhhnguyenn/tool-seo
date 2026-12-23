@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedText, isComposing, menuPosition, readSelection, replacementFor, spliceRange } from "./selection";
+import { changedText, hasFormatting, isComposing, menuPosition, readSelection, replacementFor, sourceSpan, spliceRange } from "./selection";
 
 describe("selection", () => {
   it("captures the exact UTF-16 range, including spaces and line breaks", () => {
@@ -45,5 +45,24 @@ describe("selection", () => {
     const viewport = { left: 0, top: 40, right: 360, bottom: 220 };
     expect(menuPosition(viewport, { left: 20, top: 84, bottom: 160 }, 320, 164))
       .toEqual({ left: 20, top: 48 });
+  });
+});
+
+describe("formatted view", () => {
+  const text = "Chọn **hai loại** cho kho.\n\n| Loại | Dày |\n|---|---|\n| Tay | 17 micron |\n\n- Một ý\n- Hai ý";
+  it("finds selected words in the Markdown behind them", () => {
+    const at = (chosen: string) => {
+      const span = sourceSpan(text, chosen);
+      return span && text.slice(span.start, span.end);
+    };
+    expect(at("Chọn hai loại cho")).toBe("Chọn **hai loại** cho");
+    expect(at("Dày\nTay\t17 micron")).toBe("Dày |\n|---|---|\n| Tay | 17 micron");
+    expect(at("Một ý\nHai")).toBe("Một ý\n- Hai");
+    expect(at("ý")).toBeNull();
+    expect(at("không có")).toBeNull();
+  });
+  it("leaves plain paragraphs as they are", () => {
+    expect(hasFormatting(text)).toBe(true);
+    expect(hasFormatting("Đoạn thường, 5 * 3.\n\nĐoạn hai - vẫn thường.")).toBe(false);
   });
 });

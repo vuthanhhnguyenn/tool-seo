@@ -6,9 +6,12 @@ import {
   type AiModelSelection,
   type ClaudeModel,
 } from "@seo/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { myClaude, savedPassword } from "@/lib/my-claude";
 import { useLoad } from "@/lib/use-load";
 import { button, field } from "../../_components/ui";
+import { PasswordForm } from "../../my-assistant/_components/lock-screen";
 
 const STORAGE_KEY = "seo.writing.aiModel";
 const SYNC_EVENT = "seo:ai-model-change";
@@ -28,6 +31,8 @@ const KNOWN_LABELS: Record<string, { name: string; tag?: string }> = {
 };
 
 export function readStoredAiModel(): AiModelSelection | null {
+  // The owner's Claude goes in the headers and replaces the shared model.
+  if (myClaude.get() && savedPassword.get()) return null;
   if (typeof window === "undefined") return null;
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
@@ -57,7 +62,9 @@ export function useAiModel(): [AiModelSelection | null, (next: AiModelSelection 
     const sync = () => setSelectionState(readStoredAiModel());
     const timer = window.setTimeout(sync, 0);
     window.addEventListener(SYNC_EVENT, sync);
+    const stop = myClaude.subscribe(sync);
     return () => {
+      stop();
       window.clearTimeout(timer);
       window.removeEventListener(SYNC_EVENT, sync);
     };
@@ -85,7 +92,11 @@ function providerLabel(id: string, name: string): string {
   return name;
 }
 
-/** Models of the owner's Claude subscription. They run in "Trợ lý riêng", never in the shared writer. */
+const noClaude = () => null;
+/** The model of the owner's Claude chosen in this tab. */
+export const useMyClaude = () => useSyncExternalStore(myClaude.subscribe, myClaude.get, noClaude);
+
+/** Models of the owner's Claude subscription: only with their password, and only for the requests of this tab. */
 export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
   { id: "sonnet", name: "Claude Sonnet", tag: "Cân bằng" },
   { id: "opus", name: "Claude Opus", tag: "Kỹ nhất" },
@@ -94,42 +105,101 @@ export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
 
 type Props = {
   /** Offers the owner's Claude next to the shared models. */
-  mine?: { model: ClaudeModel | null; onChange: (model: ClaudeModel | null) => void };
+  mine?: boolean;
   kind?: "planning" | "writing";
   compact?: boolean;
   disabled?: boolean;
   label?: string;
 };
 
-export function ModelPicker({ mine, kind = "writing", compact = false, disabled = false, label }: Props) {
+/** On top of the page and not inside its forms: the picker often sits in one. */
+function PasswordDialog({ host, onOpen, onClose }: { host: Element; onOpen: (password: string) => void; onClose: () => void }) {
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mở Claude của bạn"
+      data-model-layer=""
+      className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4"
+      onSubmit={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-line bg-surface p-5 shadow-lg">
+        <h2 className="text-lg">Mở Claude của bạn</h2>
+        <p className="text-sm text-muted">Nhập mật khẩu trang Trợ lý riêng, một lần cho tới khi đóng tab. Claude chạy bằng gói thuê bao riêng của bạn.</p>
+        <PasswordForm onOpen={onOpen} />
+        <button type="button" className={`${button} self-center`} onClick={onClose}>Để sau</button>
+      </div>
+    </div>,
+    host,
+  );
+}
+
+const GAP = 6;
+const LIST_WIDTH = 288;
+
+export function ModelPicker({ mine = false, kind = "writing", compact = false, disabled = false, label }: Props) {
   const models = useLoad(WritingModelsResponseSchema, "writing/articles/models");
   const [selection, setSelection] = useAiModel();
   const [open, setOpen] = useState(false);
-  const [alignRight, setAlignRight] = useState(false);
+  const mineModel = useMyClaude();
+  /** Chosen, but the password is still needed. */
+  const [locked, setLocked] = useState<ClaudeModel | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const [customProvider, setCustomProvider] = useState("env");
   const [customModel, setCustomModel] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** The list floats over the page, so no scrolling panel can cut it; an open modal dialog keeps it inside. */
+  const [host, setHost] = useState<Element | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    function place() {
+      const box = containerRef.current?.querySelector("button")?.getBoundingClientRect();
+      const list = listRef.current;
+      if (!box || !list) return;
+      const below = window.innerHeight - box.bottom - GAP * 2;
+      const above = box.top - GAP * 2;
+      const up = below < 300 && above > below;
+      list.style.left = `${Math.max(GAP, Math.min(box.left, window.innerWidth - list.offsetWidth - GAP))}px`;
+      list.style.maxHeight = `${Math.min(420, up ? above : below)}px`;
+      list.style.top = up ? "auto" : `${box.bottom + GAP}px`;
+      list.style.bottom = up ? `${window.innerHeight - box.top + GAP}px` : "auto";
+    }
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, customOpen]);
 
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const node = event.target as Node;
+      if (!containerRef.current?.contains(node) && !listRef.current?.contains(node)) {
         setOpen(false);
         setCustomOpen(false);
       }
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        // Only the list closes, not the panel or dialog around it.
+        event.preventDefault();
+        event.stopPropagation();
         setOpen(false);
         setCustomOpen(false);
       }
     }
     document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
 
@@ -137,7 +207,7 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
   const defaultModel = kind === "planning" ? data?.defaultPlanning : data?.defaultWriting;
   const providers = data?.providers ?? [];
 
-  const myModel = MY_CLAUDE.find((m) => m.id === mine?.model);
+  const myModel = (mine ? MY_CLAUDE.find((m) => m.id === mineModel) : undefined);
   const activeInfo = myModel ?? (selection
     ? modelDisplay(selection.model)
     : defaultModel
@@ -146,7 +216,7 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
 
   function pick(next: AiModelSelection | null) {
     setSelection(next);
-    mine?.onChange(null);
+    if (mine) myClaude.set(null);
     setOpen(false);
     setCustomOpen(false);
   }
@@ -166,8 +236,7 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
       aria-expanded={open}
       disabled={disabled || (!data && !mine)}
       onClick={(event) => {
-        // 288px is the width of the list: near the right edge it opens to the left.
-        setAlignRight(event.currentTarget.getBoundingClientRect().left + 288 > window.innerWidth - 8);
+        setHost(event.currentTarget.closest("dialog") ?? document.body);
         setOpen(!open);
       }}
       title={myModel ? `${myModel.name}, gói Claude của bạn` : selection ? `${selection.providerId}: ${selection.model}` : defaultModel ? `Mặc định: ${defaultModel}` : "Chọn AI / Model"}
@@ -198,13 +267,27 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
     </button>
   );
 
-  const popover = open && (data || mine) && (
+  const dialog = locked && host && (
+    <PasswordDialog
+      host={host}
+      onClose={() => setLocked(null)}
+      onOpen={(typed) => {
+        savedPassword.set(typed);
+        myClaude.set(locked);
+        setLocked(null);
+      }}
+    />
+  );
+  const popover = open && host && (data || mine) && createPortal(
     <div
+      ref={listRef}
+      data-model-layer=""
       role="listbox"
       aria-label="Danh sách AI và Model"
-      className={`absolute ${alignRight ? "right-0" : "left-0"} top-[calc(100%+6px)] z-50 w-72 max-w-[90vw] overflow-hidden rounded-xl border border-line bg-surface shadow-lg`}
+      style={{ width: LIST_WIDTH }}
+      className="fixed z-[70] flex max-w-[calc(100vw-12px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
     >
-      <div className="max-h-80 overflow-y-auto p-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
         {/* Default option */}
         <button
           type="button"
@@ -232,19 +315,20 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
                 key={m.id}
                 type="button"
                 role="option"
-                aria-selected={m.id === mine.model}
+                aria-selected={m.id === mineModel}
                 onClick={() => {
-                  mine.onChange(m.id);
                   setOpen(false);
+                  if (savedPassword.get()) myClaude.set(m.id);
+                  else setLocked(m.id);
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
-                  m.id === mine.model ? "bg-blue-50 font-semibold text-accent dark:bg-blue-950/50" : "text-text hover:bg-raised"
+                  m.id === mineModel ? "bg-blue-50 font-semibold text-accent dark:bg-blue-950/50" : "text-text hover:bg-raised"
                 }`}
               >
                 <span className="truncate">{m.name}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span className="rounded-full bg-raised px-1.5 py-0.5 text-[10px] font-medium text-muted">{m.tag}</span>
-                  {m.id === mine.model && <span className="font-bold text-accent">✓</span>}
+                  {m.id === mineModel && <span className="font-bold text-accent">✓</span>}
                 </span>
               </button>
             ))}
@@ -352,7 +436,8 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    host,
   );
 
   if (compact) {
@@ -361,6 +446,7 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
         <span className="text-xs font-medium text-muted">AI:</span>
         {trigger}
         {popover}
+        {dialog}
       </div>
     );
   }
@@ -370,6 +456,7 @@ export function ModelPicker({ mine, kind = "writing", compact = false, disabled 
       <span className="font-medium">{label ?? "Model AI"}</span>
       {trigger}
       {popover}
+      {dialog}
     </div>
   );
 }

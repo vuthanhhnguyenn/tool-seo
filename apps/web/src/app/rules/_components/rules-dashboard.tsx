@@ -403,7 +403,7 @@ export function RulesDashboard() {
       )}
 
       {/* 5 Tabs */}
-      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+      <div className="flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm [&>*]:shrink-0">
         {(
           [
             { key: "rules", label: `Danh sách Rule (${rules.length})` },
@@ -543,7 +543,7 @@ export function RulesDashboard() {
                       </td>
                       <td className="px-4 py-3 align-top">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
                             r.enabled
                               ? "bg-emerald-100 text-emerald-800"
                               : "bg-slate-200 text-slate-600"
@@ -574,14 +574,14 @@ export function RulesDashboard() {
                               setPlaygroundRuleKey(r.key);
                               setTab("playground");
                             }}
-                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                            className="whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
                           >
                             Kiểm thử
                           </button>
                           <button
                             type="button"
                             onClick={() => openEditRule(r)}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
                           >
                             Sửa rule
                           </button>

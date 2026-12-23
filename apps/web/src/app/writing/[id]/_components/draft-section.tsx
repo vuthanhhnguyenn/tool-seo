@@ -1,14 +1,15 @@
 "use client"; // one part of the article: the sapo or a section, editable as soon as it finishes
 
 import type { FindingDto } from "@seo/shared";
-import { useRef, useState, type SyntheticEvent } from "react";
+import { useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
 import { button, field, primary } from "../../../_components/ui";
+import { MarkdownView } from "../../../my-assistant/_components/markdown-view";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
 import type { LivePart } from "../_utils/draft-stream";
 import { markSegments, type InlineMark, type MarkKind } from "../_utils/inline-marks";
 import type { FixProposal } from "../_utils/proposals";
-import { isComposing, readSelection, type SelectionSpan } from "../_utils/selection";
+import { hasFormatting, isComposing, readSelection, sourceSpan, type SelectionSpan } from "../_utils/selection";
 import { DiffView } from "./diff-view";
 import { SelectionMenu, type EditAction, type Preview } from "./selection-menu";
 
@@ -145,6 +146,8 @@ export function DraftSection(props: Props) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [custom, setCustom] = useState("");
+  /** Tables, lists and bold text read as they will on the website until the user clicks in to edit. */
+  const [editing, setEditing] = useState(false);
   const streaming = live?.state === "writing";
   const unfinished = live ? live.state === "incomplete" : incomplete;
   const active = !live && target?.before === text ? target : null;
@@ -199,6 +202,26 @@ export function DraftSection(props: Props) {
     setTarget({ before: value, selection: selected.text, span: selected.span });
   }
 
+  const formatted = !editing && !active && hasFormatting(text);
+
+  /** A click opens the text for editing; a selection carries over to it and offers the AI. */
+  function openText(event: MouseEvent<HTMLElement>) {
+    if ((event.target as Element).closest("a") || !textarea.current) return;
+    const chosen = window.getSelection()?.toString() ?? "";
+    const span = chosen.trim() ? sourceSpan(text, chosen) : null;
+    if (chosen.trim() && !span) return; // Not one clear place in the text: leave the browser's selection alone.
+    setEditing(true);
+    ignoredSelection.current = span;
+    requestAnimationFrame(() => {
+      const input = textarea.current;
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      if (!span) return;
+      input.setSelectionRange(span.start, span.end);
+      if (!busy) setTarget({ before: text, selection: text.slice(span.start, span.end), span });
+    });
+  }
+
   async function ask(action: EditAction, instruction: string | null) {
     if (!active || busy || inFlight.current || needsSelection || textarea.current?.value !== active.before) return;
     const token = Symbol();
@@ -249,7 +272,7 @@ export function DraftSection(props: Props) {
           {unfinished && <span className="badge badge-danger ml-2">Chưa xong, hãy viết lại</span>}
         </p>
       )}
-      <div className={`absolute right-0 -top-3 z-10 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs shadow-sm transition-opacity pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 ${active || props.undo ? "opacity-100" : "opacity-0"}`}>
+      <div className={`absolute right-0 -top-8 z-10 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs shadow-sm transition-opacity pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 ${active || props.undo ? "opacity-100" : "opacity-0"}`}>
         <button type="button" className="link whitespace-nowrap disabled:opacity-50" disabled={busy} onClick={props.rewrite}>
           Viết lại mục
         </button>
@@ -285,12 +308,19 @@ export function DraftSection(props: Props) {
         </p>
       ) : (
         <div className="relative">
-          <MarkedText text={text} marks={marks} />
+          {formatted && (
+            // The text box behind it takes the keyboard; the mouse opens it here.
+            <div className="cursor-text rounded-lg border border-transparent px-3 py-2 transition-colors hover:border-line" title="Bấm để sửa, bôi đen để nhờ AI" onMouseUp={openText}>
+              <MarkdownView text={text} />
+            </div>
+          )}
+          {!formatted && <MarkedText text={text} marks={marks} />}
           <textarea
             ref={textarea}
             data-jump={Heading ? "section" : "intro"}
             aria-label={`Nội dung: ${title}`}
-            className={`${field} ${TEXT_BOX} relative block w-full border-transparent bg-transparent hover:border-line focus:border-accent [field-sizing:content]`}
+            className={formatted ? "sr-only" : `${field} ${TEXT_BOX} relative block w-full border-transparent bg-transparent hover:border-line focus:border-accent [field-sizing:content]`}
+            onFocus={() => setEditing(true)}
             rows={Math.max(3, Math.ceil(text.length / 90) + 1)}
             value={text}
             onChange={(e) => {
@@ -301,7 +331,10 @@ export function DraftSection(props: Props) {
               selecting.current = true;
               ignoredSelection.current = null;
             }}
-            onBlur={() => { selecting.current = false; }}
+            onBlur={() => {
+              selecting.current = false;
+              setEditing(false);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Tab" && !e.shiftKey && active && instructionInput.current) {
                 e.preventDefault();

@@ -216,7 +216,8 @@ def import_article(request: Request, body: ArticleImport, user: str = User) -> d
     }, user)
     try:
         version = s.store.add_version(article_id, "outline", outline, None, "ai", "Dàn ý của bài lưu vào", user)
-        s.store.update_article(article_id, outline_version_id=version, outline_approval_version_id=version)
+        s.store.update_article(article_id, outline_version_id=version, outline_approval_version_id=version,
+                               images=[dump(image) for image in body.images])
         service = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir)
         report = service.check(s.store.get_article(article_id), outline, content)
         service._save(article_id, content, report, "ai", "Bài viết ở Trợ lý riêng", user)

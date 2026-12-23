@@ -9,11 +9,12 @@
 | Từ khóa chính trong title, meta, slug | Có, từ khóa ở đầu title |
 | Từ khóa ở đầu bài và trong nội dung | Trong 100 từ đầu và đoạn cuối |
 | Từ khóa trong H2, H3 | Một vài heading hợp nghĩa |
-| Mật độ từ khóa | 0,5 đến 1,5% |
-| Ảnh có alt | Mọi ảnh, tả đúng ảnh |
+| Mật độ từ khóa | 0,5 đến 1,5%, Rank Math cho đủ điểm từ 1% |
+| Ảnh có từ khóa trong alt | 3 đến 4 ảnh, ảnh đầu có từ khóa |
+| Link ra ngoài, có link dofollow | 1 đến 2 link tới nguồn đáng tin |
 | Có link nội bộ | Từ 3 link |
 | Đoạn văn ngắn | Tối đa 120 từ |
-| Chưa dùng từ khóa này cho trang khác | Tìm trong bài và trang đã có trước khi viết |
+| Chưa dùng từ khóa này cho trang khác | Tìm trong bài và trang đã có trước khi viết. Bị báo trùng thì sửa trang cũ hoặc đổi từ khóa chính, không để hai trang tranh nhau |
 
 ## Cố ý không theo
 

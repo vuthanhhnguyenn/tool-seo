@@ -17,6 +17,7 @@ import anthropic
 from pydantic import BaseModel, ValidationError
 
 from writer.ai_settings import AiSettings
+from writer.claude_cli import PROVIDER, ClaudeCliClient
 from writer.config import Settings
 from writer.openai_compat import OpenAiCompatClient, OpenAiCompatError
 from writer.prompts import RULE_VERSION_PREFIX, Prompt, load_prompt, prompt_version
@@ -331,6 +332,7 @@ def make_llm(settings: Settings, store: Store) -> Llm:
             OpenAiCompatClient(groq_key, "https://api.groq.com/openai/v1", timeout=120.0),
             groq_key,
         )
+    extra_clients[PROVIDER] = (ClaudeCliClient(settings.be_url, settings.api_key, settings.auth_secret), "")
     chosen = AiSettings(store.articles.database["settings"], settings.api_key, make_client) if store else None
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
                 "light": settings.model_light, "editing": settings.model_editing},

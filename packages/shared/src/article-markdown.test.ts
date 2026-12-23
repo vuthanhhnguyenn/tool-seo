@@ -74,3 +74,19 @@ describe("parseWrittenArticle", () => {
     expect(parseWrittenArticle("---\ntitle: đang viết")).toBeNull();
   });
 });
+
+describe("pictures and outside links of an article", () => {
+  it("takes picture lines out of the text and keeps their section", () => {
+    const article = parseWrittenArticle(
+      "---\ntitle: T\nmeta: M\nslug: s\n---\n# H\n\nMở bài.\n\n![Thùng carton đóng hàng](anh: thùng mở nắp trên bàn)\n\n## Mục A\n\nChữ [băng dính](https://vi.wikipedia.org/wiki/HDPE).\n\n![Alt hai](ảnh: tay kéo băng dính (cận cảnh))\n\nHết.",
+    );
+    expect(article?.intro).toBe("Mở bài.");
+    expect(article?.body).not.toContain("![");
+    expect(article?.sections[0].text).toBe("Chữ băng dính.\n\nHết.");
+    expect(article?.links[0].kind).toBe("external");
+    expect(article?.images).toEqual([
+      { sectionIndex: -1, alt: "Thùng carton đóng hàng", shot: "thùng mở nắp trên bàn" },
+      { sectionIndex: 0, alt: "Alt hai", shot: "tay kéo băng dính (cận cảnh)" },
+    ]);
+  });
+});

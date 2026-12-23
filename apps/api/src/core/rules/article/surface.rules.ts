@@ -348,7 +348,7 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
         })),
     ),
   ),
-  // Density split out of WR-17: advice, never a block (spec §7).
+  // Density split out of WR-17: advice, never a block (spec §7). Counted like Rank Math: whole phrases per 100 words.
   rule('WR-65', 'W', (i, _c, text) => {
     const kw = words(i.draft.focusKeyword).length;
     if (kw < 3) return [];
@@ -356,9 +356,13 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
     const all = words(prose);
     if (!all.length) return [];
     const occ = findPhrase(prose, i.draft.focusKeyword).length;
-    const density = (occ * kw * 100) / all.length;
+    const density = (occ * 100) / all.length;
     return density < 0.5 || density > 1.5
-      ? [{ message: `Mật độ từ khóa ${density.toFixed(2)}%, cần 0.5–1.5%` }]
+      ? [
+          {
+            message: `Mật độ từ khóa ${density.toFixed(2).replace('.', ',')}% (${occ} lần), nên 0,5–1,5%, tức ${Math.ceil(all.length * 0.005)}–${Math.floor(all.length * 0.015)} lần`,
+          },
+        ]
       : [];
   }),
   rule('WR-69', 'W', (i) => {

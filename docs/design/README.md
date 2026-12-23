@@ -10,7 +10,7 @@ Khai báo trong `apps/web/src/app/globals.css` (`:root` và `@theme inline`).
 
 | Tên | Mã | Dùng cho |
 |---|---|---|
-| `page` | `#eef3ff` | Nền trang |
+| `page` | `#f5f5f7` | Nền trang |
 | `surface` | `#ffffff` | Nền thẻ, nền thanh công cụ |
 | `raised` | `#f4f7ff` | Nền phụ: hàng hover, đầu nhóm, nút thường |
 | `line` | `#dbe4fa` | Đường viền, đường kẻ bảng |

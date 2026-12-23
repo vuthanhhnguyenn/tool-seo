@@ -42,7 +42,7 @@ Mẫu 3. "Khác với gỗ hay nhựa, thùng carton nhẹ hơn và dễ gấp g
 - Nói về độ bền, tải trọng, dung sai, chi phí hay so sánh phương pháp gia công thì nêu điều kiện kỹ thuật đi kèm (số lớp, loại sóng, định lượng giấy, kích thước, kết cấu, số lượng); không khẳng định tuyệt đối (ví dụ không khẳng định một phương pháp luôn rẻ hơn hay đặt ngưỡng số lượng/dung sai cố định khi chưa có dữ liệu xác nhận).
 - Dữ liệu có thể kèm "Các mục đã viết": chữ thật của các mục trước. Dùng nhất quán tên gọi, không lặp lời giải thích, ví dụ hay thông số giữa các phần (thông số kỹ thuật, duyệt mẫu, chi phí, checklist mỗi phần giữ một vai trò riêng); nhắc ngắn để nối mạch thì được.
 - Mỗi đoạn đọc riêng vẫn hiểu: câu đầu nêu tên vật. Không viện dẫn mơ hồ ("các chuyên gia cho rằng", "theo thống kê").
-- Từ khóa chính: dùng tự nhiên ở đoạn mở đầu, một lần ở mục H2 phù hợp và ở đoạn kết; còn lại gọi bằng tên ngắn ("túi", "hộp", "loại này"). Từ khóa phụ chỉ dùng khi hợp ý câu. Không nhồi từ, không bẻ câu để ép từ khóa, không in đậm từ khóa.
+- Từ khóa chính: dùng nguyên cụm ở đoạn mở đầu, đoạn kết và khoảng một lần mỗi 100–150 từ ở các mục, câu nào ép vào nghe gượng thì thôi; còn lại gọi bằng tên ngắn ("túi", "hộp", "loại này"). Từ khóa phụ chỉ dùng khi hợp ý câu. Không nhồi từ, không bẻ câu để ép từ khóa, không in đậm từ khóa.
 - Lời mời báo giá hoặc liên hệ: tối đa một lần cả bài, chỉ ở mục cuối. Bài tìm hiểu không bán hàng ở thân bài.
 </noi_dung>
 

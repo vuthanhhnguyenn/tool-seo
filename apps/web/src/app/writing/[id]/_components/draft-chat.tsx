@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { button, field, primary, Problem } from "../../../_components/ui";
-import { readStoredAiModel } from "../../_components/model-picker";
+import { ModelPicker, readStoredAiModel, useMyClaude } from "../../_components/model-picker";
 
 const QUICK = [
   "Đánh giá bài này đã chuẩn SEO & tự nhiên chưa?",
@@ -139,6 +139,7 @@ export function DraftChat({ articleId, doc, disabled, before, accept }: Props) {
   const [target, setTarget] = useState<string>("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const mine = useMyClaude();
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nextIdRef = useRef(0);
@@ -344,7 +345,7 @@ export function DraftChat({ articleId, doc, disabled, before, accept }: Props) {
         {busy && (
           <div className="flex items-center gap-2 self-start rounded-2xl border border-line bg-raised/60 px-3 py-2 text-xs text-muted">
             <span className="spinner" aria-hidden="true" />
-            <span>AI đang đọc bài viết và phản hồi…</span>
+            <span>{mine ? "Claude của bạn" : "AI"} đang đọc bài viết và phản hồi…</span>
           </div>
         )}
       </div>
@@ -352,6 +353,7 @@ export function DraftChat({ articleId, doc, disabled, before, accept }: Props) {
       {/* Footer Input */}
       <footer className="flex flex-col gap-1.5 border-t border-line bg-surface p-3">
         {error && <Problem message={error} />}
+        <ModelPicker mine kind="writing" compact disabled={busy || disabled} />
         <div className="flex items-end gap-2">
           <textarea
             rows={2}

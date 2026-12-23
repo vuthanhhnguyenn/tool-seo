@@ -15,8 +15,10 @@ def settings(tmp_path):
     knowledge.mkdir()
     (knowledge / "hop-carton.md").write_text("Từ khóa: thùng carton, hộp carton\nHộp carton 3 lớp.", encoding="utf-8")
     # Một luồng cho chắc thứ tự: FakeLlm trả lời theo thứ tự gọi.
-    return Settings(_env_file=None, api_key=KEY, writer_concurrency=1,
-                    knowledge_dir=str(knowledge), writer_refine=False)
+    settings = Settings(_env_file=None, api_key=KEY, writer_concurrency=1,
+                        knowledge_dir=str(knowledge), writer_refine=False)
+    settings.external_links = "[]"  # Tests name their own outside pages.
+    return settings
 
 
 @pytest.fixture

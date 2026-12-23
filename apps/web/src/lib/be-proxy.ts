@@ -19,6 +19,8 @@ export type BeRequest = {
   userEmail: string;
   /** Typed by the admin or the owner of the Claude account; the BE checks it. */
   adminPassword?: string | null;
+  /** The owner of the Claude account writes with it: goes to the writing pages only, with the password. */
+  claudeModel?: string | null;
   /** Fires when the browser goes away, so a running stream is not left writing. */
   signal?: AbortSignal;
 };
@@ -59,6 +61,10 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
     headers.set("Authorization", `Bearer ${jwt}`);
   }
   if (input.adminPassword && ["ai-settings", "claude-cli"].includes(input.path[0])) headers.set("x-admin-password", input.adminPassword);
+  if (input.claudeModel && input.adminPassword && input.path[0] === "writing") {
+    headers.set("x-claude-model", input.claudeModel);
+    headers.set("x-admin-password", input.adminPassword);
+  }
   if (input.contentType) headers.set("content-type", input.contentType);
   if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
     headers.set("CF-Access-Client-Id", env.CF_ACCESS_CLIENT_ID);

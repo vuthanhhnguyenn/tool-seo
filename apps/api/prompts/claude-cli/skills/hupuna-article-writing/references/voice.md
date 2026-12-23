@@ -11,6 +11,21 @@ Người trong nghề giải thích cho khách biết ít về bao bì. Câu có
 | Sản phẩm giúp bảo vệ hàng hóa một cách hiệu quả. | Lớp bóng khí chịu va thay cho hàng, nên cốc sứ ít bị mẻ miệng. |
 | Hãy cùng Hupuna tìm hiểu cách đo thùng carton. | Đo lòng trong của thùng theo thứ tự dài, rộng, cao. |
 
+## Mở bài
+
+| Khô | Có người trong đó |
+|---|---|
+| Thùng carton đóng hàng là loại nắp đối, mặt ngoài màu nâu, có nhiều cỡ. | Đơn hàng đi 300 km vẫn nguyên vẹn hay móp góc thường do cái thùng. Hàng nhẹ, gọn thì thùng carton đóng hàng 3 lớp là đủ. Hàng nặng hoặc dễ vỡ, đừng tiếc thêm hai lớp giấy. |
+| Xốp nổ là vật liệu bọc hàng có nhiều bóng khí. | Khách mở hộp, chiếc ly mẻ miệng. Hai vòng xốp nổ quấn đúng chiều thường đủ để tránh cảnh đó. |
+
+Cảm xúc đến từ tình huống và hậu quả cụ thể, không đến từ tính từ. Không dọa quá sự thật, không kể chuyện như khách thật của Hupuna.
+
+## Có chính kiến
+
+- Nói thẳng: "Hàng dưới 2 kg, chọn 3 lớp. Mua 5 lớp là trả tiền cho phần không dùng tới."
+- Nói cả khi không nên mua: "Gửi quần áo thì túi nilon rẻ hơn thùng."
+- So hai lựa chọn trong cùng một câu thay vì tả từng cái một.
+
 ## Cụm không dùng
 
 - Mở bài: "trong thời đại ngày nay", "hãy cùng tìm hiểu", "bạn đã bao giờ".

@@ -422,7 +422,7 @@ describe('WR-65: keyword density is advice', () => {
     expect((await runRules(rule, stuffed, cfg)).findings).toHaveLength(1);
     const table = ('| ' + phrase + ' | Giấy kraft |\n').repeat(8);
     const normal = inputFrom({ draft: {
-      focusKeyword: phrase, intro: phrase + '. ' + 'Chọn cỡ theo hộp quà. '.repeat(80) + '\n\n' + table,
+      focusKeyword: phrase, intro: phrase + '. ' + ('Chọn cỡ theo hộp quà. '.repeat(16) + phrase + '. ').repeat(5) + '\n\n' + table,
     } });
     expect((await runRules(rule, normal, cfg)).findings).toEqual([]);
   });
@@ -590,7 +590,7 @@ describe('link rules (W): WR-69 few internal links, WR-70 repeated URL, WR-71 em
       (
         await runRules(
           wr08,
-          inputFrom('Hộp giấy là một trong những lựa chọn phổ biến.'),
+          inputFrom('Hộp giấy là điểm đến lý tưởng.'),
           cfg,
         )
       ).findings,

@@ -20,6 +20,10 @@ export class WriterProxyController {
       'x-internal-key': this.env.API_KEY,
       'x-user-email': String(req.headers['x-user-email'] ?? 'local@seo-tool'),
     };
+    // The owner picked their own Claude for this request; the plugin checks the password when the Writer calls it.
+    for (const name of ['x-claude-model', 'x-admin-password'])
+      if (req.headers['x-claude-model'] && req.headers[name])
+        headers[name] = String(req.headers[name]);
     const hasBody =
       !['GET', 'HEAD'].includes(req.method) && req.body !== undefined;
     if (hasBody) headers['content-type'] = 'application/json';

@@ -561,7 +561,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-62': {
     title: 'Thông số cần người duyệt kiểm',
     description:
-      'Số kèm đơn vị (mm, kg, lớp, gsm…) không có trong catalog tham khảo hay thông tin sẽ được tô vàng để người duyệt kiểm.',
+      'Số kèm đơn vị (mm, kg, lớp, gsm…) không có trong catalog tham khảo hay thông tin sẽ được tô vàng để người duyệt kiểm, mỗi số một lần. Bỏ qua "3 lớp", "5 lớp" và phép tính ví dụ.',
   },
   'WR-63': {
     title: 'Không lặp ý giữa các mục (dạng gần trùng)',
@@ -591,7 +591,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-65': {
     title: 'Mật độ từ khóa chính 0,5–1,5%',
     description:
-      'Chỉ gợi ý về mật độ khi từ khóa chính có ít nhất 3 âm tiết. Không tính nội dung bảng.',
+      'Đếm như Rank Math: số lần nhắc nguyên cụm chia cho tổng số từ. Chỉ gợi ý khi từ khóa chính có ít nhất 3 âm tiết. Không tính nội dung bảng.',
   },
   'WR-69': {
     title: 'Có ít nhất 3 link nội bộ',

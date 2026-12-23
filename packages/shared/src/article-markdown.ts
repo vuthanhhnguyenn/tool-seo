@@ -171,9 +171,13 @@ export type WrittenArticle = {
   sections: { heading: string; level: 2 | 3; text: string; sourceIds: string[] }[];
   faq: { question: string; answer: string }[];
   links: DraftLink[];
+  /** Pictures the article asks for; section -1 is the one under the opening. */
+  images: { sectionIndex: number; alt: string; shot: string }[];
 };
 
 const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/g;
+/** `![alt](anh: what the picture shows)` on a line of its own. */
+const IMAGE = /^\s*!\[([^\]\n]*)\]\(\s*(?:ảnh|anh)\s*:\s*(.+?)\s*\)\s*$/i;
 const FAQ = /câu hỏi thường gặp|hỏi đáp|\bfaq\b/i;
 
 /**
@@ -190,8 +194,14 @@ export function parseWrittenArticle(markdown: string, siteHost = "hupuna.com"): 
 
   let h1 = "";
   const body: string[] = [];
-  const parts: { heading: string; level: 0 | 2 | 3; lines: string[] }[] = [{ heading: "", level: 0, lines: [] }];
+  type Part = { heading: string; level: 0 | 2 | 3; lines: string[]; images: { alt: string; shot: string }[] };
+  const parts: Part[] = [{ heading: "", level: 0, lines: [], images: [] }];
   for (const line of lines) {
+    const image = IMAGE.exec(line.normalize("NFC"));
+    if (image) {
+      parts[parts.length - 1].images.push({ alt: image[1].trim(), shot: image[2] });
+      continue;
+    }
     const heading = HEADING.exec(line);
     if (heading && heading[1].length === 1 && !h1) {
       h1 = heading[2];
@@ -199,24 +209,26 @@ export function parseWrittenArticle(markdown: string, siteHost = "hupuna.com"): 
     }
     body.push(line);
     if (heading && (heading[1].length === 2 || heading[1].length === 3))
-      parts.push({ heading: heading[2], level: heading[1].length as 2 | 3, lines: [] });
+      parts.push({ heading: heading[2], level: heading[1].length as 2 | 3, lines: [], images: [] });
     else parts[parts.length - 1].lines.push(line);
   }
 
   const faq: WrittenArticle["faq"] = [];
   const sections: WrittenArticle["sections"] = [];
   const links: DraftLink[] = [];
+  const images: WrittenArticle["images"] = [];
   let intro = "";
   let inFaq = false;
   for (const part of parts) {
     if (part.level === 2) inFaq = FAQ.test(part.heading);
-    const raw = part.lines.join("\n").trim();
+    const raw = part.lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
     const text = raw.replace(LINK, "$1");
     if (inFaq) {
       if (part.level === 3) faq.push({ question: part.heading, answer: text });
       continue;
     }
     const sectionIndex = part.level === 0 ? -1 : sections.length;
+    for (const image of part.images) images.push({ sectionIndex, ...image });
     for (const [, anchor, url] of raw.matchAll(LINK)) {
       const host = URL.canParse(url) ? new URL(url).hostname : "";
       const internal = host === siteHost || host.endsWith(`.${siteHost}`);
@@ -226,5 +238,5 @@ export function parseWrittenArticle(markdown: string, siteHost = "hupuna.com"): 
     else sections.push({ heading: part.heading, level: part.level, text, sourceIds: [] });
   }
   if (sections.length === 0) return null;
-  return { title: field("title"), meta: field("meta"), slug: field("slug"), h1, body: body.join("\n").trim(), intro, sections, faq, links };
+  return { title: field("title"), meta: field("meta"), slug: field("slug"), h1, body: body.join("\n").replace(/\n{3,}/g, "\n\n").trim(), intro, sections, faq, links, images };
 }

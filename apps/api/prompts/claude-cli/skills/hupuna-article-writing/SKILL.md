@@ -35,6 +35,15 @@ Một bài mẫu có ghi chú ở `examples/article-example.md`.
 - Lời khuyên đúng loại hàng. Đo dài, rộng, cao chỉ dành cho hộp và thùng. Băng dính chọn theo khổ, độ dày và độ bám. Màng chọn theo khổ, độ dày và cách quấn.
 - Bài hướng dẫn đo hoặc tính phải có ít nhất một ví dụ tính trọn từ đầu tới kết quả.
 
+## Làm bài có hồn
+
+Bài đúng luật mà khô thì người đọc vẫn thoát ra. Mỗi bài cần:
+
+- **Mở bằng tình huống.** Người mua đang vướng gì, chọn sai mất gì, rồi trả lời ngay.
+- **Có chính kiến.** Nên chọn loại nào, khi nào không nên, chỗ nào đừng tiết kiệm.
+- **Chi tiết nhìn thấy được** ở mỗi mục: góc thùng móp, băng dính bong, khách mở hàng.
+- **Nhịp.** Câu rất ngắn xen câu dài.
+
 ## Khuôn trả bài
 
 ```
@@ -56,6 +65,7 @@ Phần cần người dùng cung cấp thêm thì liệt kê ngoài bài, không
 
 - [ ] Đọc riêng mở bài đã biết câu trả lời chưa?
 - [ ] Che tên Hupuna đi, đoạn nào dán sang web khác vẫn đúng nguyên văn? Viết lại đoạn đó bằng một quy cách hoặc tình huống cụ thể.
+- [ ] Đọc to mở bài, có muốn đọc tiếp không? Có câu nào bạn sẽ nói với khách thật không?
 - [ ] Có ý hay con số nào nói hai lần?
 - [ ] Mỗi con số có nguồn và gán đúng sản phẩm?
 - [ ] Còn câu nào nói về nguồn dữ liệu, về dàn ý, về chính bài viết?

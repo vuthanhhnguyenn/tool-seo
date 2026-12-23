@@ -250,7 +250,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
               Dừng
             </button>
           )}
-          <ModelPicker kind="planning" compact disabled={stream.busy} />
+          <ModelPicker mine kind="planning" compact disabled={stream.busy} />
           {!stream.busy && <span role="status" className="ml-auto text-sm text-muted">
             {doc ? SAVE_LABEL[autosave.state] : ""}
               {autosave.state === "failed" && (

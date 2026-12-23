@@ -957,13 +957,12 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
       {!doc && !stream.busy && (
         <div className="flex flex-wrap items-center gap-2 self-start">
           <button type="button" className={primary} onClick={() => write("draft/generate", {})}>Viết bài</button>
-          <ModelPicker kind="writing" compact />
+          <ModelPicker mine kind="writing" compact />
         </div>
       )}
       {slot &&
         createPortal(
           <>
-            {doc && <ModelPicker kind="writing" compact disabled={stream.busy || anyFix} />}
             {doc && fixN > 0 && (
               <button type="button" className={`${primary} bulk-fix whitespace-nowrap`} disabled={autosave.state !== "saved" || stream.busy || anyFix} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null, expectedVersionId: detail.draftVersionId }, "fix")}>
                 AI sửa lỗi chặn ({fixN})

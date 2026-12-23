@@ -10,11 +10,12 @@ import {
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import type {
-  ClaudeActionGroup,
-  ClaudeSkill,
-  ClaudeStatus,
-  ClaudeThread,
+import {
+  EXTERNAL_LINKS,
+  type ClaudeActionGroup,
+  type ClaudeSkill,
+  type ClaudeStatus,
+  type ClaudeThread,
 } from '@seo/shared';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -30,6 +31,7 @@ import { MONGO } from '../../core/db/mongo.module';
 import { CompetitorService } from '../../modules/competitor-research/competitor.service';
 import { ResearchService } from '../../modules/keyword-research/research.service';
 import { ArticleSaver } from './article-saver';
+import { Completions } from './completions';
 import { ClaudeCliController } from './claude-cli.controller';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import { ClaudeCliService } from './claude-cli.service';
@@ -227,6 +229,7 @@ class ToolPages {
           ArticleSaver,
           PermissionStore,
           SkillStore,
+          Completions,
           { provide: WriterKnowledge, useValue: knowledge },
           ToolRunner,
           ToolServer,
@@ -637,9 +640,19 @@ class ToolPages {
           intent: 'commercial',
         });
         const { links } = sent[1].body.draft as { links: { url: string }[] };
+        // Known pages of the website and approved outside pages stay; a competitor's page does not.
+        expect(links.map((l) => l.url)).toContain(EXTERNAL_LINKS[6].url);
         expect(
-          links.every((l) => l.url.startsWith('https://hupuna.com/mang-pe-17')),
+          links.every(
+            (l) =>
+              l.url === EXTERNAL_LINKS[6].url ||
+              l.url.startsWith('https://hupuna.com/mang-pe-17'),
+          ),
         ).toBe(true);
+        expect(sent[1].body.images).toMatchObject([
+          { alt: 'Màng PE quấn pallet hàng trong kho', sectionIndex: -1 },
+          { sectionIndex: 1, placement: 'bottom' },
+        ]);
         expect((await answer(id)).last.articleId).toBe(98);
 
         const chat = idOf(await ask({ text: 'Chào' }).expect(201));
@@ -651,6 +664,14 @@ class ToolPages {
       } finally {
         fetching.mockRestore();
       }
+    });
+
+    it('offers the same outside pages as the Writer', () => {
+      const file = join(
+        __dirname,
+        '../../../../writer/writer/external-links.json',
+      );
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(EXTERNAL_LINKS);
     });
 
     describe('writing from the form "Viết bài mới"', () => {
@@ -722,6 +743,25 @@ class ToolPages {
           fetching.mockRestore();
         }
       });
+    });
+
+    it('answers the Writer once, without tools or a conversation', async () => {
+      const path = 'complete';
+      await call('post', path).send({ model: 'gpt', prompt: 'a' }).expect(400);
+      const ok = await call('post', path)
+        .send({ model: 'haiku', prompt: '<quy_tac>Ngắn</quy_tac>\nChào' })
+        .expect(201);
+      expect(ok.text).toContain('event: result');
+      const { args, prompt, env } = lastRun();
+      expect(prompt).toContain('<quy_tac>');
+      expect(args).toContain('--no-session-persistence');
+      expect(args).not.toContain('--mcp-config');
+      expect(args[args.indexOf('--tools') + 1]).toBe('');
+      expect(env).not.toContain('SEO_TOOL_RUN_KEY');
+      password = 'sai';
+      await call('post', path)
+        .send({ model: 'haiku', prompt: 'a' })
+        .expect(403);
     });
 
     it('says so when Claude Code is not installed', async () => {

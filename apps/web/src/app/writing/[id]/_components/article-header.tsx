@@ -81,7 +81,9 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
             ref={tools}
             className="reading-tools"
             onBlur={(event) => {
-              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) closeTools();
+              const next = event.relatedTarget;
+              // The list of AI models floats outside this panel but belongs to it.
+              if (next && !event.currentTarget.contains(next) && !next.closest("[data-model-layer]")) closeTools();
             }}
             onKeyDown={(event) => {
               if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.open) return;

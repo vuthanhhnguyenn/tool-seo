@@ -1,4 +1,5 @@
 import {
+  EXTERNAL_LINKS,
   SKILL_FILE,
   type ClaudeArticleBrief,
   type ClaudeSkill,
@@ -203,6 +204,7 @@ export function writePrompt(
     facts,
     products,
     research: extra.research ?? '',
+    external: EXTERNAL_LINKS.map((l) => `- ${l.title}: ${l.url}`).join('\n'),
     pages: targets
       .slice(0, 20)
       .map((t) => `- ${t.title}: ${t.url}`)

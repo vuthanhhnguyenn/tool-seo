@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CatalogModule } from '../../core/catalog/catalog.module';
 import { CompetitorResearchModule } from '../../modules/competitor-research/competitor-research.module';
 import { ResearchModule } from '../../modules/keyword-research/research.module';
+import { Completions } from './completions';
 import { ArticleSaver } from './article-saver';
 import { ClaudeCliController } from './claude-cli.controller';
 import { ClaudeCliRunner } from './claude-cli.runner';
@@ -26,6 +27,7 @@ import { ToolServer } from './tools/tool-server';
     PermissionStore,
     SkillStore,
     WriterKnowledge,
+    Completions,
     ToolRunner,
     ToolServer,
   ],

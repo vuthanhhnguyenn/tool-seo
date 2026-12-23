@@ -112,6 +112,9 @@ function specTokens(text: string): string[] {
   return out;
 }
 
+/** Kinds of carton every reader knows, not a measurement to confirm. */
+const COMMON_SPEC = new Set(['2lớp', '3lớp', '5lớp', '7lớp']);
+
 /** A percentage or a range of them, in canonical form ("150–200%" -> "150%", "200%"). */
 const PERCENT =
   /(?<![\d.,])(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|—|đến|tới)\s*(\d+(?:[.,]\d+)?))?\s*%/giu;
@@ -210,8 +213,15 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
       ...specTokens(catalogText),
     ]);
     const out: Out[] = [];
+    // Each number is reported once, where it is first written.
+    const seen = new Set<string>();
     for (const s of sentences(fullText(draft))) {
-      const tokens = specTokens(s).filter((t) => !allowed.has(t));
+      // "25 + 2 + 2 = 29 cm" is a worked example, not a claim about a product.
+      if (/\d\s*\p{L}*\s*[+=]\s*\d/u.test(s)) continue;
+      const tokens = specTokens(s).filter(
+        (t) => !allowed.has(t) && !COMMON_SPEC.has(t) && !seen.has(t),
+      );
+      for (const t of tokens) seen.add(t);
       if (tokens.length === 0) continue;
       out.push({
         quote: short(s),

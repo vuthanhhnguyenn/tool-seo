@@ -31,12 +31,13 @@ export type RunInput = {
   systemPrompt: string;
   model: ClaudeModel;
   web: boolean;
-  sessionId: string;
+  /** Null: one answer that is not kept. */
+  sessionId: string | null;
   /** Continue the session instead of starting it. */
   resume: boolean;
   signal: AbortSignal;
-  /** The functions of the tool this run may use. */
-  tools: { url: string; token: string };
+  /** The functions of the tool this run may use; null for none. */
+  tools: { url: string; token: string } | null;
 };
 
 /** The only place that starts Claude Code. It runs the program as published and never touches its login files. */
@@ -148,9 +149,9 @@ export class ClaudeCliRunner {
     // ToolSearch only lets Claude Code load the tool's functions when needed instead of all at once.
     const builtin = [
       ...(input.web ? ['WebSearch', 'WebFetch'] : []),
-      'ToolSearch',
+      ...(input.tools ? ['ToolSearch'] : []),
     ];
-    const servers = {
+    const servers = input.tools && {
       seo: {
         type: 'http',
         url: input.tools.url,
@@ -168,13 +169,21 @@ export class ClaudeCliRunner {
       ...['--system-prompt', input.systemPrompt],
       // No shell and no file tools; anything not listed is refused.
       ...['--tools', builtin.join(',')],
-      ...['--allowedTools', [...builtin, 'mcp__seo'].join(',')],
-      ...['--mcp-config', JSON.stringify({ mcpServers: servers })],
+      ...(servers
+        ? [
+            '--allowedTools',
+            [...builtin, 'mcp__seo'].join(','),
+            '--mcp-config',
+            JSON.stringify({ mcpServers: servers }),
+          ]
+        : []),
       ...['--permission-mode', 'dontAsk'],
       ...['--setting-sources', ''],
       '--strict-mcp-config',
       '--disable-slash-commands',
-      ...[input.resume ? '--resume' : '--session-id', input.sessionId],
+      ...(input.sessionId
+        ? [input.resume ? '--resume' : '--session-id', input.sessionId]
+        : ['--no-session-persistence']),
     ];
 
     return new Promise((resolve) => {
@@ -185,7 +194,7 @@ export class ClaudeCliRunner {
         cwd,
         env: {
           ...withLocal(cliEnv(process.env)),
-          [RUN_KEY]: input.tools.token,
+          ...(input.tools && { [RUN_KEY]: input.tools.token }),
         },
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,

@@ -7,9 +7,11 @@ slug: mang-pe-quan-pallet
 
 Màng PE quấn pallet là lớp màng co giãn dùng để giữ các thùng hàng thành một khối trên pallet. Chọn đúng loại thì kiện hàng không xê dịch khi xe phanh gấp.
 
+![Màng PE quấn pallet hàng trong kho](anh: pallet thùng carton được quấn màng trong suốt)
+
 ## Màng PE quấn pallet có mấy loại
 
-Có hai loại chính là màng quấn tay và màng quấn máy. Bạn chọn theo số kiện phải quấn mỗi ngày.
+[Màng quấn hàng](https://en.wikipedia.org/wiki/Stretch_wrap) co lại sau khi kéo. Có hai loại chính là màng quấn tay và màng quấn máy. Bạn chọn theo số kiện phải quấn mỗi ngày.
 
 | Loại | Độ dày thường gặp | Dùng khi |
 |---|---|---|
@@ -18,7 +20,9 @@ Có hai loại chính là màng quấn tay và màng quấn máy. Bạn chọn t
 
 ### Màng quấn tay
 
-Cuộn nhỏ, một người cầm được. Kho xếp vài chục kiện mỗi ngày thường dùng loại này.
+Cuộn nhỏ, một người cầm được. Kho xếp vài chục kiện mỗi ngày thường dùng loại này, xem [cửa hàng khác](https://doi-thu.example/mang).
+
+![Người quấn màng tay](ảnh: một người đi vòng quanh pallet)
 
 ### Màng quấn máy
 

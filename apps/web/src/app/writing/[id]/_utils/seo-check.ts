@@ -44,6 +44,7 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
   const slugLen = length(slug.trim());
   const subHits = sections.filter((s) => has(s.heading)).length;
   const internalCount = (doc.links ?? []).filter((l) => l.kind === "internal").length;
+  const externalCount = (doc.links ?? []).filter((l) => l.kind === "external").length;
   const activeImages = (extra.images ?? []).filter((img) => img.selected !== false);
   const imageAltHits = activeImages.filter((img) => has(img.alt)).length;
 
@@ -84,6 +85,7 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
     item("density", "Mật độ từ khóa 0,5–1,5%", between(density, 0.5, 1.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),
     item("paragraphs", "Đoạn văn tối đa 120 từ", longParagraphs === 0, longParagraphs ? `${longParagraphs} đoạn quá dài` : ""),
     item("internal-link", "Có liên kết nội bộ", internalCount > 0, `${internalCount} link`),
+    item("external-link", "Có link ra ngoài đáng tin", externalCount > 0, `${externalCount} link`),
     item("image-alt-keyword", "Từ khóa chính trong alt ảnh", activeImages.length > 0 && imageAltHits > 0, activeImages.length ? `${imageAltHits}/${activeImages.length} ảnh` : "Chưa có ảnh"),
     item("terms", "Cụm liên quan", termsOk, `${termsTotal - termsMissing}/${termsTotal}`, termsGroups),
     item("long-tail", "Từ khóa dài đã dùng (≥60%)", longTailOk, `${longTailUsed}/${longTail.length}`, unused.length ? [{ label: "Chưa dùng trong bài", items: unused }] : undefined),

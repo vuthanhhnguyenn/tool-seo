@@ -6,6 +6,7 @@ from writer import routes_articles, routes_assistant, routes_draft, routes_group
 from writer.assistant_service import AssistantService
 from writer.auth import require_internal_key
 from writer.be_client import BeClient, make_be_client
+from writer.claude_cli import OwnerModelMiddleware
 from writer.config import Settings
 from writer.errors import ApiError
 from writer.group_repository import GroupRepository
@@ -26,6 +27,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     """Run with `uvicorn --factory writer.main:create_app`."""
     settings = settings or Settings()
     app = FastAPI(title="SEO writer")
+    app.add_middleware(OwnerModelMiddleware)
     app.state.settings = settings
     app.state.image_settings = ImageSettings()
     app.state.store = store or Store.connect(settings.mongodb_uri, settings.mongodb_db)

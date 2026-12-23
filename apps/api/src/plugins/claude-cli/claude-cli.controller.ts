@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import {
   ClaudeGrantsSchema,
+  ClaudeModelSchema,
   ClaudeSendSchema,
   ClaudeSkillSaveSchema,
   ClaudeSourceSchema,
@@ -22,6 +23,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { parse } from '../../core/common/parse';
 import { ClaudeCliService } from './claude-cli.service';
+import { Completions } from './completions';
 import { OwnerGuard } from './owner.guard';
 import { PermissionStore } from './permission.store';
 import { SkillStore } from './skill.store';
@@ -37,6 +39,7 @@ export class ClaudeCliController {
     private readonly service: ClaudeCliService,
     private readonly permissions: PermissionStore,
     private readonly skills: SkillStore,
+    private readonly completions: Completions,
   ) {}
 
   @Get('status')
@@ -149,22 +152,47 @@ export class ClaudeCliController {
     return { ok: true };
   }
 
+  /** For the Writer, when the owner picked their Claude on a writing page: it passes their password on. */
+  @Post('complete')
+  async complete(@Body() body: unknown, @Res() res: Response): Promise<void> {
+    const input = parse(
+      z.object({ model: ClaudeModelSchema, prompt: z.string().min(1) }),
+      body,
+    );
+    const gone = new AbortController();
+    const send = openStream(res, () => gone.abort());
+    const outcome = await this.completions.complete(
+      { ...input, signal: gone.signal },
+      (text) => send('delta', { text }),
+    );
+    if (outcome?.type === 'result') send('result', { text: outcome.text });
+    else if (outcome) send('error', { message: outcome.message });
+    res.end();
+  }
+
   @Get('threads/:id/stream')
   stream(@Param('id') threadId: string, @Res() res: Response): void {
     const run = id(threadId);
-    res.setHeader('content-type', 'text/event-stream; charset=utf-8');
-    res.setHeader('cache-control', 'no-cache');
-    res.setHeader('x-accel-buffering', 'no');
-    res.flushHeaders();
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
     let unsubscribe = () => {};
-    res.on('close', () => {
-      clearInterval(heartbeat);
-      unsubscribe();
-    });
+    const send = openStream(res, () => unsubscribe());
     unsubscribe = this.service.subscribe(run, ({ name, data }) => {
-      res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+      send(name, data);
       if (name === 'done') res.end();
     });
   }
+}
+
+/** Starts an event stream and returns how to write to it. */
+function openStream(res: Response, onClose: () => void) {
+  res.setHeader('content-type', 'text/event-stream; charset=utf-8');
+  res.setHeader('cache-control', 'no-cache');
+  res.setHeader('x-accel-buffering', 'no');
+  res.flushHeaders();
+  const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
+  res.on('close', () => {
+    clearInterval(heartbeat);
+    onClose();
+  });
+  return (name: string, data: unknown) =>
+    res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
 }

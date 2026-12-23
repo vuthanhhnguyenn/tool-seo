@@ -172,6 +172,14 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
       }),
     );
     expect(ok.findings.filter((f) => f.ruleId === 'WR-62')).toEqual([]);
+    const quiet = await report(
+      input({ text: 'Thùng 3 lớp là đủ. Dài cần 25 + 2 + 2 = 29 cm.' }),
+    );
+    expect(quiet.findings.filter((f) => f.ruleId === 'WR-62')).toEqual([]);
+    const twice = await report(
+      input({ text: 'Thùng dày 5 mm. Loại dày 5 mm cứng hơn.' }),
+    );
+    expect(twice.findings.filter((f) => f.ruleId === 'WR-62')).toHaveLength(1);
     const okFacts = await report(
       input({
         text: 'Thùng dày 5 mm nên chọn loại sóng B.',

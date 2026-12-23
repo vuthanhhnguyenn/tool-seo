@@ -21,7 +21,7 @@ export function BatchList() {
   if (error) return <Problem message={error} retry={reload} />;
   if (!data) return <Spinner />;
   if (data.total === 0 && !debouncedQuery) return (
-    <Card title="Danh sách lô"><p>Chưa có lượt viết nào</p><Link className={primary} href="/writing/batches/new">Tạo lượt mới</Link></Card>
+    <Card title="Danh sách lô"><p>Chưa có lượt viết nào</p><Link className={`${primary} self-start`} href="/writing/batches/new">Tạo lượt mới</Link></Card>
   );
   return (
     <Card title="Lượt viết gần đây">

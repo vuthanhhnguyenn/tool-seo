@@ -25,6 +25,7 @@ async function handle(request: NextRequest, context: RouteContext<"/api/be/[...p
       contentType: request.headers.get("content-type"),
       userEmail,
       adminPassword: request.headers.get("x-admin-password"),
+      claudeModel: request.headers.get("x-claude-model"),
       signal: request.signal,
     },
     { BE_URL, BE_API_KEY, AUTH_ENABLED, AUTH_SECRET, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET },

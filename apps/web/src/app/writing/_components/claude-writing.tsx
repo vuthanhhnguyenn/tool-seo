@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { ClaudeModelSchema, type ArticleCreate, type ClaudeModel, type ClaudeSend } from "@seo/shared";
+import { type ArticleCreate, type ClaudeModel, type ClaudeSend } from "@seo/shared";
 import { BeHttpError, errorMessage } from "@/lib/be-client";
 import { anything } from "@/lib/use-load";
 import { button, Card, Problem, Spinner } from "../../_components/ui";
@@ -17,26 +17,6 @@ export type ClaudeJob = { threadId: string } | { article: ArticleCreate; model: 
 
 const SentSchema = z.object({ threadId: z.string() });
 const SavedSchema = z.object({ articleId: z.number() });
-const KEY = "seo.writing.claude";
-
-export const savedClaudeModel = {
-  get(): ClaudeModel | null {
-    try {
-      return ClaudeModelSchema.safeParse(sessionStorage.getItem(KEY)).data ?? null;
-    } catch {
-      return null;
-    }
-  },
-  set(model: ClaudeModel | null) {
-    try {
-      if (model) sessionStorage.setItem(KEY, model);
-      else sessionStorage.removeItem(KEY);
-    } catch {
-      /* chosen again next time */
-    }
-  },
-};
-
 export function toRequest(article: ArticleCreate, model: ClaudeModel): ClaudeSend {
   return {
     mode: "write",

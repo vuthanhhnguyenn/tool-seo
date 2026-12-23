@@ -37,6 +37,17 @@ describe("forwardToBe", () => {
     expect(both.seen.headers.get("cf-access-client-secret")).toBe("sec");
   });
 
+  it("sends the owner's Claude to the writing pages only, and only with the password", async () => {
+    const call = async (path: string[], adminPassword?: string) => {
+      const f = spyFetch(new Response("{}"));
+      await forwardToBe({ ...req, path, adminPassword, claudeModel: "sonnet" }, env, f);
+      return [f.seen.headers.get("x-claude-model"), f.seen.headers.get("x-admin-password")];
+    };
+    expect(await call(["writing", "articles", "1", "draft", "chat"], "p")).toEqual(["sonnet", "p"]);
+    expect(await call(["writing", "articles"])).toEqual([null, null]);
+    expect(await call(["jobs", "1"], "p")).toEqual([null, null]);
+  });
+
   it("keeps legacy headers without adding JWT when auth is disabled", async () => {
     const f = spyFetch(new Response("{}"));
     await forwardToBe(req, { ...env, AUTH_ENABLED: "false" }, f);

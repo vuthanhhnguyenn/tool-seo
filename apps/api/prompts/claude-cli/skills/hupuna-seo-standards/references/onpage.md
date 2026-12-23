@@ -31,8 +31,8 @@ Không dấu, chữ thường, nối bằng gạch ngang, ngắn, chứa từ kh
 
 ## Từ khóa
 
-- Từ khóa chính nằm trong 100 từ đầu và đoạn cuối, mật độ 0,5 đến 1,5%.
-- Ở giữa bài gọi bằng tên ngắn: "thùng", "cuộn", "loại này". Không lặp quá hai lần trong một đoạn.
+- Từ khóa chính nằm trong 100 từ đầu và đoạn cuối. Mật độ 0,5 đến 1,5%, tính bằng số lần nhắc nguyên cụm chia tổng số từ: khoảng 1 lần mỗi 100 từ.
+- Các lần còn lại gọi bằng tên ngắn: "thùng", "cuộn", "loại này". Không lặp quá hai lần trong một đoạn.
 - Mỗi từ khóa phụ giao cho một mục, chỉ dùng khi câu vẫn tự nhiên.
 
 ## Đoạn văn
@@ -47,8 +47,14 @@ Không dấu, chữ thường, nối bằng gạch ngang, ngắn, chứa từ kh
 - Anchor nói được trang đích là gì: "bảng kích thước thùng carton", không phải "tại đây".
 - Không viết câu chỉ để dẫn link.
 
+## Link ra ngoài
+
+- 1 đến 2 link tới trang giải thích hoặc tiêu chuẩn đáng tin, không gắn nofollow, không dẫn tới đối thủ.
+- Tool chỉ giữ link nằm trong danh sách trang ngoài đã duyệt.
+
 ## Ảnh
 
+- 3 đến 4 ảnh một bài, ảnh đầu có từ khóa chính trong alt.
 - Alt tả đúng thứ có trong ảnh, có từ khóa khi hợp nghĩa.
 - Ưu tiên ảnh thật của sản phẩm. Ảnh do AI vẽ không được dùng để minh họa thông số hoặc nhà máy.
 
