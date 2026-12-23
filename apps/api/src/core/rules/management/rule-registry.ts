@@ -15,10 +15,12 @@ import { expandRules } from '../../../modules/keyword-research/rules/expand.rule
 import { filterRules } from '../../../modules/keyword-research/rules/filter.rules';
 import { groupRules } from '../../../modules/keyword-research/rules/group.rules';
 import { preflightRules as kwPreflightRules } from '../../../modules/keyword-research/rules/preflight.rules';
+import { onpageRules } from '../article/onpage.rules';
 import { sourceRules } from '../article/source.rules';
 import { structureRules } from '../article/structure.rules';
 import { styleRules } from '../article/style.rules';
 import { surfaceRules } from '../article/surface.rules';
+import { voiceRules } from '../article/voice.rules';
 import { editRules } from '../edit/edit.rules';
 import type { Rule } from '../engine/types';
 import { htmlRules } from '../export/html.rules';
@@ -665,6 +667,30 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Chặn câu có ngưỡng như "từ 300 hộp" khi từ khóa chính và tiêu đề không nói về hộp, thùng hay carton. Chính sách đặt hộp theo kích thước không áp dụng cho màng, băng keo hay túi.',
   },
+  'WR-87': {
+    title: 'Không lọt nhãn phiếu giao việc vào bài',
+    description:
+      'Chặn đoạn mở bằng "Mục cha:", "Phải nói:", "Mục này trả lời:"… là chữ của tool giao việc cho AI.',
+  },
+  'WR-88': {
+    title: 'Mục phải nói đủ ý đã giao',
+    description:
+      'Ý "phải nói" của dàn ý (gồm ý bắt buộc rút từ đối thủ) chưa thấy trong mục, đo theo từ có nghĩa của ý.',
+  },
+  'WR-89': {
+    title: 'Title, meta, slug và heading của bài theo Rank Math',
+    description:
+      'Title 50–60 ký tự có từ khóa ở nửa đầu, meta 120–160 ký tự có từ khóa, slug tối đa 75 ký tự có từ khóa, ít nhất một H2/H3 có từ khóa. Kiểm lại sau khi người dùng sửa.',
+  },
+  'WR-90': {
+    title: 'Thông số dài × rộng × cao chỉ dành cho hộp, thùng',
+    description:
+      'Bài về băng dính, màng hay xốp mà khuyên chuẩn bị kích thước D×R×C là lời khuyên lạc loại hàng.',
+  },
+  'WR-91': {
+    title: 'Đoạn văn tối đa 120 từ',
+    description: 'Ngưỡng đoạn ngắn của Rank Math; bảng và danh sách không tính.',
+  },
   // Edit & Export
   'EX-05': {
     title: 'HTML xuất bản sạch & hợp lệ',
@@ -881,6 +907,8 @@ export function getRuleRegistry(): RegistryRuleEntry[] {
     ...collectFromRules('article', 'style', styleRules),
     ...collectFromRules('article', 'structure', structureRules),
     ...collectFromRules('article', 'source', sourceRules),
+    ...collectFromRules('article', 'voice', voiceRules),
+    ...collectFromRules('article', 'onpage', onpageRules),
     ...collectFromRules('export_edit', 'edit', editRules),
     ...collectFromRules('export_edit', 'export', htmlRules),
     ...collectJudgeRules('outline', OUTLINE_JUDGE_IDS),

@@ -68,11 +68,14 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Có đúng một H1; H2/H3 đúng thứ bậc
 - Ảnh có alt
 - Không chứa từ cấm (danh sách cấu hình được)
-- Link (chốt 2026-12-11): ba luật mức W, không chặn duyệt: ít hơn 3 link nội bộ (WR-69), một URL lặp (WR-70), anchor chung chung như "tại đây" (WR-71). Chỉ tính link còn hiệu lực (anchor vẫn nằm trong mục).
+- Link (chốt 2026-12-11): ba luật mức W, không chặn duyệt: ít hơn 3 link nội bộ (WR-69), một URL lặp (WR-70), anchor chung chung như "tại đây" (WR-71). Từ 2026-12-23, khi AI viết xong một bài, link nội bộ có anchor rõ nghĩa (từ 3 từ, nói đúng chủ đề trang đích, khác từ khóa chính) được gắn sẵn và gỡ được; các link còn lại vẫn là gợi ý. Chỉ tính link còn hiệu lực (anchor vẫn nằm trong mục).
+
+- Đối chiếu Rank Math trên bài đã viết (2026-12-23): WR-89 title, meta, slug, heading; WR-91 đoạn tối đa 120 từ. Không theo: power word, cảm xúc, số trong title, mục lục, độ dài 2.500 từ, vì dễ thành giật tít hoặc viết dài cho đủ chữ.
+- Bài mẫu chống tụt chất lượng: `apps/api/src/core/rules/golden/`. Mỗi lỗi mới gặp trong bài thật thì thêm bài đó vào đây cùng luật phải bắt được nó.
 
 ## Quy tắc bắt buộc với AI
 
-- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Ngoại lệ chốt 2026-12-15: giá có thể lấy từ giá sản phẩm trên website (plugin API sản phẩm, đi vào khối "Sản phẩm trên website Hupuna" của `<thong_tin_hupuna>`), ghi là giá tham khảo kèm đúng tên sản phẩm; mọi điều khác về Hupuna vẫn chỉ từ ô thông tin. Không bao giờ bịa lượt tìm.
+- Dữ kiện trong bài viết chia 3 mức: (1) kiến thức chung, AI viết tự do; (2) thông số kỹ thuật, được viết nhưng tool tô vàng để người duyệt kiểm lại; (3) giá, cam kết giao hàng, đổi trả, bảo hành, và mọi điều nói riêng về Hupuna: chỉ lấy từ ô "Thông tin của Hupuna" và thông tin công ty, thiếu thì ghi `[CẦN BỔ SUNG: …]`. Ngoại lệ chốt 2026-12-15: giá có thể lấy từ giá sản phẩm trên website (plugin API sản phẩm, đi vào khối "Sản phẩm trên website Hupuna" của `<thong_tin_hupuna>`), gồm cả bảng giá theo quy cách trên trang sản phẩm, ghi là giá tham khảo kèm đúng tên sản phẩm và quy cách; mọi điều khác về Hupuna vẫn chỉ từ ô thông tin. Không bao giờ bịa lượt tìm.
 - Catalog chỉ là tài liệu tham khảo: có thể thiếu hoặc thừa, không bắt bài viết phải trích nguồn theo catalog.
 - Mọi quyết định tự động của AI (lọc, phân cụm, keyword map, ưu tiên) phải lưu kèm lý do để hiện trên UI.
 - Output của LLM luôn yêu cầu JSON theo schema, validate (ví dụ zod) trước khi dùng. Retry khi parse lỗi.
@@ -102,7 +105,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Đăng bài hoặc ghi bất cứ gì vào WordPress
 - Theo dõi thứ hạng hằng tuần, content decay
 - Topical map, sitemap
-- Backlink về website (offsite). Gợi ý link nội bộ và link ngoài trong bài đã nằm trong phạm vi từ 2026-12-11: sau khi viết, người dùng bấm "Gợi ý link", nhận hoặc bỏ từng đề xuất; link lưu riêng cạnh bài (`DraftDoc.links`), chỉ ghép vào HTML khi xuất. Link ngoài chỉ lấy từ `EXTERNAL_LINKS`
+- Backlink về website (offsite). Gợi ý link nội bộ và link ngoài trong bài đã nằm trong phạm vi từ 2026-12-11: sau khi viết, tool gắn sẵn link nội bộ chắc chắn đúng, người dùng nhận hoặc bỏ từng đề xuất còn lại; link lưu riêng cạnh bài (`DraftDoc.links`), chỉ ghép vào HTML khi xuất. Link ngoài chỉ lấy từ `EXTERNAL_LINKS`
 - Tự phát hiện và xử lý cannibalization (301, canonical)
 - Google Search Console, Ahrefs
 

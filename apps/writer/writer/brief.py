@@ -98,9 +98,10 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
             text = fact.get("text", "") + "\nTrích nguyên văn từ nguồn đã đọc:\n" + record["excerpt"]
             docs.append({"name": f"web [{record['id']}]: {record['title']}", "text": text, "evidenceId": record["id"]})
         return docs, "\n".join(d["text"] for d in docs), ""
-    docs = load_knowledge(knowledge_dir, [article["focus_keyword"], *article["secondary"]])
+    knowledge = load_knowledge(knowledge_dir, [article["focus_keyword"], *article["secondary"]])
     products = selected_products(be, article)
-    remaining = max(0, MAX_CHARS - sum(len(doc["name"]) + 1 + len(doc["text"]) for doc in docs))
+    remaining = max(0, MAX_CHARS - sum(len(doc["name"]) + 1 + len(doc["text"]) for doc in knowledge))
+    docs = []
     for doc in map(render_product_doc, products):
         room = remaining - len(doc["name"]) - 1
         if room <= 0:
@@ -108,6 +109,8 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
         doc = {**doc, "text": doc["text"][:room]}
         docs.append(doc)
         remaining -= len(doc["name"]) + 1 + len(doc["text"])
+    # Sản phẩm thật trên website đứng trước file tay: nguồn đọc trước là nguồn AI lấy số.
+    docs += knowledge
     text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in docs)
     return docs, text, render_facts(article, be.company(), products)
 

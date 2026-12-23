@@ -63,6 +63,10 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
   const longTailUsed = longTail.length - unused.length;
   const longTailOk = longTail.length === 0 || longTailUsed * 5 >= longTail.length * 3;
 
+  const longParagraphs = body
+    .flatMap((text) => text.split(/\n\s*\n/))
+    .filter((p) => !/^\s*(?:\||[-*]\s|\d+[.)]\s)/.test(p) && tokens(p).length > 120).length;
+
   const item = (id: string, label: string, ok: boolean, detail = "", missing?: SeoMissing[]): SeoItem => ({ id, label, ok, detail, ...(missing?.length ? { missing } : {}) });
   return [
     item("title-length", "Title SEO 50–60 ký tự", between(length(title), 50, 60), `${length(title)} ký tự`),
@@ -78,6 +82,7 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
     item("heading-order", "Mục đầu tiên là H2", sections[0]?.level !== 3),
     item("words", "Số từ", all.length > 0, `${all.length} từ`),
     item("density", "Mật độ từ khóa 0,5–1,5%", between(density, 0.5, 1.5), `${density.toFixed(1).replace(".", ",")}% (${count} lần)`),
+    item("paragraphs", "Đoạn văn tối đa 120 từ", longParagraphs === 0, longParagraphs ? `${longParagraphs} đoạn quá dài` : ""),
     item("internal-link", "Có liên kết nội bộ", internalCount > 0, `${internalCount} link`),
     item("image-alt-keyword", "Từ khóa chính trong alt ảnh", activeImages.length > 0 && imageAltHits > 0, activeImages.length ? `${imageAltHits}/${activeImages.length} ảnh` : "Chưa có ảnh"),
     item("terms", "Cụm liên quan", termsOk, `${termsTotal - termsMissing}/${termsTotal}`, termsGroups),

@@ -1,0 +1,324 @@
+{
+ "draft": {
+  "title": "Cách đo kích thước thùng carton đúng chuẩn dài rộng cao",
+  "h1": "Hướng dẫn đo thùng carton dài, rộng, cao đúng cách",
+  "meta": "Cách đo kích thước thùng carton đúng thứ tự dài, rộng, cao, phân biệt lọt lòng và phủ bì, tính thể tích và tránh sai số khi đặt thùng.",
+  "slug": "cach-do-thung-carton",
+  "focusKeyword": "cách đo kích thước thùng carton",
+  "secondary": {
+   "Cách đo kích thước thùng carton đúng chuẩn": [
+    "cách đo kích thước thùng carton"
+   ],
+   "Chuẩn bị trước khi đo thùng carton": [],
+   "Nên đo kích thước lọt lòng hay phủ bì?": [
+    "kích thước lọt lòng thùng carton"
+   ],
+   "Các bước đo thùng carton dài rộng cao": [
+    "đo thùng carton dài rộng cao"
+   ],
+   "Bước 1: Xác định chiều dài thùng carton": [],
+   "Bước 2: Đo chiều rộng theo mặt đáy": [],
+   "Bước 3: Đo chiều cao từ đáy lên miệng thùng": [],
+   "Công thức tính thể tích thùng carton": [
+    "công thức tính thể tích thùng carton"
+   ],
+   "Cách kiểm tra kích thước trước khi chọn thùng": [
+    "cách tính kích thước thùng carton"
+   ],
+   "Lỗi thường gặp khi đo kích thước thùng carton": [],
+   "Checklist thông số cần ghi sau khi đo": []
+  },
+  "intro": "Gửi thiếu loại số đo hoặc đảo thứ tự ba chiều có thể khiến thùng mới bị chật, rộng hoặc sai chiều khi đóng gói. Cách đo kích thước thùng carton cần bắt đầu từ quy ước thống nhất, rồi kiểm tra theo đúng sản phẩm và vật liệu đệm bên trong.\n\nHupuna hướng dẫn bạn xác định mốc đo, phân biệt kích thước lọt lòng với phủ bì và chuẩn bị thông tin cần thiết trước khi đặt thùng.",
+  "sections": [
+   {
+    "heading": "Cách đo kích thước thùng carton đúng chuẩn",
+    "level": 2,
+    "text": "Mục cha: Cách đo kích thước thùng carton cần thống nhất cả thứ tự ba chiều và mặt đo trước khi ghi thông số. Phần này nêu quy ước chung; các mục sau lần lượt hướng dẫn đo từng cạnh, phân biệt số đo bên trong và bên ngoài, rồi kiểm tra lại trước khi đặt thùng.\n\nCách đo kích thước thùng carton đúng chuẩn là ghi theo thứ tự **Dài × Rộng × Cao**, tính theo **chiều mở nắp**. Bạn cần giữ cùng quy ước cho cả ba chiều để người nhận không đảo cạnh hoặc hiểu sai kích thước.\n\nTrước khi đo, xác định cần **kích thước lọt lòng** hay kích thước phủ bì. Đo bên trong cho khoảng chứa, còn đo bên ngoài bao gồm cả phần giấy carton, nên cùng một thùng có thể cho hai kết quả khác nhau. Khi gửi thông số, ghi rõ loại số đo."
+   },
+   {
+    "heading": "Chuẩn bị trước khi đo thùng carton",
+    "level": 2,
+    "text": "Mục cha: Chuẩn bị trước khi đo giúp bạn tạo cùng một mốc tham chiếu cho cả ba chiều của thùng. Hãy kiểm tra dụng cụ, tình trạng mẫu và vật cần chứa trước, rồi mới ghi số đo để người khác có thể đối chiếu lại mà không nhầm đơn vị hoặc chiều mở nắp.\n\n- Chuẩn bị **thước đo** có vạch chia phù hợp với kích thước thùng, cùng giấy để ghi từng kết quả.\n- Đặt thùng ở trạng thái định hình; các mặt và góc không bị móp, tránh làm lệch điểm đo.\n- Xác định sản phẩm, phụ kiện và **vật liệu đệm** sẽ đặt bên trong để đo đúng không gian cần chứa.\n- Ghi rõ **đơn vị đo** và đánh dấu mặt được quy ước là chiều mở nắp."
+   },
+   {
+    "heading": "Nên đo kích thước lọt lòng hay phủ bì?",
+    "level": 2,
+    "text": "Mục cha: Khi đo thùng carton, bạn cần phân biệt số đo bên trong và bên ngoài trước khi ghi Dài × Rộng × Cao. Kích thước lọt lòng phục vụ việc kiểm tra không gian chứa, còn kích thước phủ bì dùng để kiểm tra kích thước bao ngoài; hai cách đo khác nhau ở vị trí đo và mục đích sử dụng.\n\n| Loại kích thước | Vị trí đo | Mục đích sử dụng | Rủi ro nếu ghi nhầm |\n|---|---|---|---|\n| **Kích thước lọt lòng thùng carton** | Đo khoảng không gian bên trong, giữa các mặt thùng | Xác định thùng có chứa vừa sản phẩm, phụ kiện và vật liệu đệm hay không | Ghi nhầm thành phủ bì có thể khiến không gian thực tế nhỏ hơn dự kiến, làm sản phẩm bị chật |\n| **Kích thước phủ bì** | Đo từ các mép hoặc mặt ngoài của thùng, bao gồm phần giấy carton | Kiểm tra diện tích bao ngoài khi xếp hàng, vận chuyển hoặc bố trí kho | Ghi nhầm thành lọt lòng có thể khiến thùng được sản xuất không đủ khoảng chứa bên trong |\n\nKhi gửi thông số sản xuất, bạn phải ghi rõ **lọt lòng** hoặc **phủ bì**, không chỉ gửi ba con số. Nếu cần chứa sản phẩm vừa vặn, hãy ưu tiên số đo lọt lòng; nếu cần kiểm tra kích thước kiện hàng bên ngoài, hãy dùng kích thước phủ bì."
+   },
+   {
+    "heading": "Các bước đo thùng carton dài rộng cao",
+    "level": 2,
+    "text": "Đo ba chiều thùng carton theo thứ tự Dài × Rộng × Cao, tính theo chiều mở nắp và giữ cùng một kiểu đo từ đầu đến cuối. Khi thực hiện, hãy tách số đo sản phẩm khỏi **không gian lọt lòng** cần có cho sản phẩm, phụ kiện và vật liệu đệm bên trong.\n\n1. **Xác định chiều dài** theo cạnh đáy đã quy ước.\n\n2. **Đo chiều rộng** theo cạnh đáy vuông góc với chiều dài.\n\n3. **Đo chiều cao** từ đáy lên miệng thùng."
+   },
+   {
+    "heading": "Bước 1: Xác định chiều dài thùng carton",
+    "level": 3,
+    "text": "Mục cha: Các bước đo thùng carton dài rộng cao cần giữ đúng thứ tự Dài × Rộng × Cao theo chiều mở nắp. Mỗi mục con xử lý một cạnh riêng: chiều dài và chiều rộng được đo trên mặt đáy, còn chiều cao đo từ đáy lên miệng thùng. Cách này tránh đảo cạnh hoặc lấy nhầm mặt đo.\n\n1. **Đặt thùng** theo chiều mở nắp, rồi xác định một cạnh đáy làm chiều dài. Không chọn cạnh lớn nhất hoặc cạnh đang hướng về phía bạn nếu cạnh đó không đúng quy ước đã thống nhất.\n\n2. **Đo chiều dài** từ một mép đến mép đối diện theo cùng một mốc. Nếu cần kích thước lọt lòng, ưu tiên đo phía trong thùng và giữ thước thẳng giữa hai mặt đối diện.\n\n3. **Ghi kết quả** kèm đơn vị đo, chẳng hạn centimet hoặc milimet. Không tự đổi số đo này sang kích thước phủ bì; hãy giữ đúng loại kích thước đã chọn trước khi đo."
+   },
+   {
+    "heading": "Bước 2: Đo chiều rộng theo mặt đáy",
+    "level": 3,
+    "text": "Mục cha: Đo chiều rộng là bước xác định cạnh đáy còn lại sau khi đã chốt chiều dài. Cạnh này phải vuông góc với chiều dài, được đo giữa hai mặt đối diện và ghi riêng để không đảo thứ tự hai kích thước đáy. Nếu thùng bị méo hoặc móp, cần kiểm tra nhiều điểm đo trước khi ghi thông số.\n\n1. **Xác định cạnh đáy còn lại** nằm vuông góc với chiều dài đã đo, không chọn lại cạnh dài hoặc cạnh đang hướng về phía bạn.\n\n2. **Giữ thước thẳng** và đo giữa hai mặt đối diện của thùng, theo cùng kiểu đo lọt lòng hoặc phủ bì đã chọn; ghi riêng kết quả chiều rộng kèm đơn vị.\n\n3. **Kiểm tra nhiều điểm đo** nếu thùng méo hoặc bị móp, rồi ghi chú tình trạng mẫu thay vì lấy một điểm bất thường làm kích thước chuẩn."
+   },
+   {
+    "heading": "Bước 3: Đo chiều cao từ đáy lên miệng thùng",
+    "level": 3,
+    "text": "Mục cha: Đo ba chiều thùng carton theo thứ tự Dài × Rộng × Cao, trong đó chiều cao được xác định riêng từ đáy lên miệng thùng. Các bước trước đo hai cạnh mặt đáy; bước này đo hướng dựng đứng, sau đó ghép ba kết quả và ghi rõ là lọt lòng hay phủ bì.\n\n1. **Dựng thùng** theo chiều mở nắp, rồi đo khoảng cách từ mặt đáy lên miệng thùng theo hướng thẳng đứng.\n\n2. **Xác định chiều cao** với thùng nắp đối hoặc thùng nắp gài theo chiều mở nắp. Không cộng phần nắp nếu quy cách đo không yêu cầu.\n\n3. **Ghi thông số** thành một dòng theo dạng **Dài × Rộng × Cao**, kèm chú thích “lọt lòng” hoặc “phủ bì”."
+   },
+   {
+    "heading": "Công thức tính thể tích thùng carton",
+    "level": 2,
+    "text": "Mục cha: Công thức tính thể tích thùng carton dùng ba kích thước đã đo thống nhất để ước lượng không gian của thùng. Các mục trước tập trung xác định chiều dài, chiều rộng và chiều cao; phần này chỉ hướng dẫn phép tính, cách đọc đơn vị và giới hạn của kết quả khi chọn thùng chứa hàng.\n\nCông thức tính thể tích thùng carton là: **Thể tích = Dài × Rộng × Cao**. Trước khi nhân, hãy quy đổi cả ba kích thước về cùng một đơn vị, chẳng hạn cùng là centimet. Kết quả được đọc theo **đơn vị khối** tương ứng, như centimet khối khi các số đo dùng đơn vị centimet.\n\nThể tích chỉ cho biết khoảng không gian ước tính, không cho biết **khả năng chịu tải** hay thùng phù hợp với hàng nặng bao nhiêu. Vì vậy, hàng nặng hoặc cồng kềnh vẫn cần kiểm tra thêm số lớp carton, loại sóng và yêu cầu chịu lực. Nếu dùng kích thước phủ bì để tính, kết quả là **thể tích bao ngoài**, không thay thế thể tích lọt lòng."
+   },
+   {
+    "heading": "Cách kiểm tra kích thước trước khi chọn thùng",
+    "level": 2,
+    "text": "Mục cha: Kiểm tra kích thước trước khi chọn thùng không chỉ là đối chiếu ba chiều của sản phẩm. Bạn cần tính cả phụ kiện, vật liệu đệm và khoảng hở đóng gói trong kích thước lọt lòng, rồi chọn cách kiểm tra theo đặc điểm hàng. Khi chuẩn bị sản xuất, hãy ghi thêm kiểu nắp, số lớp carton và loại sóng carton.\n\n| Loại hàng | Cách kiểm tra kích thước lọt lòng | Thông tin cần chốt |\n|---|---|---|\n| Hàng dễ xê dịch | Đối chiếu sản phẩm cùng phụ kiện và vật liệu đệm, kiểm tra khoảng hở đóng gói để hạn chế trượt lắc. | Kích thước lọt lòng, kiểu nắp |\n| Hàng có bề mặt nhạy cảm | Đo cả lớp đệm bảo vệ nằm quanh sản phẩm, không chỉ đo thân sản phẩm. | Kích thước sau khi thêm đệm, kiểu nắp |\n| Hàng cần xếp chồng | Kiểm tra kích thước lọt lòng và trạng thái sản phẩm khi đặt đúng chiều trong thùng. | **Số lớp carton**, **loại sóng carton**, kiểu nắp |\n| Hàng nặng hoặc cồng kềnh | Đối chiếu kích thước với sản phẩm, phụ kiện và đệm; không dùng thể tích để đánh giá khả năng chịu lực. | Số lớp carton, loại sóng carton, yêu cầu chịu lực |\n\nCách tính kích thước thùng carton chỉ cho biết không gian cần chứa, không thay thế kiểm tra kết cấu. Hàng nặng hoặc cồng kềnh cần xác nhận thêm quy cách chịu lực theo điều kiện sử dụng."
+   },
+   {
+    "heading": "Lỗi thường gặp khi đo kích thước thùng carton",
+    "level": 2,
+    "text": "Mục cha: Lỗi khi đo thùng carton thường xuất hiện ở thứ tự chiều, loại số đo, đối tượng cần chứa và tình trạng mẫu. Mỗi lỗi có thể làm thùng mới chật, rộng hoặc sai chiều dù ba con số vẫn đủ. Hãy kiểm tra từng điểm trước khi gửi thông số thực tế để xưởng hiểu đúng quy cách.\n\n- **Sai thứ tự** Dài × Rộng × Cao hoặc đo không theo chiều mở nắp khiến thùng bị sai chiều khi sử dụng.\n\n- Ghi kích thước phủ bì nhưng người nhận hiểu là kích thước lọt lòng, hoặc quên chú thích loại số đo.\n\n- Chỉ đo sản phẩm mà bỏ qua phụ kiện, lớp đệm và khoảng hở cần thiết khi đóng gói, khiến thùng bị chật.\n\n- Lấy **thùng bị móp** làm chuẩn hoặc dùng số đo cũ mà không đối chiếu lại thông số thực tế."
+   },
+   {
+    "heading": "Checklist thông số cần ghi sau khi đo",
+    "level": 2,
+    "text": "Mục cha: Checklist thông số giúp bạn gom các dữ liệu cần thiết vào một dòng trước khi chọn quy cách thùng. Ba số đo chỉ có ý nghĩa khi đi cùng loại kích thước, đối tượng cần chứa và kết cấu thùng. Hãy kiểm tra lại từng mục để tránh gửi thiếu hoặc nhầm thông tin.\n\n- Ghi **Dài × Rộng × Cao** theo chiều mở nắp, kèm chú thích **lọt lòng** hoặc **phủ bì**.\n\n- Ghi tên hoặc kích thước sản phẩm, cùng phụ kiện, vật liệu đệm và tình trạng hàng nếu có.\n\n- Bổ sung kiểu nắp, số lớp và loại sóng khi chuyển sang chọn quy cách thùng.\n\n- Kiểm tra đơn vị đo, rồi đối chiếu ba số với mẫu thùng trước khi sử dụng làm thông số.\n\nKhi cần chọn thùng, cách đo kích thước thùng carton nên đi cùng thông tin sản phẩm và kết cấu dự kiến. Hàng có đệm hoặc phụ kiện cần tính đủ không gian lọt lòng trước khi chốt ba chiều."
+   }
+  ]
+ },
+ "faq": [
+  {
+   "question": "Có nên đo kích thước bên ngoài của thùng carton đang sử dụng để đặt thùng mới không?",
+   "answer": "Không nên chỉ đo kích thước bên ngoài của thùng carton đang sử dụng để đặt thùng mới. Nếu mục tiêu là chứa vừa sản phẩm, hãy đo hoặc xác định kích thước lọt lòng; số đo phủ bì chỉ dùng khi bạn cần kiểm tra kích thước kiện bên ngoài, xếp hàng hoặc bố trí kho. Khi gửi, ghi rõ loại số đo."
+  },
+  {
+   "question": "Nếu sản phẩm có phụ kiện đi kèm thì đo kích thước riêng hay đo cả bộ?",
+   "answer": "Hãy đo cả bộ sản phẩm gồm phụ kiện đi kèm, vật liệu đệm và khoảng hở cần thiết khi đóng gói. Không nên chỉ lấy kích thước thân sản phẩm, vì phụ kiện có thể làm tăng chiều dài, chiều rộng hoặc chiều cao cần chứa. Nếu phụ kiện đóng riêng, hãy ghi rõ quy cách từng phần."
+  },
+  {
+   "question": "Kích thước thùng carton có cần làm tròn khi gửi yêu cầu sản xuất không?",
+   "answer": "Không nên tự làm tròn kích thước thùng carton khi gửi yêu cầu sản xuất. Hãy giữ số đo thực tế, ghi đủ đơn vị và nêu rõ đó là kích thước lọt lòng hay phủ bì. Nếu cần khoảng hở để đặt sản phẩm hoặc vật liệu đệm, hãy cộng phần này trước khi chốt thông số, không làm tròn tùy ý."
+  },
+  {
+   "question": "Đo thùng carton đã gấp phẳng có xác định được dài, rộng, cao không?",
+   "answer": "Không thể xác định chính xác dài, rộng, cao của thùng carton khi thùng đang gấp phẳng. Trạng thái này chỉ cho biết kích thước tấm hoặc đường gấp, không phản ánh trực tiếp không gian lọt lòng. Hãy dựng thùng về đúng hình dạng sử dụng, rồi đo ba chiều theo chiều mở nắp."
+  }
+ ],
+ "links": [],
+ "outline": {
+  "titles": [
+   "Cách đo kích thước thùng carton đúng chuẩn dài rộng cao",
+   "Cách đo thùng carton: Phân biệt lọt lòng và phủ bì",
+   "Hướng dẫn tính kích thước thùng carton và thể tích"
+  ],
+  "meta": "Cách đo kích thước thùng carton đúng thứ tự dài, rộng, cao, phân biệt lọt lòng và phủ bì, tính thể tích và tránh sai số khi đặt thùng.",
+  "slug": "cach-do-thung-carton",
+  "focusKeyword": "cách đo kích thước thùng carton",
+  "faq": [
+   "Có nên đo kích thước bên ngoài của thùng carton đang sử dụng để đặt thùng mới không?",
+   "Nếu sản phẩm có phụ kiện đi kèm thì đo kích thước riêng hay đo cả bộ?",
+   "Kích thước thùng carton có cần làm tròn khi gửi yêu cầu sản xuất không?",
+   "Đo thùng carton đã gấp phẳng có xác định được dài, rộng, cao không?"
+  ],
+  "sections": [
+   {
+    "heading": "Cách đo kích thước thùng carton đúng chuẩn",
+    "level": 2,
+    "angle": "Giải thích cách đo kích thước thùng carton cần ghi theo thứ tự nào và vì sao phải thống nhất điểm đo trước khi đặt thùng.",
+    "mustCover": [
+     "Kích thước thùng carton được ghi theo thứ tự Dài × Rộng × Cao tính theo chiều mở nắp.",
+     "Xác định đang cần kích thước lọt lòng hay kích thước phủ bì trước khi đo hoặc gửi thông số.",
+     "Giải thích ngắn vì sao cùng một thùng có thể cho kết quả khác nhau nếu đo bên trong và bên ngoài."
+    ],
+    "secondary": [
+     "cách đo kích thước thùng carton"
+    ],
+    "terms": [
+     "thứ tự kích thước",
+     "chiều mở nắp"
+    ],
+    "targetWords": 110
+   },
+   {
+    "heading": "Chuẩn bị trước khi đo thùng carton",
+    "level": 2,
+    "angle": "Xác định dụng cụ và mốc đo cần chuẩn bị để kết quả đo có thể kiểm tra lại trước khi ghi thông số.",
+    "mustCover": [
+     "Chuẩn bị thước có vạch chia phù hợp với kích thước thùng và giấy ghi thông số.",
+     "Đặt thùng ở trạng thái định hình, các mặt và góc không bị móp làm lệch điểm đo.",
+     "Xác định sản phẩm, phụ kiện và vật liệu đệm sẽ nằm bên trong để đo đúng đối tượng cần chứa.",
+     "Ghi rõ đơn vị đo và đánh dấu mặt được xem là chiều mở nắp."
+    ],
+    "secondary": [],
+    "terms": [
+     "thước đo",
+     "đơn vị đo",
+     "vật liệu đệm"
+    ],
+    "targetWords": 120
+   },
+   {
+    "heading": "Nên đo kích thước lọt lòng hay phủ bì?",
+    "level": 2,
+    "angle": "Phân biệt hai kiểu số đo để biết khi nào cần lấy kích thước bên trong và khi nào cần kiểm tra kích thước bao ngoài của thùng.",
+    "mustCover": [
+     "Kích thước lọt lòng là khoảng không gian bên trong thùng dùng để chứa sản phẩm.",
+     "Kích thước phủ bì là số đo bao ngoài của thùng, cần phân biệt với không gian sử dụng bên trong.",
+     "Bảng so sánh cần có các tiêu chí: vị trí đo, mục đích sử dụng và rủi ro nếu ghi nhầm.",
+     "Khi gửi thông số sản xuất, phải ghi rõ là lọt lòng hay phủ bì thay vì chỉ ghi ba con số."
+    ],
+    "secondary": [
+     "kích thước lọt lòng thùng carton"
+    ],
+    "terms": [
+     "kích thước phủ bì",
+     "không gian bên trong",
+     "vị trí đo"
+    ],
+    "targetWords": 190
+   },
+   {
+    "heading": "Các bước đo thùng carton dài rộng cao",
+    "level": 2,
+    "angle": "Thực hiện lần lượt các phép đo để có đủ ba chiều của thùng carton mà không đảo chiều hoặc lấy nhầm mặt đo.",
+    "mustCover": [
+     "H2 chỉ nêu nguyên tắc chung: đo theo chiều mở nắp và giữ nhất quán cùng một kiểu đo trong cả ba chiều.",
+     "Không lẫn số đo của kích thước sản phẩm với số đo không gian lọt lòng cần có của thùng."
+    ],
+    "secondary": [
+     "đo thùng carton dài rộng cao"
+    ],
+    "terms": [
+     "ba chiều thùng carton"
+    ],
+    "targetWords": 60
+   },
+   {
+    "heading": "Bước 1: Xác định chiều dài thùng carton",
+    "level": 3,
+    "angle": "Đo chiều dài theo cạnh chuẩn để tránh chọn nhầm cạnh lớn nhất hoặc cạnh đang hướng về phía người đo.",
+    "mustCover": [
+     "Đặt thùng theo chiều mở nắp rồi xác định cạnh đáy được quy ước là chiều dài.",
+     "Đo từ mép này đến mép đối diện theo cùng một mốc, ưu tiên đo phía trong nếu cần kích thước lọt lòng.",
+     "Ghi kết quả kèm đơn vị và không tự đổi sang kích thước phủ bì."
+    ],
+    "secondary": [],
+    "terms": [
+     "cạnh đáy",
+     "mép đối diện"
+    ],
+    "targetWords": 100
+   },
+   {
+    "heading": "Bước 2: Đo chiều rộng theo mặt đáy",
+    "level": 3,
+    "angle": "Đo chiều rộng vuông góc với chiều dài để không ghi trùng một cạnh hoặc đổi thứ tự hai kích thước đáy.",
+    "mustCover": [
+     "Đo cạnh đáy còn lại, nằm vuông góc với chiều dài đã xác định.",
+     "Giữ thước thẳng, đo giữa hai mặt đối diện và ghi riêng kết quả chiều rộng.",
+     "Với thùng méo hoặc bị móp, kiểm tra nhiều điểm và ghi chú tình trạng mẫu đo thay vì chọn một điểm bất thường."
+    ],
+    "secondary": [],
+    "terms": [
+     "mặt đáy",
+     "mặt đối diện",
+     "điểm đo"
+    ],
+    "targetWords": 100
+   },
+   {
+    "heading": "Bước 3: Đo chiều cao từ đáy lên miệng thùng",
+    "level": 3,
+    "angle": "Đo chiều cao theo hướng từ đáy lên miệng thùng, đúng với quy ước chiều mở nắp.",
+    "mustCover": [
+     "Đo khoảng cách từ mặt đáy đến miệng thùng theo hướng dựng đứng của thùng.",
+     "Với thùng nắp đối hoặc nắp gài, xác định chiều cao theo chiều mở nắp và không cộng phần nắp nếu quy cách đo không yêu cầu.",
+     "Ghi ba kết quả thành một dòng Dài × Rộng × Cao, kèm chú thích lọt lòng hoặc phủ bì."
+    ],
+    "secondary": [],
+    "terms": [
+     "miệng thùng",
+     "thùng nắp đối",
+     "thùng nắp gài"
+    ],
+    "targetWords": 100
+   },
+   {
+    "heading": "Công thức tính thể tích thùng carton",
+    "level": 2,
+    "angle": "Tính thể tích từ ba kích thước đã thống nhất và hiểu kết quả này dùng để ước lượng không gian, không thay thế việc kiểm tra độ chịu lực.",
+    "mustCover": [
+     "Nêu công thức thể tích hình hộp chữ nhật bằng cách nhân dài × rộng × cao sau khi quy đổi về cùng một đơn vị.",
+     "Minh họa cách đọc kết quả theo đơn vị khối tương ứng, không tự đưa số đo mẫu khi chưa có kích thước cụ thể.",
+     "Phân biệt thể tích với khả năng chịu tải: thể tích không cho biết thùng phù hợp với hàng nặng bao nhiêu.",
+     "Nếu tính từ kích thước phủ bì, ghi rõ đây là thể tích bao ngoài và không dùng thay cho thể tích lọt lòng."
+    ],
+    "secondary": [
+     "công thức tính thể tích thùng carton"
+    ],
+    "terms": [
+     "thể tích bao ngoài",
+     "đơn vị khối",
+     "khả năng chịu tải"
+    ],
+    "targetWords": 140
+   },
+   {
+    "heading": "Cách kiểm tra kích thước trước khi chọn thùng",
+    "level": 2,
+    "angle": "Chọn cách ghi thông số phù hợp với sản phẩm, kiểu thùng và mức độ bảo vệ cần thiết thay vì chỉ dựa vào ba chiều đo được.",
+    "mustCover": [
+     "Đối chiếu kích thước lọt lòng với kích thước sản phẩm đã đặt vào thùng, gồm cả phụ kiện hoặc vật liệu đệm nếu có.",
+     "Chọn cách kiểm tra khác nhau cho hàng dễ xê dịch, hàng có bề mặt nhạy cảm và hàng cần xếp chồng; nêu rõ điều kiện sử dụng thay vì khuyên chung chung.",
+     "Ghi thêm kiểu nắp, số lớp carton và loại sóng nếu đang chuẩn bị yêu cầu sản xuất, vì kích thước không phải thông tin duy nhất của thùng.",
+     "Với hàng nặng hoặc cồng kềnh, cần kiểm tra thêm yêu cầu chịu lực; không kết luận chỉ từ thể tích."
+    ],
+    "secondary": [
+     "cách tính kích thước thùng carton"
+    ],
+    "terms": [
+     "khoảng hở đóng gói",
+     "số lớp carton",
+     "loại sóng carton"
+    ],
+    "targetWords": 170
+   },
+   {
+    "heading": "Lỗi thường gặp khi đo kích thước thùng carton",
+    "level": 2,
+    "angle": "Nhận diện các lỗi đo và ghi thông số thường làm thùng mới bị chật, rộng hoặc sai chiều trước khi gửi yêu cầu sản xuất.",
+    "mustCover": [
+     "Đảo thứ tự dài, rộng, cao hoặc đo không theo chiều mở nắp.",
+     "Ghi kích thước phủ bì nhưng người nhận lại hiểu là kích thước lọt lòng, hoặc bỏ quên chú thích này.",
+     "Chỉ đo sản phẩm mà không tính phụ kiện, lớp đệm và khoảng hở cần thiết khi đóng gói.",
+     "Lấy một mẫu thùng bị móp làm chuẩn hoặc dùng số đo cũ mà không kiểm tra lại quy cách thực tế."
+    ],
+    "secondary": [],
+    "terms": [
+     "sai thứ tự",
+     "thùng bị móp",
+     "thông số thực tế"
+    ],
+    "targetWords": 110
+   },
+   {
+    "heading": "Checklist thông số cần ghi sau khi đo",
+    "level": 2,
+    "angle": "Tóm tắt những thông tin cần ghi trong một dòng thông số để người đọc có thể tự kiểm tra trước khi chuyển sang bước tìm quy cách phù hợp.",
+    "mustCover": [
+     "Ghi Dài × Rộng × Cao theo chiều mở nắp và nêu rõ lọt lòng hay phủ bì.",
+     "Ghi tên hoặc kích thước sản phẩm cần đóng gói cùng phụ kiện, vật liệu đệm và tình trạng hàng nếu có.",
+     "Bổ sung kiểu nắp, số lớp và loại sóng khi chuyển từ bước đo sang bước chọn quy cách thùng.",
+     "Kiểm tra lại đơn vị đo và đối chiếu ba số với mẫu thùng trước khi sử dụng làm thông số."
+    ],
+    "secondary": [],
+    "terms": [
+     "checklist thông số",
+     "quy cách thùng"
+    ],
+    "targetWords": 100
+   }
+  ]
+ }
+}

@@ -265,7 +265,12 @@
     "nguồn chưa nêu",
     "nguồn không nêu",
     "nguồn cho biết",
-    "dữ liệu nguồn"
+    "dữ liệu nguồn",
+    "ngày đồng bộ",
+    "dữ liệu đồng bộ",
+    "chưa đủ dữ liệu",
+    "bảng ghép",
+    "nguồn chỉ liệt kê"
   ],
   "baitHeadings": [
     "bí quyết",
@@ -330,7 +335,11 @@
     "chưa thống nhất",
     "không xác nhận",
     "theo nguồn",
-    "nguồn tham khảo ghi"
+    "nguồn tham khảo ghi",
+    "hiện chưa có",
+    "chưa có số đo",
+    "chưa thể hiện rõ",
+    "trong quy cách hiện có"
   ],
   "linkLeadIns": ["tham khảo", "đọc thêm", "xem thêm", "bạn có thể đọc", "bạn có thể xem"]
 }

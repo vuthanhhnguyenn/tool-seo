@@ -253,11 +253,11 @@ def test_section_packet_limits_parent_h2_to_an_intro_for_its_own_children():
         section("Các khổ", level=2), section("Khổ 50cm", level=3), section("Cách chọn", level=2),
     ]}}
     packet = section_packet(doc, 0)
-    line = next(line for line in packet.splitlines() if line.startswith("Mục cha:"))
-    assert line == ("Mục cha: ngay sau là các mục con H3 (Màng đen; Màng trắng). "
-                    "Chỉ viết đoạn dẫn, không viết trước nội dung của chúng.")
-    assert "Mục cha:" not in section_packet(doc, 1)
-    assert "Mục cha:" not in section_packet(doc, 5)
+    line = next(line for line in packet.splitlines() if line.startswith("Ngay sau là các mục con"))
+    assert "(Màng đen; Màng trắng)" in line and "không viết trước nội dung của chúng" in line
+    assert "Mục cha" not in packet
+    assert "Ngay sau là các mục con" not in section_packet(doc, 1)
+    assert "Ngay sau là các mục con" not in section_packet(doc, 5)
 
 
 def run_cluster(llm, store, be, article, cluster):

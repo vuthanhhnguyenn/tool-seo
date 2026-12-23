@@ -8,7 +8,6 @@ import {
   normalizeNumbers,
   sentences,
 } from '../text/normalize';
-import { deaccent } from '../text/deaccent';
 import { fullText } from './article.type';
 import type { ArticleCheckInput } from './structure.rules';
 
@@ -130,7 +129,8 @@ function percentTokens(text: string): string[] {
  */
 const BOX_THRESHOLD =
   /(?:trên|từ|tối thiểu|ít nhất|hơn|vượt)\s+\d+(?:[.,]\d{3})*\s+hộp(?![\p{L}])/iu;
-const BOX_TOPIC = /(?<![a-z])(hop|thung|carton|box)(?![a-z])/;
+// Accents stay: without them "phù hợp" in a title would read as "hộp" and switch WR-86 off.
+const BOX_TOPIC = /(?<!\p{L})(?:hộp|thùng|carton|box)(?!\p{L})/iu;
 
 /** Sales phrases that do not praise Hupuna by themselves. */
 const NOT_PRAISE = new Set([
@@ -243,7 +243,7 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
     return out;
   }),
   rule('WR-86', 'H', ({ draft }) => {
-    if (BOX_TOPIC.test(deaccent(`${draft.focusKeyword} ${draft.title}`)))
+    if (BOX_TOPIC.test(nfc(`${draft.focusKeyword} ${draft.title}`)))
       return [];
     const out: Out[] = [];
     for (const s of sentences(fullText(draft))) {

@@ -23,7 +23,8 @@ from writer.brief import reference
 from writer.context import intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
 from writer.llm import Llm, LlmError, LlmIncomplete
-from writer.models import ReviewEdit, ReviewEdits
+from writer.links import strong_internal
+from writer.models import DraftLink, ReviewEdit, ReviewEdits
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
@@ -193,8 +194,9 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         f"Viết mục: {s['heading']}",
         f"Vị trí trong bài: {position}",
         f"Mục này trả lời: {s.get('angle') or s.get('goal', '')}",
-        *([f"Mục cha: ngay sau là các mục con H3 ({'; '.join(children)}). "
-           "Chỉ viết đoạn dẫn, không viết trước nội dung của chúng."] if children else []),
+        *([f"Ngay sau là các mục con H3 ({'; '.join(children)}): chỉ viết đúng một đoạn dẫn 40–80 từ trả lời chung "
+           "cho heading và nói các mục con khác nhau ở điểm nào; không viết trước nội dung của chúng, "
+           "không dùng bảng hay danh sách trừ khi có dòng dạng trình bày."] if children else []),
         *([f"Ý định của mục này: {s['intent']}"] if several and s.get("intent") else []),
         *([f"Dạng trình bày: {FORMATS[s['format']]}"] if s.get("format") in FORMATS else []),
         *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),
@@ -204,7 +206,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
         *[f"Chứng cứ cho mục [{e['id']}]: {e['excerpt']}" for e in evidence if e["id"] in sources],
         f"Độ dài: khoảng {s['targetWords']} từ",
-        f"Thông tin còn thiếu (chỉ ghi [CẦN BỔ SUNG: <gì>] nếu buộc phải nhắc): {'; '.join(s.get('needsData') or []) or '(không có)'}",
+        f"Thông tin còn thiếu (bỏ qua, không nhắc; chỉ ghi [CẦN BỔ SUNG: <gì>] khi thiếu nó thì không trả lời được heading): {'; '.join(s.get('needsData') or []) or '(không có)'}",
         *seen,
         "Các mục khác đã lo, không viết lại:",
         *others,
@@ -213,11 +215,15 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
 
 
 AUTO_FIX_DRAFT = {"WR-08", "WR-10", "WR-14", "WR-34", "WR-35", "WR-41", "WR-44", "WR-45", "WR-48",
-                  "WR-73", "WR-74", "WR-75", "WR-76", "WR-77", "WR-78", "WR-80", "WR-81", "WR-83", "WR-84"}
+                  "WR-73", "WR-74", "WR-75", "WR-76", "WR-77", "WR-78", "WR-80", "WR-81", "WR-83", "WR-84",
+                  "WR-88", "WR-90"}
+# Lỗi chặn duyệt nhưng AI tự sửa được bằng cách viết lại hoặc bỏ câu: chuyện nội bộ lọt vào bài.
+AUTO_FIX_BLOCKERS = {"G-20", "WR-87"}
 
 
 def auto_fix_findings(report: dict) -> list[dict]:
-    return [f for f in report["findings"] if f["level"] == "W" and f["ruleId"] in AUTO_FIX_DRAFT]
+    return [f for f in report["findings"]
+            if f["ruleId"] in AUTO_FIX_BLOCKERS or (f["level"] == "W" and f["ruleId"] in AUTO_FIX_DRAFT)]
 
 
 def invalid_measurement_quotes(findings: Sequence[dict]) -> tuple[str, ...]:
@@ -599,6 +605,7 @@ class DraftService:
             if style_of(article["style"]).get("addLinks", True) and hasattr(self, "suggest_links"):
                 yield event("status", {"message": "Đang gợi ý liên kết…"})
                 self._store_link_suggestions(article_id)
+                report = self._insert_strong_links(article_id, user) or report
             yield event("report", {"report": report})
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError) as error:
@@ -619,6 +626,21 @@ class DraftService:
                 self.store.set_content_field(version_id, "linkSuggestions", {**got, "versionId": version_id})
         except Exception:
             logging.getLogger(__name__).warning("Không gợi ý được liên kết tự động", exc_info=True)
+
+    def _insert_strong_links(self, article_id: int, user: str) -> dict | None:
+        """Link nội bộ có anchor nói rõ trang đích được gắn sẵn; người dùng vẫn gỡ được, phần còn lại vẫn là gợi ý."""
+        try:
+            article = self.store.get_article(article_id)
+            content = self.store.get_version(article["draft_version_id"])["content"]
+            stored = content.get("linkSuggestions") or {}
+            chosen = strong_internal(stored.get("suggestions", []), article["focus_keyword"], article.get("source_url"))
+            if content.get("links") or not chosen:
+                return None
+            links = [DraftLink.model_validate({k: v for k, v in item.items() if k != "reason"}) for item in chosen]
+            return self.set_links(article_id, links, user, self.external_links)["report"]
+        except Exception:
+            logging.getLogger(__name__).warning("Không gắn được liên kết tự động", exc_info=True)
+            return None
 
     def regenerate(self, article_id: int, index: int, user: str) -> Iterator[str]:
         try:

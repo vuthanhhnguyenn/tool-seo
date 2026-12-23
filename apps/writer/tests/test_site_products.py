@@ -111,7 +111,7 @@ def test_the_reference_doc_has_specs_and_description_but_never_the_price():
     assert doc["name"] == "website: Hộp carton 3 lớp"
     assert doc["text"].splitlines() == [
         "Tên: Hộp carton 3 lớp", "URL: https://hupuna.com/hop-3-lop/", "Quy cách: Phân loại: 3 lớp, 5 lớp",
-        "Tóm tắt: Sóng B", "Mô tả:", "Khổ | 40x30", "Lớp | 3",
+        "Tóm tắt: Sóng B", "Bảng thông số trên trang sản phẩm (dùng trước mọi tài liệu khác):", "Khổ | 40x30", "Lớp | 3",
     ]
     assert "12" not in doc["text"].split("Mô tả:")[0]
 
