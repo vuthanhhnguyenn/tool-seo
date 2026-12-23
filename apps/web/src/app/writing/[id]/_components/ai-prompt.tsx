@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { button, field, primary, Problem } from "../../../_components/ui";
+import { readStoredAiModel } from "../../_components/model-picker";
 import { outlineText, sectionText, updateSection } from "../_utils/outline-ops";
 import { DiffView } from "./diff-view";
 
@@ -219,7 +220,7 @@ function OutlineChatPanel({
       const got = await callBe(
         OutlineChatResponseSchema,
         `writing/articles/${articleId}/outline/chat`,
-        jsonBody("POST", { message: content, history, sectionIndex: target }),
+        jsonBody("POST", { message: content, history, sectionIndex: target, aiModel: readStoredAiModel() }),
       );
       const aiMsg: ChatMsg = {
         id: `a-${++nextIdRef.current}`,

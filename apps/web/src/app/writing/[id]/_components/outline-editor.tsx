@@ -8,6 +8,7 @@ import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { StyleFields } from "../../_components/style-fields";
+import { ModelPicker, readStoredAiModel } from "../../_components/model-picker";
 import { openBlocking } from "../_utils/draft-stream";
 import { addFaq, addSection, removeFaq, updateFaq } from "../_utils/outline-ops";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
@@ -71,7 +72,8 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
     setError(null);
     setMessage(start);
     let generated: ArticleDetail | null = null;
-    await stream.run(`${base}/${path}`, {}, (name, data) => {
+    const aiModel = readStoredAiModel();
+    await stream.run(`${base}/${path}`, aiModel ? { aiModel } : {}, (name, data) => {
       const payload = data as { message?: string; detail?: unknown };
       if (name === "status") setMessage(payload.message ?? "");
       if (name === "error") setError(payload.message ?? "AI lỗi, hãy thử lại");
@@ -248,6 +250,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
               Dừng
             </button>
           )}
+          <ModelPicker kind="planning" compact disabled={stream.busy} />
           {!stream.busy && <span role="status" className="ml-auto text-sm text-muted">
             {doc ? SAVE_LABEL[autosave.state] : ""}
               {autosave.state === "failed" && (

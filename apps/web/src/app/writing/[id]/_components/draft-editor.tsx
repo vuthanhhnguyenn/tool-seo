@@ -16,6 +16,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { postStream, useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
+import { ModelPicker, readStoredAiModel } from "../../_components/model-picker";
 import { applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, sameSkip, type StreamState } from "../_utils/draft-stream";
 import { keywordUsage } from "../_utils/keyword-usage";
 import { isStale, textsOf } from "../_utils/links";
@@ -335,7 +336,9 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     let note = "";
     let applied = 0;
     setLiveReport(null);
-    await stream.run(`${base}/${path}`, body, (name, data) => {
+    const aiModel = readStoredAiModel();
+    const requestBody = aiModel && typeof body === "object" && body !== null ? { ...body, aiModel } : body;
+    await stream.run(`${base}/${path}`, requestBody, (name, data) => {
       const p = data as { message?: string; index?: number; text?: string; complete?: boolean; report?: unknown; detail?: unknown; applied?: number; cluster?: number; clusters?: number };
       if (name === "status") {
         setMessage(p.message ?? "");
@@ -952,11 +955,15 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
         <button type="button" className="btn self-start" onClick={() => void autosave.flush()}>Thử lưu lại</button>
       )}
       {!doc && !stream.busy && (
-        <button type="button" className={`${primary} self-start`} onClick={() => write("draft/generate", {})}>Viết bài</button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <button type="button" className={primary} onClick={() => write("draft/generate", {})}>Viết bài</button>
+          <ModelPicker kind="writing" compact />
+        </div>
       )}
       {slot &&
         createPortal(
           <>
+            {doc && <ModelPicker kind="writing" compact disabled={stream.busy || anyFix} />}
             {doc && fixN > 0 && (
               <button type="button" className={`${primary} bulk-fix whitespace-nowrap`} disabled={autosave.state !== "saved" || stream.busy || anyFix} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null, expectedVersionId: detail.draftVersionId }, "fix")}>
                 AI sửa lỗi chặn ({fixN})

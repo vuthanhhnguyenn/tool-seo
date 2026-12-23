@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { button, field, primary, Problem } from "../../../_components/ui";
+import { readStoredAiModel } from "../../_components/model-picker";
 
 const QUICK = [
   "Đánh giá bài này đã chuẩn SEO & tự nhiên chưa?",
@@ -164,7 +165,7 @@ export function DraftChat({ articleId, doc, disabled, before, accept }: Props) {
       const got = await callBe(
         DraftChatResponseSchema,
         `writing/articles/${articleId}/draft/chat`,
-        jsonBody("POST", { message: content, history, target: target || null }),
+        jsonBody("POST", { message: content, history, target: target || null, aiModel: readStoredAiModel() }),
       );
       const aiMsg: ChatMsg = {
         id: `a-${++nextIdRef.current}`,

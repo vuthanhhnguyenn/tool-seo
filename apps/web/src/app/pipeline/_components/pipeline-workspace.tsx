@@ -30,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BeHttpError, callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
+import { ModelPicker } from "../../writing/_components/model-picker";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
 import { nextQueued, orphanItems, unfinishedJob, type PipelineJob } from "../_utils/jobs";
@@ -1628,6 +1629,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       </select>
                     </label>
                   </div>
+
+                  <ModelPicker kind="writing" disabled={busy !== ""} label="Model AI (lập dàn ý & viết bài)" />
 
                   {resolvedPageType === "product" && (
                     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/40 px-3.5 py-2.5 text-xs">

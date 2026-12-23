@@ -25,6 +25,7 @@ import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { ArticleWait } from "./article-wait";
 import { ToneField } from "./style-fields";
+import { ModelPicker } from "./model-picker";
 
 const Groups = ProductGroupSchema.array();
 
@@ -446,8 +447,8 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
         setClusterAttempt((attempt) => attempt + 1);
       }} />}
 
-      {/* 2. Cấu hình cốt lõi: 4 ô trên 1 hàng */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 2. Cấu hình cốt lõi: 5 ô gọn gàng */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Kiểu bài</span>
           <select
@@ -492,6 +493,8 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
             <option value={2000}>Khoảng 2.000 từ</option>
           </select>
         </label>
+
+        <ModelPicker kind="planning" disabled={busy} label="Model AI" />
       </div>
 
       {pageType === "product" && (
