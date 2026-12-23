@@ -215,6 +215,10 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
     expect(flagged.findings).toContainEqual(
       expect.objectContaining({ ruleId: 'WR-86', level: 'H' }),
     );
+    // "phù hợp" is not "hộp"
+    expect(
+      (await report(input({ text, focusKeyword: 'màng PE phù hợp' }))).passed,
+    ).toBe(false);
     for (const focusKeyword of [
       'thùng carton',
       'hộp giấy cứng',

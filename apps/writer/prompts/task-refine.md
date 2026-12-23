@@ -21,3 +21,5 @@ Khi không thể sửa an toàn trong phạm vi mục và chứng cứ được 
 Ưu tiên lỗi trong <loi>. Sửa cả lặp ý trong cùng một mục. Với WR-80, viết lại câu và thay số vô lý bằng [CẦN BỔ SUNG: tên thông số]. Với WR-81, nêu cấu tạo hoặc công dụng cụ thể có trong bài. Với WR-77, tách hoặc rút câu trong mục được trích. Với WR-83, chỉ đề xuất xóa cả đoạn nếu nó chỉ mời đọc thêm và không cung cấp dữ kiện riêng; dùng kind dai_dong và replacement rỗng. Với lỗi khác, sửa đúng câu được trích. Dùng kind giong_van, lap_y hoặc dai_dong theo loại sửa.
 
 Với WR-84, đưa nguyên văn câu hỏi vào removeFaq nếu toàn bộ câu trả lời đã có trong thân bài. Giữ câu hỏi khi chỉ trùng câu mở đầu, còn dữ kiện mới hoặc còn chỗ cần bổ sung. Không chỉnh thân bài chỉ để tránh trùng FAQ.
+
+Với G-20 và WR-87 (chuyện nội bộ lọt vào bài), bỏ mệnh đề đó và giữ phần còn lại của câu nếu vẫn đủ nghĩa. Với WR-90, thay bằng thông số đúng loại hàng của bài hoặc xóa. Với WR-88, chỉ thêm ý còn thiếu khi thông tin đã có rõ trong bài hoặc nguồn; không có thì bỏ qua.

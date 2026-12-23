@@ -6,6 +6,18 @@ from dataclasses import dataclass
 INTRO = -1
 # Model không còn được yêu cầu dẫn nguồn; dấu ⟦...⟧ nếu lỡ viết thì bỏ.
 _MARKER = re.compile(r"[ \t]*⟦[^⟦⟧]*⟧")
+# Nhãn của phiếu giao việc mà model đôi khi chép vào đầu đoạn; bài đăng không bao giờ cần chúng.
+_PACKET_LABEL = re.compile(
+    r"^([ \t]*(?:[-*][ \t]+)?)\**(?:Mục cha|Mục con|Mục này trả lời|Vị trí trong bài|Dạng trình bày|Ý định của mục này"
+    r"|Mục khác biệt|Phải nói|Viết mục)\**[ \t]*:\**[ \t]*(\w?)",
+    re.MULTILINE | re.IGNORECASE,
+)
+# Ngày đồng bộ là chuyện của tool; giá vẫn được ghi là giá tham khảo.
+_SYNC_DATE = re.compile(
+    r",?[ \t]*(?:tại|vào|theo|tính đến)?[ \t]*(?:dữ liệu[ \t]+)?(?:ngày[ \t]+)?đồng bộ(?:[ \t]+ngày)?[ \t]*"
+    r"\**\d{1,2}/\d{1,2}/\d{4}\**",
+    re.IGNORECASE,
+)
 _HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+([^\n]*)(?:\n+|\Z)", re.MULTILINE)
 
 
@@ -30,7 +42,9 @@ def _without_headings(raw: str, others: set[str]) -> str:
 
 
 def clean_text(raw: str) -> str:
-    return _MARKER.sub("", raw).replace("⟦", "").replace("⟧", "").strip()
+    text = _MARKER.sub("", raw).replace("⟦", "").replace("⟧", "")
+    text = _PACKET_LABEL.sub(lambda m: m.group(1) + m.group(2).upper(), text)
+    return _SYNC_DATE.sub("", text).strip()
 
 
 def make_part(index: int, raw: str, complete: bool, others: set[str] = frozenset()) -> Part:

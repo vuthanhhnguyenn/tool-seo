@@ -48,8 +48,13 @@ describe("seoCheck", () => {
   });
   it("asks for the keyword in the first and last paragraph and for a single H1", () => {
     expect(failed(doc({ intro: `${words(60)}\n\nThùng carton ở đoạn hai.` }))).toEqual(["intro-keyword"]);
-    const sections = [{ heading: "Chọn thùng carton", level: 3 as const, text: `# Tiêu đề\n\nThùng carton thùng carton. ${words(200)}`, sourceIds: [] }];
+    const sections = [{ heading: "Chọn thùng carton", level: 3 as const, text: `# Tiêu đề\n\nThùng carton thùng carton. ${words(100)}\n\n${words(100)}`, sourceIds: [] }];
     expect(failed(doc({ sections }))).toEqual(["one-h1", "heading-order"]);
+  });
+  it("flags a paragraph over 120 words but not a long list", () => {
+    const text = (p: string) => doc({ intro: `Thùng carton đóng hàng.\n\n${p}` });
+    expect(failed(text(words(121)))).toContain("paragraphs");
+    expect(failed(text(`- ${words(121)}`))).not.toContain("paragraphs");
   });
   it("reports terms coverage and lists the missing terms per section", () => {
     const items = seoCheck(doc(), "Thùng Carton", { terms: [["sóng b", "định lượng"], ["sóng c"]] });

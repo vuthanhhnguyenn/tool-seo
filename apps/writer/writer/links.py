@@ -11,7 +11,7 @@ from .parts import INTRO
 
 __all__ = [
     "DraftLink", "FORBIDDEN_ANCHORS", "LinkPick", "LinkPicks", "Target", "apply_links",
-    "check_picks", "deterministic_picks", "live_links", "position_for_anchor",
+    "check_picks", "deterministic_picks", "live_links", "position_for_anchor", "strong_internal",
 ]
 
 FORBIDDEN_ANCHORS = ("tại đây", "xem thêm", "click", "bấm vào đây", "link", "ở đây")
@@ -51,6 +51,31 @@ def _bare(s: str) -> str:
 
 
 _FORBIDDEN = {_bare(a) for a in FORBIDDEN_ANCHORS}
+# Chữ có ở mọi tiêu đề bài: một cụm chỉ gồm các chữ này không nói trang đích là gì ("địa chỉ", "công dụng").
+_EMPTY_WORDS = {_bare(w) for w in (
+    "địa chỉ công dụng tái sử hướng dẫn cách lựa chọn giá rẻ tốt chất lượng mua bán ở đâu là gì có thể bạn "
+    "nên hay không các loại những và của trong cho theo với được phù hợp đúng tối ưu chi phí bật mí mách "
+    "ưu điểm nhược đặc lợi ích quan trọng cần thiết hiện nay uy tín tại khi để"
+).split()}
+STRONG_WORDS = 3
+
+
+def _topic_words(anchor: str) -> int:
+    return sum(word not in _EMPTY_WORDS for word in _bare(anchor).split())
+
+
+def _names_target(anchor: str, title: str) -> bool:
+    return set(_bare(anchor).split()) - _EMPTY_WORDS <= set(re.findall(r"\w+", _bare(title)))
+
+
+def strong_internal(suggestions: list[dict], focus_keyword: str, own_url: str | None = None) -> list[dict]:
+    """Suggestions safe to insert without asking: internal, 3+ words with a real topic that all appear in the target's
+    title (so "hộp 3 lớp" never opens the 5-layer page), and not the article's own keyword."""
+    own = (own_url or "").rstrip("/")
+    return [s for s in suggestions
+            if s.get("kind") == "internal" and len(s["anchor"].split()) >= STRONG_WORDS
+            and _topic_words(s["anchor"]) >= 2 and _names_target(s["anchor"], s.get("title") or "") and _bare(s["anchor"]) != _bare(focus_keyword)
+            and s["url"].rstrip("/") != own]
 
 
 def _utf16_offset(text: str, offset: int) -> int | None:
@@ -170,7 +195,8 @@ def check_picks(
         start, end = matches[0]
         if _blocked(text, start, end):
             continue
-        if not MIN_WORDS <= len(pick.anchor.split()) <= MAX_WORDS or _bare(pick.anchor) in _FORBIDDEN:
+        if (not MIN_WORDS <= len(pick.anchor.split()) <= MAX_WORDS or _bare(pick.anchor) in _FORBIDDEN
+                or _topic_words(pick.anchor) == 0):
             continue
         if pick.section_index == INTRO and start < _first_sentence_end(text):
             continue
@@ -202,14 +228,15 @@ def deterministic_picks(parts: dict[int, str], targets_by_section: dict[int, lis
                 for offset in range(len(words) - size + 1):
                     phrase = " ".join(words[offset:offset + size])
                     match = re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text, re.IGNORECASE)
-                    if match and len(_occurrences(text, match.group())) == 1 and not _blocked(text, *match.span()):
+                    if match and _topic_words(phrase) and len(_occurrences(text, match.group())) == 1 and not _blocked(text, *match.span()):
                         anchor = match.group()
                         break
                 if anchor:
                     picks.append(LinkPick(section_index=index, anchor=anchor, target_id=target.id,
                                           reason="Tên trang đích xuất hiện trong câu phù hợp với mục này."))
                     break
-    return picks
+    # The fullest name wins: "hộp carton nắp gài" must not lose its place to another page's "hộp carton".
+    return sorted(picks, key=lambda pick: -len(pick.anchor.split()))
 
 
 def live_links(parts: dict[int, str], links: list[dict], section_ids: dict[int, str] | None = None) -> list[dict]:

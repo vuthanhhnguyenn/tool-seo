@@ -140,8 +140,12 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
           ];
     return [];
   }),
-  rule('WR-24', 'H', ({ draft }) =>
-    [draft.intro, ...draft.sections.map((s) => s.text)]
+  rule('WR-24', 'H', ({ draft, faq }) =>
+    [
+      draft.intro,
+      ...draft.sections.map((s) => s.text),
+      ...(faq ?? []).map((f) => f.answer),
+    ]
       .flatMap((t) => [...t.matchAll(/\[CẦN BỔ SUNG[^\]\n]*(?:\]|$)/gm)])
       .map((m) => ({
         quote: m[0],

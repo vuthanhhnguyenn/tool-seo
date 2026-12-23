@@ -230,6 +230,19 @@ def test_a_failing_suggestion_step_never_fails_the_draft(client, llm, store, be)
     assert store.get_article(article)["draft_version_id"]
 
 
+def test_strong_internal_links_are_inserted_after_writing_and_can_be_removed(client, llm, store, be):
+    article = ready(client, llm, store)
+    update_outline_targets(store, article, [None, None])
+    be.targets = TARGETS
+    llm.streams = [["Mở mục. Nên dùng hộp carton nắp gài khi gửi hàng."], ["Mục hai."], ["Mở bài."]]
+    llm.answers = [{"links": []}]
+    generate(client, article)
+    links = read(client, article)["draft"]["links"]
+    assert [(l["anchor"], l["url"]) for l in links] == [("hộp carton nắp gài", "https://x.vn/sp/nap-gai/")]
+    put_links(client, article, [])
+    assert read(client, article)["draft"]["links"] == []
+
+
 def test_no_suggestions_are_computed_when_the_outline_turned_links_off(client, llm, store, be):
     article = ready(client, llm, store)
     update_outline_targets(store, article, [None, None])

@@ -68,7 +68,10 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Có đúng một H1; H2/H3 đúng thứ bậc
 - Ảnh có alt
 - Không chứa từ cấm (danh sách cấu hình được)
-- Link (chốt 2026-12-11): ba luật mức W, không chặn duyệt: ít hơn 3 link nội bộ (WR-69), một URL lặp (WR-70), anchor chung chung như "tại đây" (WR-71). Chỉ tính link còn hiệu lực (anchor vẫn nằm trong mục).
+- Link (chốt 2026-12-11): ba luật mức W, không chặn duyệt: ít hơn 3 link nội bộ (WR-69), một URL lặp (WR-70), anchor chung chung như "tại đây" (WR-71). Từ 2026-12-23, khi AI viết xong một bài, link nội bộ có anchor rõ nghĩa (từ 3 từ, nói đúng chủ đề trang đích, khác từ khóa chính) được gắn sẵn và gỡ được; các link còn lại vẫn là gợi ý. Chỉ tính link còn hiệu lực (anchor vẫn nằm trong mục).
+
+- Đối chiếu Rank Math trên bài đã viết (2026-12-23): WR-89 title, meta, slug, heading; WR-91 đoạn tối đa 120 từ. Không theo: power word, cảm xúc, số trong title, mục lục, độ dài 2.500 từ, vì dễ thành giật tít hoặc viết dài cho đủ chữ.
+- Bài mẫu chống tụt chất lượng: `apps/api/src/core/rules/golden/`. Mỗi lỗi mới gặp trong bài thật thì thêm bài đó vào đây cùng luật phải bắt được nó.
 
 ## Quy tắc bắt buộc với AI
 
@@ -101,7 +104,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 - Đăng bài hoặc ghi bất cứ gì vào WordPress
 - Theo dõi thứ hạng hằng tuần, content decay
 - Topical map, sitemap
-- Backlink về website (offsite). Gợi ý link nội bộ và link ngoài trong bài đã nằm trong phạm vi từ 2026-12-11: sau khi viết, người dùng bấm "Gợi ý link", nhận hoặc bỏ từng đề xuất; link lưu riêng cạnh bài (`DraftDoc.links`), chỉ ghép vào HTML khi xuất. Link ngoài chỉ lấy từ `EXTERNAL_LINKS`
+- Backlink về website (offsite). Gợi ý link nội bộ và link ngoài trong bài đã nằm trong phạm vi từ 2026-12-11: sau khi viết, tool gắn sẵn link nội bộ chắc chắn đúng, người dùng nhận hoặc bỏ từng đề xuất còn lại; link lưu riêng cạnh bài (`DraftDoc.links`), chỉ ghép vào HTML khi xuất. Link ngoài chỉ lấy từ `EXTERNAL_LINKS`
 - Tự phát hiện và xử lý cannibalization (301, canonical)
 - Google Search Console, Ahrefs
 

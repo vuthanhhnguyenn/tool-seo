@@ -5,6 +5,7 @@ import {
   type ArticleCheckInput,
   structureRules,
 } from './article/structure.rules';
+import { onpageRules } from './article/onpage.rules';
 import { styleRules } from './article/style.rules';
 import { surfaceRules } from './article/surface.rules';
 import { voiceRules } from './article/voice.rules';
@@ -19,6 +20,7 @@ export const articleRules: Rule<ArticleCheckInput>[] = [
   ...structureRules,
   ...sourceRules,
   ...voiceRules,
+  ...onpageRules,
 ];
 
 /** Step 10. */
