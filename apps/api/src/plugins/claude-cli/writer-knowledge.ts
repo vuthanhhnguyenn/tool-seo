@@ -1,0 +1,63 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { z } from 'zod';
+import { ENV, type Env } from '../../core/config/env';
+
+const TIMEOUT_MS = 20_000;
+const MAX_CHARS = 12_000;
+const Documents = z.object({
+  items: z.array(
+    z.object({
+      slug: z.string(),
+      keywords: z.array(z.string()),
+      body: z.string(),
+    }),
+  ),
+});
+
+/** Lowercase, no accents, words between single spaces. */
+const plain = (text: string) =>
+  ` ${text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/** The product documents of the team, picked by keyword the same way the Writer does. */
+@Injectable()
+export class WriterKnowledge {
+  private readonly log = new Logger(WriterKnowledge.name);
+
+  constructor(@Inject(ENV) private readonly env: Env) {}
+
+  async about(terms: string[]): Promise<string> {
+    const wanted = terms.map(plain);
+    return (await this.documents())
+      .filter((doc) =>
+        doc.keywords.some((k) =>
+          wanted.some((term) => term.includes(plain(k))),
+        ),
+      )
+      .map((doc) => doc.body)
+      .join('\n\n')
+      .slice(0, MAX_CHARS);
+  }
+
+  /** An article can be written without them, so a sleeping Writer does not stop it. */
+  private async documents() {
+    try {
+      const response = await fetch(
+        `${this.env.WRITER_URL.replace(/\/$/, '')}/writing/knowledge`,
+        {
+          headers: { 'x-internal-key': this.env.API_KEY },
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        },
+      );
+      return Documents.parse(await response.json()).items;
+    } catch (error) {
+      this.log.warn(`Knowledge not loaded: ${String(error).slice(0, 200)}`);
+      return [];
+    }
+  }
+}

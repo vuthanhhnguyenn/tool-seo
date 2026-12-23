@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ClaudeActionGroup } from '@seo/shared';
+import type { ClaudeActionGroup, ClaudeRisk } from '@seo/shared';
 import type { Db } from 'mongodb';
 import { CORE, type SettingDoc } from '../../core/db/collections';
 import { MONGO } from '../../core/db/mongo.module';
 import { ACTION_GROUPS, ACTIONS } from './tools/actions';
 
 const SETTING_ID = 'claude-cli-permissions';
+/** Kept next to the single choices; no action id has a capital letter. */
+const LEVEL = 'byRisk';
 
 /** What the owner lets Claude do. Until they choose, Claude can look at everything and change nothing. */
 @Injectable()
@@ -13,9 +15,11 @@ export class PermissionStore {
   constructor(@Inject(MONGO) private readonly db: Db) {}
 
   async granted(): Promise<Set<string>> {
-    const saved = await this.saved();
+    const { risks, single } = await this.saved();
     return new Set(
-      ACTIONS.filter((a) => saved[a.id] ?? a.risk === 'read').map((a) => a.id),
+      ACTIONS.filter((a) => single[a.id] ?? risks.includes(a.risk)).map(
+        (a) => a.id,
+      ),
     );
   }
 
@@ -47,10 +51,32 @@ export class PermissionStore {
     return this.groups();
   }
 
-  private async saved(): Promise<Record<string, boolean>> {
+  /** Forgets the single choices, so a function added later follows the level too. */
+  async setLevel(risks: ClaudeRisk[]): Promise<ClaudeActionGroup[]> {
+    await this.db
+      .collection<SettingDoc>(CORE.settings)
+      .updateOne(
+        { _id: SETTING_ID },
+        { $set: { value: { [LEVEL]: risks } } },
+        { upsert: true },
+      );
+    return this.groups();
+  }
+
+  private async saved(): Promise<{
+    risks: ClaudeRisk[];
+    single: Record<string, boolean | undefined>;
+  }> {
     const doc = await this.db
       .collection<SettingDoc>(CORE.settings)
       .findOne({ _id: SETTING_ID });
-    return (doc?.value ?? {}) as Record<string, boolean>;
+    const { [LEVEL]: risks, ...single } = (doc?.value ?? {}) as Record<
+      string,
+      unknown
+    >;
+    return {
+      risks: (risks as ClaudeRisk[] | undefined) ?? ['read'],
+      single: single as Record<string, boolean | undefined>,
+    };
   }
 }

@@ -6,6 +6,7 @@ import {
   TopicSnapshotTargetSchema,
   RewritePreviewSchema,
   WritingStyleSchema,
+  type ClaudeModel,
   type Intent,
   type IntentLayout,
   type RewritePreview,
@@ -25,6 +26,7 @@ import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { ArticleWait } from "./article-wait";
 import { ToneField } from "./style-fields";
+import { ClaudeWriting, savedClaudeModel, type ClaudeJob } from "./claude-writing";
 import { ModelPicker } from "./model-picker";
 
 const Groups = ProductGroupSchema.array();
@@ -69,6 +71,11 @@ export function NewArticle() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  const [job, setJob] = useState<ClaudeJob | null>(null);
+  // "?claude=<id>" picks up an article being written after a reload.
+  const running = new URLSearchParams(query).get("claude");
+  const router = useRouter();
+
   function changeStyle(next: WritingStyle) {
     setStyle(next);
     if (WritingStyleSchema.safeParse(next).success) {
@@ -76,8 +83,19 @@ export function NewArticle() {
     }
   }
 
+  if (job || running)
+    return (
+      <ClaudeWriting
+        job={job ?? { threadId: running! }}
+        onBack={() => {
+          setJob(null);
+          router.replace("/writing/new?restore=1");
+        }}
+      />
+    );
   return (
     <ArticleFormView
+      onClaude={setJob}
       key={JSON.stringify([query, resetCount])}
       query={resetCount ? "" : query}
       style={style}
@@ -87,13 +105,19 @@ export function NewArticle() {
   );
 }
 
-function ArticleFormView({ query, style, onStyleChange, onReset }: {
+function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
+  onClaude: (job: ClaudeJob) => void;
   query: string;
   style: WritingStyle;
   onStyleChange: (next: WritingStyle) => void;
   onReset: () => void;
 }) {
   const groups = useLoad(Groups, "catalog/groups");
+  const [claudeModel, setClaudeModel] = useState<ClaudeModel | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setClaudeModel(savedClaudeModel.get()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const router = useRouter();
   const mounted = useRef(false);
   useEffect(() => {
@@ -279,6 +303,17 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
   };
   const prepared = prepareArticle(form, groups.data?.map((group) => group.id) ?? []);
 
+  function saveFormDraft() {
+    const draftToSave: SavedFormDraft = {
+      focusKeyword, secondaryText, intents, notes, groupId: currentGroup, intentLayout, pageType, sourceUrl, researchMode, questionsText, facts,
+    };
+    try {
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draftToSave));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (submitLock.current || busy) return;
@@ -292,6 +327,12 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
       return;
     }
 
+    if (claudeModel) {
+      saveFormDraft();
+      onClaude({ article: prepared.data, model: claudeModel });
+      return;
+    }
+
     submitLock.current = true;
     setBusy(true);
     setError(null);
@@ -300,24 +341,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
         ...prepared.data,
         ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks,
       }));
-      try {
-        const draftToSave: SavedFormDraft = {
-          focusKeyword,
-          secondaryText,
-          intents,
-          notes,
-          groupId: currentGroup,
-          intentLayout,
-          pageType,
-          sourceUrl,
-          researchMode,
-          questionsText,
-          facts,
-        };
-        window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draftToSave));
-      } catch {
-        // Ignore storage errors
-      }
+      saveFormDraft();
       if (!mounted.current) return;
       if (detail.similarTitles.length > 0) {
         setCreated(detail);
@@ -494,7 +518,18 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
           </select>
         </label>
 
-        <ModelPicker kind="planning" disabled={busy} label="Model AI" />
+        <ModelPicker
+          kind="planning"
+          disabled={busy}
+          label="Model AI"
+          mine={{
+            model: claudeModel,
+            onChange: (model) => {
+              setClaudeModel(model);
+              savedClaudeModel.set(model);
+            },
+          }}
+        />
       </div>
 
       {pageType === "product" && (
@@ -671,7 +706,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <span className="text-xs text-muted">
-          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-[11px]">Ctrl + Enter</kbd> để tạo bài &amp; lập dàn ý nhanh.
+          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-[11px]">Ctrl + Enter</kbd> {claudeModel ? "để Claude viết trọn bài." : "để tạo bài & lập dàn ý nhanh."}
         </span>
         <button
           type="submit"
@@ -680,7 +715,7 @@ function ArticleFormView({ query, style, onStyleChange, onReset }: {
           className={`${primary} min-h-[44px] px-6 text-sm`}
         >
           {busy && <Spinner />}
-          {busy ? "Đang tạo bài…" : "Tạo bài & lập dàn ý ngay →"}
+          {busy ? "Đang tạo bài…" : claudeModel ? "Viết bài bằng Claude →" : "Tạo bài & lập dàn ý ngay →"}
         </button>
       </div>
     </form>

@@ -69,7 +69,7 @@ Render khởi động lại thì cuộc trò chuyện vẫn tiếp được, vì
 
 Nguồn: https://code.claude.com/docs/en/legal-and-compliance và https://code.claude.com/docs/en/authentication (đọc ngày 23/12/2026).
 
-- Gói thuê bao dành cho chính người mua dùng. Không đưa mật khẩu trang này cho người khác, và **không nối plugin vào luồng viết bài chung của team**. Việc chung dùng API key ở trang Quản trị AI.
+- Gói thuê bao dành cho chính người mua dùng. Không đưa mật khẩu trang này cho người khác, và **không nối plugin vào luồng viết bài chung của team**. Các model "Claude của bạn" ở ô Model AI của trang Viết bài mới cũng đi qua mật khẩu này và chạy trong plugin, không qua Writer. Việc chung dùng API key ở trang Quản trị AI.
 - Đăng nhập chỉ qua lệnh gốc của Claude Code. Trang web không có ô nhập mật khẩu hay token Claude; token nằm trong cấu hình máy chủ do chính chủ tài khoản đặt, tool chỉ chuyển cho Claude Code và không ghi vào database hay log.
 - Không dùng tên hay logo Claude làm tên tính năng.
 
@@ -77,11 +77,12 @@ Nguồn: https://code.claude.com/docs/en/legal-and-compliance và https://code.c
 
 - **Từ khóa, đối thủ:** chọn một lượt nghiên cứu đã xong trong ô "Dữ liệu trong tool", hoặc bấm "Phân tích bằng Trợ lý riêng" ở trang của lượt đó. `research-source.ts` chỉ đọc dữ liệu đã lưu, không chạy lại nghiên cứu và không sửa gì.
 - **Viết bài:** chọn lượt nghiên cứu và chủ đề, Claude viết theo dữ liệu đó. Nút "Lưu vào Bài viết" (hoặc nhờ Claude lưu khi đã bật quyền) tạo bài nháp qua `POST /writing/articles/import` của Writer; từ đó sửa, kiểm tra và duyệt như bài khác. Link nội bộ không có trong catalog bị bỏ.
+- **Viết từ trang "Viết bài mới":** chọn Claude Sonnet, Opus hoặc Haiku ở ô Model AI. Claude nhận đủ lựa chọn trong biểu mẫu, tài liệu sản phẩm, skill viết bài và các cụm từ cấm đang dùng ở "Quản lý Rule". Viết xong nó tự sửa một lượt theo bộ luật, chỉ giữ bản sửa khi ít lỗi hơn, rồi tự lưu vào Bài viết.
 - Các nút AI chung của team vẫn dùng khóa API ở trang Quản trị AI, vì gói thuê bao chỉ dành cho chủ tài khoản. Mọi lượt gọi Claude ở đây đều do chủ tài khoản tự bấm sau khi nhập mật khẩu.
 
 ## Quyền
 
-Trang `/my-assistant?muc=quyen` liệt kê mọi chức năng Claude dùng được trong tool, bật từng quyền, cả nhóm hoặc tất cả. Khai trong `tools/actions.ts`, lựa chọn lưu trong `settings` (`claude-cli-permissions`).
+Trang `/my-assistant?muc=quyen` liệt kê mọi chức năng Claude dùng được trong tool, bật từng quyền, cả nhóm hoặc tất cả. Khai trong `tools/actions.ts`, lựa chọn lưu trong `settings` (`claude-cli-permissions`). Chọn một mức (Chỉ xem, Làm việc hằng ngày, Toàn quyền) thì chức năng thêm sau này cũng theo mức đó.
 
 | Mức | Mặc định | Ý nghĩa |
 |---|---|---|

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IntentSchema } from "./handoff.schema";
 import { FindingSchema } from "./rules.schema";
+import { WritingStyleSchema } from "./writing.schema";
 
 /** Plugin "Trợ lý riêng": the owner talks to Claude Code installed on the API machine. */
 export const ClaudeModeSchema = z.enum(["ask", "analyze", "write"]);
@@ -52,6 +53,13 @@ export const ClaudeArticleBriefSchema = z.object({
   /** The only source for prices, promises and claims about Hupuna. */
   facts: z.string().trim().max(4000).default(""),
   notes: z.string().trim().max(4000).default(""),
+  /** The rest comes from the form "Viết bài mới"; `words` wins over `style.targetWords`. */
+  intents: z.array(IntentSchema).max(3).default([]),
+  questions: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
+  groupId: z.number().int().positive().nullable().default(null),
+  style: WritingStyleSchema.optional(),
+  /** An old page to write again. */
+  sourceUrl: z.url({ protocol: /^https?$/ }).max(2000).nullable().default(null),
 });
 export type ClaudeArticleBrief = z.infer<typeof ClaudeArticleBriefSchema>;
 
@@ -65,6 +73,8 @@ export const ClaudeSendSchema = z
     text: z.string().trim().max(60_000).default(""),
     brief: ClaudeArticleBriefSchema.optional(),
     source: ClaudeSourceSchema.optional(),
+    /** Puts a finished article into "Bài viết" without waiting for the browser. */
+    save: z.boolean().default(false),
   })
   .superRefine((value, ctx) => {
     if (value.mode === "write" && !value.brief)
@@ -135,5 +145,9 @@ export const ClaudeActionGroupSchema = z.object({ id: z.string(), title: z.strin
 export type ClaudeActionGroup = z.infer<typeof ClaudeActionGroupSchema>;
 
 /** Only the functions that change; the others keep their setting. */
-export const ClaudeGrantsSchema = z.object({ grants: z.record(z.string(), z.boolean()) });
+export const ClaudeGrantsSchema = z.union([
+  z.object({ grants: z.record(z.string(), z.boolean()) }),
+  /** A whole level: replaces every single choice, and functions added later follow it. */
+  z.object({ risks: z.array(ClaudeRiskSchema) }),
+]);
 export type ClaudeGrants = z.infer<typeof ClaudeGrantsSchema>;

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import {
   parseWrittenArticle,
+  type FindingDto,
   type ClaudeMessage,
   type ClaudeSendSchema,
   type ClaudeSource,
@@ -23,13 +24,17 @@ import type { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { ArticleSaver } from './article-saver';
 import { checkArticle } from './check-article';
+import { WriterKnowledge } from './writer-knowledge';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import {
   analyzePrompt,
   analyzeRunPrompt,
+  fixable,
   pageList,
+  revisePrompt,
   systemPrompt,
   writePrompt,
+  writingGuide,
 } from './prompts';
 import { ResearchSource } from './research-source';
 import { SkillStore } from './skill.store';
@@ -53,6 +58,7 @@ type Run = {
   finished: Promise<void>;
 };
 type Send = z.output<typeof ClaudeSendSchema>;
+type Article = NonNullable<ThreadDoc['article']>;
 
 const conflict = (code: string, message: string) =>
   new ConflictException({ code, message });
@@ -72,6 +78,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     private readonly saver: ArticleSaver,
     private readonly tools: ToolServer,
     private readonly skills: SkillStore,
+    private readonly knowledge: WriterKnowledge,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -142,11 +149,16 @@ export class ClaudeCliService implements OnModuleDestroy {
       } else prompt = analyzePrompt(input.text);
     }
     if (input.mode === 'write' && input.brief) {
-      const written = writePrompt(
-        input.brief,
-        this.catalog,
-        source?.text(input.brief.keyword),
-      );
+      const { brief } = input;
+      const [skills, knowledge] = await Promise.all([
+        this.skills.list(),
+        this.knowledge.about([brief.keyword, ...brief.secondary]),
+      ]);
+      const written = writePrompt(brief, this.catalog, {
+        research: source?.text(brief.keyword),
+        knowledge,
+        guide: writingGuide(skills),
+      });
       prompt = written.prompt;
       text = `Viết bài: ${input.brief.keyword}`;
       article = {
@@ -156,10 +168,17 @@ export class ClaudeCliService implements OnModuleDestroy {
         secondary: input.brief.secondary,
         briefFacts: input.brief.facts,
         pageType: input.brief.pageType,
-        groupId: source?.groupId ?? null,
+        questions: brief.questions,
+        notes: brief.notes,
+        intents: brief.intents,
+        style: brief.style && { ...brief.style, targetWords: brief.words },
+        autoSave: input.save,
+        groupId: brief.groupId ?? source?.groupId ?? null,
         intent:
+          brief.intents[0] ??
           source?.topics.find((t) => t.keyword === input.brief?.keyword)
-            ?.intent ?? null,
+            ?.intent ??
+          null,
         competitorRunId:
           input.source?.type === 'competitors' ? input.source.id : null,
       };
@@ -386,6 +405,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     const earlier = thread.messages.slice(0, thread.messages.indexOf(question));
     let sessionId = thread.sessionId ?? randomUUID();
     let outcome: Awaited<ReturnType<typeof ask>> = null;
+    let written: { text: string; findings: FindingDto[] } | null = null;
     try {
       if (thread.sessionId)
         outcome = await ask(sessionId, true, request.prompt);
@@ -403,26 +423,34 @@ export class ClaudeCliService implements OnModuleDestroy {
           withHistory(earlier, request.prompt),
         );
       }
+      if (
+        question.mode === 'write' &&
+        thread.article &&
+        outcome?.type === 'result'
+      )
+        written = await this.improve(
+          outcome.text || run.text,
+          thread.article,
+          run,
+          (prompt) => ask(sessionId, true, prompt),
+          steps,
+        );
     } finally {
       tools.close();
     }
 
     const failed = outcome?.type === 'error' ? outcome.message : undefined;
     const text =
-      outcome?.type === 'result' ? outcome.text || run.text : run.text;
+      written?.text ??
+      (outcome?.type === 'result' ? outcome.text || run.text : run.text);
     const article = failed || !outcome ? null : thread.article;
-    const findings = article
-      ? await checkArticle(
-          text,
-          article.keyword,
-          article.facts,
-          article.catalogText,
-        )
-      : undefined;
+    const findings =
+      written?.findings ?? (article ? await check(text, article) : undefined);
+    const answerId = randomUUID();
     await this.store.append(
       threadId,
       {
-        id: randomUUID(),
+        id: answerId,
         role: 'assistant',
         mode: question.mode,
         text,
@@ -434,12 +462,59 @@ export class ClaudeCliService implements OnModuleDestroy {
       },
       failed ? {} : { sessionId },
     );
+    // Not saved: the answer stays here with its button "Lưu vào Bài viết".
+    if (written && article?.autoSave && !run.abort.signal.aborted)
+      await this.saveArticle(threadId, answerId, user).catch((error: Error) =>
+        this.log.warn(`Article not saved: ${error.message}`),
+      );
+  }
+
+  /** One round of fixing by the code rules. The new text is kept only when it really is better. */
+  private async improve(
+    text: string,
+    article: Article,
+    run: Run,
+    ask: (prompt: string) => Promise<{ type: string; text?: string } | null>,
+    steps: ClaudeStep[],
+  ): Promise<{ text: string; findings: FindingDto[] } | null> {
+    const findings = await check(text, article);
+    if (!findings) return null;
+    const first = { text, findings };
+    const wrong = fixable(findings);
+    if (wrong.length === 0 || run.abort.signal.aborted) return first;
+    const label = `Đang sửa ${wrong.length} điểm theo bộ quy tắc`;
+    run.text = '';
+    run.activity = label;
+    this.emit(run, { name: 'activity', data: { label, clear: true } });
+    const outcome = await ask(revisePrompt(wrong));
+    const next = outcome?.type === 'result' ? outcome.text || run.text : '';
+    const nextFindings = next ? await check(next, article) : undefined;
+    const better =
+      nextFindings !== undefined &&
+      weight(nextFindings) < weight(findings) &&
+      words(next) > words(text) * 0.85;
+    steps.push({
+      title: 'Tự sửa theo bộ quy tắc',
+      ok: true,
+      detail: better
+        ? `còn ${nextFindings.length} trên ${findings.length} điểm`
+        : 'bản sửa không tốt hơn nên giữ bản đầu',
+    });
+    return better ? { text: next, findings: nextFindings } : first;
   }
 
   private emit(run: Run, event: ClaudeStreamEvent): void {
     for (const listener of run.listeners) listener(event);
   }
 }
+
+const check = (text: string, article: Article) =>
+  checkArticle(text, article.keyword, article.facts, article.catalogText);
+
+/** One finding that blocks approval counts more than any number of hints. */
+const weight = (findings: FindingDto[]) =>
+  findings.reduce((sum, f) => sum + (f.level === 'W' ? 1 : 100), 0);
+const words = (text: string) => text.split(/\s+/).length;
 
 /** The prompt behind a question stays on the server. */
 function toMessage(stored: StoredMessage): ClaudeMessage {

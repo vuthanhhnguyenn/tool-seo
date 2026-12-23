@@ -75,7 +75,10 @@ export class ClaudeCliController {
 
   @Put('permissions')
   savePermissions(@Body() body: unknown) {
-    return this.permissions.save(parse(ClaudeGrantsSchema, body).grants);
+    const chosen = parse(ClaudeGrantsSchema, body);
+    return 'risks' in chosen
+      ? this.permissions.setLevel(chosen.risks)
+      : this.permissions.save(chosen.grants);
   }
 
   @Get('skills')

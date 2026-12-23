@@ -10,7 +10,12 @@ import {
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import type { ClaudeSkill, ClaudeStatus, ClaudeThread } from '@seo/shared';
+import type {
+  ClaudeActionGroup,
+  ClaudeSkill,
+  ClaudeStatus,
+  ClaudeThread,
+} from '@seo/shared';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -36,9 +41,13 @@ import { SkillStore } from './skill.store';
 import { ThreadStore } from './thread.store';
 import { ToolRunner } from './tools/tool-runner';
 import { ToolServer } from './tools/tool-server';
+import { WriterKnowledge } from './writer-knowledge';
 
 const KEY = 'k'.repeat(32);
 const PASSWORD = 'mật khẩu của chủ';
+const knowledge = {
+  about: () => Promise.resolve('Màng PE co giãn tới 300%.'),
+};
 const FAKE = resolve(__dirname, 'testing/fake-claude.mjs');
 const catalog = {
   company: () => ({
@@ -218,6 +227,7 @@ class ToolPages {
           ArticleSaver,
           PermissionStore,
           SkillStore,
+          { provide: WriterKnowledge, useValue: knowledge },
           ToolRunner,
           ToolServer,
           { provide: MONGO, useFactory: fakeDb },
@@ -361,6 +371,31 @@ class ToolPages {
       call('put', 'permissions').send({ grants }).expect(200);
     const use = async (threadId: string | undefined, text: string) =>
       answer(idOf(await ask({ threadId, text }).expect(201)));
+
+    it('lets a level decide for every function without a choice of its own', async () => {
+      const save = async (body: object) => {
+        const { body: groups } = await call('put', 'permissions')
+          .send(body)
+          .expect(200);
+        return (groups as ClaudeActionGroup[]).flatMap((g) => g.actions);
+      };
+      await save({ grants: { research_list: false } });
+      const full = await save({ risks: ['read', 'write', 'paid', 'danger'] });
+      expect(full.every((a) => a.granted)).toBe(true);
+      const one = await save({ grants: { articles_delete: false } });
+      expect(one.filter((a) => !a.granted).map((a) => a.id)).toEqual([
+        'articles_delete',
+      ]);
+      const daily = await save({ risks: ['read', 'write'] });
+      expect(
+        daily.every(
+          (a) => a.granted === (a.risk === 'read' || a.risk === 'write'),
+        ),
+      ).toBe(true);
+      await call('put', 'permissions')
+        .send({ risks: ['all'] })
+        .expect(400);
+    });
 
     it('looks things up in the tool for the person who asked', async () => {
       const { last, stream } = await use(
@@ -618,6 +653,77 @@ class ToolPages {
       }
     });
 
+    describe('writing from the form "Viết bài mới"', () => {
+      const brief = {
+        keyword: 'màng PE quấn pallet',
+        words: 1400,
+        intents: ['commercial'],
+        questions: ['Quấn mấy vòng là đủ?'],
+        groupId: 36,
+        style: { tone: 'chuyen_gia', h2Count: 5, allowH3: false },
+      };
+      const send = async (body: object = {}) => {
+        const id = idOf(
+          await ask({ mode: 'write', brief, ...body }).expect(201),
+        );
+        return (await answer(id)).last;
+      };
+
+      it('gives Claude everything chosen in the form, the rules and the knowledge', async () => {
+        await send();
+        const { prompt } = lastRun();
+        for (const part of [
+          'Quấn mấy vòng là đủ?',
+          'so sánh, tham khảo trước khi mua',
+          'đúng 5 mục H2',
+          'không dùng H3',
+          'Màng PE co giãn tới 300%.',
+          'Từ nội bộ, kể chuyện nguồn',
+        ])
+          expect(prompt).toContain(part);
+        expect(prompt).not.toContain('{{');
+      });
+
+      it('fixes the article once and keeps only a better version', async () => {
+        const first = readFileSync(
+          resolve(__dirname, 'testing/article.md'),
+          'utf8',
+        );
+        writeFileSync(join(home, 'revised.md'), 'Hỏng');
+        const kept = await send();
+        expect(kept.text.trim()).toBe(first.trim());
+        expect(kept.findings?.length).toBeGreaterThan(0);
+        const { prompt } = JSON.parse(
+          readFileSync(join(home, 'last-revise.json'), 'utf8'),
+        ) as { prompt: string };
+        expect(prompt).toContain(kept.findings?.[0].message);
+        expect(kept.steps?.at(-1)?.detail).toContain('giữ bản đầu');
+      });
+
+      it('saves the finished article by itself, and keeps the answer when that fails', async () => {
+        let ok = false;
+        const fetching = jest
+          .spyOn(globalThis, 'fetch')
+          .mockImplementation(() =>
+            Promise.resolve(
+              ok
+                ? Response.json({ id: 98 })
+                : Response.json({ message: 'Lỗi' }, { status: 502 }),
+            ),
+          );
+        try {
+          const failed = await send({ save: true });
+          expect(failed.text).toContain('Màng PE');
+          expect(failed.articleId).toBeUndefined();
+          ok = true;
+          expect((await send({ save: true })).articleId).toBe(98);
+          expect((await send()).articleId).toBeUndefined();
+        } finally {
+          fetching.mockRestore();
+        }
+      });
+    });
+
     it('says so when Claude Code is not installed', async () => {
       await app.close();
       await start({ CLAUDE_CLI_PATH: '/khong/co/claude' });
@@ -670,7 +776,9 @@ class ToolPages {
       await answer(idOf(await ask({ text: 'Không tra web', web: false })));
       run = lastRun();
       expect(run.args[run.args.indexOf('--tools') + 1]).toBe('ToolSearch');
-      expect(run.args[run.args.indexOf('--allowedTools') + 1]).toBe('ToolSearch,mcp__seo');
+      expect(run.args[run.args.indexOf('--allowedTools') + 1]).toBe(
+        'ToolSearch,mcp__seo',
+      );
     });
 
     it('sends the history as text when the session is gone from the machine', async () => {

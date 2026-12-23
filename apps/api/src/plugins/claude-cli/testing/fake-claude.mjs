@@ -54,8 +54,9 @@ if (has('--resume') && !existsSync(file)) {
   process.exit(1);
 }
 writeFileSync(file, prompt);
+const revising = prompt.includes('<diem_can_sua>');
 writeFileSync(
-  join(home, 'last-run.json'),
+  join(home, revising ? 'last-revise.json' : 'last-run.json'),
   JSON.stringify({ args, prompt, env: Object.keys(process.env) }),
 );
 
@@ -157,8 +158,11 @@ async function callTool([, name, input]) {
 const wanted = /GỌI (\w+) (\{.*\})/.exec(prompt);
 const answer = wanted
   ? await callTool(wanted)
-  : prompt.includes('Viết một bài SEO')
-    ? readFileSync(new URL('./article.md', import.meta.url), 'utf8')
+  : prompt.includes('Viết một bài SEO') || revising
+    ? ((revising && existsSync(join(home, 'revised.md'))
+        ? readFileSync(join(home, 'revised.md'), 'utf8')
+        : null) ??
+      readFileSync(new URL('./article.md', import.meta.url), 'utf8'))
     : prompt.includes('CHẠY LÂU')
       ? 'Một câu trả lời rất dài. '.repeat(2000)
       : 'Có, **màng PE 17 micron** hợp để quấn tay.\n\n| Loại | Độ dày | Dùng khi |\n|---|---|---|\n| Quấn tay | 17 micron | Kiện nhỏ, quấn thủ công |\n| Quấn máy | 23 micron | Kiện nặng, quấn hàng loạt |\n\n### Cách chọn\n\n- Kiện dưới 500 kg: quấn tay 3 vòng.\n- Kiện nặng hơn: quấn máy.\n\nXem thêm [màng PE quấn pallet](https://hupuna.com/mang-pe).';

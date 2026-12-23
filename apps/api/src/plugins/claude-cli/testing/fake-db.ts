@@ -14,15 +14,18 @@ export function fakeDb(): Db {
       replaceOne: ({ _id }: Doc, doc: Doc) =>
         Promise.resolve(docs.set(_id, doc)),
       deleteOne: ({ _id }: Doc) => Promise.resolve(docs.delete(_id)),
-      /** `$set` of `value.name` paths only. */
+      /** `$set` of the whole `value` or of `value.name` paths only. */
       updateOne: (
         { _id }: Doc,
         { $set }: { $set: Record<string, unknown> },
       ) => {
         const doc = docs.get(_id) ?? { _id, value: {} };
-        for (const [path, value] of Object.entries($set))
-          (doc.value as Record<string, unknown>)[path.slice('value.'.length)] =
-            value;
+        if ($set.value) doc.value = { ...$set.value };
+        else
+          for (const [path, value] of Object.entries($set))
+            (doc.value as Record<string, unknown>)[
+              path.slice('value.'.length)
+            ] = value;
         return Promise.resolve(docs.set(_id, doc));
       },
     };

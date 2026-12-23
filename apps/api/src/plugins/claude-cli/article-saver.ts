@@ -36,6 +36,10 @@ export class ArticleSaver {
         intent: request.intent ?? 'informational',
         pageType: request.pageType ?? 'blog',
         facts: (request.briefFacts ?? '').slice(0, FACTS_CHARS),
+        questions: request.questions ?? [],
+        notes: request.notes ?? '',
+        ...(request.intents?.length && { intents: request.intents }),
+        ...(request.style && { style: request.style }),
         competitorRunId: request.competitorRunId ?? null,
         draft: {
           draft: {

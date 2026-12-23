@@ -5,6 +5,7 @@ import type {
   ClaudeModel,
   ClaudeThreadSummary,
   Intent,
+  WritingStyle,
 } from '@seo/shared';
 import type { Collection, Db } from 'mongodb';
 import { CORE, type SettingDoc } from '../../core/db/collections';
@@ -35,6 +36,12 @@ export type ThreadDoc = {
     groupId?: number | null;
     intent?: Intent | null;
     competitorRunId?: number | null;
+    intents?: Intent[];
+    questions?: string[];
+    notes?: string;
+    style?: WritingStyle;
+    /** Save each finished article right away. */
+    autoSave?: boolean;
   } | null;
   createdAt: string;
   updatedAt: string;

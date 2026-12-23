@@ -10,6 +10,7 @@ import { PermissionStore } from './permission.store';
 import { ResearchSource } from './research-source';
 import { SkillStore } from './skill.store';
 import { ThreadStore } from './thread.store';
+import { WriterKnowledge } from './writer-knowledge';
 import { ToolRunner } from './tools/tool-runner';
 import { ToolServer } from './tools/tool-server';
 
@@ -24,6 +25,7 @@ import { ToolServer } from './tools/tool-server';
     ArticleSaver,
     PermissionStore,
     SkillStore,
+    WriterKnowledge,
     ToolRunner,
     ToolServer,
   ],

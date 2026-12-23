@@ -57,7 +57,7 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
   message: ClaudeMessage;
   last: boolean;
   onRetry: () => void;
-  onFix: (message: ClaudeMessage) => void;
+  onFix?: (message: ClaudeMessage) => void;
   onSave: (message: ClaudeMessage) => void;
   saving: boolean;
 }) {
@@ -68,7 +68,7 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
       {article ? (
         <ArticleView
           article={article}
-          findings={message.findings} onFix={last ? () => onFix(message) : undefined}
+          findings={message.findings} onFix={last && onFix ? () => onFix(message) : undefined}
           // An article cut off by an error or a stop is not worth saving.
           save={message.error || message.stopped ? undefined : { articleId: message.articleId, busy: saving, run: () => onSave(message) }}
         />

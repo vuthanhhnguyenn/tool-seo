@@ -4,6 +4,7 @@ import {
   AiModelSelectionSchema,
   WritingModelsResponseSchema,
   type AiModelSelection,
+  type ClaudeModel,
 } from "@seo/shared";
 import { useEffect, useRef, useState } from "react";
 import { useLoad } from "@/lib/use-load";
@@ -84,17 +85,27 @@ function providerLabel(id: string, name: string): string {
   return name;
 }
 
+/** Models of the owner's Claude subscription. They run in "Trợ lý riêng", never in the shared writer. */
+export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
+  { id: "sonnet", name: "Claude Sonnet", tag: "Cân bằng" },
+  { id: "opus", name: "Claude Opus", tag: "Kỹ nhất" },
+  { id: "haiku", name: "Claude Haiku", tag: "Nhanh nhất" },
+];
+
 type Props = {
+  /** Offers the owner's Claude next to the shared models. */
+  mine?: { model: ClaudeModel | null; onChange: (model: ClaudeModel | null) => void };
   kind?: "planning" | "writing";
   compact?: boolean;
   disabled?: boolean;
   label?: string;
 };
 
-export function ModelPicker({ kind = "writing", compact = false, disabled = false, label }: Props) {
+export function ModelPicker({ mine, kind = "writing", compact = false, disabled = false, label }: Props) {
   const models = useLoad(WritingModelsResponseSchema, "writing/articles/models");
   const [selection, setSelection] = useAiModel();
   const [open, setOpen] = useState(false);
+  const [alignRight, setAlignRight] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customProvider, setCustomProvider] = useState("env");
   const [customModel, setCustomModel] = useState("");
@@ -126,14 +137,16 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
   const defaultModel = kind === "planning" ? data?.defaultPlanning : data?.defaultWriting;
   const providers = data?.providers ?? [];
 
-  const activeInfo = selection
+  const myModel = MY_CLAUDE.find((m) => m.id === mine?.model);
+  const activeInfo = myModel ?? (selection
     ? modelDisplay(selection.model)
     : defaultModel
       ? modelDisplay(defaultModel)
-      : { name: "Mặc định hệ thống" };
+      : { name: "Mặc định hệ thống" });
 
   function pick(next: AiModelSelection | null) {
     setSelection(next);
+    mine?.onChange(null);
     setOpen(false);
     setCustomOpen(false);
   }
@@ -151,9 +164,13 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
       type="button"
       aria-haspopup="listbox"
       aria-expanded={open}
-      disabled={disabled || !data}
-      onClick={() => setOpen((v) => !v)}
-      title={selection ? `${selection.providerId}: ${selection.model}` : defaultModel ? `Mặc định: ${defaultModel}` : "Chọn AI / Model"}
+      disabled={disabled || (!data && !mine)}
+      onClick={(event) => {
+        // 288px is the width of the list: near the right edge it opens to the left.
+        setAlignRight(event.currentTarget.getBoundingClientRect().left + 288 > window.innerWidth - 8);
+        setOpen(!open);
+      }}
+      title={myModel ? `${myModel.name}, gói Claude của bạn` : selection ? `${selection.providerId}: ${selection.model}` : defaultModel ? `Mặc định: ${defaultModel}` : "Chọn AI / Model"}
       className={
         compact
           ? "inline-flex h-9 max-w-[235px] items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text transition-colors hover:border-accent/60 hover:bg-raised/40 disabled:opacity-50"
@@ -161,9 +178,9 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
       }
     >
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${selection ? "bg-accent" : "bg-emerald-500"}`} aria-hidden="true" />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${selection || myModel ? "bg-accent" : "bg-emerald-500"}`} aria-hidden="true" />
         <span className="truncate">
-          {selection ? activeInfo.name : `Mặc định · ${activeInfo.name}`}
+          {selection || myModel ? activeInfo.name : `Mặc định · ${activeInfo.name}`}
         </span>
       </span>
       <svg
@@ -181,11 +198,11 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
     </button>
   );
 
-  const popover = open && data && (
+  const popover = open && (data || mine) && (
     <div
       role="listbox"
       aria-label="Danh sách AI và Model"
-      className="absolute left-0 top-[calc(100%+6px)] z-50 w-72 max-w-[90vw] overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
+      className={`absolute ${alignRight ? "right-0" : "left-0"} top-[calc(100%+6px)] z-50 w-72 max-w-[90vw] overflow-hidden rounded-xl border border-line bg-surface shadow-lg`}
     >
       <div className="max-h-80 overflow-y-auto p-1.5">
         {/* Default option */}
@@ -193,7 +210,7 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
           type="button"
           onClick={() => pick(null)}
           className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-            selection === null
+            selection === null && !myModel
               ? "bg-blue-50 text-accent dark:bg-blue-950/50"
               : "text-text hover:bg-raised"
           }`}
@@ -204,8 +221,35 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
               <div className="truncate text-[11px] text-muted">{modelDisplay(defaultModel).name}</div>
             )}
           </div>
-          {selection === null && <span className="shrink-0 text-xs font-bold text-accent">✓</span>}
+          {selection === null && !myModel && <span className="shrink-0 text-xs font-bold text-accent">✓</span>}
         </button>
+
+        {mine && (
+          <div className="mt-1.5 border-t border-line/70 pt-1.5">
+            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">Claude của bạn (setup-token)</div>
+            {MY_CLAUDE.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="option"
+                aria-selected={m.id === mine.model}
+                onClick={() => {
+                  mine.onChange(m.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                  m.id === mine.model ? "bg-blue-50 font-semibold text-accent dark:bg-blue-950/50" : "text-text hover:bg-raised"
+                }`}
+              >
+                <span className="truncate">{m.name}</span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span className="rounded-full bg-raised px-1.5 py-0.5 text-[10px] font-medium text-muted">{m.tag}</span>
+                  {m.id === mine.model && <span className="font-bold text-accent">✓</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Providers & models */}
         {providers.map((provider) => (
@@ -216,7 +260,7 @@ export function ModelPicker({ kind = "writing", compact = false, disabled = fals
             <div className="flex flex-col gap-0.5">
               {provider.models.map((m) => {
                 const info = modelDisplay(m);
-                const isSelected = selection?.providerId === provider.id && selection?.model === m;
+                const isSelected = !myModel && selection?.providerId === provider.id && selection?.model === m;
                 return (
                   <button
                     key={`${provider.id}::${m}`}

@@ -108,6 +108,18 @@ export function Permissions({ call }: { call: OwnerCall }) {
     }
   }
 
+  async function setLevel(risks: ClaudeRisk[]) {
+    const before = groups;
+    setError(null);
+    setGroups((now) => now && now.map((g) => ({ ...g, actions: g.actions.map((a) => ({ ...a, granted: risks.includes(a.risk) })) })));
+    try {
+      await call(GroupsSchema, "permissions", "PUT", { risks });
+    } catch (cause) {
+      setGroups(before);
+      setError(`Chưa lưu được: ${errorMessage(cause)}`);
+    }
+  }
+
   if (!groups) return <main className="grid flex-1 place-items-center p-6">{error ? <p role="alert" className="text-danger">{error}</p> : <Spinner label="Đang tải quyền" />}</main>;
 
   const all = groups.flatMap((g) => g.actions);
@@ -129,7 +141,7 @@ export function Permissions({ call }: { call: OwnerCall }) {
               key={preset.label}
               type="button"
               aria-pressed={current}
-              onClick={() => save(all, (a) => preset.risks.includes(a.risk))}
+              onClick={() => setLevel(preset.risks)}
               className={`rounded-2xl border bg-surface p-4 text-left transition-colors hover:border-accent ${current ? "border-accent" : "border-line"}`}
             >
               <span className="flex items-center gap-2 font-semibold">{preset.label}{current && <span className="text-accent"><Icon name="check" size={16} /></span>}</span>
@@ -138,6 +150,7 @@ export function Permissions({ call }: { call: OwnerCall }) {
           );
         })}
       </div>
+      <p className="-mt-2 text-sm text-muted">Chọn một mức ở trên thì chức năng thêm vào tool sau này cũng tự theo mức đó. Việc xóa, duyệt và đưa lên website vẫn phải được bạn đồng ý từng lần.</p>
 
       <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
         {RISKS.map((risk) => (
