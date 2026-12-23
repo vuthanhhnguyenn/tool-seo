@@ -41,21 +41,17 @@ Web chỉ gọi một API, là địa chỉ trong `BE_URL`. Cài trên cả VPS 
 
 ### VPS
 
-Vào VPS qua SSH, bằng đúng người dùng hệ thống chạy API:
+Ubuntu hoặc Debian, cổng 80 và 443 còn trống. Vào VPS qua SSH:
 
 ```bash
-npm install -g @anthropic-ai/claude-code
-claude setup-token
+sudo apt install -y git
+sudo git clone https://gitlab.com/nguyenlamptit1/tool-seo.git /opt/tool-seo
+sudo bash /opt/tool-seo/scripts/vps/install.sh
 ```
 
-Mở đường dẫn vừa in ra trên máy của bạn, đồng ý, dán mã về terminal nếu được hỏi. Rồi thêm vào `apps/api/.env`:
+Thêm tên miền vào cuối lệnh thứ ba nếu có, không thì API dùng `<ip>.sslip.io`. Lần đầu lệnh dừng lại và in việc cần điền: chạy `claude setup-token`, điền `apps/api/.env`, cho phép IP của VPS trong MongoDB Atlas, rồi chạy lại đúng lệnh đó. Muốn cập nhật code mới cũng chạy lại lệnh này. Xong thì đổi `BE_URL` của web sang địa chỉ lệnh vừa in và deploy lại web.
 
-```
-CLAUDE_CLI_PASSWORD=<mật khẩu từ 12 ký tự>
-CLAUDE_CODE_OAUTH_TOKEN=<token vừa in>
-```
-
-Chạy `chmod 600 apps/api/.env` để người dùng khác trên VPS không đọc được, rồi khởi động lại API.
+Xem log: `journalctl -u tool-seo-api -f`.
 
 ### Render
 
