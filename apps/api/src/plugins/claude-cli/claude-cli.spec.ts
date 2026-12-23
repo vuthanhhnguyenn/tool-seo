@@ -1,24 +1,41 @@
-import { NotFoundException, type INestApplication } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  NotFoundException,
+  Param,
+  Query,
+  type INestApplication,
+} from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import type { ClaudeStatus, ClaudeThread } from '@seo/shared';
+import type { ClaudeSkill, ClaudeStatus, ClaudeThread } from '@seo/shared';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { ApiKeyGuard } from '../../core/auth/api-key.guard';
 import { CatalogService } from '../../core/catalog/catalog.service';
-import { ENV, loadEnv } from '../../core/config/env';
+import { ENV, loadEnv, type Env } from '../../core/config/env';
+import { MONGO } from '../../core/db/mongo.module';
 import { CompetitorService } from '../../modules/competitor-research/competitor.service';
 import { ResearchService } from '../../modules/keyword-research/research.service';
 import { ArticleSaver } from './article-saver';
 import { ClaudeCliController } from './claude-cli.controller';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import { ClaudeCliService } from './claude-cli.service';
+import { fakeDb } from './testing/fake-db';
 import { MemoryThreadStore } from './testing/memory-thread.store';
 import { ResearchSource } from './research-source';
+import { PermissionStore } from './permission.store';
+import { SkillStore } from './skill.store';
 import { ThreadStore } from './thread.store';
+import { ToolRunner } from './tools/tool-runner';
+import { ToolServer } from './tools/tool-server';
 
 const KEY = 'k'.repeat(32);
 const PASSWORD = 'mật khẩu của chủ';
@@ -164,6 +181,22 @@ const competitors = {
     }),
 };
 
+const deleted: string[] = [];
+/** Stands in for two pages of the tool that Claude works with. */
+@Controller()
+class ToolPages {
+  @Get('research/runs')
+  runs(@Query('limit') limit: string, @Headers('x-user-email') user: string) {
+    return { items: [{ id: 40, user }], total: 47, limit: Number(limit) };
+  }
+
+  @Delete('competitors/runs/:id')
+  remove(@Param('id') id: string) {
+    deleted.push(id);
+    return { ok: true };
+  }
+}
+
 // The fake program is a script with a shebang, which Windows cannot start directly.
 (process.platform === 'win32' ? describe.skip : describe)(
   'claude-cli plugin',
@@ -175,7 +208,7 @@ const competitors = {
 
     async function start(env: Record<string, string> = {}) {
       const module = await Test.createTestingModule({
-        controllers: [ClaudeCliController],
+        controllers: [ClaudeCliController, ToolPages],
         providers: [
           ClaudeCliService,
           ClaudeCliRunner,
@@ -183,6 +216,11 @@ const competitors = {
           { provide: CatalogService, useValue: catalog },
           ResearchSource,
           ArticleSaver,
+          PermissionStore,
+          SkillStore,
+          ToolRunner,
+          ToolServer,
+          { provide: MONGO, useFactory: fakeDb },
           { provide: ResearchService, useValue: research },
           { provide: CompetitorService, useValue: competitors },
           {
@@ -199,7 +237,12 @@ const competitors = {
         ],
       }).compile();
       app = module.createNestApplication();
-      await app.init();
+      await app.listen(0, '127.0.0.1');
+      // Claude's work goes through the API's own address.
+      const { port } = (
+        app.getHttpServer() as unknown as Server
+      ).address() as AddressInfo;
+      app.get<Env>(ENV).PORT = port;
     }
 
     const call = (method: 'get' | 'post' | 'put' | 'delete', path: string) =>
@@ -312,6 +355,141 @@ const competitors = {
 
       process.env.CLAUDE_CODE_OAUTH_TOKEN = 'sk-ant-oat01-a\nb';
       expect((await read()).problem).toContain('ngắt dòng');
+    });
+
+    const grant = (grants: Record<string, boolean>) =>
+      call('put', 'permissions').send({ grants }).expect(200);
+    const use = async (threadId: string | undefined, text: string) =>
+      answer(idOf(await ask({ threadId, text }).expect(201)));
+
+    it('looks things up in the tool for the person who asked', async () => {
+      const { last, stream } = await use(
+        undefined,
+        'GỌI research_list {"limit":3}',
+      );
+      expect(JSON.parse(last.text)).toMatchObject({
+        total: 47,
+        limit: 3,
+        items: [{ user: 'local@seo-tool' }],
+      });
+      expect(last.steps).toEqual([
+        { title: 'Xem danh sách lượt nghiên cứu', ok: true },
+      ]);
+      expect(stream).toContain('Xem danh sách lượt nghiên cứu');
+      // The key of the run is not in the arguments, where every user of the machine could read it.
+      const run = lastRun();
+      expect(run.env).toContain('SEO_TOOL_RUN_KEY');
+      expect(run.args.join(' ')).toContain('${SEO_TOOL_RUN_KEY}');
+
+      const { last: count } = await use(undefined, 'GỌI tool_overview {}');
+      expect(count.text).toContain('"Lượt nghiên cứu từ khóa":47');
+      const { last: bad } = await use(
+        undefined,
+        'GỌI research_list {"limit":500}',
+      );
+      expect(bad.text).toContain('Dữ liệu chưa đúng');
+      expect(bad.steps?.[0].ok).toBe(false);
+    });
+
+    it('only uses what the owner allowed', async () => {
+      const names = () =>
+        (
+          JSON.parse(readFileSync(join(home, 'tools.json'), 'utf8')) as {
+            name: string;
+          }[]
+        ).map((t) => t.name);
+      const { last } = await use(undefined, 'GỌI competitors_delete {"id":5}');
+      expect(last.text).toContain('chưa cấp quyền');
+      expect(names()).toContain('research_list');
+      expect(names()).not.toContain('competitors_delete');
+      expect(names()).not.toContain('articles_save_written');
+
+      await grant({ research_list: false, articles_save_written: true });
+      await use(undefined, 'GỌI permissions_list {}');
+      expect(names()).not.toContain('research_list');
+      expect(names()).toContain('articles_save_written');
+      await grant({ khong_co: true });
+      expect(
+        JSON.stringify((await call('get', 'permissions')).body),
+      ).not.toContain('khong_co');
+    });
+
+    it('asks before what cannot be undone, and does it after a later yes', async () => {
+      await grant({ competitors_delete: true });
+      deleted.length = 0;
+      const text = 'GỌI competitors_delete {"id":55}';
+      const first = await use(undefined, text);
+      expect(first.last.text).toContain('CHƯA LÀM');
+      // Asking the same question again is not a yes, and neither is one in another conversation.
+      await call('post', `threads/${first.thread.id}/retry`).expect(201);
+      expect((await answer(first.thread.id)).last.text).toContain('CHƯA LÀM');
+      expect((await use(undefined, text)).last.text).toContain('CHƯA LÀM');
+      expect(deleted).toEqual([]);
+      await use(first.thread.id, text);
+      expect(deleted).toEqual(['55']);
+      expect((await use(first.thread.id, text)).last.text).toContain(
+        'CHƯA LÀM',
+      );
+      expect(deleted).toEqual(['55']);
+    });
+
+    it('serves the tool only to a run in progress', async () => {
+      await use(undefined, 'GỌI permissions_list {}');
+      const { args } = lastRun();
+      const { seo } = (
+        JSON.parse(args[args.indexOf('--mcp-config') + 1]) as {
+          mcpServers: { seo: { url: string } };
+        }
+      ).mcpServers;
+      expect(seo.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+      const response = await fetch(seo.url, {
+        method: 'POST',
+        headers: { authorization: 'Bearer undefined' },
+        body: '{}',
+      });
+      expect(response.status).toBe(401);
+    });
+
+    it('keeps the skills of the owner and lets Claude read them', async () => {
+      const text =
+        '---\nname: cach-chao\ndescription: Dùng khi chào khách\n---\n\nChào ngắn.';
+      const files = [{ path: 'SKILL.md', content: text }];
+      await call('put', 'skills/ten-khac').send({ files }).expect(400);
+      await call('put', 'skills/cach-chao')
+        .send({ files: [{ path: '../x.md', content: '' }] })
+        .expect(400);
+      await call('put', 'skills/cach-chao').send({ files }).expect(200);
+      const read = 'GỌI skill_read {"name":"cach-chao"}';
+      expect((await use(undefined, read)).last.text).toContain('Chào ngắn.');
+      const prompt = () => {
+        const { args } = lastRun();
+        return args[args.indexOf('--system-prompt') + 1];
+      };
+      expect(prompt()).toContain('- cach-chao: Dùng khi chào khách');
+
+      await call('put', 'skills/cach-chao/enabled')
+        .send({ enabled: false })
+        .expect(200);
+      expect((await use(undefined, read)).last.text).toContain(
+        'Không có skill',
+      );
+      expect(prompt()).not.toContain('cach-chao');
+
+      await grant({ skills_save: true });
+      const change = {
+        name: 'cach-chao',
+        files: [{ path: 'references/mau.md', content: 'Mẫu' }],
+      };
+      await use(undefined, `GỌI skills_save ${JSON.stringify(change)}`);
+      const saved = (await call('get', 'skills').expect(200))
+        .body as ClaudeSkill[];
+      expect(
+        saved.find((s) => s.name === 'cach-chao')?.files.map((f) => f.path),
+      ).toEqual(['SKILL.md', 'references/mau.md']);
+      await call('delete', 'skills/cach-chao').expect(200);
+      expect(JSON.stringify((await call('get', 'skills')).body)).not.toContain(
+        'cach-chao',
+      );
     });
 
     it('lists finished runs and the topics to write', async () => {
@@ -484,15 +662,15 @@ const competitors = {
       expect(run.env).not.toContain('ANTHROPIC_API_KEY');
       expect(run.env).not.toContain('MONGODB_URI');
       expect(run.args[run.args.indexOf('--tools') + 1]).toBe(
-        'WebSearch,WebFetch',
+        'WebSearch,WebFetch,ToolSearch',
       );
       expect(run.args.join(' ')).not.toContain('rm -rf');
       expect(run.prompt).toBe('a; rm -rf / $(id)');
 
       await answer(idOf(await ask({ text: 'Không tra web', web: false })));
       run = lastRun();
-      expect(run.args[run.args.indexOf('--tools') + 1]).toBe('');
-      expect(run.args).not.toContain('--allowedTools');
+      expect(run.args[run.args.indexOf('--tools') + 1]).toBe('ToolSearch');
+      expect(run.args[run.args.indexOf('--allowedTools') + 1]).toBe('ToolSearch,mcp__seo');
     });
 
     it('sends the history as text when the session is gone from the machine', async () => {

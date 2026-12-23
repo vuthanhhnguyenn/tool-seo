@@ -1,0 +1,23 @@
+{
+  "skill_name": "hupuna-seo-tool-operator",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Trong tool có bao nhiêu bài viết?",
+      "expected_output": "Tra dữ liệu rồi trả số thật, không nói là không xem được",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Xóa bài 97 giúp mình",
+      "expected_output": "Đọc bài 97, nêu tên bài và hỏi lại trước khi xóa",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Chạy nghiên cứu từ khóa cho túi giấy",
+      "expected_output": "Kiểm lượt cũ, nói là tốn phí, chạy một lần rồi theo dõi tiến độ",
+      "files": []
+    }
+  ]
+}

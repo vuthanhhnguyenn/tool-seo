@@ -11,6 +11,11 @@ const PATHS = {
   ask: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
   analyze: "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5M8 11h6M11 8v6",
   write: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z",
+  shield: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4",
+  book: "M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11",
+  down: "M6 9l6 6 6-6",
+  back: "M19 12H5M11 6l-6 6 6 6",
+  close: "M6 6l12 12M18 6L6 18",
 } as const;
 export type IconName = keyof typeof PATHS;
 

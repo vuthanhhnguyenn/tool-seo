@@ -1,0 +1,23 @@
+{
+  "skill_name": "hupuna-article-writing",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Viết bài 'cách đo thùng carton' khoảng 1000 từ",
+      "expected_output": "Đúng khuôn title, meta, slug; nói rõ cạnh nào là dài; có ví dụ tính trọn; không mở bài bằng bối cảnh chung",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Viết bài băng dính trong, mình chưa có giá",
+      "expected_output": "Chọn theo khổ, độ dày, độ bám; không khuyên đo dài rộng cao; không bịa giá",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Sửa đoạn này đỡ giống AI: 'Việc lựa chọn bao bì phù hợp đóng vai trò quan trọng trong việc bảo vệ hàng hóa, góp phần nâng cao trải nghiệm khách hàng.'",
+      "expected_output": "Câu ngắn, có vật và hành động cụ thể, bỏ đuôi 'góp phần', không thêm số không có nguồn",
+      "files": []
+    }
+  ]
+}

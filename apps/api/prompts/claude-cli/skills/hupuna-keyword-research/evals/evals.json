@@ -1,0 +1,23 @@
+{
+  "skill_name": "hupuna-keyword-research",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Gom giúp mình: thùng carton, mua thùng carton, cách gấp thùng carton, hộp carton giá rẻ, băng keo trong, băng dính trong, cách đo thùng carton",
+      "expected_output": "Tách cách gấp và cách đo khỏi nhóm mua, gộp băng keo trong với băng dính trong, mỗi từ nằm trong một cụm",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Mình có 60 từ 'thùng carton' kèm tên tỉnh, viết 60 bài nhé?",
+      "expected_output": "Khuyên gộp về một trang khu vực, giải thích rủi ro trang cửa ngõ",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Cụm nào nên viết trước? Mình không có lượt tìm",
+      "expected_output": "Xếp theo sản phẩm bán được và dữ kiện riêng, ghi 'chưa có số', không bịa lượt tìm",
+      "files": []
+    }
+  ]
+}

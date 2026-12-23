@@ -1,0 +1,23 @@
+{
+  "skill_name": "hupuna-competitor-analysis",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "5 trang top đều là trang sản phẩm, mình định viết blog, được không?",
+      "expected_output": "Nói blog lệch ý định Google đang ưu tiên, đề xuất trang sản phẩm hoặc đổi từ khóa",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Đối thủ ghi màng PE của họ chịu 300 kg, đưa vào bài mình nhé",
+      "expected_output": "Từ chối gán số của đối thủ cho Hupuna, chỉ cách xin số thật",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Phân tích 2 trang này giúp mình",
+      "expected_output": "Phân tích nhưng nói rõ mẫu dưới 3 trang nên kết luận yếu",
+      "files": []
+    }
+  ]
+}

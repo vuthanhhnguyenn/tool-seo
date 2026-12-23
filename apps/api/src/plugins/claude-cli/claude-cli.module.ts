@@ -6,8 +6,12 @@ import { ArticleSaver } from './article-saver';
 import { ClaudeCliController } from './claude-cli.controller';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import { ClaudeCliService } from './claude-cli.service';
+import { PermissionStore } from './permission.store';
 import { ResearchSource } from './research-source';
+import { SkillStore } from './skill.store';
 import { ThreadStore } from './thread.store';
+import { ToolRunner } from './tools/tool-runner';
+import { ToolServer } from './tools/tool-server';
 
 @Module({
   imports: [CatalogModule, ResearchModule, CompetitorResearchModule],
@@ -18,6 +22,10 @@ import { ThreadStore } from './thread.store';
     ThreadStore,
     ResearchSource,
     ArticleSaver,
+    PermissionStore,
+    SkillStore,
+    ToolRunner,
+    ToolServer,
   ],
 })
 export class ClaudeCliModule {}

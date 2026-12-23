@@ -18,6 +18,14 @@ const TOKEN_BROKEN =
 const TOKEN_REJECTED =
   'Claude không nhận token trong CLAUDE_CODE_OAUTH_TOKEN: token sai, đã hết hạn hoặc bị thu hồi. Chạy "claude setup-token" để tạo token mới, thay vào cấu hình API rồi khởi động lại API.';
 
+const RUN_KEY = 'SEO_TOOL_RUN_KEY';
+
+/** The functions of the tool are served on this machine: a proxy must not get those calls. */
+const withLocal = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...env,
+  NO_PROXY: [env.NO_PROXY, '127.0.0.1'].filter(Boolean).join(','),
+});
+
 export type RunInput = {
   prompt: string;
   systemPrompt: string;
@@ -27,6 +35,8 @@ export type RunInput = {
   /** Continue the session instead of starting it. */
   resume: boolean;
   signal: AbortSignal;
+  /** The functions of the tool this run may use. */
+  tools: { url: string; token: string };
 };
 
 /** The only place that starts Claude Code. It runs the program as published and never touches its login files. */
@@ -135,7 +145,20 @@ export class ClaudeCliRunner {
     await mkdir(cwd, { recursive: true });
     if (input.signal.aborted) return null;
 
-    const tools = input.web ? 'WebSearch,WebFetch' : '';
+    // ToolSearch only lets Claude Code load the tool's functions when needed instead of all at once.
+    const builtin = [
+      ...(input.web ? ['WebSearch', 'WebFetch'] : []),
+      'ToolSearch',
+    ];
+    const servers = {
+      seo: {
+        type: 'http',
+        url: input.tools.url,
+        // Claude Code fills in the variable, so the key never shows in the process list.
+        headers: { Authorization: `Bearer \${${RUN_KEY}}` },
+        timeout: RUN_TIMEOUT_MS,
+      },
+    };
     const args = [
       '-p',
       ...['--output-format', 'stream-json'],
@@ -144,8 +167,9 @@ export class ClaudeCliRunner {
       ...['--model', input.model],
       ...['--system-prompt', input.systemPrompt],
       // No shell and no file tools; anything not listed is refused.
-      ...['--tools', tools],
-      ...(tools ? ['--allowedTools', tools] : []),
+      ...['--tools', builtin.join(',')],
+      ...['--allowedTools', [...builtin, 'mcp__seo'].join(',')],
+      ...['--mcp-config', JSON.stringify({ mcpServers: servers })],
       ...['--permission-mode', 'dontAsk'],
       ...['--setting-sources', ''],
       '--strict-mcp-config',
@@ -159,7 +183,10 @@ export class ClaudeCliRunner {
       let timedOut = false;
       const child = spawn(program, args, {
         cwd,
-        env: cliEnv(process.env),
+        env: {
+          ...withLocal(cliEnv(process.env)),
+          [RUN_KEY]: input.tools.token,
+        },
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       });

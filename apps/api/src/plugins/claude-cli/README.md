@@ -34,7 +34,7 @@ Cần biết:
 
 - **Máy cá nhân, VPS từ 4 GB RAM:** được, dùng cách nào cũng được.
 - **Render trả phí từ 4 GB RAM** (gói `2c-4g`, tên cũ là Pro): được, dùng token nên không cần ổ đĩa.
-- **Render miễn phí, Starter (512 MB), Standard (2 GB):** dưới mức 4 GB RAM mà Claude Code yêu cầu. Token giải quyết được việc mất đăng nhập, không giải quyết được việc thiếu bộ nhớ: hết bộ nhớ thì cả API của team khởi động lại. Chưa chạy thử trên Render.
+- **Render miễn phí, Starter (512 MB), Standard (2 GB):** dưới mức 4 GB RAM mà Claude Code yêu cầu. Token giải quyết được việc mất đăng nhập, không giải quyết được việc thiếu bộ nhớ: hết bộ nhớ thì cả API của team khởi động lại. Ngày 23/12/2026 đã chạy thử trên gói miễn phí: viết từng bài một thì chạy được, API không bị khởi động lại. Chưa thử nhiều câu cùng lúc.
 - **Vercel:** không, chỉ chạy phần web.
 
 Web chỉ gọi một API, là địa chỉ trong `BE_URL`. Cài trên cả VPS và Render thì trang dùng máy mà `BE_URL` đang trỏ tới; cuộc trò chuyện vẫn thấy ở cả hai nếu chung database.
@@ -76,12 +76,31 @@ Nguồn: https://code.claude.com/docs/en/legal-and-compliance và https://code.c
 ## Nối với các luồng SEO
 
 - **Từ khóa, đối thủ:** chọn một lượt nghiên cứu đã xong trong ô "Dữ liệu trong tool", hoặc bấm "Phân tích bằng Trợ lý riêng" ở trang của lượt đó. `research-source.ts` chỉ đọc dữ liệu đã lưu, không chạy lại nghiên cứu và không sửa gì.
-- **Viết bài:** chọn lượt nghiên cứu và chủ đề, Claude viết theo dữ liệu đó. Nút "Lưu vào Bài viết" tạo bài nháp qua `POST /writing/articles/import` của Writer; từ đó sửa, kiểm tra và duyệt như bài khác. Link nội bộ không có trong catalog bị bỏ.
+- **Viết bài:** chọn lượt nghiên cứu và chủ đề, Claude viết theo dữ liệu đó. Nút "Lưu vào Bài viết" (hoặc nhờ Claude lưu khi đã bật quyền) tạo bài nháp qua `POST /writing/articles/import` của Writer; từ đó sửa, kiểm tra và duyệt như bài khác. Link nội bộ không có trong catalog bị bỏ.
 - Các nút AI chung của team vẫn dùng khóa API ở trang Quản trị AI, vì gói thuê bao chỉ dành cho chủ tài khoản. Mọi lượt gọi Claude ở đây đều do chủ tài khoản tự bấm sau khi nhập mật khẩu.
+
+## Quyền
+
+Trang `/my-assistant?muc=quyen` liệt kê mọi chức năng Claude dùng được trong tool, bật từng quyền, cả nhóm hoặc tất cả. Khai trong `tools/actions.ts`, lựa chọn lưu trong `settings` (`claude-cli-permissions`).
+
+| Mức | Mặc định | Ý nghĩa |
+|---|---|---|
+| Xem | Bật | Chỉ đọc |
+| Tạo và sửa | Tắt | Đổi dữ liệu trong tool, sửa lại được |
+| Tốn phí | Tắt | Gọi AI hoặc nguồn tra cứu tính tiền theo khóa API chung |
+| Không hoàn tác | Tắt | Xóa, duyệt, đưa lên website. Lần gọi đầu máy chủ chỉ trả lời "chưa làm"; gọi lại đúng dữ liệu đó ở câu hỏi sau mới chạy |
+
+- Quyền kiểm ở máy chủ: Claude không thấy chức năng đang tắt, gọi thẳng cũng bị từ chối.
+- Chức năng cố ý không đưa cho Claude (khóa API ở Quản trị AI, tự cấp quyền cho mình, tải file lên...) nằm trong `NOT_OFFERED` kèm lý do. Thêm route mới mà quên khai thì `tools/actions.spec.ts` báo lỗi.
+
+## Skill
+
+Trang `/my-assistant?muc=skill` để đọc, sửa, thêm, tắt skill và tài liệu đi kèm. Skill có sẵn nằm ở `apps/api/prompts/claude-cli/skills`; phần chủ tài khoản sửa lưu trong `claude_cli_skills` và thắng bản có sẵn. Claude chỉ thấy tên và mô tả, tới khi cần mới mở nội dung. Bản giống hệt nằm ở kho `hupuna-skill`: sửa một nơi thì cập nhật nơi còn lại.
 
 ## Cách hoạt động
 
-- `claude-cli.runner.ts` là nơi duy nhất gọi `claude -p`. Câu hỏi đi qua stdin. Claude chỉ có hai công cụ tìm web và đọc trang web, không có lệnh máy hay quyền đọc file.
+- `claude-cli.runner.ts` là nơi duy nhất gọi `claude -p`. Câu hỏi đi qua stdin. Claude có công cụ tìm web, đọc trang web và các chức năng của tool theo quyền, không có lệnh máy hay quyền đọc file.
+- `tools/tool-server.ts` mở một cổng MCP chỉ nghe ở 127.0.0.1, mỗi câu hỏi một khóa riêng, hết câu là hỏng. `tools/tool-runner.ts` làm việc bằng cách gọi lại chính API của tool, nên mọi kiểm tra dữ liệu vẫn áp dụng.
 - `cli-env.ts` chỉ truyền vài biến môi trường cần thiết. `ANTHROPIC_API_KEY` bị chặn vì `claude -p` sẽ dùng key đó thay cho gói thuê bao. Bí mật của API (MongoDB, key AI) cũng không lọt vào.
 - Câu trả lời chạy tiếp khi đóng trình duyệt, mở lại trang thì xem tiếp. Tối đa 2 câu cùng lúc, mỗi câu tối đa 15 phút.
 - Cuộc trò chuyện lưu trong collection `claude_cli_threads`, công tắc trong `settings`. Ai đọc được database thì đọc được cuộc trò chuyện.

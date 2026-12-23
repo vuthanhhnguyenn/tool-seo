@@ -21,6 +21,7 @@ import { useConversation } from "../_utils/use-conversation";
 import { Composer } from "./composer";
 import { Icon, type IconName } from "./icon";
 import { LiveView, MessageView } from "./message-view";
+import type { SettingsTab } from "./settings";
 import { readSource, sourceKey } from "./source-picker";
 
 const ThreadListSchema = z.array(ClaudeThreadSummarySchema);
@@ -29,7 +30,7 @@ const TopicsSchema = z.array(ClaudeSourceTopicSchema);
 const SavedSchema = z.object({ articleId: z.number() });
 const SentSchema = z.object({ threadId: z.string() });
 const STARTERS: { mode: ClaudeMode; icon: IconName; title: string; hint: string; draft: string }[] = [
-  { mode: "ask", icon: "ask", title: "Hỏi", hint: "Màng PE và màng POF khác nhau chỗ nào?", draft: "Màng PE và màng POF khác nhau chỗ nào? Lập bảng so sánh." },
+  { mode: "ask", icon: "ask", title: "Hỏi", hint: "Trong tool đang có bao nhiêu lượt nghiên cứu, bài viết?", draft: "Trong tool đang có bao nhiêu lượt nghiên cứu và bài viết? Bài nào đang dở?" },
   { mode: "analyze", icon: "analyze", title: "Phân tích", hint: "Đọc kết quả từ khóa, đối thủ trong tool, hoặc một đường dẫn", draft: "" },
   { mode: "write", icon: "write", title: "Viết bài", hint: "Từ kết quả nghiên cứu ra bài hoàn chỉnh, lưu vào Bài viết", draft: "" },
 ];
@@ -41,7 +42,7 @@ function fixRequest(message: ClaudeMessage): string {
   return `Sửa bài trên theo các mục dưới đây, giữ nguyên phần còn lại. Trả lại toàn bộ bài theo đúng khuôn cũ, gồm cả title, meta và slug.\n\n${list.join("\n")}`;
 }
 
-export function Workspace({ password, call, onSettings, onLock }: { password: string; call: OwnerCall; onSettings: () => void; onLock: () => void }) {
+export function Workspace({ password, call, onSettings, onLock }: { password: string; call: OwnerCall; onSettings: (tab: SettingsTab) => void; onLock: () => void }) {
   const [threads, setThreads] = useState<ClaudeThreadSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
@@ -197,7 +198,9 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
         <header className="flex min-h-14 items-center gap-1 px-3 sm:px-4">
           <button type="button" className={`${iconButton} xl:hidden`} aria-label="Các cuộc trò chuyện" aria-expanded={listOpen} aria-controls="threads" onClick={() => setListOpen(true)}><Icon name="menu" /></button>
           <h1 className="min-w-0 flex-1 truncate px-1.5 text-base">{thread?.title ?? "Trợ lý riêng"}</h1>
-          <button type="button" className={iconButton} aria-label="Cài đặt trợ lý" title="Cài đặt trợ lý" onClick={onSettings}><Icon name="settings" /></button>
+          <button type="button" className={iconButton} aria-label="Quyền của Claude" title="Quyền của Claude" onClick={() => onSettings("quyen")}><Icon name="shield" /></button>
+          <button type="button" className={iconButton} aria-label="Skill của Claude" title="Skill của Claude" onClick={() => onSettings("skill")}><Icon name="book" /></button>
+          <button type="button" className={iconButton} aria-label="Cài đặt trợ lý" title="Cài đặt trợ lý" onClick={() => onSettings("ket-noi")}><Icon name="settings" /></button>
           <button type="button" className={iconButton} aria-label="Khóa trang" title="Khóa trang" onClick={onLock}><Icon name="lock" /></button>
         </header>
 

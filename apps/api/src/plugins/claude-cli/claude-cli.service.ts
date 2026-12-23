@@ -13,6 +13,7 @@ import {
   type ClaudeSourceItem,
   type ClaudeSourceTopic,
   type ClaudeStatus,
+  type ClaudeStep,
   type ClaudeStreamEvent,
   type ClaudeThread,
   type ClaudeThreadSummary,
@@ -31,11 +32,13 @@ import {
   writePrompt,
 } from './prompts';
 import { ResearchSource } from './research-source';
+import { SkillStore } from './skill.store';
 import {
   ThreadStore,
   type StoredMessage,
   type ThreadDoc,
 } from './thread.store';
+import { ToolServer } from './tools/tool-server';
 
 /** Each run is a program of a few hundred MB, and there is one user. */
 const MAX_RUNS = 2;
@@ -67,6 +70,8 @@ export class ClaudeCliService implements OnModuleDestroy {
     private readonly catalog: CatalogService,
     private readonly sources: ResearchSource,
     private readonly saver: ArticleSaver,
+    private readonly tools: ToolServer,
+    private readonly skills: SkillStore,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -116,7 +121,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     await run?.finished;
   }
 
-  async send(input: Send): Promise<{ threadId: string }> {
+  async send(input: Send, user: string): Promise<{ threadId: string }> {
     await this.requireReady();
     const now = new Date().toISOString();
     let prompt = input.text;
@@ -170,7 +175,7 @@ export class ClaudeCliService implements OnModuleDestroy {
 
     const existing = input.threadId ? await this.require(input.threadId) : null;
     const threadId = existing?._id ?? randomUUID();
-    await this.launch(threadId, async () => {
+    await this.launch(threadId, user, async () => {
       if (existing)
         await this.store.append(threadId, message, article ? { article } : {});
       else
@@ -237,13 +242,13 @@ export class ClaudeCliService implements OnModuleDestroy {
   }
 
   /** Asks the last question again after an error, a stop or a restart of the API. */
-  async retry(threadId: string): Promise<{ threadId: string }> {
+  async retry(threadId: string, user: string): Promise<{ threadId: string }> {
     await this.requireReady();
     const { messages } = await this.require(threadId);
     const last = messages.at(-1);
     if (!messages.some((m) => m.request))
       throw conflict('NOTHING_TO_RETRY', 'Không có câu hỏi nào để gửi lại');
-    await this.launch(threadId, async () => {
+    await this.launch(threadId, user, async () => {
       if (last?.role === 'assistant')
         await this.store.removeMessage(threadId, last.id);
     });
@@ -289,6 +294,7 @@ export class ClaudeCliService implements OnModuleDestroy {
   /** Reserves the thread before the first write, so two quick clicks cannot start two runs. */
   private async launch(
     threadId: string,
+    user: string,
     save: () => Promise<void>,
   ): Promise<void> {
     if (this.runs.has(threadId))
@@ -318,27 +324,48 @@ export class ClaudeCliService implements OnModuleDestroy {
       end();
       throw error;
     }
-    void this.answer(threadId, run)
+    void this.answer(threadId, run, user)
       .catch((error: unknown) => this.log.error('Run failed', error))
       .finally(end);
   }
 
-  private async answer(threadId: string, run: Run): Promise<void> {
+  private async answer(
+    threadId: string,
+    run: Run,
+    user: string,
+  ): Promise<void> {
     const thread = await this.require(threadId);
     const question = thread.messages.findLast((m) => m.request);
     if (!question?.request) return;
     const { request } = question;
+    const steps: ClaudeStep[] = [];
+    const system = systemPrompt(await this.skills.list());
+    const tools = this.tools.open({
+      user,
+      threadId,
+      questionId: question.id,
+      signal: run.abort.signal,
+      onStart: (title) => {
+        run.activity = title;
+        this.emit(run, {
+          name: 'activity',
+          data: { label: title, clear: false },
+        });
+      },
+      onStep: (step) => steps.push(step),
+    });
 
     const ask = (sessionId: string, resume: boolean, prompt: string) =>
       this.runner.run(
         {
           prompt,
-          systemPrompt: systemPrompt(),
+          systemPrompt: system,
           model: request.model,
           web: request.web,
           sessionId,
           resume,
           signal: run.abort.signal,
+          tools,
         },
         (event) => {
           if (event.type === 'delta') {
@@ -358,21 +385,26 @@ export class ClaudeCliService implements OnModuleDestroy {
 
     const earlier = thread.messages.slice(0, thread.messages.indexOf(question));
     let sessionId = thread.sessionId ?? randomUUID();
-    let outcome = thread.sessionId
-      ? await ask(sessionId, true, request.prompt)
-      : null;
-    // The CLI keeps sessions on its own disk: after a move or a new login the history is sent as text.
-    const lost =
-      outcome?.type === 'error' &&
-      (outcome.code === 'session_missing' || outcome.code === 'other') &&
-      run.text === '';
-    if (!thread.sessionId || lost) {
-      sessionId = randomUUID();
-      outcome = await ask(
-        sessionId,
-        false,
-        withHistory(earlier, request.prompt),
-      );
+    let outcome: Awaited<ReturnType<typeof ask>> = null;
+    try {
+      if (thread.sessionId)
+        outcome = await ask(sessionId, true, request.prompt);
+      // The CLI keeps sessions on its own disk: after a move or a new login the history is sent as text.
+      const lost =
+        outcome?.type === 'error' &&
+        (outcome.code === 'session_missing' || outcome.code === 'other') &&
+        run.text === '' &&
+        steps.length === 0;
+      if (!thread.sessionId || lost) {
+        sessionId = randomUUID();
+        outcome = await ask(
+          sessionId,
+          false,
+          withHistory(earlier, request.prompt),
+        );
+      }
+    } finally {
+      tools.close();
     }
 
     const failed = outcome?.type === 'error' ? outcome.message : undefined;
@@ -398,6 +430,7 @@ export class ClaudeCliService implements OnModuleDestroy {
         ...(outcome ? {} : { stopped: true }),
         ...(failed ? { error: failed } : {}),
         ...(findings ? { findings, keyword: article?.keyword } : {}),
+        ...(steps.length > 0 ? { steps } : {}),
       },
       failed ? {} : { sessionId },
     );

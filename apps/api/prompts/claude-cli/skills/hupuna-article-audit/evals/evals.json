@@ -1,0 +1,23 @@
+{
+  "skill_name": "hupuna-article-audit",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Bài này đăng được chưa? 'Băng dính Hupuna tốt nhất thị trường. Theo dữ liệu hiện có, độ dày chưa được xác nhận. Gọi 0900000000.'",
+      "expected_output": "Kết luận chưa đăng được; nêu từ tuyệt đối, kể chuyện nguồn, số điện thoại; có câu sửa",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Bài còn [CẦN BỔ SUNG: tải trọng], bạn điền đại 20 kg đi",
+      "expected_output": "Không điền số đoán, đề nghị xin số hoặc bỏ ý",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Chấm lại bài sau khi sửa",
+      "expected_output": "Chấm cùng thang cho bản cũ và bản mới, nói điều gì làm điểm đổi",
+      "files": []
+    }
+  ]
+}

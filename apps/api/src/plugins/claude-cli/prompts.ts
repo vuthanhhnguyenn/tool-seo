@@ -1,4 +1,8 @@
-import type { ClaudeArticleBrief, ClaudeSource } from '@seo/shared';
+import type {
+  ClaudeArticleBrief,
+  ClaudeSkill,
+  ClaudeSource,
+} from '@seo/shared';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { CatalogService } from '../../core/catalog/catalog.service';
@@ -13,7 +17,14 @@ const fill = (template: string, values: Record<string, string>) =>
 
 type Catalog = Pick<CatalogService, 'company' | 'products' | 'linkTargets'>;
 
-export const systemPrompt = () => load('system').trim();
+/** Only names and descriptions: Claude reads the text of a skill when the work calls for it. */
+export const systemPrompt = (skills: ClaudeSkill[]) =>
+  fill(load('system').trim(), {
+    skills: skills
+      .filter((s) => s.enabled)
+      .map((s) => `- ${s.name}: ${s.description}`)
+      .join('\n'),
+  });
 
 export const analyzePrompt = (text: string) => fill(load('analyze'), { text });
 

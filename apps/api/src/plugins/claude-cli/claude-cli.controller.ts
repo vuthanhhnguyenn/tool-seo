@@ -12,12 +12,19 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ClaudeSendSchema, ClaudeSourceSchema } from '@seo/shared';
+import {
+  ClaudeGrantsSchema,
+  ClaudeSendSchema,
+  ClaudeSkillSaveSchema,
+  ClaudeSourceSchema,
+} from '@seo/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { parse } from '../../core/common/parse';
 import { ClaudeCliService } from './claude-cli.service';
 import { OwnerGuard } from './owner.guard';
+import { PermissionStore } from './permission.store';
+import { SkillStore } from './skill.store';
 
 /** Tunnels and proxies close a stream that stays silent. */
 const HEARTBEAT_MS = 15_000;
@@ -26,7 +33,11 @@ const id = (value: string) => parse(z.uuid(), value);
 @Controller('claude-cli')
 @UseGuards(OwnerGuard)
 export class ClaudeCliController {
-  constructor(private readonly service: ClaudeCliService) {}
+  constructor(
+    private readonly service: ClaudeCliService,
+    private readonly permissions: PermissionStore,
+    private readonly skills: SkillStore,
+  ) {}
 
   @Get('status')
   status(@Query('fresh') fresh?: string) {
@@ -57,6 +68,41 @@ export class ClaudeCliController {
     return { ok: true };
   }
 
+  @Get('permissions')
+  listPermissions() {
+    return this.permissions.groups();
+  }
+
+  @Put('permissions')
+  savePermissions(@Body() body: unknown) {
+    return this.permissions.save(parse(ClaudeGrantsSchema, body).grants);
+  }
+
+  @Get('skills')
+  listSkills() {
+    return this.skills.list();
+  }
+
+  @Put('skills/:name')
+  saveSkill(@Param('name') name: string, @Body() body: unknown) {
+    return this.skills.save(name, parse(ClaudeSkillSaveSchema, body));
+  }
+
+  @Put('skills/:name/enabled')
+  switchSkill(@Param('name') name: string, @Body() body: unknown) {
+    return this.skills.setEnabled(
+      name,
+      parse(z.object({ enabled: z.boolean() }), body).enabled,
+    );
+  }
+
+  /** A built-in skill goes back to its original text, any other is deleted. */
+  @Delete('skills/:name')
+  async removeSkill(@Param('name') name: string) {
+    await this.skills.remove(name);
+    return { ok: true };
+  }
+
   @Get('sources')
   sources() {
     return this.service.listSources();
@@ -79,13 +125,19 @@ export class ClaudeCliController {
   }
 
   @Post('messages')
-  send(@Body() body: unknown) {
-    return this.service.send(parse(ClaudeSendSchema, body));
+  send(
+    @Body() body: unknown,
+    @Headers('x-user-email') user = 'local@seo-tool',
+  ) {
+    return this.service.send(parse(ClaudeSendSchema, body), user);
   }
 
   @Post('threads/:id/retry')
-  retry(@Param('id') threadId: string) {
-    return this.service.retry(id(threadId));
+  retry(
+    @Param('id') threadId: string,
+    @Headers('x-user-email') user = 'local@seo-tool',
+  ) {
+    return this.service.retry(id(threadId), user);
   }
 
   @Post('threads/:id/stop')

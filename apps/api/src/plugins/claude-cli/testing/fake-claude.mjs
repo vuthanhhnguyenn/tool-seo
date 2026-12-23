@@ -120,7 +120,7 @@ stream({
   content_block: { type: 'thinking', thinking: '' },
 });
 await sleep(pause * 20);
-if (flag('--tools')) {
+if (flag('--tools').includes('WebSearch')) {
   await text('Để tôi tra thử.', pause);
   stream({
     type: 'content_block_start',
@@ -129,11 +129,39 @@ if (flag('--tools')) {
   });
   await sleep(pause * 40);
 }
-const answer = prompt.includes('Viết một bài SEO')
-  ? readFileSync(new URL('./article.md', import.meta.url), 'utf8')
-  : prompt.includes('CHẠY LÂU')
-    ? 'Một câu trả lời rất dài. '.repeat(2000)
-    : 'Có, **màng PE 17 micron** hợp để quấn tay.\n\n| Loại | Độ dày | Dùng khi |\n|---|---|---|\n| Quấn tay | 17 micron | Kiện nhỏ, quấn thủ công |\n| Quấn máy | 23 micron | Kiện nặng, quấn hàng loạt |\n\n### Cách chọn\n\n- Kiện dưới 500 kg: quấn tay 3 vòng.\n- Kiện nặng hơn: quấn máy.\n\nXem thêm [màng PE quấn pallet](https://hupuna.com/mang-pe).';
+/** "GỌI name {json}" in the question uses the functions of the tool, the way the real program does. */
+async function callTool([, name, input]) {
+  const { seo } = JSON.parse(flag('--mcp-config')).mcpServers;
+  const key = seo.headers.Authorization.replace(
+    /\$\{(\w+)\}/,
+    (_, variable) => process.env[variable],
+  );
+  let id = 0;
+  const rpc = async (method, params) => {
+    const response = await fetch(seo.url, {
+      method: 'POST',
+      headers: { authorization: key, 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: (id += 1), method, params }),
+    });
+    return (await response.json()).result;
+  };
+  await rpc('initialize', { protocolVersion: '2025-06-18' });
+  const { tools } = await rpc('tools/list');
+  writeFileSync(join(home, 'tools.json'), JSON.stringify(tools));
+  const result = await rpc('tools/call', {
+    name,
+    arguments: JSON.parse(input),
+  });
+  return result.content[0].text;
+}
+const wanted = /GỌI (\w+) (\{.*\})/.exec(prompt);
+const answer = wanted
+  ? await callTool(wanted)
+  : prompt.includes('Viết một bài SEO')
+    ? readFileSync(new URL('./article.md', import.meta.url), 'utf8')
+    : prompt.includes('CHẠY LÂU')
+      ? 'Một câu trả lời rất dài. '.repeat(2000)
+      : 'Có, **màng PE 17 micron** hợp để quấn tay.\n\n| Loại | Độ dày | Dùng khi |\n|---|---|---|\n| Quấn tay | 17 micron | Kiện nhỏ, quấn thủ công |\n| Quấn máy | 23 micron | Kiện nặng, quấn hàng loạt |\n\n### Cách chọn\n\n- Kiện dưới 500 kg: quấn tay 3 vòng.\n- Kiện nặng hơn: quấn máy.\n\nXem thêm [màng PE quấn pallet](https://hupuna.com/mang-pe).';
 await text(answer, pause);
 say({
   type: 'result',

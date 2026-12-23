@@ -7,6 +7,7 @@ import { Spinner } from "../../_components/ui";
 import type { OwnerCall } from "../_utils/owner-call";
 import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
+import { Switch } from "./switch";
 
 function Command({ text }: { text: string }) {
   return (
@@ -92,20 +93,10 @@ export function Setup({ status, call, onStatus, onClose }: {
         </Step>
         <li className="flex items-center gap-3.5 px-5 py-4">
           <div className="min-w-0 flex-1">
-            <h2 className="text-base" id="plugin-switch">Bật trợ lý</h2>
+            <h2 className="text-base">Bật trợ lý</h2>
             <p className="text-[15px] text-muted">Tắt thì mọi câu đang trả lời dừng lại, các cuộc trò chuyện vẫn giữ.</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={status.active}
-            aria-labelledby="plugin-switch"
-            disabled={busy}
-            onClick={() => run(call(ClaudeStatusSchema, "active", "PUT", { active: !status.active }))}
-            className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-300 disabled:opacity-60 ${status.active ? "bg-emerald-600" : "bg-slate-300"}`}
-          >
-            <span aria-hidden="true" className={`absolute left-0.5 top-0.5 size-7 rounded-full bg-white shadow transition-transform duration-300 ease-(--ease) ${status.active ? "translate-x-5" : ""}`} />
-          </button>
+          <Switch on={status.active} label="Bật trợ lý" disabled={busy} onChange={(active) => run(call(ClaudeStatusSchema, "active", "PUT", { active }))} />
         </li>
       </ol>
 

@@ -5,6 +5,7 @@ import { ClaudeStatusSchema, type ClaudeStatus } from "@seo/shared";
 import { Spinner } from "../../_components/ui";
 import { ownerCall, savedPassword } from "../_utils/owner-call";
 import { LockScreen } from "./lock-screen";
+import { readTab, Settings, type SettingsTab } from "./settings";
 import { Setup } from "./setup";
 import { Workspace } from "./workspace";
 
@@ -12,7 +13,8 @@ export function MyAssistant() {
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<ClaudeStatus | null>(null);
   const [checking, setChecking] = useState(true);
-  const [settings, setSettings] = useState(false);
+  // "?muc=quyen" opens a settings page directly.
+  const [settings, setSettings] = useState<SettingsTab | null>(() => (typeof window === "undefined" ? null : readTab(window.location.search)));
   const call = useMemo(() => ownerCall(password), [password]);
 
   useEffect(() => {
@@ -44,24 +46,27 @@ export function MyAssistant() {
         }}
       />
     );
-  if (settings || !status.active || status.problem)
-    return (
-      <Setup
-        status={status}
-        call={call}
-        onStatus={(next) => {
-          // Stay on this page until "Bắt đầu", so the last step is seen turning green.
-          setSettings(true);
-          setStatus(next);
-        }}
-        onClose={() => setSettings(false)}
-      />
-    );
+  const setup = (
+    <Setup
+      status={status}
+      call={call}
+      onStatus={(next) => {
+        // Stay on this page until "Bắt đầu", so the last step is seen turning green.
+        setSettings("ket-noi");
+        setStatus(next);
+      }}
+      onClose={() => setSettings(null)}
+    />
+  );
+  // Nothing else works before Claude is connected.
+  if (!status.active || status.problem) return setup;
+  if (settings)
+    return <Settings tab={settings} onTab={setSettings} onClose={() => setSettings(null)} call={call} connection={setup} />;
   return (
     <Workspace
       password={password}
       call={call}
-      onSettings={() => setSettings(true)}
+      onSettings={setSettings}
       onLock={() => {
         savedPassword.set("");
         setPassword("");

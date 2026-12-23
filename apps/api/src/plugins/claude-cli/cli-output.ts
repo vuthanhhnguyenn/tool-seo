@@ -35,7 +35,7 @@ export function readCliLine(line: string): CliEvent | null {
       if (block.type === 'tool_use' || block.type === 'server_tool_use')
         return {
           type: 'activity',
-          label: TOOL_LABELS[str(block.name)] ?? 'Đang dùng công cụ',
+          label: TOOL_LABELS[str(block.name)] ?? 'Đang làm việc trong tool',
           clear: true,
         };
       if (block.type === 'thinking')

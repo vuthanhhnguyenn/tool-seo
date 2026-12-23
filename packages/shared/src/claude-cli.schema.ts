@@ -74,6 +74,10 @@ export const ClaudeSendSchema = z
   });
 export type ClaudeSend = z.input<typeof ClaudeSendSchema>;
 
+/** One function of the tool Claude used. `ok` is false when the tool refused or failed. */
+export const ClaudeStepSchema = z.object({ title: z.string(), ok: z.boolean(), detail: z.string().optional() });
+export type ClaudeStep = z.infer<typeof ClaudeStepSchema>;
+
 export const ClaudeMessageSchema = z.object({
   id: z.string(),
   role: z.enum(["user", "assistant"]),
@@ -88,6 +92,8 @@ export const ClaudeMessageSchema = z.object({
   keyword: z.string().optional(),
   /** The article in "Bài viết" this answer was saved as. */
   articleId: z.number().int().positive().optional(),
+  /** What Claude did in the tool to answer. */
+  steps: z.array(ClaudeStepSchema).optional(),
 });
 export type ClaudeMessage = z.infer<typeof ClaudeMessageSchema>;
 
@@ -114,3 +120,20 @@ export const ClaudeStreamEventSchema = z.discriminatedUnion("name", [
   z.object({ name: z.literal("done"), data: z.object({}) }),
 ]);
 export type ClaudeStreamEvent = z.infer<typeof ClaudeStreamEventSchema>;
+
+/**
+ * What a function of the tool does when Claude uses it. `paid` calls an AI provider or a data source
+ * billed by API key; `danger` cannot be undone, so Claude has to ask in the conversation first.
+ */
+export const ClaudeRiskSchema = z.enum(["read", "write", "paid", "danger"]);
+export type ClaudeRisk = z.infer<typeof ClaudeRiskSchema>;
+
+export const ClaudeActionSchema = z.object({ id: z.string(), title: z.string(), risk: ClaudeRiskSchema, granted: z.boolean() });
+export type ClaudeAction = z.infer<typeof ClaudeActionSchema>;
+
+export const ClaudeActionGroupSchema = z.object({ id: z.string(), title: z.string(), actions: z.array(ClaudeActionSchema) });
+export type ClaudeActionGroup = z.infer<typeof ClaudeActionGroupSchema>;
+
+/** Only the functions that change; the others keep their setting. */
+export const ClaudeGrantsSchema = z.object({ grants: z.record(z.string(), z.boolean()) });
+export type ClaudeGrants = z.infer<typeof ClaudeGrantsSchema>;

@@ -1,0 +1,23 @@
+{
+  "skill_name": "hupuna-seo-standards",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Title 'Băng dính trong' cho bài blog đã chuẩn chưa, sửa giúp mình",
+      "expected_output": "Nói title quá ngắn, đưa phương án 50 đến 60 ký tự có 'băng dính trong' ở đầu, không giật tít",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Rank Math đang 78 điểm, làm sao lên 100?",
+      "expected_output": "Nêu việc nên làm và các mục cố ý không theo kèm lý do, không hứa thứ hạng",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Giao hàng trong 2 giờ có ghi vào bài được không?",
+      "expected_output": "Trả lời chỉ ghi khi có trong thông tin công ty, thiếu thì [CẦN BỔ SUNG]",
+      "files": []
+    }
+  ]
+}
