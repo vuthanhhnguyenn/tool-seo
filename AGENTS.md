@@ -9,6 +9,7 @@ Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, 
 - Website công ty chạy WordPress + plugin Rank Math.
 - Hiện là dự án cá nhân của một intern, làm để trình bày. Ưu tiên ra được bài viết chuẩn SEO trước, các phần khác sau.
 - Ngôn ngữ nội dung: tiếng Việt. Thị trường: Google Việt Nam (gl=vn, hl=vi).
+- Giao diện: đọc `docs/design/README.md` trước khi làm hoặc sửa bất cứ thứ gì người dùng nhìn thấy. `apps/web/src/app/_utils/ui-standard.test.ts` chặn màu thô và trang bị bó hẹp.
 
 ## Stack
 

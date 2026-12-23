@@ -17,19 +17,19 @@ const CATEGORY_META: Record<
 > = {
   spec_material: {
     label: "Chất liệu & Thông số",
-    cls: "bg-blue-50 text-blue-800 border-blue-200",
+    cls: "bg-accent/8 text-accent border-accent/25",
   },
   application: {
     label: "Ứng dụng & Ngành nghề",
-    cls: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    cls: "bg-ok/8 text-ok border-ok/25",
   },
   benefit_feature: {
     label: "Đặc tính & Lợi ích",
-    cls: "bg-amber-50 text-amber-800 border-amber-200",
+    cls: "bg-warn/8 text-warn border-warn/25",
   },
   synonym_context: {
     label: "Từ đồng nghĩa & Ngữ cảnh",
-    cls: "bg-purple-50 text-purple-800 border-purple-200",
+    cls: "bg-accent/8 text-accent border-accent/25",
   },
 };
 
@@ -193,13 +193,13 @@ export function SemanticKeywordsPanel({
   return (
     <div className="flex flex-col gap-4">
       {/* Header card */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dfe8fb] bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 card">
         <div>
-          <h3 className="text-base font-semibold text-[#0f1b3d]">
+          <h3 className="text-base font-semibold text-text">
             Từ khóa ngữ nghĩa: LSI &amp; Semantic ({selectedCount}/{items.length}{" "}
             đã chọn)
           </h3>
-          <p className="mt-0.5 text-xs text-[#53648c]">
+          <p className="mt-0.5 text-xs text-muted">
             LSI được rút từ nội dung 20 trang đối thủ mà không cần gọi AI.
             Semantic mở rộng các chủ đề và thực thể liên quan. Từ khóa đã chọn
             sẽ được đưa sang <strong>Dàn ý tham khảo</strong> và <strong>Viết bài</strong>.
@@ -209,7 +209,7 @@ export function SemanticKeywordsPanel({
           type="button"
           disabled={generating || loading}
           onClick={() => void handleGenerateAi()}
-          className="rounded-lg bg-[#3b8cff] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4153db] disabled:opacity-50"
+          className="btn btn-primary btn-sm"
         >
           {generating
             ? "Đang phân tích Semantic bằng AI..."
@@ -234,20 +234,20 @@ export function SemanticKeywordsPanel({
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Block 1: LSI from competitors */}
-          <section className="rounded-xl border border-[#dfe8fb] bg-white p-4">
+          <section className="card">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h4 className="text-sm font-semibold text-[#0f1b3d]">
+                <h4 className="text-sm font-semibold text-text">
                   1. LSI Keyword từ đối thủ ({lsiItems.length})
                 </h4>
-                <p className="text-xs text-[#5b6c93]">
+                <p className="text-xs text-muted">
                   Cụm từ xuất hiện lặp lại nhiều trên các trang đối thủ top đầu.
                   Bấm vào chip để chọn/bỏ chọn.
                 </p>
               </div>
             </div>
             {lsiItems.length === 0 ? (
-              <p className="mt-4 text-xs text-[#5b6c93]">
+              <p className="mt-4 text-xs text-muted">
                 Chưa có dữ liệu LSI (cần crawl ít nhất 1 trang đối thủ).
               </p>
             ) : (
@@ -257,8 +257,8 @@ export function SemanticKeywordsPanel({
                     key={item.id}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition ${
                       item.selected
-                        ? "border-[#3b8cff] bg-[#eaf1ff] font-medium text-[#2f3eb8]"
-                        : "border-[#dfe2ec] bg-white text-[#43547d] opacity-70 hover:opacity-100"
+                        ? "border-line bg-raised font-medium text-muted"
+                        : "border-line bg-surface text-muted opacity-70 hover:opacity-100"
                     }`}
                   >
                     <button
@@ -271,7 +271,7 @@ export function SemanticKeywordsPanel({
                       <span>{item.selected ? "✓" : "+"}</span>
                       <span>{item.term}</span>
                       {item.pageCount > 0 && (
-                        <span className="rounded bg-white/80 px-1.5 py-0.5 text-xs text-[#43547d]">
+                        <span className="rounded bg-surface px-1.5 py-0.5 text-xs text-muted">
                           {item.pageCount}/{item.totalPages} trang
                         </span>
                       )}
@@ -280,7 +280,7 @@ export function SemanticKeywordsPanel({
                       <button
                         type="button"
                         onClick={() => void removeItem(item.id)}
-                        className="ml-0.5 text-[#5b6c93] hover:text-red-600"
+                        className="ml-0.5 text-muted hover:text-danger"
                         aria-label={`Xóa ${item.term}`}
                       >
                         ×
@@ -293,18 +293,18 @@ export function SemanticKeywordsPanel({
           </section>
 
           {/* Block 2: Semantic / Entity grouped by category */}
-          <section className="rounded-xl border border-[#dfe8fb] bg-white p-4">
+          <section className="card">
             <div>
-              <h4 className="text-sm font-semibold text-[#0f1b3d]">
+              <h4 className="text-sm font-semibold text-text">
                 2. Semantic Keyword &amp; Thực thể ({semanticItems.length})
               </h4>
-              <p className="text-xs text-[#5b6c93]">
+              <p className="text-xs text-muted">
                 Nhóm từ ngữ nghĩa mở rộng theo chuyên môn bao bì Hupuna để tăng
                 chiều sâu bài viết.
               </p>
             </div>
             {semanticItems.length === 0 ? (
-              <p className="mt-4 text-xs text-[#5b6c93]">
+              <p className="mt-4 text-xs text-muted">
                 Chưa có từ khóa Semantic. Bấm nút{" "}
                 <strong>“Bổ sung Semantic bằng AI”</strong> ở trên để tự động
                 gợi ý 12–18 cụm từ theo 4 nhóm ngữ cảnh.
@@ -334,8 +334,8 @@ export function SemanticKeywordsPanel({
                             key={item.id}
                             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition ${
                               item.selected
-                                ? "border-emerald-500 bg-emerald-50 font-medium text-emerald-900"
-                                : "border-[#dfe2ec] bg-white text-[#43547d] opacity-70 hover:opacity-100"
+                                ? "border-ok bg-ok/8 font-medium text-ok"
+                                : "border-line bg-surface text-muted opacity-70 hover:opacity-100"
                             }`}
                           >
                             <button
@@ -351,7 +351,7 @@ export function SemanticKeywordsPanel({
                             <button
                               type="button"
                               onClick={() => void removeItem(item.id)}
-                              className="ml-0.5 text-[#5b6c93] hover:text-red-600"
+                              className="ml-0.5 text-muted hover:text-danger"
                               aria-label={`Xóa ${item.term}`}
                             >
                               ×
@@ -369,11 +369,11 @@ export function SemanticKeywordsPanel({
       )}
 
       {/* Add manual LSI / Semantic */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#dfe8fb] bg-white p-3.5">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3.5">
         <select
           value={manualKind}
           onChange={(e) => setManualKind(e.target.value as SemanticKeywordKind)}
-          className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs font-medium"
+          className="field field-auto"
         >
           <option value="semantic">Semantic</option>
           <option value="lsi">LSI</option>
@@ -383,7 +383,7 @@ export function SemanticKeywordsPanel({
           onChange={(e) =>
             setManualCat(e.target.value as SemanticKeywordCategory)
           }
-          className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs"
+          className="field field-auto"
         >
           {(Object.keys(CATEGORY_META) as SemanticKeywordCategory[]).map(
             (c) => (
@@ -398,13 +398,13 @@ export function SemanticKeywordsPanel({
           value={manualTerm}
           onChange={(e) => setManualTerm(e.target.value)}
           placeholder="Thêm từ LSI / Semantic thủ công (ngăn cách bằng dấu phẩy)..."
-          className="min-w-[220px] flex-1 rounded-lg border border-[#d3def7] px-3 py-1.5 text-xs"
+          className="field min-w-[220px] flex-1"
         />
         <button
           type="button"
           disabled={saving || !manualTerm.trim()}
           onClick={() => void handleAddManual()}
-          className="rounded-lg border border-[#b9d0ff] bg-[#eaf1ff] px-3 py-1.5 text-xs font-semibold text-[#1f6bff] hover:bg-[#d6e3ff] disabled:opacity-50"
+          className="btn btn-sm"
         >
           + Thêm
         </button>

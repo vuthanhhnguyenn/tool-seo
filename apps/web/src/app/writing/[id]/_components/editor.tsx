@@ -192,7 +192,7 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     // The way back stays while loading or failed, so the user is never stranded.
     return (
       <section className="card flex flex-col gap-3">
-        <Link href="/writing" className="link self-start">← Danh sách bài viết</Link>
+        <Link href="/writing" className="link self-start">Danh sách bài viết</Link>
         {error ? (
           <>
             <h1 className="text-lg font-semibold">Không tải được bài viết #{articleId}</h1>

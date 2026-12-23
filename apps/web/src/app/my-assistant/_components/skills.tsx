@@ -99,12 +99,12 @@ function Editor({ skill, draft, onDraft, onClose, call, onSaved }: {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 py-5">
+    <main className="page-shell flex w-full min-w-0 flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <header className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={onClose} aria-label="Về danh sách skill" className="grid size-10 pointer-coarse:size-11 place-items-center rounded-full text-muted hover:bg-raised"><Icon name="back" /></button>
         <h1 className="min-w-0 flex-1 basis-52 text-xl">{skill?.name ?? "Skill mới"}</h1>
-        <button type="button" className="btn rounded-full" aria-pressed={preview} onClick={() => setPreview(!preview)}>{preview ? "Sửa" : "Xem trước"}</button>
-        <button type="button" className="btn btn-primary rounded-full px-5" disabled={busy || !changed} onClick={save}>{busy ? <Spinner label="Đang lưu" /> : "Lưu"}</button>
+        <button type="button" className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)}>{preview ? "Sửa" : "Xem trước"}</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !changed} onClick={save}>{busy ? <Spinner label="Đang lưu" /> : "Lưu"}</button>
       </header>
       {error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-2.5 text-[15px] text-danger">{error}</p>}
 
@@ -168,11 +168,11 @@ function Editor({ skill, draft, onDraft, onClose, call, onSaved }: {
           {confirming ? (
             <>
               <span>{skill.builtin ? "Bỏ mọi chỗ đã sửa trong skill này?" : "Xóa hẳn skill này?"}</span>
-              <button type="button" className="btn rounded-full" onClick={() => setConfirming(false)}>Giữ lại</button>
-              <button type="button" className="btn rounded-full text-danger" disabled={busy} onClick={remove}>{skill.builtin ? "Về bản gốc" : "Xóa"}</button>
+              <button type="button" className="btn" onClick={() => setConfirming(false)}>Giữ lại</button>
+              <button type="button" className="btn text-danger" disabled={busy} onClick={remove}>{skill.builtin ? "Về bản gốc" : "Xóa"}</button>
             </>
           ) : (
-            <button type="button" className="btn rounded-full" onClick={() => setConfirming(true)}>{skill.builtin ? "Về bản gốc" : "Xóa skill"}</button>
+            <button type="button" className="btn" onClick={() => setConfirming(true)}>{skill.builtin ? "Về bản gốc" : "Xóa skill"}</button>
           )}
         </footer>
       )}
@@ -218,17 +218,17 @@ export function Skills({ call }: { call: OwnerCall }) {
     );
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6">
+    <main className="page-shell flex w-full min-w-0 flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <header className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-72">
-          <h1 className="text-[26px] leading-tight">Skill của Claude</h1>
-          <p className="mt-1.5 text-muted">Mỗi skill là một bộ hướng dẫn kèm tài liệu. Claude tự mở skill khi việc bạn nhờ khớp với mô tả của nó.</p>
+          <h1 className="text-2xl leading-tight tracking-tight">Skill của Claude</h1>
+          <p className="mt-1 text-sm text-muted">Mỗi skill là một bộ hướng dẫn kèm tài liệu. Claude tự mở skill khi việc bạn nhờ khớp với mô tả của nó.</p>
         </div>
-        <button type="button" className="btn btn-primary rounded-full px-5" onClick={() => setDraft({ name: null, enabled: true, files: [{ path: SKILL_FILE, content: NEW_SKILL }] })}>Tạo skill</button>
+        <button type="button" className="btn btn-primary" onClick={() => setDraft({ name: null, enabled: true, files: [{ path: SKILL_FILE, content: NEW_SKILL }] })}>Tạo skill</button>
       </header>
       {error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-2.5 text-[15px] text-danger">{error}</p>}
       {skills.length === 0 && <p className="text-muted">Chưa có skill nào.</p>}
-      <ul className="flex flex-col gap-3">
+      <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
         {skills.map((skill) => (
           <li key={skill.name} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-4">
             <button type="button" className="group min-w-0 flex-1 text-left" onClick={() => setDraft({ name: skill.name, enabled: skill.enabled, files: skill.files })}>

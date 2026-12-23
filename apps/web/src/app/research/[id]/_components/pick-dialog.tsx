@@ -60,7 +60,7 @@ export function PickDialog({ detail, pickedIds, competitors, competitorsReady, m
           : "Chọn từ khóa chính cho lượt nghiên cứu. Các từ còn lại sẽ làm từ khóa phụ; bỏ chọn từ bạn không muốn dùng."}
       </p>
       {plan.dropped.length > 0 && (
-        <p role="status" className="text-orange">
+        <p role="status" className="text-warn">
           Đã bỏ {plan.dropped.length} từ bị loại khỏi lựa chọn.
         </p>
       )}
@@ -83,7 +83,7 @@ export function PickDialog({ detail, pickedIds, competitors, competitorsReady, m
         </ul>
       )}
       {plan.warnings.length > 0 && (
-        <ul className="flex flex-col gap-1 text-orange" aria-label="Lưu ý">
+        <ul className="flex flex-col gap-1 text-warn" aria-label="Lưu ý">
           {plan.warnings.map((w) => (
             <li key={w.kind}>
               {w.message}{" "}

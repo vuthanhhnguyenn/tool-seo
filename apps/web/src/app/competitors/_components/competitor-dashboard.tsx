@@ -74,7 +74,7 @@ const primaryBtn =
 const secondaryBtn =
   "rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-medium text-text hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50";
 const fieldCls =
-  "rounded-md border border-line bg-surface px-3 py-2 text-sm text-text focus:border-accent";
+  "field field-auto";
 
 const ALL_KINDS = Object.keys(PAGE_KIND_LABELS) as PageKind[];
 const ALL_INTENTS = Object.keys(INTENT_LABELS) as Intent[];
@@ -148,7 +148,7 @@ function ErrorBanner({
   return (
     <div
       role="alert"
-      className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+      className="flex items-start justify-between gap-3 rounded-lg border border-danger/25 bg-danger/8 px-4 py-3 text-sm text-danger"
     >
       <span>{message}</span>
       <div className="flex shrink-0 items-center gap-2">
@@ -436,7 +436,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
   return (
     <div className="flex flex-col gap-5 text-text">
       {/* Header & Search bar */}
-      <header className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
+      <header className="card ">
         {/* 1. Tạo lượt phân tích mới */}
         <div className="flex min-w-0 flex-col items-start gap-3">
           <div className="segmented">
@@ -536,7 +536,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             <div className="flex flex-wrap items-center justify-between gap-2">
               <select
                 aria-label="Chọn lượt chạy"
-                className={`${fieldCls} h-9 min-w-[240px] max-w-full py-0 text-sm sm:max-w-[380px]`}
+                className="field field-auto min-w-[240px] max-w-full sm:max-w-[380px]"
                 value={activeRunId ?? ""}
                 onChange={(e) => {
                   const raw = e.target.value;
@@ -567,15 +567,15 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               <div className="flex flex-wrap items-center gap-2">
                 {activeRunId &&
                   (confirmDeleteRun ? (
-                    <div className="flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs">
-                      <span className="font-medium text-red-800">
+                    <div className="flex h-9 items-center gap-1.5 rounded-lg border border-danger/25 bg-danger/8 px-2.5 text-xs">
+                      <span className="font-medium text-danger">
                         Xóa #{activeRunId}?
                       </span>
                       <button
                         type="button"
                         disabled={deletingRun}
                         onClick={() => void deleteActiveRun()}
-                        className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                        className="rounded bg-danger px-2 py-0.5 font-semibold text-on-accent hover:bg-danger disabled:opacity-50"
                       >
                         {deletingRun ? "Đang xóa..." : "Xác nhận"}
                       </button>
@@ -583,7 +583,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                         type="button"
                         disabled={deletingRun}
                         onClick={() => setConfirmDeleteRun(false)}
-                        className="rounded border border-red-200 bg-white px-2 py-0.5 text-red-700 hover:bg-red-100"
+                        className="btn text-danger"
                       >
                         Hủy
                       </button>
@@ -593,7 +593,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                       type="button"
                       disabled={deletingRun || backendRunning}
                       onClick={() => setConfirmDeleteRun(true)}
-                      className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-surface px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                      className="btn btn-sm text-danger"
                       title="Xóa lượt nghiên cứu đang chọn"
                     >
                       Xóa lượt này
@@ -606,7 +606,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                       type="button"
                       disabled={candItems.length === 0}
                       onClick={exportCandidatesCsv}
-                      className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text hover:bg-raised disabled:opacity-40"
+                      className="btn btn-sm"
                       title="Xuất bảng từ khóa đề xuất sang Excel/CSV"
                     >
                       Xuất CSV
@@ -614,7 +614,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                     {wsData.run.status === "done" && (
                       <Link
                         href={`/my-assistant?source=competitors:${wsData.run.id}`}
-                        className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text hover:bg-raised"
+                        className="btn btn-sm"
                         title="Claude đọc lượt này và tìm khoảng trống nội dung, cần mật khẩu riêng"
                       >
                         Phân tích bằng Trợ lý riêng
@@ -623,9 +623,9 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                     <button
                       type="button"
                       onClick={openSendToWritingFromCurrent}
-                      className="inline-flex h-9 items-center rounded-lg bg-accent px-3.5 text-xs font-semibold text-white hover:opacity-90"
+                      className="btn btn-primary btn-sm"
                     >
-                      Viết bài →
+                      Viết bài
                     </button>
                   </>
                 )}
@@ -648,7 +648,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                     }}
                     className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                       isActive
-                        ? "bg-accent text-white"
+                        ? "bg-accent text-on-accent"
                         : "border border-line bg-raised text-text hover:border-accent"
                     }`}
                   >
@@ -671,7 +671,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         )}
 
         {!jobState && backendRunning && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6dcff] bg-[#f6f8ff] px-4 py-3 text-sm text-[#243459]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-raised px-4 py-3 text-sm text-muted">
             <span>
               Hệ thống vẫn đang xử lý ngầm (
               <strong>
@@ -685,7 +685,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
             <button
               type="button"
               onClick={refresh}
-              className="text-xs font-medium text-[#3b8cff] hover:underline"
+              className="text-xs font-medium text-muted hover:underline"
             >
               Làm mới ngay
             </button>
@@ -696,7 +696,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           <ErrorBanner message={problem} onClose={() => setProblem(null)} />
         )}
         {notice && (
-          <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+          <div className="flex items-center justify-between rounded-lg border border-ok/25 bg-ok/8 px-4 py-2.5 text-sm text-ok">
             <span>{notice}</span>
             <button
               type="button"
@@ -713,7 +713,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         <nav
           role="tablist"
           aria-label="Các mục nghiên cứu đối thủ"
-          className="segmented segmented-scroll"
+          className="segmented segmented-scroll max-w-full sm:w-fit"
         >
           {(
             [
@@ -950,7 +950,7 @@ function OverviewTab({
         <ErrorBanner message={`Lượt chạy thất bại: ${run.error}`} />
       )}
       {run.status === "partial" && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="rounded-lg border border-warn/25 bg-warn/8 px-4 py-3 text-sm text-warn">
           Kết quả một phần: một số trang đối thủ không crawl được (
           {crawlFailed} trang lỗi). Dữ liệu đã lấy được vẫn giữ nguyên.
         </div>
@@ -968,14 +968,14 @@ function OverviewTab({
 
       {/* Compact status footer: Latest multi-AI review + collapsible system notes */}
       {(latestRound || run.notes.length > 0) && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-[#dfe8fb] bg-white px-4 py-3 text-xs shadow-xs">
+        <section className="flex flex-col gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-xs ">
           {latestRound && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-[#43547d]">
-                <span className="font-semibold text-[#0f1b3d]">
+              <div className="flex flex-wrap items-center gap-2 text-muted">
+                <span className="font-semibold text-text">
                   Đánh giá đa AI #{latestRound.id}:
                 </span>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+                <span className="rounded-full bg-raised px-2 py-0.5 font-medium text-text">
                   {ROUND_STATUS_LABELS[latestRound.status]}
                 </span>
                 <span>
@@ -984,25 +984,25 @@ function OverviewTab({
                   {latestRound.calls.length} lô đạt
                 </span>
                 {latestRound.error && (
-                  <span className="text-amber-700">· {latestRound.error}</span>
+                  <span className="text-warn">· {latestRound.error}</span>
                 )}
               </div>
               <button
                 type="button"
-                className="font-semibold text-[#1f6bff] hover:underline"
+                className="font-semibold text-accent hover:underline"
                 onClick={() => onGoTab("candidates")}
               >
-                Mở bảng từ khóa →
+                Mở bảng từ khóa
               </button>
             </div>
           )}
 
           {run.notes.length > 0 && (
             <details className="text-muted">
-              <summary className="cursor-pointer font-medium text-[#53648c]">
+              <summary className="cursor-pointer font-medium text-muted">
                 Ghi chú hệ thống ({run.notes.length})
               </summary>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[#43547d]">
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted">
                 {run.notes.map((note, idx) => (
                   <li key={idx}>{note}</li>
                 ))}
@@ -1152,26 +1152,18 @@ function CompetitorsTab({
     <div className="flex flex-col gap-4">
       {hasDomains && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex rounded-lg border border-line bg-surface p-1 text-xs">
+          <div className="segmented max-w-full">
             <button
               type="button"
               onClick={() => setViewMode("tree")}
-              className={`rounded-md px-3 py-1.5 font-medium transition ${
-                viewMode === "tree"
-                  ? "bg-accent text-white"
-                  : "text-muted hover:text-text"
-              }`}
+              aria-pressed={viewMode === "tree"}
             >
               Cây Website &amp; Sitemap ({workspace.domains?.length ?? 0} đối thủ)
             </button>
             <button
               type="button"
               onClick={() => setViewMode("flat")}
-              className={`rounded-md px-3 py-1.5 font-medium transition ${
-                viewMode === "flat"
-                  ? "bg-accent text-white"
-                  : "text-muted hover:text-text"
-              }`}
+              aria-pressed={viewMode === "flat"}
             >
               Danh sách SERP phẳng ({workspace.serpResults.length})
             </button>
@@ -1193,7 +1185,7 @@ function CompetitorsTab({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 card">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 text-xs text-muted">
             <span className="whitespace-nowrap">Loại trang:</span>
@@ -1286,7 +1278,7 @@ function CompetitorsTab({
             return (
               <article
                 key={serp.url}
-                className="rounded-xl border border-line bg-surface p-3.5 shadow-xs"
+                className="rounded-xl border border-line bg-surface p-3.5 "
               >
                 {/* Row 1: Rank badge + Full-width title + 1-line truncated decoded URL */}
                 <div className="flex items-start gap-2.5">
@@ -1321,7 +1313,7 @@ function CompetitorsTab({
                           {PAGE_KIND_LABELS[kind]}
                         </span>
                         {intent && (
-                          <span className="rounded-full bg-accent/10 px-2 py-0.5 text-accent">
+                          <span className="rounded-full bg-raised px-2 py-0.5 text-text">
                             {INTENT_LABELS[intent]}
                           </span>
                         )}
@@ -1341,7 +1333,7 @@ function CompetitorsTab({
                         </span>
                       )}
                     {edited && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">
+                      <span className="rounded-full bg-raised px-2 py-0.5 font-medium text-text">
                         Đã sửa
                       </span>
                     )}
@@ -1428,7 +1420,7 @@ function CompetitorsTab({
                   )}
 
                   {page?.crawlError ? (
-                    <p className="mt-1 text-red-600">
+                    <p className="mt-1 text-danger">
                       Crawl lỗi: {page.crawlError}
                     </p>
                   ) : page?.fetchedAt ? (
@@ -1439,7 +1431,7 @@ function CompetitorsTab({
                       <ul className="mt-1.5 space-y-1 pl-4">
                         {pageHeadings.slice(0, 20).map((h) => (
                           <li key={h.id}>
-                            <span className="mr-1.5 font-semibold uppercase text-accent">
+                            <span className="mr-1.5 font-semibold uppercase text-muted">
                               {h.tag}
                             </span>
                             {h.text}
@@ -1786,16 +1778,12 @@ function CandidatesTab({
   return (
     <div className="flex flex-col gap-4">
       {/* Sub-view switch: Target & Long-tail vs LSI & Semantic */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="segmented segmented-scroll max-w-full">
           <button
             type="button"
             onClick={() => setSubView("targets")}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              subView === "targets"
-                ? "bg-accent text-white"
-                : "text-text hover:bg-raised"
-            }`}
+            aria-pressed={subView === "targets"}
           >
             Từ khóa mục tiêu &amp; Long-tail ({candidates.length} ·{" "}
             {longTailCount} long-tail)
@@ -1803,11 +1791,7 @@ function CandidatesTab({
           <button
             type="button"
             onClick={() => setSubView("semantic")}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              subView === "semantic"
-                ? "bg-accent text-white"
-                : "text-text hover:bg-raised"
-            }`}
+            aria-pressed={subView === "semantic"}
           >
             Từ khóa ngữ nghĩa: LSI &amp; Semantic ({semanticSelectedCount} đã
             chọn)
@@ -1826,7 +1810,7 @@ function CandidatesTab({
       ) : (
         <>
       {/* Multi-AI Review Action Bar & Cost Warning */}
-      <section className="rounded-xl border border-line bg-surface p-4">
+      <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
           <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold text-text">
@@ -1902,10 +1886,10 @@ function CandidatesTab({
         )}
 
         {estimate && (
-          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <div className="mt-4 rounded-lg border border-warn/25 bg-warn/8 p-4 text-sm text-warn">
             <p className="font-medium">Xác nhận chi phí trước khi chạy AI</p>
             <p className="mt-1">{estimate.warning}</p>
-            <p className="mt-1 text-xs text-amber-800">
+            <p className="mt-1 text-xs text-warn">
               Provider khả dụng:{" "}
               {estimate.providers.length > 0
                 ? estimate.providers
@@ -1946,7 +1930,7 @@ function CandidatesTab({
         {workspace.latestRound &&
           (workspace.latestRound.status === "partial" ||
             workspace.latestRound.status === "failed") && (
-            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <div className="mt-3 rounded-lg border border-warn/25 bg-warn/8 px-3 py-2 text-xs text-warn">
               Vòng đánh giá #{workspace.latestRound.id}:{" "}
               <strong>
                 {ROUND_STATUS_LABELS[workspace.latestRound.status]}
@@ -2090,7 +2074,7 @@ function CandidatesTab({
             {recommendedIds.length > 0 && (
               <button
                 type="button"
-                className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                className="btn btn-sm"
                 disabled={saving}
                 onClick={async () => {
                   setSaving(true);
@@ -2145,7 +2129,7 @@ function CandidatesTab({
             </button>
             <button
               type="button"
-              className="inline-flex h-8 items-center rounded-lg border border-rose-200 bg-surface px-3 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-line disabled:text-muted disabled:opacity-50"
+              className="btn btn-sm text-danger"
               disabled={saving || selectedIds.length === 0}
               onClick={() => void applyBulk("rejected")}
             >
@@ -2202,7 +2186,7 @@ function CandidatesTab({
           Chưa có từ khóa ứng viên nào khớp bộ lọc.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-xs">
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface ">
           <table className="w-full min-w-[980px] border-collapse text-left text-sm">
             <thead className="bg-raised text-xs text-muted">
               <tr>
@@ -2268,7 +2252,7 @@ function CandidatesTab({
                           />
                           <button
                             type="button"
-                            className="min-h-8 rounded bg-accent px-2 py-1 text-xs text-white"
+                            className="btn btn-primary btn-sm"
                             disabled={saving || !editText.trim()}
                             onClick={() =>
                               void patchCandidate(c.id, {
@@ -2280,7 +2264,7 @@ function CandidatesTab({
                           </button>
                           <button
                             type="button"
-                            className="min-h-8 rounded border border-line px-2 py-1 text-xs"
+                            className="btn btn-sm"
                             onClick={() => setEditingId(null)}
                           >
                             Hủy
@@ -2293,7 +2277,7 @@ function CandidatesTab({
                               {kw}
                             </span>
                             {isLongTailKeyword(kw) && (
-                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-700">
+                              <span className="rounded bg-raised px-1.5 py-0.5 text-xs font-semibold text-text">
                                 Long-tail
                               </span>
                             )}
@@ -2311,7 +2295,7 @@ function CandidatesTab({
                                 <span
                                   className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
                                     uniqueDoms >= 2
-                                      ? "bg-sky-50 text-sky-800"
+                                      ? "bg-accent/8 text-accent"
                                       : "bg-raised text-muted"
                                   }`}
                                   title="Số website đối thủ có bài/mục viết về từ khóa này"
@@ -2341,12 +2325,12 @@ function CandidatesTab({
                                       target="_blank"
                                       rel="noreferrer"
                                       title={`Đã có bài: ${c.hupunaCoverage.matchedTitle ?? ""}${scoreNote}`}
-                                      className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800 hover:underline"
+                                      className="rounded bg-warn/8 px-1.5 py-0.5 text-xs font-medium text-warn hover:underline"
                                     >
                                       Hupuna đã có ↗
                                     </a>
                                   ) : (
-                                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                                    <span className="rounded bg-raised px-1.5 py-0.5 text-xs font-medium text-text">
                                       Hupuna đã có
                                     </span>
                                   );
@@ -2358,24 +2342,24 @@ function CandidatesTab({
                                       target="_blank"
                                       rel="noreferrer"
                                       title={`Phủ một phần ở "${c.hupunaCoverage.matchedTitle ?? ""}"${scoreNote} — nên cập nhật bài cũ hoặc mở rộng`}
-                                      className="rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-700 hover:underline"
+                                      className="rounded bg-accent/8 px-1.5 py-0.5 text-xs font-medium text-accent hover:underline"
                                     >
                                       Cập nhật bài cũ ↗
                                     </a>
                                   ) : (
-                                    <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-700">
+                                    <span className="rounded bg-raised px-1.5 py-0.5 text-xs font-medium text-text">
                                       Phủ một phần
                                     </span>
                                   );
                                 }
                                 return (
-                                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">
+                                  <span className="rounded bg-raised px-1.5 py-0.5 text-xs font-semibold text-text">
                                     Cơ hội mới
                                   </span>
                                 );
                               })()}
                             {edited && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                              <span className="rounded bg-raised px-1.5 py-0.5 text-xs font-medium text-text">
                                 đã sửa
                               </span>
                             )}
@@ -2460,10 +2444,10 @@ function CandidatesTab({
                               <span
                                 className={`rounded-full px-2 py-0.5 font-semibold ${
                                   c.consensus.label === "nen_viet"
-                                    ? "bg-emerald-100 text-emerald-800"
+                                    ? "bg-ok/8 text-ok"
                                     : c.consensus.label === "loai"
-                                      ? "bg-red-100 text-red-700"
-                                      : "bg-amber-100 text-amber-800"
+                                      ? "bg-danger/8 text-danger"
+                                      : "bg-warn/8 text-warn"
                                 }`}
                               >
                                 {RECOMMENDATION_LABELS[c.consensus.label]}
@@ -2478,7 +2462,7 @@ function CandidatesTab({
                               {CONSENSUS_LABELS[c.consensus.state]}
                             </span>
                             {c.consensus.needsReview && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900">
+                              <span className="rounded bg-raised px-1.5 py-0.5 font-medium text-text">
                                 Cần người duyệt
                               </span>
                             )}
@@ -2512,7 +2496,7 @@ function CandidatesTab({
 
                     <td className="max-w-xs px-3 py-3 text-sm">
                       {c.evidence.length === 0 ? (
-                        <span className="text-amber-700">
+                        <span className="text-warn">
                           Không có bằng chứng nguồn
                         </span>
                       ) : (
@@ -2577,9 +2561,9 @@ function CandidatesTab({
                         <span
                           className={`inline-block w-fit rounded-full px-2 py-0.5 font-medium ${
                             dec === "approved"
-                              ? "bg-emerald-100 text-emerald-800"
+                              ? "bg-ok/8 text-ok"
                               : dec === "rejected"
-                                ? "bg-red-100 text-red-700"
+                                ? "bg-danger/8 text-danger"
                                 : "bg-raised text-text"
                           }`}
                         >
@@ -2588,7 +2572,7 @@ function CandidatesTab({
                         <div className="flex gap-1.5">
                           <button
                             type="button"
-                            className="min-h-8 rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                            className="btn btn-sm"
                             disabled={saving || dec === "approved"}
                             onClick={() =>
                               void patchCandidate(c.id, {
@@ -2600,7 +2584,7 @@ function CandidatesTab({
                           </button>
                           <button
                             type="button"
-                            className="min-h-8 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                            className="btn btn-sm text-danger"
                             disabled={saving || dec === "rejected"}
                             onClick={() =>
                               void patchCandidate(c.id, {
@@ -2887,7 +2871,7 @@ function ReferenceOutlineTab({
   return (
     <div className="flex flex-col gap-4">
       {/* Multi-page option switcher */}
-      <section className="rounded-xl border border-line bg-surface p-4">
+      <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-text">
@@ -2921,7 +2905,7 @@ function ReferenceOutlineTab({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">
+                  <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-text">
                     {CONTENT_TYPE_LABELS[opt.contentType]}
                   </span>
                   <span className="text-xs text-muted">
@@ -2941,11 +2925,11 @@ function ReferenceOutlineTab({
       </section>
 
       {/* Block 1: Google SEO Metadata (Rank Math: Title SEO, Slug, Meta Description + SERP Preview) */}
-      <section className="rounded-xl border border-[#dfe8fb] bg-white p-5">
+      <section className="card">
         {/* Top meta & primary outline actions on 1 clean horizontal row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eceef5] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
-            <span className="shrink-0 rounded-full bg-accent/10 px-2.5 py-0.5 font-semibold text-accent">
+            <span className="shrink-0 rounded-full bg-raised px-2.5 py-0.5 font-semibold text-text">
               {CONTENT_TYPE_LABELS[activeOption.contentType]}
             </span>
             <span className="text-muted">
@@ -2955,10 +2939,10 @@ function ReferenceOutlineTab({
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
-              className="inline-flex h-8 items-center rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="btn btn-primary btn-sm"
               onClick={() => onSendToWriting(activeOption, activeTitle)}
             >
-              Chuyển sang Viết bài →
+              Chuyển sang Viết bài
             </button>
             <button
               type="button"
@@ -2976,17 +2960,17 @@ function ReferenceOutlineTab({
         {/* Section 1 heading + edit actions cleanly aligned horizontally */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold text-[#0f1b3d]">
+            <h3 className="text-base font-semibold text-text">
               1. Cấu hình SEO trên Google (Rank Math)
             </h3>
-            <p className="mt-0.5 text-xs text-[#5b6c93]">
+            <p className="mt-0.5 text-xs text-muted">
               Title SEO, Slug và Meta description là phần hiển thị ngoài kết quả tìm kiếm Google (tách biệt với thẻ H1 bên trong bài viết).
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs font-medium text-[#1a2850] hover:bg-[#f1f6ff]"
+              className="btn btn-sm"
               onClick={() => {
                 setAiEditTarget(null);
                 setAiPreview(null);
@@ -3000,7 +2984,7 @@ function ReferenceOutlineTab({
             </button>
             <button
               type="button"
-              className="rounded-lg border border-[#b9d0ff] bg-[#eaf1ff] px-3 py-1.5 text-xs font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
+              className="btn btn-sm"
               onClick={() => openAiEdit("seo_meta")}
             >
               AI sửa SEO
@@ -3010,14 +2994,14 @@ function ReferenceOutlineTab({
 
         {/* Inline manual edit for Google SEO (Title / Slug / Meta) */}
         {editingSeoMeta && (
-          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-4">
-            <p className="text-xs font-semibold text-[#1a2850]">
+          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-line bg-raised p-4">
+            <p className="text-xs font-semibold text-muted">
               Chỉnh sửa trực tiếp Title SEO, Slug &amp; Meta description
             </p>
             <div className="flex flex-col gap-2">
               {draftTitles.map((t, idx) => (
                 <div key={idx} className="flex items-center gap-2">
-                  <span className="w-14 shrink-0 text-xs text-[#5b6c93]">
+                  <span className="w-14 shrink-0 text-xs text-muted">
                     Title {idx + 1}
                   </span>
                   <input
@@ -3028,9 +3012,9 @@ function ReferenceOutlineTab({
                         prev.map((x, i) => (i === idx ? e.target.value : x)),
                       )
                     }
-                    className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
+                    className="field flex-1"
                   />
-                  <span className="w-16 shrink-0 text-right text-xs text-[#5b6c93]">
+                  <span className="w-16 shrink-0 text-right text-xs text-muted">
                     {t.length} ký tự
                   </span>
                 </div>
@@ -3038,32 +3022,32 @@ function ReferenceOutlineTab({
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#43547d]">
+                <label className="mb-1 block text-xs font-medium text-muted">
                   Slug (≤ 60 ký tự · {draftSlug.length} ký tự)
                 </label>
                 <input
                   type="text"
                   value={draftSlug}
                   onChange={(e) => setDraftSlug(e.target.value)}
-                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 font-mono text-xs"
+                  className="field"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#43547d]">
+                <label className="mb-1 block text-xs font-medium text-muted">
                   Meta description (120–160 ký tự · {draftMeta.length} ký tự)
                 </label>
                 <textarea
                   rows={2}
                   value={draftMeta}
                   onChange={(e) => setDraftMeta(e.target.value)}
-                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
+                  className="field"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
+                className="btn btn-sm"
                 onClick={() => setEditingSeoMeta(false)}
               >
                 Hủy
@@ -3093,8 +3077,8 @@ function ReferenceOutlineTab({
 
         {/* AI edit panel for Google SEO */}
         {aiEditTarget?.target === "seo_meta" && (
-          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-4">
-            <p className="text-xs font-semibold text-[#1f6bff]">
+          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-line bg-raised p-4">
+            <p className="text-xs font-semibold text-accent">
               Nhờ AI viết lại Title SEO, Slug &amp; Meta description theo ý bạn
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -3103,7 +3087,7 @@ function ReferenceOutlineTab({
                 value={aiInstruction}
                 onChange={(e) => setAiInstruction(e.target.value)}
                 placeholder="VD: Nhấn mạnh giao nhanh tại Hà Nội, viết tự nhiên hơn..."
-                className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
+                className="field flex-1"
               />
               <button
                 type="button"
@@ -3116,7 +3100,7 @@ function ReferenceOutlineTab({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
+                className="btn btn-sm"
                 onClick={() => {
                   setAiEditTarget(null);
                   setAiPreview(null);
@@ -3126,16 +3110,16 @@ function ReferenceOutlineTab({
               </button>
             </div>
             {aiPreview?.target === "seo_meta" && (
-              <div className="rounded-lg border border-[#dbe0f5] bg-white p-3.5 text-xs">
+              <div className="rounded-lg border border-line bg-surface p-3.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#0f1b3d]">
+                  <span className="font-semibold text-text">
                     Đề xuất mới từ AI: {aiPreview.note}
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       aiPreview.ruleReport.passed
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-amber-100 text-amber-800"
+                        ? "bg-ok/8 text-ok"
+                        : "bg-warn/8 text-warn"
                     }`}
                   >
                     {aiPreview.ruleReport.passed
@@ -3143,20 +3127,20 @@ function ReferenceOutlineTab({
                       : `${aiPreview.ruleReport.findings.length} lưu ý rule`}
                   </span>
                 </div>
-                <ul className="mt-2 list-disc space-y-1 pl-4 text-[#1a2850]">
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-muted">
                   {aiPreview.proposedOption.titleOptions.map((t, i) => (
                     <li key={i}>
-                      {t} <span className="text-[#5b6c93]">({t.length} ký tự)</span>
+                      {t} <span className="text-muted">({t.length} ký tự)</span>
                     </li>
                   ))}
                 </ul>
                 {aiPreview.proposedOption.slug && (
-                  <p className="mt-2 font-mono text-[#243459]">
+                  <p className="mt-2 font-mono text-muted">
                     Slug: /{aiPreview.proposedOption.slug}
                   </p>
                 )}
                 {aiPreview.proposedOption.metaDescription && (
-                  <p className="mt-1 text-[#243459]">
+                  <p className="mt-1 text-muted">
                     Meta: {aiPreview.proposedOption.metaDescription} (
                     {aiPreview.proposedOption.metaDescription.length} ký tự)
                   </p>
@@ -3164,7 +3148,7 @@ function ReferenceOutlineTab({
                 <div className="mt-3 flex justify-end gap-2">
                   <button
                     type="button"
-                    className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
+                    className="btn btn-sm"
                     onClick={() => setAiPreview(null)}
                   >
                     Bỏ qua
@@ -3194,20 +3178,20 @@ function ReferenceOutlineTab({
         )}
 
         {/* Google SERP Preview */}
-        <div className="mt-4 rounded-lg border border-[#dfe3ee] bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium uppercase tracking-wide text-[#5b6c93]">
+        <div className="mt-4 rounded-lg border border-line bg-surface p-4 ">
+          <p className="text-xs font-medium text-muted">
             Xem trước hiển thị trên Google
           </p>
-          <p className="mt-1.5 truncate text-xs text-[#202124]">
+          <p className="mt-1.5 truncate text-xs text-muted">
             https://hupuna.com
-            <span className="text-[#5f6368]">
+            <span className="text-muted">
               /{activeOption.slug ?? "duong-dan-bai-viet"}
             </span>
           </p>
-          <p className="mt-0.5 text-base font-medium leading-snug text-[#1a0dab]">
+          <p className="mt-0.5 text-base font-medium leading-snug text-muted">
             {activeTitle || activeOption.suggestedH1}
           </p>
-          <p className="mt-1 text-xs leading-5 text-[#4d5156]">
+          <p className="mt-1 text-xs leading-5 text-muted">
             {activeOption.metaDescription ?? activeOption.summary}
           </p>
         </div>
@@ -3266,8 +3250,8 @@ function ReferenceOutlineTab({
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                       ideal
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-amber-100 text-amber-800"
+                        ? "bg-ok/8 text-ok"
+                        : "bg-warn/8 text-warn"
                     }`}
                   >
                     {len} ký tự
@@ -3282,24 +3266,24 @@ function ReferenceOutlineTab({
         {(activeOption.slug || activeOption.metaDescription) && (
           <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
             {activeOption.slug && (
-              <div className="rounded-lg border border-[#e8eaf0] bg-[#f7faff] p-3">
+              <div className="rounded-lg border border-line bg-raised p-3">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#1a2850]">
+                  <span className="font-semibold text-muted">
                     Slug đề xuất (≤ 60 ký tự)
                   </span>
                   <div className="flex items-center gap-2">
                     <span
                       className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                         activeOption.slug.length <= 60
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-amber-100 text-amber-800"
+                          ? "bg-ok/8 text-ok"
+                          : "bg-warn/8 text-warn"
                       }`}
                     >
                       {activeOption.slug.length} ký tự
                     </span>
                     <button
                       type="button"
-                      className="font-medium text-[#3b8cff] hover:underline"
+                      className="font-medium text-muted hover:underline"
                       onClick={() => {
                         void navigator.clipboard?.writeText(
                           activeOption.slug ?? "",
@@ -3311,16 +3295,16 @@ function ReferenceOutlineTab({
                     </button>
                   </div>
                 </div>
-                <p className="mt-1.5 break-all font-mono text-xs text-[#243459]">
+                <p className="mt-1.5 break-all font-mono text-xs text-muted">
                   /{activeOption.slug}
                 </p>
               </div>
             )}
 
             {activeOption.metaDescription && (
-              <div className="rounded-lg border border-[#e8eaf0] bg-[#f7faff] p-3">
+              <div className="rounded-lg border border-line bg-raised p-3">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#1a2850]">
+                  <span className="font-semibold text-muted">
                     Meta description (120–160 ký tự)
                   </span>
                   <div className="flex items-center gap-2">
@@ -3328,15 +3312,15 @@ function ReferenceOutlineTab({
                       className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                         activeOption.metaDescription.length >= 120 &&
                         activeOption.metaDescription.length <= 160
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-amber-100 text-amber-800"
+                          ? "bg-ok/8 text-ok"
+                          : "bg-warn/8 text-warn"
                       }`}
                     >
                       {activeOption.metaDescription.length} ký tự
                     </span>
                     <button
                       type="button"
-                      className="font-medium text-[#3b8cff] hover:underline"
+                      className="font-medium text-muted hover:underline"
                       onClick={() => {
                         void navigator.clipboard?.writeText(
                           activeOption.metaDescription ?? "",
@@ -3348,7 +3332,7 @@ function ReferenceOutlineTab({
                     </button>
                   </div>
                 </div>
-                <p className="mt-1.5 text-xs leading-5 text-[#243459]">
+                <p className="mt-1.5 text-xs leading-5 text-muted">
                   {activeOption.metaDescription}
                 </p>
               </div>
@@ -3358,16 +3342,16 @@ function ReferenceOutlineTab({
       </section>
 
       {/* Block 2: On-page Content Outline (H1 -> H2 -> H3) */}
-      <section className="flex flex-col gap-3 rounded-xl border border-[#dfe8fb] bg-white p-5">
-        <div className="flex flex-col gap-2 border-b border-[#eceef5] pb-4">
+      <section className="flex flex-col gap-3 card">
+        <div className="flex flex-col gap-2 border-b border-line pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#5b6c93]">
+            <p className="text-xs font-semibold text-muted">
               2. Dàn ý nội dung trên trang (On-page: H1 → H2 → H3)
             </p>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1 text-xs font-medium text-[#1a2850] hover:bg-[#f1f6ff]"
+                className="btn btn-sm"
                 onClick={() => {
                   setAiEditTarget(null);
                   setAiPreview(null);
@@ -3380,14 +3364,14 @@ function ReferenceOutlineTab({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#b9d0ff] bg-[#eaf1ff] px-2.5 py-1 text-xs font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
+                className="btn btn-sm"
                 onClick={() => openAiEdit("h1")}
               >
                 AI sửa H1
               </button>
               <button
                 type="button"
-                className="text-xs font-medium text-[#3b8cff] hover:underline"
+                className="text-xs font-medium text-muted hover:underline"
                 onClick={() => {
                   void navigator.clipboard?.writeText(activeOption.suggestedH1);
                   onNotice(`Đã sao chép H1: "${activeOption.suggestedH1}"`);
@@ -3398,45 +3382,45 @@ function ReferenceOutlineTab({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-[#0f1b3d] px-2 py-0.5 font-mono text-xs font-bold text-white">
+            <span className="rounded bg-accent px-2 py-0.5 font-mono text-xs font-semibold text-on-accent">
               H1
             </span>
-            <h3 className="text-base font-bold text-[#0f1b3d]">
+            <h3 className="text-base font-semibold text-text">
               {activeOption.suggestedH1}
             </h3>
           </div>
-          <p className="text-sm text-[#43547d]">{activeOption.summary}</p>
+          <p className="text-sm text-muted">{activeOption.summary}</p>
         </div>
 
         {/* Manual edit H1 */}
         {editingH1 && (
-          <div className="flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3.5">
+          <div className="flex flex-col gap-2.5 rounded-lg border border-line bg-raised p-3.5">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#43547d]">
+              <label className="mb-1 block text-xs font-medium text-muted">
                 Tiêu đề H1
               </label>
               <input
                 type="text"
                 value={draftH1}
                 onChange={(e) => setDraftH1(e.target.value)}
-                className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
+                className="field"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#43547d]">
+              <label className="mb-1 block text-xs font-medium text-muted">
                 Định hướng / Tóm tắt bài viết
               </label>
               <textarea
                 rows={2}
                 value={draftSummary}
                 onChange={(e) => setDraftSummary(e.target.value)}
-                className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
+                className="field"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
+                className="btn btn-sm"
                 onClick={() => setEditingH1(false)}
               >
                 Hủy
@@ -3463,8 +3447,8 @@ function ReferenceOutlineTab({
 
         {/* AI edit H1 */}
         {aiEditTarget?.target === "h1" && (
-          <div className="flex flex-col gap-3 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3.5">
-            <p className="text-xs font-semibold text-[#1f6bff]">
+          <div className="flex flex-col gap-3 rounded-lg border border-line bg-raised p-3.5">
+            <p className="text-xs font-semibold text-accent">
               Nhờ AI viết lại H1 &amp; tóm tắt bài theo ý bạn
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -3473,7 +3457,7 @@ function ReferenceOutlineTab({
                 value={aiInstruction}
                 onChange={(e) => setAiInstruction(e.target.value)}
                 placeholder="VD: Viết H1 ngắn gọn, tự nhiên hơn cho khách hàng B2B..."
-                className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
+                className="field flex-1"
               />
               <button
                 type="button"
@@ -3486,7 +3470,7 @@ function ReferenceOutlineTab({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs text-[#43547d]"
+                className="btn btn-sm"
                 onClick={() => {
                   setAiEditTarget(null);
                   setAiPreview(null);
@@ -3496,20 +3480,20 @@ function ReferenceOutlineTab({
               </button>
             </div>
             {aiPreview?.target === "h1" && (
-              <div className="rounded-lg border border-[#dbe0f5] bg-white p-3 text-xs">
-                <p className="font-semibold text-[#0f1b3d]">
+              <div className="rounded-lg border border-line bg-surface p-3 text-xs">
+                <p className="font-semibold text-text">
                   Đề xuất H1 mới: {aiPreview.proposedOption.suggestedH1}
                 </p>
-                <p className="mt-1 text-[#43547d]">
+                <p className="mt-1 text-muted">
                   {aiPreview.proposedOption.summary}
                 </p>
-                <p className="mt-1 text-xs text-[#5b6c93]">
+                <p className="mt-1 text-xs text-muted">
                   Ghi chú AI: {aiPreview.note}
                 </p>
                 <div className="mt-2.5 flex justify-end gap-2">
                   <button
                     type="button"
-                    className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
+                    className="btn btn-sm"
                     onClick={() => setAiPreview(null)}
                   >
                     Bỏ qua
@@ -3542,10 +3526,10 @@ function ReferenceOutlineTab({
           const checked = !excludedSectionIds.includes(sec.id);
           const groupBadge =
             sec.group === "mandatory"
-              ? "bg-blue-50 text-blue-800 border-blue-200"
+              ? "bg-accent/8 text-accent border-accent/25"
               : sec.group === "opportunity"
-                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                : "bg-purple-50 text-purple-800 border-purple-200";
+                ? "bg-ok/8 text-ok border-ok/25"
+                : "bg-accent/8 text-accent border-accent/25";
 
           return (
             <article
@@ -3573,10 +3557,10 @@ function ReferenceOutlineTab({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-[#eaf1ff] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#1f6bff]">
+                      <span className="rounded bg-raised px-1.5 py-0.5 text-xs font-semibold uppercase text-muted">
                         {sec.tag}
                       </span>
-                      <h3 className="text-sm font-semibold text-[#0f1b3d]">
+                      <h3 className="text-sm font-semibold text-text">
                         {sec.heading}
                       </h3>
                       <span
@@ -3588,7 +3572,7 @@ function ReferenceOutlineTab({
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       <button
                         type="button"
-                        className="rounded border border-[#d3def7] bg-white px-2 py-0.5 text-[#243459] hover:bg-[#f1f6ff]"
+                        className="btn"
                         onClick={() => {
                           setAiEditTarget(null);
                           setAiPreview(null);
@@ -3605,7 +3589,7 @@ function ReferenceOutlineTab({
                       </button>
                       <button
                         type="button"
-                        className="rounded border border-[#b9d0ff] bg-[#eaf1ff] px-2 py-0.5 font-medium text-[#1f6bff] hover:bg-[#d6e3ff]"
+                        className="btn"
                         onClick={() => openAiEdit("section", sec.id)}
                       >
                         AI sửa mục này
@@ -3614,7 +3598,7 @@ function ReferenceOutlineTab({
                         type="button"
                         title="Đưa lên"
                         disabled={savingEdit || secIdx === 0}
-                        className="rounded border border-[#dfe8fb] px-1.5 py-0.5 text-[#43547d] hover:bg-[#f1f6ff] disabled:opacity-40"
+                        className="btn"
                         onClick={() => void moveSection(secIdx, -1)}
                       >
                         ↑
@@ -3626,7 +3610,7 @@ function ReferenceOutlineTab({
                           savingEdit ||
                           secIdx === activeOption.sections.length - 1
                         }
-                        className="rounded border border-[#dfe8fb] px-1.5 py-0.5 text-[#43547d] hover:bg-[#f1f6ff] disabled:opacity-40"
+                        className="btn"
                         onClick={() => void moveSection(secIdx, 1)}
                       >
                         ↓
@@ -3635,7 +3619,7 @@ function ReferenceOutlineTab({
                         type="button"
                         title="Xóa mục"
                         disabled={savingEdit}
-                        className="rounded border border-red-200 px-1.5 py-0.5 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                        className="btn text-danger"
                         onClick={() => void deleteSection(sec.id)}
                       >
                         Xóa
@@ -3646,14 +3630,14 @@ function ReferenceOutlineTab({
 
                   {/* Manual inline edit for this section */}
                   {editingSectionId === sec.id && (
-                    <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3">
+                    <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-line bg-raised p-3">
                       <div className="flex flex-wrap gap-2">
                         <select
                           value={draftSecTag}
                           onChange={(e) =>
                             setDraftSecTag(e.target.value as "h2" | "h3")
                           }
-                          className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
+                          className="field field-auto"
                         >
                           <option value="h2">H2</option>
                           <option value="h3">H3</option>
@@ -3665,7 +3649,7 @@ function ReferenceOutlineTab({
                               e.target.value as ReferenceOutlineGroup,
                             )
                           }
-                          className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs"
+                          className="field field-auto"
                         >
                           <option value="mandatory">Mục bắt buộc</option>
                           <option value="opportunity">Điểm khác biệt</option>
@@ -3676,7 +3660,7 @@ function ReferenceOutlineTab({
                           value={draftSecHeading}
                           onChange={(e) => setDraftSecHeading(e.target.value)}
                           placeholder="Tiêu đề mục..."
-                          className="min-w-[220px] flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
+                          className="field min-w-[220px] flex-1"
                         />
                       </div>
                       <input
@@ -3684,12 +3668,12 @@ function ReferenceOutlineTab({
                         value={draftSecReason}
                         onChange={(e) => setDraftSecReason(e.target.value)}
                         placeholder="Ý triển khai / lý do..."
-                        className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
+                        className="field"
                       />
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
+                          className="btn btn-sm"
                           onClick={() => setEditingSectionId(null)}
                         >
                           Hủy
@@ -3727,8 +3711,8 @@ function ReferenceOutlineTab({
                   {/* Localized AI edit for this section */}
                   {aiEditTarget?.target === "section" &&
                     aiEditTarget.sectionId === sec.id && (
-                      <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3">
-                        <p className="text-xs font-semibold text-[#1f6bff]">
+                      <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-line bg-raised p-3">
+                        <p className="text-xs font-semibold text-accent">
                           Nhờ AI chỉnh sửa riêng mục này
                         </p>
                         <div className="flex flex-col gap-2 sm:flex-row">
@@ -3737,7 +3721,7 @@ function ReferenceOutlineTab({
                             value={aiInstruction}
                             onChange={(e) => setAiInstruction(e.target.value)}
                             placeholder="VD: Viết cụ thể hơn hoặc tách thành 1 H2 và 2 H3 về độ dày & khổ cuộn..."
-                            className="flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
+                            className="field flex-1"
                           />
                           <button
                             type="button"
@@ -3750,7 +3734,7 @@ function ReferenceOutlineTab({
                           </button>
                           <button
                             type="button"
-                            className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
+                            className="btn btn-sm"
                             onClick={() => {
                               setAiEditTarget(null);
                               setAiPreview(null);
@@ -3762,16 +3746,16 @@ function ReferenceOutlineTab({
 
                         {aiPreview?.target === "section" &&
                           aiPreview.sectionId === sec.id && (
-                            <div className="rounded-lg border border-[#dbe0f5] bg-white p-3 text-xs">
+                            <div className="rounded-lg border border-line bg-surface p-3 text-xs">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-semibold text-[#0f1b3d]">
+                                <span className="font-semibold text-text">
                                   Đề xuất mới từ AI: {aiPreview.note}
                                 </span>
                                 <span
                                   className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                                     aiPreview.ruleReport.passed
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-amber-100 text-amber-800"
+                                      ? "bg-ok/8 text-ok"
+                                      : "bg-warn/8 text-warn"
                                   }`}
                                 >
                                   {aiPreview.ruleReport.passed
@@ -3789,17 +3773,17 @@ function ReferenceOutlineTab({
                                   .map((ps) => (
                                     <div
                                       key={ps.id}
-                                      className={`rounded border border-[#e8eaf0] bg-[#f7faff] p-2 ${
+                                      className={`rounded border border-line bg-raised p-2 ${
                                         ps.tag === "h3" ? "ml-4" : ""
                                       }`}
                                     >
-                                      <span className="mr-1.5 rounded bg-[#eaf1ff] px-1.5 py-0.5 font-mono text-xs font-semibold uppercase text-[#1f6bff]">
+                                      <span className="mr-1.5 rounded bg-raised px-1.5 py-0.5 font-mono text-xs font-semibold uppercase text-muted">
                                         {ps.tag}
                                       </span>
-                                      <span className="font-semibold text-[#0f1b3d]">
+                                      <span className="font-semibold text-text">
                                         {ps.heading}
                                       </span>
-                                      <p className="mt-0.5 text-[#43547d]">
+                                      <p className="mt-0.5 text-muted">
                                         {ps.reason}
                                       </p>
                                     </div>
@@ -3808,7 +3792,7 @@ function ReferenceOutlineTab({
                               <div className="mt-3 flex justify-end gap-2">
                                 <button
                                   type="button"
-                                  className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
+                                  className="btn btn-sm"
                                   onClick={() => setAiPreview(null)}
                                 >
                                   Bỏ qua
@@ -3847,7 +3831,7 @@ function ReferenceOutlineTab({
                             key={cid}
                             className={`rounded-full px-2 py-0.5 ${
                               approved
-                                ? "bg-emerald-100 text-emerald-800"
+                                ? "bg-ok/8 text-ok"
                                 : "bg-raised text-text"
                             }`}
                           >
@@ -3884,15 +3868,15 @@ function ReferenceOutlineTab({
 
         {/* Add new H2/H3 section */}
         {addingSection ? (
-          <div className="mt-2 flex flex-col gap-2.5 rounded-lg border border-[#b9d0ff] bg-[#f4f8ff] p-3.5">
-            <p className="text-xs font-semibold text-[#1a2850]">
+          <div className="mt-2 flex flex-col gap-2.5 rounded-lg border border-line bg-raised p-3.5">
+            <p className="text-xs font-semibold text-muted">
               Thêm mục H2 / H3 mới vào dàn ý
             </p>
             <div className="flex flex-wrap gap-2">
               <select
                 value={newSecTag}
                 onChange={(e) => setNewSecTag(e.target.value as "h2" | "h3")}
-                className="rounded-lg border border-[#d3def7] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase"
+                className="field field-auto"
               >
                 <option value="h2">H2</option>
                 <option value="h3">H3</option>
@@ -3902,7 +3886,7 @@ function ReferenceOutlineTab({
                 value={newSecHeading}
                 onChange={(e) => setNewSecHeading(e.target.value)}
                 placeholder="Nhập tiêu đề mục mới..."
-                className="min-w-[220px] flex-1 rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-sm"
+                className="field min-w-[220px] flex-1"
               />
             </div>
             <input
@@ -3910,12 +3894,12 @@ function ReferenceOutlineTab({
               value={newSecReason}
               onChange={(e) => setNewSecReason(e.target.value)}
               placeholder="Ghi chú ý triển khai (VD: Hướng dẫn cách chọn độ dày phù hợp)..."
-              className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-1.5 text-xs"
+              className="field"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-[#d3def7] bg-white px-3 py-1 text-xs text-[#43547d]"
+                className="btn btn-sm"
                 onClick={() => setAddingSection(false)}
               >
                 Hủy
@@ -3952,7 +3936,7 @@ function ReferenceOutlineTab({
           <div className="pt-1">
             <button
               type="button"
-              className="rounded-lg border border-dashed border-[#c5cbe0] bg-[#f7faff] px-3.5 py-2 text-xs font-medium text-[#1f6bff] hover:bg-[#eaf1ff]"
+              className="btn btn-sm"
               onClick={() => setAddingSection(true)}
             >
               + Thêm mục H2 / H3 mới
@@ -4017,7 +4001,7 @@ function ApprovedTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 card">
         <div>
           <h2 className="text-base font-semibold">
             Từ khóa đã duyệt ({approved.length})
@@ -4030,10 +4014,10 @@ function ApprovedTab({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            className="btn btn-primary btn-sm"
             onClick={onSendToWriting}
           >
-            Chuyển sang Viết bài →
+            Chuyển sang Viết bài
           </button>
           <button
             type="button"
@@ -4098,7 +4082,7 @@ function ApprovedTab({
                     <td className="px-4 py-3 text-sm">
                       <button
                         type="button"
-                        className="text-red-600 hover:underline disabled:opacity-50"
+                        className="text-danger hover:underline disabled:opacity-50"
                         disabled={removing === c.id}
                         onClick={() => void removeApproval(c.id)}
                       >
@@ -4114,7 +4098,7 @@ function ApprovedTab({
       )}
 
       {handoff && (
-        <section className="rounded-xl border border-line bg-surface p-4">
+        <section className="card">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
               Dữ liệu từ khóa đã duyệt cho bước dàn ý (JSON)

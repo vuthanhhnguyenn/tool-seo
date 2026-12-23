@@ -92,7 +92,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
         {SIDE.map(([id, label]) => (
           <NavItem key={String(id)} label={label} count={count(id)} active={shown === id} onClick={() => go(id)} />
         ))}
-        <p className="mt-3 px-2 text-xs font-semibold text-muted uppercase">Cụm ({clusters.length})</p>
+        <p className="mt-3 px-2 text-xs font-semibold text-muted">Cụm ({clusters.length})</p>
         {clusters.length === 0 && <p className="px-2 text-sm text-muted">Chưa có cụm.</p>}
         {clusters.map((r) => (
           <NavItem
@@ -103,7 +103,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
             onClick={() => go(r.cluster.id)}
           />
         ))}
-        <p className="mt-3 px-2 text-xs font-semibold text-muted uppercase">Địa điểm</p>
+        <p className="mt-3 px-2 text-xs font-semibold text-muted">Địa điểm</p>
         {!places.gathered ? (
           <NavItem label="Chưa gom địa điểm" count={places.pending} active={viewKey === viewToKey({ location: null })} onClick={() => go({ location: null })} />
         ) : (

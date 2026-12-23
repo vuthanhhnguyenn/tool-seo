@@ -127,7 +127,7 @@ function PasswordDialog({ host, onOpen, onClose }: { host: Element; onOpen: (pas
       onKeyDown={(event) => event.key === "Escape" && onClose()}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-line bg-surface p-5 shadow-lg">
+      <div className="flex w-full max-w-sm flex-col gap-3 card shadow-lg">
         <h2 className="text-lg">Mở Claude của bạn</h2>
         <p className="text-sm text-muted">Nhập mật khẩu trang Trợ lý riêng, một lần cho tới khi đóng tab. Claude chạy bằng gói thuê bao riêng của bạn.</p>
         <PasswordForm onOpen={onOpen} />
@@ -251,7 +251,7 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
       }
     >
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${selection || myModel ? "bg-accent" : "bg-emerald-500"}`} aria-hidden="true" />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${selection || myModel ? "bg-accent" : "bg-ok"}`} aria-hidden="true" />
         <span className="truncate">
           {selection || myModel ? activeInfo.name : quiet ? "Mặc định" : `Mặc định · ${activeInfo.name}`}
         </span>
@@ -298,22 +298,22 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
           onClick={() => pick(null)}
           className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
             selection === null && !myModel
-              ? "bg-blue-50 text-accent dark:bg-blue-950/50"
+              ? "bg-accent/8 text-accent "
               : "text-text hover:bg-raised"
           }`}
         >
           <div className="min-w-0">
             <div className="font-semibold">Mặc định hệ thống</div>
             {defaultModel && (
-              <div className="truncate text-[11px] text-muted">{modelDisplay(defaultModel).name}</div>
+              <div className="truncate text-xs text-muted">{modelDisplay(defaultModel).name}</div>
             )}
           </div>
-          {selection === null && !myModel && <span className="shrink-0 text-xs font-bold text-accent">✓</span>}
+          {selection === null && !myModel && <span className="shrink-0 text-xs font-semibold text-accent">✓</span>}
         </button>
 
         {mine && (
           <div className="mt-1.5 border-t border-line/70 pt-1.5">
-            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">Claude của bạn (setup-token)</div>
+            <div className="px-2.5 py-1 text-xs font-semibold text-muted">Claude của bạn (setup-token)</div>
             {MY_CLAUDE.map((m) => (
               <button
                 key={m.id}
@@ -326,13 +326,13 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
                   else setLocked(m.id);
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
-                  m.id === mineModel ? "bg-blue-50 font-semibold text-accent dark:bg-blue-950/50" : "text-text hover:bg-raised"
+                  m.id === mineModel ? "bg-accent/8 font-semibold text-accent " : "text-text hover:bg-raised"
                 }`}
               >
                 <span className="truncate">{m.name}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="rounded-full bg-raised px-1.5 py-0.5 text-[10px] font-medium text-muted">{m.tag}</span>
-                  {m.id === mineModel && <span className="font-bold text-accent">✓</span>}
+                  <span className="rounded-full bg-raised px-1.5 py-0.5 text-xs font-medium text-muted">{m.tag}</span>
+                  {m.id === mineModel && <span className="font-semibold text-accent">✓</span>}
                 </span>
               </button>
             ))}
@@ -342,7 +342,7 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
         {/* Providers & models */}
         {providers.map((provider) => (
           <div key={provider.id} className="mt-1.5 border-t border-line/70 pt-1.5">
-            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <div className="px-2.5 py-1 text-xs font-semibold text-muted">
               {providerLabel(provider.id, provider.name)}
             </div>
             <div className="flex flex-col gap-0.5">
@@ -357,7 +357,7 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
                     title={m}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
                       isSelected
-                        ? "bg-blue-50 font-semibold text-accent dark:bg-blue-950/50"
+                        ? "bg-accent/8 font-semibold text-accent "
                         : "text-text hover:bg-raised"
                     }`}
                   >
@@ -365,16 +365,16 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
                     <span className="flex shrink-0 items-center gap-1.5">
                       {info.tag && (
                         <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                          className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${
                             info.tag === "Miễn phí"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              ? "bg-ok/8 text-ok "
                               : "bg-raised text-muted"
                           }`}
                         >
                           {info.tag}
                         </span>
                       )}
-                      {isSelected && <span className="font-bold text-accent">✓</span>}
+                      {isSelected && <span className="font-semibold text-accent">✓</span>}
                     </span>
                   </button>
                 );

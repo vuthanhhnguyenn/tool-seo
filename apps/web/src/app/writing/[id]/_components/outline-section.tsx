@@ -112,9 +112,9 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
         </span>
         <span className="badge badge-blue">H{section.level}</span>
         <strong className="min-w-0 flex-1 break-words text-sm font-semibold">{section.heading || "Chưa đặt tiêu đề"}</strong>
-        {locked && <span className="badge !py-0 text-[11px]">Giữ nguyên</span>}
-        {findings.length > 0 && <span className="badge bg-amber-100 !py-0 text-[11px] text-amber-800">{findings.length} lỗi</span>}
-        <span className="shrink-0 text-[11px] tabular-nums text-muted">
+        {locked && <span className="badge !py-0 text-xs">Giữ nguyên</span>}
+        {findings.length > 0 && <span className="badge bg-warn/8 !py-0 text-xs text-warn">{findings.length} lỗi</span>}
+        <span className="shrink-0 text-xs tabular-nums text-muted">
           {section.targetWords} từ{section.linkTargets?.length ? ` · ${section.linkTargets.length} link` : ""}
         </span>
         <span className="shrink-0 text-xs text-muted" aria-hidden="true">▾</span>
@@ -160,7 +160,7 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
           <span className="flex items-center gap-2 font-medium text-muted">
             Mục này nói gì
             {angle.label && (
-              <span className={`badge ${angle.label === "Giữ" ? "bg-emerald-100 text-emerald-700" : angle.label === "Sửa" ? "bg-amber-100 text-amber-800" : "badge-blue"}`}>
+              <span className={`badge ${angle.label === "Giữ" ? "bg-ok/8 text-ok" : angle.label === "Sửa" ? "bg-warn/8 text-warn" : "badge-blue"}`}>
                 {angle.label}
               </span>
             )}
@@ -184,7 +184,7 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
         <details className="rounded-lg border border-line bg-raised/20 px-3 py-2">
           <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted hover:text-text">
             <span>Tùy chọn SEO, Liên kết &amp; Căn cứ</span>
-            <span className="text-[11px]">
+            <span className="text-xs">
               {[
                 section.linkTargets?.length ? `${section.linkTargets.length} link` : "",
                 section.terms.length ? `${section.terms.length} cụm LSI` : "",
@@ -236,10 +236,10 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
                     {section.linkTargets.map(target => (
                       <li key={target.targetId} className="flex flex-wrap items-start justify-between gap-2 text-xs">
                         <div className="min-w-0">
-                          <span className="badge !py-0 !text-[10px]">{target.kind === "external" ? "Liên kết ngoài" : "Liên kết nội bộ"}</span>
+                          <span className="badge !py-0 !text-xs">{target.kind === "external" ? "Liên kết ngoài" : "Liên kết nội bộ"}</span>
                           <p className="break-words font-medium">{target.title}</p>
-                          <p className="break-all text-[11px] text-muted">{target.url}</p>
-                          {target.purpose && <p className="text-[11px] text-muted">{target.purpose}</p>}
+                          <p className="break-all text-xs text-muted">{target.url}</p>
+                          {target.purpose && <p className="text-xs text-muted">{target.purpose}</p>}
                         </div>
                         <button type="button" className={`${button} !px-2 !py-1 text-xs`} onClick={() => patch({
                           linkTargets: section.linkTargets?.filter(item => item.targetId !== target.targetId),
@@ -277,14 +277,14 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
                             />
                             <span className="grid min-w-0 gap-0.5">
                               <span className="font-medium">
-                                {item.title} <span className="badge !py-0 !text-[10px]">{item.kind}</span>
+                                {item.title} <span className="badge !py-0 !text-xs">{item.kind}</span>
                               </span>
-                              {item.url && <span className="truncate text-[11px] text-muted">{item.url}</span>}
+                              {item.url && <span className="truncate text-xs text-muted">{item.url}</span>}
                             </span>
                           </label>
                           <details className="mt-1 pl-6">
-                            <summary className="link cursor-pointer text-[11px]">Xem nội dung</summary>
-                            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px] text-muted">{item.excerpt}</p>
+                            <summary className="link cursor-pointer text-xs">Xem nội dung</summary>
+                            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-xs text-muted">{item.excerpt}</p>
                           </details>
                         </li>
                       ))}
@@ -318,10 +318,10 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
               Nhân bản
             </button>
             <div className="flex items-center gap-1">
-              <button type="button" className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-raised hover:text-text disabled:opacity-40" aria-label="Đưa lên" title="Đưa mục lên" disabled={upTarget < 0} onClick={() => moveTo(upTarget)}>
+              <button type="button" className="btn btn-sm" aria-label="Đưa lên" title="Đưa mục lên" disabled={upTarget < 0} onClick={() => moveTo(upTarget)}>
                 ↑
               </button>
-              <button type="button" className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-raised hover:text-text disabled:opacity-40" aria-label="Đưa xuống" title="Đưa mục xuống" disabled={downTarget < 0 || downTarget >= last + 1} onClick={() => moveTo(downTarget)}>
+              <button type="button" className="btn btn-sm" aria-label="Đưa xuống" title="Đưa mục xuống" disabled={downTarget < 0 || downTarget >= last + 1} onClick={() => moveTo(downTarget)}>
                 ↓
               </button>
             </div>

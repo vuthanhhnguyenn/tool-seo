@@ -21,7 +21,7 @@ function Command({ text }: { text: string }) {
 function Step({ done, title, children }: { done: boolean; title: string; children: ReactNode }) {
   return (
     <li className="flex gap-3.5 px-5 py-4">
-      <span aria-hidden="true" className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full transition-colors ${done ? "bg-emerald-600 text-white" : "border-2 border-line"}`}>
+      <span aria-hidden="true" className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full transition-colors ${done ? "bg-ok text-on-accent" : "border-2 border-line"}`}>
         {done && <Icon name="check" size={14} />}
       </span>
       <div className="min-w-0 flex-1">

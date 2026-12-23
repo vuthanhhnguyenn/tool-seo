@@ -74,7 +74,7 @@ export function BriefCard({ detail, doc, patch, facts, setFacts }: Props) {
                 <span className="rounded-full bg-raised px-2 py-0.5 text-text">{brief.paa.length} PAA</span>
               )}
               {facts.trim().length > 0 && (
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Có thông tin Hupuna</span>
+                <span className="rounded-full bg-ok/8 px-2 py-0.5 text-ok">Có thông tin Hupuna</span>
               )}
             </span>
           )}

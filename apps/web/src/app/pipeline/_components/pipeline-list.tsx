@@ -183,10 +183,10 @@ export function PipelineList() {
   return (
     <div className="flex flex-col gap-5">
       <Card title="Bắt đầu quy trình mới">
-        <div className="mb-4 flex flex-wrap gap-2">
+        <div className="segmented segmented-scroll sm:w-fit">
           <button
             type="button"
-            className={mode === "new" ? primary : button}
+            aria-pressed={mode === "new"}
             disabled={busy}
             onClick={() => {
               setMode("new");
@@ -194,11 +194,11 @@ export function PipelineList() {
               setSimilar(null);
             }}
           >
-            Nhập từ khóa mới (tự nghiên cứu)
+            Từ khóa mới
           </button>
           <button
             type="button"
-            className={mode === "existing" ? primary : button}
+            aria-pressed={mode === "existing"}
             disabled={busy}
             onClick={() => {
               setMode("existing");
@@ -206,7 +206,7 @@ export function PipelineList() {
               setSimilar(null);
             }}
           >
-            Chọn lượt từ khóa đã có ({availableRuns.length})
+            Lượt đã nghiên cứu ({availableRuns.length})
           </button>
         </div>
 
@@ -254,7 +254,7 @@ export function PipelineList() {
                 />
               </label>
               <button type="submit" className={primary} disabled={busy || !seedInput.trim()}>
-                {busy ? "Đang khởi chạy…" : "Nghiên cứu & Bắt đầu →"}
+                {busy ? "Đang khởi chạy…" : "Nghiên cứu & Bắt đầu"}
               </button>
             </div>
           ) : (
@@ -287,14 +287,14 @@ export function PipelineList() {
                 />
               </label>
               <button type="submit" className={primary} disabled={busy || !selectedRunId}>
-                {busy ? "Đang tạo…" : "Bắt đầu quy trình →"}
+                {busy ? "Đang tạo…" : "Bắt đầu quy trình"}
               </button>
             </div>
           )}
         </form>
 
         {similar && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-900">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/25 bg-accent/8 px-3 py-2.5 text-sm text-accent">
             <span>
               Từ khóa này đã có lượt nghiên cứu <strong>#{similar.runId}</strong> (lúc{" "}
               {new Date(similar.createdAt).toLocaleString("vi-VN")}). Bạn muốn dùng lại cho nhanh hay chạy mới?
@@ -319,7 +319,7 @@ export function PipelineList() {
                   }
                 }}
               >
-                Dùng lại lượt #{similar.runId} →
+                Dùng lại lượt #{similar.runId}
               </button>
               <button
                 type="button"
@@ -370,7 +370,7 @@ export function PipelineList() {
               const written = pipe.items.filter((i) => i.articleId !== null).length;
               return (
                 <div key={pipe.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-64">
                     <Link
                       href={`/pipeline/${encodeURIComponent(pipe.id)}`}
                       className="font-semibold text-text hover:text-accent hover:underline"

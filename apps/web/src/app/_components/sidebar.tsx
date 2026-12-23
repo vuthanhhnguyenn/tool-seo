@@ -71,7 +71,7 @@ const WORKSPACES: ToolWorkspace[] = [
         label: "Không gian công cụ",
         items: [
           { href: "/seo", label: "SEO & Nội dung", icon: "M3 17l6-6 4 4 8-9m0 0h-6m6 0v6" },
-          { href: "/pipeline", label: "Quy trình SEO (A → Z)", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
+          { href: "/pipeline", label: "Quy trình SEO", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
           { href: "/images", label: "Thư viện ảnh AI", icon: "M4 5h16v14H4zM8 14l2-2 3 3 2-2 3 3M9 9h.01" },
         ],
       },
@@ -89,7 +89,7 @@ const WORKSPACES: ToolWorkspace[] = [
         label: "Tổng quan",
         items: [
           { href: "/seo", label: "Bảng điều khiển SEO", icon: "M4 5h6v6H4zM14 5h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" },
-          { href: "/pipeline", label: "Quy trình SEO (A → Z)", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
+          { href: "/pipeline", label: "Quy trình SEO", icon: "M4 6h5v5H4zM15 6h5v5h-5zM9 8.5h6M15 15h5v5h-5zM17.5 11v4" },
         ],
       },
       {
@@ -181,7 +181,7 @@ export function Sidebar() {
       {/* Mobile top bar */}
       <header className="nav-mobile-header flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
         <Link href="/" className="flex items-center gap-2 text-base font-semibold text-text" aria-label="Hupuna Studio, trang chủ">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-xs font-bold text-white shadow-sm">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-xs font-semibold text-on-accent ">
             HP
           </span>
           <span>
@@ -239,7 +239,7 @@ export function Sidebar() {
           <Link
             href="/"
             aria-label="Hupuna AI Studio"
-            className="mb-4 hidden h-10 w-10 items-center justify-center rounded-xl bg-accent text-sm font-bold tracking-tight text-white shadow-sm transition-transform hover:scale-[1.03] lg:flex"
+            className="mb-4 hidden h-10 w-10 items-center justify-center rounded-xl bg-accent text-sm font-semibold tracking-tight text-on-accent transition-transform hover:scale-[1.03] lg:flex"
           >
             HP
           </Link>
@@ -257,15 +257,15 @@ export function Sidebar() {
                   }}
                   aria-current={selected ? "true" : undefined}
                   title={ws.title}
-                  className={`flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] transition-colors ${
+                  className={`flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-xs transition-colors ${
                     selected
-                      ? "bg-blue-50 font-semibold text-accent"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-text"
+                      ? "bg-accent/8 font-semibold text-accent"
+                      : "text-muted hover:bg-raised hover:text-text"
                   }`}
                 >
                   <span
                     className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
-                      selected ? "bg-accent text-white shadow-sm" : "text-slate-600"
+                      selected ? "bg-accent text-on-accent " : "text-muted"
                     }`}
                   >
                     <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -284,7 +284,7 @@ export function Sidebar() {
               onClick={toggleThemeValue}
               title={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
               aria-label={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-slate-600 transition-colors hover:bg-slate-100 hover:text-text"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:bg-raised hover:text-text"
             >
               {isDark ? (
                 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -303,7 +303,7 @@ export function Sidebar() {
                 onClick={() => setCollapsed(false)}
                 title="Mở rộng menu công cụ"
                 aria-label="Mở rộng menu công cụ"
-                className="hidden h-9 w-9 items-center justify-center rounded-lg border border-line text-slate-500 hover:bg-slate-100 hover:text-text lg:flex"
+                className="hidden h-9 w-9 items-center justify-center rounded-lg border border-line text-muted hover:bg-raised hover:text-text lg:flex"
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                   <path d="M9 6l6 6-6 6M4 4v16" strokeLinecap="round" strokeLinejoin="round" />
@@ -318,14 +318,14 @@ export function Sidebar() {
           <div className="flex min-w-0 flex-1 flex-col border-r border-line bg-surface lg:w-[228px] lg:flex-none">
             <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-accent">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/8 text-accent">
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                     <path d={activeWorkspace.icon} strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-text">{activeWorkspace.title}</p>
-                  <p className="truncate text-[11px] text-muted">{activeWorkspace.subtitle}</p>
+                  <p className="truncate text-xs text-muted">{activeWorkspace.subtitle}</p>
                 </div>
               </div>
               <button
@@ -333,7 +333,7 @@ export function Sidebar() {
                 onClick={() => setCollapsed(true)}
                 title="Thu gọn menu"
                 aria-label="Thu gọn menu"
-                className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-text lg:flex"
+                className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-text lg:flex"
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                   <path d="M15 6l-6 6 6 6M20 4v16" strokeLinecap="round" strokeLinejoin="round" />
@@ -344,7 +344,7 @@ export function Sidebar() {
             <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
               {activeWorkspace.groups.map((group) => (
                 <section key={group.label} aria-label={group.label} className="flex flex-col gap-1">
-                  <h2 className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  <h2 className="px-2.5 pb-1 text-xs font-semibold text-muted">
                     {group.label}
                   </h2>
                   {group.items.map((item) => {
@@ -358,8 +358,8 @@ export function Sidebar() {
                         onClick={() => setOpenPath(null)}
                         className={`nav-link flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${
                           active
-                            ? "bg-blue-50 font-semibold text-accent"
-                            : "text-slate-700 hover:bg-slate-100 hover:text-text"
+                            ? "bg-accent/8 font-semibold text-accent"
+                            : "text-text hover:bg-raised hover:text-text"
                         }`}
                       >
                         <svg
@@ -370,7 +370,7 @@ export function Sidebar() {
                           stroke="currentColor"
                           strokeWidth="1.75"
                           aria-hidden="true"
-                          className={`shrink-0 ${active ? "text-accent" : "text-slate-500"}`}
+                          className={`shrink-0 ${active ? "text-accent" : "text-muted"}`}
                         >
                           <path d={item.icon} strokeLinecap="round" strokeLinejoin="round" />
                         </svg>

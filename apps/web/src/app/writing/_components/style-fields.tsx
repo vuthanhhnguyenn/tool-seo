@@ -102,7 +102,7 @@ export function StyleFields({ value, onChange, showTone = true }: { value: Writi
       </label>
 
       {thin && (
-        <p role="status" className="text-sm text-orange md:col-span-2">
+        <p role="status" className="text-sm text-warn md:col-span-2">
           Mỗi mục H2 chỉ được dưới 120 từ. Giảm số mục hoặc tăng độ dài bài.
         </p>
       )}

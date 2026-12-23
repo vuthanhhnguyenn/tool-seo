@@ -69,12 +69,12 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
           )}
           <h1 className="reading-title" title={title}>{title}</h1>
           {(mockDraft || detail.mode === "mock" || detail.draft?.generationMode === "mock") && (
-            <span className="badge badge-orange shrink-0" title="Bản nháp dùng dữ liệu giả">Giả lập</span>
+            <span className="badge badge-warn shrink-0" title="Bản nháp dùng dữ liệu giả">Giả lập</span>
           )}
           <div id={SAVE_SLOT} className="reading-save-slot" hidden={tab !== "draft"} />
           {detail.draft && tab !== "export" && (
             <button type="button" onClick={() => openStep(3)} className="btn btn-sm btn-primary whitespace-nowrap">
-              Duyệt<span className="reading-export-label"> và xuất</span>
+              <span>Duyệt<span className="reading-export-label"> và xuất</span></span>
             </button>
           )}
           <details

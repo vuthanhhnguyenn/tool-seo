@@ -161,7 +161,7 @@ export function RunView({ runId }: { runId: number }) {
     // The way back stays in every state, so a failed or slow load never strands the user.
     return (
       <section className="card flex flex-col gap-3">
-        <Link href="/research" className="link self-start">← Danh sách lượt nghiên cứu</Link>
+        <Link href="/research" className="link self-start">Danh sách lượt nghiên cứu</Link>
         {detail.error ? (
           <Problem message={detail.error} retry={detail.reload} />
         ) : (
@@ -185,7 +185,7 @@ export function RunView({ runId }: { runId: number }) {
       <section className="card flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Link href="/research" className="link self-start text-xs">← Danh sách lượt nghiên cứu</Link>
+            <Link href="/research" className="link self-start text-xs">Danh sách lượt nghiên cứu</Link>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className="text-lg font-semibold break-words">{d.run.seeds.join(", ")}</h1>
               <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted">

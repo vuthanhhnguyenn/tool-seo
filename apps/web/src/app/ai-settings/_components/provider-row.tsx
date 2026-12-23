@@ -187,7 +187,7 @@ export function ProviderRow({
             </button>
           </div>
           {result && (
-            <p role="status" className={`text-sm ${result.ok ? "text-emerald-700" : "text-danger"}`}>
+            <p role="status" className={`text-sm ${result.ok ? "text-ok" : "text-danger"}`}>
               {result.message} · {(result.durationMs / 1000).toFixed(1)} giây
             </p>
           )}

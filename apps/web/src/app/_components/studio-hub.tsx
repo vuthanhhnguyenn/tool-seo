@@ -34,8 +34,8 @@ const TOOL_SUITES: ToolSuite[] = [
     description:
       "Bộ công cụ khép kín cho team Marketing Hupuna: từ nghiên cứu từ khóa, soi cấu trúc đối thủ đến viết bài chuẩn SEO & Rank Math.",
     href: "/seo",
-    primaryLabel: "Mở Tổng quan SEO →",
-    accent: "bg-blue-50 text-accent",
+    primaryLabel: "Mở Tổng quan SEO",
+    accent: "bg-accent/8 text-accent",
     icon: "M3 17l6-6 4 4 8-9m0 0h-6m6 0v6",
     highlights: [
       "Quy trình tự động A → Z trên 1 màn hình",
@@ -55,8 +55,8 @@ const TOOL_SUITES: ToolSuite[] = [
     description:
       "Tạo ảnh minh họa bài viết, ảnh sản phẩm bao bì bằng AI và lưu trữ tập trung để tái sử dụng cho nhiều bài viết.",
     href: "/images",
-    primaryLabel: "Mở Thư viện ảnh AI →",
-    accent: "bg-indigo-50 text-indigo-600",
+    primaryLabel: "Mở Thư viện ảnh AI",
+    accent: "bg-accent/8 text-accent",
     icon: "M4 5h16v14H4zM8 14l2-2 3 3 2-2 3 3M9 9h.01",
     highlights: [
       "Gợi ý & tạo ảnh theo ngữ cảnh bài viết SEO",
@@ -167,12 +167,12 @@ export function StudioHub() {
   return (
     <div className="flex flex-col gap-6">
       {/* Hero Banner */}
-      <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
+      <section className="card sm:p-6">
         <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-accent">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent/8 px-3 py-1 text-xs font-semibold text-accent">
             Hupuna AI Studio · Nội bộ Marketing
           </span>
-          <h2 className="mt-2.5 text-xl font-bold tracking-tight text-text sm:text-2xl">
+          <h2 className="mt-2.5 text-xl font-semibold tracking-tight text-text sm:text-2xl">
             Chọn công cụ để bắt đầu công việc hôm nay
           </h2>
           <p className="mt-1.5 text-sm text-muted">
@@ -191,7 +191,7 @@ export function StudioHub() {
           {TOOL_SUITES.map((suite) => (
             <article
               key={suite.id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 shadow-xs transition-all hover:border-accent/40 hover:shadow-sm"
+              className="flex flex-col justify-between gap-4 card transition-all hover:border-accent/40 hover:shadow-sm"
             >
               <div className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-3">
@@ -203,8 +203,8 @@ export function StudioHub() {
                     </span>
                     <div>
                       <h3 className="text-base font-semibold text-text">{suite.name}</h3>
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-ok">
+                        <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
                         {suite.badge}
                       </span>
                     </div>
@@ -213,7 +213,7 @@ export function StudioHub() {
 
                 <p className="text-sm text-muted">{suite.description}</p>
 
-                <ul className="flex flex-col gap-1.5 text-xs text-slate-700">
+                <ul className="flex flex-col gap-1.5 text-xs text-text">
                   {suite.highlights.map((item) => (
                     <li key={item} className="flex items-center gap-2">
                       <span className="text-accent" aria-hidden="true">✓</span>
@@ -229,7 +229,7 @@ export function StudioHub() {
                     <Link
                       key={ql.href}
                       href={ql.href}
-                      className="rounded-lg border border-line bg-raised/60 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-accent/40 hover:bg-blue-50 hover:text-accent"
+                      className="btn btn-sm"
                     >
                       {ql.label}
                     </Link>
@@ -257,7 +257,7 @@ export function StudioHub() {
                   onClick={() => setCategory(cat)}
                   className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     category === cat
-                      ? "bg-accent text-white"
+                      ? "bg-accent text-on-accent"
                       : "border border-line bg-surface text-muted hover:text-text"
                   }`}
                 >
@@ -299,22 +299,22 @@ export function StudioHub() {
               <Link
                 key={tool.id}
                 href={tool.href}
-                className="group flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-4 transition-all hover:border-accent/50 hover:shadow-xs"
+                className="group flex flex-col justify-between gap-3 card transition-all hover:border-accent/50 hover:shadow-xs"
               >
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-accent transition-colors group-hover:bg-accent group-hover:text-white">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/8 text-accent transition-colors group-hover:bg-accent group-hover:text-on-accent">
                       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                         <path d={tool.icon} strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     </span>
                     <div className="flex items-center gap-1.5">
                       {tool.featured && (
-                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                        <span className="rounded-full bg-accent/8 px-2 py-0.5 text-xs font-semibold text-accent">
                           Nổi bật
                         </span>
                       )}
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-muted">
+                      <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-muted">
                         {tool.category}
                       </span>
                     </div>
@@ -325,7 +325,7 @@ export function StudioHub() {
                   </div>
                 </div>
                 <span className="text-xs font-medium text-accent opacity-80 group-hover:opacity-100">
-                  Mở công cụ →
+                  Mở công cụ
                 </span>
               </Link>
             ))}

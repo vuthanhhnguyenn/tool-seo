@@ -210,7 +210,7 @@ export default function ImagesPage() {
       <Card title="Kết nối Muse gateway">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className={museStatus?.status === "ready" || museStatus?.status === "connected" ? "text-sm text-emerald-700" : "text-sm text-danger"}>
+            <p className={museStatus?.status === "ready" || museStatus?.status === "connected" ? "text-sm text-ok" : "text-sm text-danger"}>
               {checkingMuse ? "Đang kiểm tra kết nối…" : museStatus?.message ?? "Chưa kiểm tra kết nối Muse."}
             </p>
             <p className="mt-1 text-xs text-muted">Kiểm tra trạng thái gateway và account pool; không tạo ảnh hay gọi model tạo ảnh.</p>
@@ -220,11 +220,12 @@ export default function ImagesPage() {
           </button>
         </div>
         {(museStatus?.status === "disconnected" || museStatus?.status === "not_ready") && (
-          <div className="rounded-lg border border-line bg-surface p-3 text-sm">
-            <p className="font-medium">Nếu gateway chưa chạy, mở terminal mới và chạy:</p>
-            <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-3 text-xs text-white">{`cd D:\\muse2api\n.\\.venv\\Scripts\\python.exe -m muse2api`}</pre>
+          <details className="text-sm">
+            <summary className="link w-fit cursor-pointer">Cách bật lại gateway</summary>
+            <p className="mt-2">Mở terminal trên máy chạy gateway rồi gõ:</p>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-raised p-3 text-xs">{`cd D:\\muse2api\n.\\.venv\\Scripts\\python.exe -m muse2api`}</pre>
             <p className="mt-2 text-xs text-muted">Giữ terminal mở. Nếu gateway đang chạy nhưng account chưa sẵn sàng, kiểm tra session/cookie trong dashboard muse2api.</p>
-          </div>
+          </details>
         )}
       </Card>
       <Card title="AI gợi ý cảnh ảnh">
@@ -251,14 +252,14 @@ export default function ImagesPage() {
           {suggesting && <TaskLoading label="AI đang viết brief và đề xuất các cảnh ảnh…" />}
           {brief && (
             <div className="rounded-lg border border-line bg-surface p-3 text-sm">
-              <p className="mb-1 text-xs font-semibold uppercase text-muted">Brief do AI tạo</p>
+              <p className="mb-1 text-xs font-semibold text-muted">Brief do AI tạo</p>
               <p>{brief}</p>
             </div>
           )}
           {suggestions.length > 0 && (
             <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {suggestions.map((suggestion, index) => (
-                <li key={`${suggestion.title}-${index}`} className="flex flex-col items-start gap-3 rounded-xl border border-line bg-surface p-4">
+                <li key={`${suggestion.title}-${index}`} className="flex flex-col items-start gap-3 card">
                   <div>
                     <h3 className="font-semibold">{suggestion.title}</h3>
                     <p className="mt-1 text-sm text-muted">{suggestion.description}</p>
@@ -326,7 +327,7 @@ export default function ImagesPage() {
           }}
           placeholder="Lọc ảnh theo mô tả/tên"
           aria-label="Lọc ảnh theo tên"
-          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm sm:max-w-md"
+          className="field sm:max-w-md"
         />
         {images.length === 0 ? (
           <p className="text-sm text-muted">{imageQuery ? "Không tìm thấy ảnh phù hợp." : "Ảnh tạo độc lập sẽ xuất hiện tại đây."}</p>

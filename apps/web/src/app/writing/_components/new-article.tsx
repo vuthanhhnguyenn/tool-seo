@@ -392,7 +392,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   if (created) {
     return (
       <Card title="Cảnh báo bài viết tương tự">
-        <p className="text-sm text-orange">
+        <p className="text-sm text-warn">
           Website đã có {created.similarTitles.length} bài viết với tiêu đề gần giống từ khóa &ldquo;{created.focusKeyword}&rdquo;:
         </p>
         <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -529,7 +529,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
             onClick={() => setProductMode("in_stock")}
             className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
               productMode === "in_stock"
-                ? "border-accent bg-blue-50 text-accent"
+                ? "border-accent bg-accent/8 text-accent"
                 : "border-line bg-surface text-muted hover:text-text"
             }`}
           >
@@ -540,7 +540,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
             onClick={() => setProductMode("custom")}
             className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
               productMode === "custom"
-                ? "border-accent bg-blue-50 text-accent"
+                ? "border-accent bg-accent/8 text-accent"
                 : "border-line bg-surface text-muted hover:text-text"
             }`}
           >
@@ -614,11 +614,11 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
                 onClick={() => edit("intents", toggleIntent(intents, key))}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                   ticked
-                    ? "border-accent bg-blue-50 text-accent"
+                    ? "border-accent bg-accent/8 text-accent"
                     : "border-line bg-surface text-muted hover:border-accent/50 hover:text-text"
                 }`}
               >
-                {ticked ? (idx === 0 ? "★ " : "✓ ") : "+ "}
+                {ticked ? (idx === 0 ? "✓ " : "✓ ") : "+ "}
                 {INTENT[key]}
                 {idx === 0 ? " (chính)" : ""}
               </button>
@@ -695,7 +695,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <span className="text-xs text-muted">
-          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-[11px]">Ctrl + Enter</kbd> {claudeModel ? "để Claude viết trọn bài." : "để tạo bài & lập dàn ý nhanh."}
+          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-xs">Ctrl + Enter</kbd> {claudeModel ? "để Claude viết trọn bài." : "để tạo bài & lập dàn ý nhanh."}
         </span>
         <button
           type="submit"
@@ -704,7 +704,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           className={`${primary} min-h-[44px] px-6 text-sm`}
         >
           {busy && <Spinner />}
-          {busy ? "Đang tạo bài…" : claudeModel ? "Viết bài bằng Claude →" : "Tạo bài & lập dàn ý ngay →"}
+          {busy ? "Đang tạo bài…" : claudeModel ? "Viết bài bằng Claude" : "Tạo bài & lập dàn ý ngay"}
         </button>
       </div>
     </form>

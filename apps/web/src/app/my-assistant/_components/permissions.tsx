@@ -127,10 +127,10 @@ export function Permissions({ call }: { call: OwnerCall }) {
   const shown = wanted ? groups.map((g) => ({ ...g, actions: g.actions.filter((a) => plain(`${g.title} ${a.title}`).includes(wanted)) })).filter((g) => g.actions.length > 0) : groups;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6">
+    <main className="page-shell flex w-full min-w-0 flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <header>
-        <h1 className="text-[26px] leading-tight">Quyền của Claude</h1>
-        <p className="mt-1.5 text-muted">Claude chỉ dùng được chức năng bạn bật. Đang bật {all.filter((a) => a.granted).length} trên {all.length}, đổi là có hiệu lực ngay.</p>
+        <h1 className="text-2xl leading-tight tracking-tight">Quyền của Claude</h1>
+        <p className="mt-1 text-sm text-muted">Claude chỉ dùng được chức năng bạn bật. Đang bật {all.filter((a) => a.granted).length} trên {all.length}, đổi là có hiệu lực ngay.</p>
       </header>
 
       <div className="grid gap-2.5 sm:grid-cols-3">
@@ -164,7 +164,7 @@ export function Permissions({ call }: { call: OwnerCall }) {
       <input type="search" className="field" aria-label="Tìm quyền" placeholder="Tìm quyền, ví dụ: xóa, dàn ý, ảnh" value={query} onChange={(event) => setQuery(event.target.value)} />
       {error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-2.5 text-[15px] text-danger">{error}</p>}
       {shown.length === 0 && <p className="text-muted">Không có quyền nào khớp.</p>}
-      <div className="flex flex-col gap-3">
+      <div className="grid items-start gap-3 xl:grid-cols-2">
         {shown.map((group) => (
           <Group
             key={group.id}

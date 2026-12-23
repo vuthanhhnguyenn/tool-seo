@@ -87,11 +87,11 @@ function matchProductGroup(
 }
 
 const STAGE_LABEL: Record<PipelineItem["stage"], { text: string; tone: string }> = {
-  picked: { text: "1. Đã chọn cụm", tone: "bg-slate-100 text-slate-700" },
-  analyzing_competitor: { text: "2. Đang soi đối thủ…", tone: "bg-amber-100 text-amber-800" },
-  competitor_ready: { text: "2. Đã soi đối thủ", tone: "bg-blue-100 text-blue-800" },
-  writing: { text: "3. Đang viết bài", tone: "bg-emerald-100 text-emerald-800" },
-  done: { text: "Hoàn thành", tone: "bg-emerald-600 text-white" },
+  picked: { text: "1. Đã chọn cụm", tone: "bg-raised text-text" },
+  analyzing_competitor: { text: "2. Đang soi đối thủ…", tone: "bg-warn/8 text-warn" },
+  competitor_ready: { text: "2. Đã soi đối thủ", tone: "bg-accent/8 text-accent" },
+  writing: { text: "3. Đang viết bài", tone: "bg-ok/8 text-ok" },
+  done: { text: "Hoàn thành", tone: "bg-ok/8 text-ok" },
 };
 
 function normalizeText(value: string): string {
@@ -898,7 +898,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
               Lượt từ khóa #{pipeline.data.researchRunId}
             </Link>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">{pipeline.data.name}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{pipeline.data.name}</h1>
         </div>
         <ol className="flex flex-wrap items-center gap-2 text-xs font-medium">
           {[
@@ -909,10 +909,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             const clickable = Boolean(activeItem) && (step.n === 2 || step.n === 3);
             const cls = `rounded-full px-3 py-1 transition-colors ${
               currentStep === step.n
-                ? "bg-accent text-white"
+                ? "bg-accent text-on-accent"
                 : currentStep > step.n
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-slate-100 text-muted"
+                  ? "bg-surface text-text"
+                  : "text-muted"
             }`;
             return (
               <li key={step.n}>
@@ -934,7 +934,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       </header>
 
       {error && <Problem message={error} />}
-      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
+      {notice && <p role="status" className="rounded-lg border border-ok/25 bg-ok/8 px-3 py-2 text-sm text-ok">{notice}</p>}
       {jobState && <TaskLoading label={jobState.label} />}
       {!jobState && compRunning && (
         <TaskLoading
@@ -976,11 +976,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     void runCompetitorAnalysis(first);
                   }}
                 >
-                  Soi đối thủ lần lượt ({unanalyzedPickedItems.length} cụm chưa quét) →
+                  Soi đối thủ lần lượt ({unanalyzedPickedItems.length} cụm chưa quét)
                 </button>
               )}
               {batchQueue.length > 0 && (
-                <p className="text-[11px] text-accent">
+                <p className="text-xs text-accent">
                   Hàng đợi tự động: còn {batchQueue.length} cụm tiếp theo…
                 </p>
               )}
@@ -1014,10 +1014,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             />
           )}
           {researchStatus === "awaiting_budget" && (
-            <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <div className="flex flex-col gap-2 rounded-lg border border-warn/25 bg-warn/8 p-3 text-xs text-warn">
               <p>Lượt nghiên cứu từ khóa đang chờ xác nhận ngân sách trước khi phân cụm.</p>
               <Link href={`/research/${pipeline.data.researchRunId}`} className="font-semibold text-accent underline">
-                Mở lượt #{pipeline.data.researchRunId} để xác nhận →
+                Mở lượt #{pipeline.data.researchRunId} để xác nhận
               </Link>
             </div>
           )}
@@ -1025,7 +1025,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             <p className="text-sm text-muted">Lượt nghiên cứu từ khóa này chưa có cụm bài viết nào.</p>
           )}
           {orphans.length > 0 && (
-            <div className="mb-2 flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+            <div className="mb-2 flex flex-col gap-2 rounded-lg border border-warn/25 bg-warn/8 p-2.5 text-xs text-warn">
               <p>Từ khóa đã được phân cụm lại. Các mục dưới đây thuộc lần phân cụm trước, vẫn dùng tiếp được:</p>
               <ul className="flex flex-col gap-1.5">
                 {orphans.map((item) => (
@@ -1047,12 +1047,12 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         href={`/writing/${item.articleId}?pipelineId=${encodeURIComponent(pipelineId)}`}
                         className="shrink-0 font-medium text-accent hover:underline"
                       >
-                        Bài #{item.articleId} →
+                        Bài #{item.articleId}
                       </Link>
                     )}
                     <button
                       type="button"
-                      className="shrink-0 rounded-md border border-line bg-surface px-2 py-1 text-muted hover:text-danger"
+                      className="btn shrink-0"
                       disabled={busy === `cluster-${item.clusterId}`}
                       onClick={() => void toggleCluster(item.clusterId)}
                     >
@@ -1073,9 +1073,9 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   key={row.cluster.id}
                   className={`rounded-lg border p-2.5 text-sm transition-colors ${
                     isSelected
-                      ? "border-accent bg-blue-50/60"
+                      ? "border-accent bg-accent/8"
                       : picked
-                        ? "border-emerald-200 bg-emerald-50/30"
+                        ? "border-ok/25 bg-ok/8"
                         : "border-line bg-surface"
                   }`}
                 >
@@ -1106,12 +1106,12 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       className={`shrink-0 rounded-md px-2 py-1 text-xs font-medium ${
                         picked
                           ? "border border-line bg-surface text-muted hover:text-danger"
-                          : "bg-accent text-white hover:opacity-90"
+                          : "border border-line bg-surface text-accent hover:border-accent"
                       }`}
                       disabled={busy === `cluster-${row.cluster.id}`}
                       onClick={() => void toggleCluster(row.cluster.id)}
                     >
-                      {busy === `cluster-${row.cluster.id}` ? "…" : picked ? "Bỏ" : "+ Chọn"}
+                      {busy === `cluster-${row.cluster.id}` ? "…" : picked ? "Bỏ" : "Chọn"}
                     </button>
                   </div>
                   {picked && (() => {
@@ -1120,15 +1120,15 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       liveStatus === "approved" ? "done" : picked.stage;
                     return (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STAGE_LABEL[effectiveStage].tone}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STAGE_LABEL[effectiveStage].tone}`}>
                           {liveStatus === "approved" ? "✓ Đã duyệt bài" : STAGE_LABEL[effectiveStage].text}
                         </span>
                         {picked.articleId && (
                           <Link
                             href={`/writing/${picked.articleId}?pipelineId=${encodeURIComponent(pipelineId)}`}
-                            className="text-[11px] font-medium text-accent hover:underline"
+                            className="text-xs font-medium text-accent hover:underline"
                           >
-                            Bài #{picked.articleId} →
+                            Bài #{picked.articleId}
                           </Link>
                         )}
                       </div>
@@ -1152,7 +1152,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                                 aria-label={`Xóa từ khóa ${kw}`}
                                 title="Xóa từ khóa này"
                                 disabled={busy === `kw-${picked.clusterId}`}
-                                className="shrink-0 rounded px-1 text-[11px] text-muted hover:bg-red-50 hover:text-danger"
+                                className="shrink-0 rounded px-1 text-xs text-muted hover:bg-danger/8 hover:text-danger"
                                 onClick={() =>
                                   void saveClusterKeywords(
                                     picked,
@@ -1168,7 +1168,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         <div className="flex items-center gap-1.5 border-t border-line/60 pt-1.5">
                           <input
                             type="text"
-                            className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-2 text-xs text-text focus:border-accent focus:outline-none"
+                            className="field min-w-0 flex-1"
                             placeholder="Thêm từ khóa (cách nhau dấu phẩy)…"
                             value={draftKeyword[picked.clusterId] ?? ""}
                             disabled={busy === `kw-${picked.clusterId}`}
@@ -1184,7 +1184,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                           />
                           <button
                             type="button"
-                            className="h-7 shrink-0 rounded bg-accent px-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                            className="btn btn-primary btn-sm shrink-0"
                             disabled={busy === `kw-${picked.clusterId}` || !(draftKeyword[picked.clusterId] ?? "").trim()}
                             onClick={() => void addCustomKeywords(picked)}
                           >
@@ -1202,14 +1202,14 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                                 {idx === 0 ? " (chính)" : ""}
                               </span>
                               {kw.volume !== null && (
-                                <span className="shrink-0 tabular-nums text-[11px] text-muted">
+                                <span className="shrink-0 tabular-nums text-xs text-muted">
                                   {kw.volume.toLocaleString("vi-VN")}
                                 </span>
                               )}
                             </li>
                           ))}
                         </ul>
-                        <p className="text-[11px] text-muted">Bấm <strong>+ Chọn</strong> cụm để xóa hoặc thêm từ khóa riêng.</p>
+                        <p className="text-xs text-muted">Bấm <strong>Chọn</strong> cụm để xóa hoặc thêm từ khóa riêng.</p>
                       </div>
                     )}
                   </details>
@@ -1225,7 +1225,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           {!activeItem ? (
             <Card title="Chọn một cụm từ khóa bên trái để bắt đầu">
               <p className="text-sm text-muted">
-                Bấm <strong>+ Chọn</strong> trên bất kỳ cụm bài viết nào ở Bước 1 để tiến hành phân tích đối thủ và tạo bài viết SEO.
+                Bấm <strong>Chọn</strong> trên bất kỳ cụm bài viết nào ở Bước 1 để tiến hành phân tích đối thủ và tạo bài viết SEO.
               </p>
             </Card>
           ) : (
@@ -1233,7 +1233,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
               <div
                 role="tablist"
                 aria-label="Các bước xử lý cụm từ khóa"
-                className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-1.5 shadow-xs"
+                className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-1.5 "
               >
                 <button
                   type="button"
@@ -1242,18 +1242,18 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   onClick={() => setActiveTab(2)}
                   className={`flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition-colors ${
                     activeTab === 2
-                      ? "bg-accent font-semibold text-white shadow-xs"
-                      : "text-slate-700 hover:bg-slate-100"
+                      ? "bg-accent font-semibold text-on-accent "
+                      : "text-text hover:bg-raised"
                   }`}
                 >
                   <span className="truncate">Bước 2 · Phân tích đối thủ</span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                       activeTab === 2
                         ? "bg-white/20 text-white"
                         : activeItem.competitorRunId
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-slate-100 text-muted"
+                          ? "bg-ok/8 text-ok"
+                          : "bg-raised text-muted"
                     }`}
                   >
                     {compRunning || jobState?.clusterId === activeItem.clusterId
@@ -1272,18 +1272,18 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   onClick={() => setActiveTab(3)}
                   className={`flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition-colors ${
                     activeTab === 3
-                      ? "bg-accent font-semibold text-white shadow-xs"
-                      : "text-slate-700 hover:bg-slate-100"
+                      ? "bg-accent font-semibold text-on-accent "
+                      : "text-text hover:bg-raised"
                   }`}
                 >
                   <span className="truncate">Bước 3 · Tạo bài & Viết SEO</span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                       activeTab === 3
                         ? "bg-white/20 text-white"
                         : activeItem.articleId
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-slate-100 text-muted"
+                          ? "bg-ok/8 text-ok"
+                          : "bg-raised text-muted"
                     }`}
                   >
                     {activeItem.articleId ? `Bài #${activeItem.articleId}` : "Sẵn sàng"}
@@ -1311,7 +1311,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         {STAGE_LABEL[activeItem.stage].text}
                       </span>
                       {activeItem.targetKind === "existing" && activeItem.sourceUrl && (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                        <span className="rounded-full bg-warn/8 px-2.5 py-0.5 text-xs font-medium text-warn">
                           Cập nhật bài cũ
                         </span>
                       )}
@@ -1331,19 +1331,19 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         disabled={busy !== "" || jobState !== null || compRunning}
                         onClick={() => void runCompetitorAnalysis(activeItem)}
                       >
-                        {activeItem.competitorRunId ? "Quét lại đối thủ" : "Phân tích đối thủ ngay →"}
+                        {activeItem.competitorRunId ? "Quét lại đối thủ" : "Phân tích đối thủ ngay"}
                       </button>
                     </div>
                   </div>
 
                   {!activeItem.competitorRunId && matchingPastRun && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/25 bg-accent/8 px-3 py-2 text-xs text-accent">
                       <span>
                         Đã có kết quả phân tích đối thủ <strong>#{matchingPastRun.id}</strong> cho từ khóa này. Dùng lại để tiết kiệm lượt tìm SERP?
                       </span>
                       <button
                         type="button"
-                        className="rounded-md bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-700"
+                        className="btn btn-primary"
                         disabled={busy !== ""}
                         onClick={() => void attachExistingCompetitor(activeItem, matchingPastRun.id)}
                       >
@@ -1373,7 +1373,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       </div>
 
                       {candidatesData && (
-                        <details className="rounded-lg border border-line bg-slate-50/70 p-2.5 text-xs">
+                        <details className="rounded-lg border border-line bg-raised p-2.5 text-xs">
                           <summary className="cursor-pointer select-none font-semibold text-text">
                             Top {topCompetitorCandidates.length} từ khóa đối thủ đã tự lọc (trên tổng{" "}
                             {candidatesData.items.length})
@@ -1394,7 +1394,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                                       <span className="min-w-0 flex-1 break-words text-text">{kwText}</span>
                                       <div className="flex shrink-0 items-center gap-1.5">
                                         {domainCount > 0 && (
-                                          <span className="text-[11px] text-muted">{domainCount} web</span>
+                                          <span className="text-xs text-muted">{domainCount} web</span>
                                         )}
                                         <button
                                           type="button"
@@ -1404,7 +1404,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                                           onClick={() =>
                                             void setCandidateDecision(activeItem.competitorRunId!, [c.id], "rejected")
                                           }
-                                          className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-red-50 hover:text-danger"
+                                          className="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-danger/8 hover:text-danger"
                                         >
                                           ✕
                                         </button>
@@ -1417,7 +1417,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                             <div className="flex items-center gap-1.5 border-t border-line/70 pt-2">
                               <input
                                 type="text"
-                                className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-2 text-xs text-text focus:border-accent focus:outline-none"
+                                className="field min-w-0 flex-1"
                                 placeholder="Tự thêm từ khóa đối thủ (cách nhau dấu phẩy)…"
                                 value={draftCompKeyword}
                                 disabled={busy === "cand-add"}
@@ -1431,7 +1431,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                               />
                               <button
                                 type="button"
-                                className="h-7 shrink-0 rounded bg-accent px-2.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                className="btn btn-primary btn-sm shrink-0"
                                 disabled={busy === "cand-add" || !draftCompKeyword.trim()}
                                 onClick={() => void addManualCompetitorKeywords(activeItem.competitorRunId!)}
                               >
@@ -1469,13 +1469,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                                       onClick={() => void selectOutlineOption(activeItem, opt.id)}
                                       className={`flex flex-col gap-1 rounded-lg border p-2.5 text-left text-xs transition-colors ${
                                         active
-                                          ? "border-accent bg-blue-50/70 ring-1 ring-accent"
+                                          ? "border-accent bg-accent/8 ring-1 ring-accent"
                                           : "border-line bg-surface hover:border-accent/50"
                                       }`}
                                     >
                                       <span className="font-semibold text-text">{opt.angle}</span>
                                       <span className="line-clamp-2 text-muted">{opt.summary}</span>
-                                      <span className="mt-auto pt-1 text-[11px] font-medium text-accent">
+                                      <span className="mt-auto pt-1 text-xs font-medium text-accent">
                                         {opt.sections.length} mục H2/H3 {active ? "· Đang chọn ✓" : ""}
                                       </span>
                                     </button>
@@ -1484,7 +1484,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                               </div>
 
                               {selectedOption && (
-                                <details open className="rounded-lg border border-line bg-slate-50/70 p-3 text-xs">
+                                <details open className="rounded-lg border border-line bg-raised p-3 text-xs">
                                   <summary className="cursor-pointer select-none font-semibold text-text">
                                     Xem chi tiết dàn ý đang chọn: {selectedOption.angle}
                                   </summary>
@@ -1519,17 +1519,17 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                                               className={`flex items-start gap-1.5 ${sec.tag === "h3" ? "pl-4" : ""}`}
                                             >
                                               <span
-                                                className={`mt-0.5 shrink-0 rounded px-1 py-0.2 text-[10px] font-semibold uppercase ${
+                                                className={`mt-0.5 shrink-0 rounded px-1 py-0.2 text-xs font-semibold uppercase ${
                                                   sec.tag === "h3"
-                                                    ? "bg-slate-200 text-slate-700"
-                                                    : "bg-blue-100 text-blue-800"
+                                                    ? "bg-line text-text"
+                                                    : "bg-accent/8 text-accent"
                                                 }`}
                                               >
                                                 {sec.tag}
                                               </span>
                                               <div className="min-w-0 flex-1">
                                                 <p className="font-medium text-text">{sec.heading}</p>
-                                                {sec.reason && <p className="text-[11px] text-muted">{sec.reason}</p>}
+                                                {sec.reason && <p className="text-xs text-muted">{sec.reason}</p>}
                                               </div>
                                             </li>
                                           ))}
@@ -1557,7 +1557,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       className={primary}
                       onClick={() => setActiveTab(3)}
                     >
-                      Tiếp tục sang Bước 3 · Tạo bài →
+                      Tiếp tục sang Bước 3 · Tạo bài
                     </button>
                   </div>
                 </div>
@@ -1583,7 +1583,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         ))}
                       </select>
                       {groupIdOverride === null && (
-                        <span className={`text-[11px] ${autoGroupMatch.matched ? "text-emerald-700" : "text-amber-700"}`}>
+                        <span className={`text-xs ${autoGroupMatch.matched ? "text-ok" : "text-warn"}`}>
                           {autoGroupMatch.matched
                             ? `✓ Tự khớp theo từ khóa: ${autoGroupMatch.groupName}`
                             : "Sản phẩm mới / chưa khớp nhóm cụ thể — dùng nhóm chung để không gắn nhầm quy cách"}
@@ -1640,7 +1640,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         onClick={() => setProductMode("in_stock")}
                         className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
                           productMode === "in_stock"
-                            ? "border-accent bg-blue-50 text-accent"
+                            ? "border-accent bg-accent/8 text-accent"
                             : "border-line bg-surface text-muted hover:text-text"
                         }`}
                       >
@@ -1651,7 +1651,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         onClick={() => setProductMode("custom")}
                         className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
                           productMode === "custom"
-                            ? "border-accent bg-blue-50 text-accent"
+                            ? "border-accent bg-accent/8 text-accent"
                             : "border-line bg-surface text-muted hover:text-text"
                         }`}
                       >
@@ -1681,11 +1681,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                             onClick={() => toggleIntent(code)}
                             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                               active
-                                ? "border-accent bg-blue-50 text-accent"
+                                ? "border-accent bg-accent/8 text-accent"
                                 : "border-line bg-surface text-muted hover:border-accent/50 hover:text-text"
                             }`}
                           >
-                            {active ? (idx === 0 ? "★ " : "✓ ") : "+ "}
+                            {active ? (idx === 0 ? "✓ " : "✓ ") : "+ "}
                             {label}
                             {idx === 0 ? " (chính)" : ""}
                           </button>
@@ -1823,7 +1823,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </label>
                   )}
 
-                  <div className="rounded-lg border border-line bg-slate-50 p-3 text-xs text-muted">
+                  <div className="rounded-lg border border-line bg-raised p-3 text-xs text-muted">
                     <p className="font-medium text-text">
                       {effectiveUseCompetitor
                         ? `Dữ liệu sẽ tự động truyền sang bài viết (${mergedSecondary.length} từ khóa phụ đã gộp từ Cụm + Đối thủ):`
@@ -1833,12 +1833,12 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       {mergedSecondary.length > 0 ? mergedSecondary.join(", ") : "Chỉ dùng từ khóa chính."}
                     </p>
                     {selectedOption && (
-                      <p className="mt-1 text-emerald-700">
+                      <p className="mt-1 text-ok">
                         ✓ Kèm khung dàn ý tham khảo: <strong>{selectedOption.angle}</strong> ({selectedOption.sections.length} mục)
                       </p>
                     )}
                     {resolvedPageType === "rewrite" && activeItem.sourceUrl && (
-                      <p className="mt-1 text-amber-800">
+                      <p className="mt-1 text-warn">
                         ✓ Chế độ cập nhật bài cũ: <strong>{activeItem.sourceUrl}</strong>
                       </p>
                     )}
@@ -1863,7 +1863,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                           href={`/writing/${activeItem.articleId}?pipelineId=${encodeURIComponent(pipelineId)}`}
                           className={primary}
                         >
-                          Mở bài viết #{activeItem.articleId} →
+                          Mở bài viết #{activeItem.articleId}
                         </Link>
                         <button
                           type="button"
@@ -1885,11 +1885,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                           ? "Đang tạo bài viết…"
                           : autoWriteFull
                             ? effectiveUseCompetitor
-                              ? "Tạo bài & Tự động viết full bài →"
-                              : "Tạo bài (chỉ dùng cụm từ khóa) & Tự động viết full bài →"
+                              ? "Tạo bài & Tự động viết full bài"
+                              : "Tạo bài (chỉ dùng cụm từ khóa) & Tự động viết full bài"
                             : effectiveUseCompetitor
-                              ? "Tạo bài & Lập dàn ý ngay →"
-                              : "Tạo bài (chỉ dùng cụm từ khóa) & Lập dàn ý →"}
+                              ? "Tạo bài & Lập dàn ý ngay"
+                              : "Tạo bài (chỉ dùng cụm từ khóa) & Lập dàn ý"}
                       </button>
                     )}
                     <button

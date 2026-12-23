@@ -39,8 +39,8 @@ export function PageHeader({
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 flex-1">
-        <h1 className="text-[22px] font-semibold leading-tight text-text">{title}</h1>
-        {description && <p className="mt-1 text-[15px] text-muted">{description}</p>}
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight text-text">{title}</h1>
+        {description && <p className="mt-1 max-w-[80ch] text-sm text-muted">{description}</p>}
       </div>
       {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -59,7 +59,7 @@ export function Section({
   return (
     <section className="flex flex-col gap-3">
       <h2 className="flex items-center gap-2 text-base font-semibold">
-        {number !== undefined && <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-xs text-white">{number}</span>}
+        {number !== undefined && <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-xs text-on-accent">{number}</span>}
         {title}
       </h2>
       {children}
@@ -78,7 +78,7 @@ export function EmptyState({ title, description }: { title: string; description?
 
 export function Shell({ title, description, actions, children }: { title: string; description?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="page-shell mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
+    <main className="page-shell flex w-full min-w-0 flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <PageHeader title={title} description={description} actions={actions} />
       <div className="flex min-w-0 flex-col gap-5">{children}</div>
     </main>
@@ -107,23 +107,23 @@ export function Pagination({
       <span className="text-muted">{pageCount === 0 ? "0 kết quả" : `Trang ${page + 1}/${pageCount} · ${total.toLocaleString("vi-VN")} kết quả`}</span>
       <div className="flex items-center gap-2">
         {onPageSizeChange && (
-          <label className="flex items-center gap-2 text-xs text-muted">
+          <div className="flex items-center gap-2 whitespace-nowrap text-xs text-muted">
             Số dòng/trang
             <select
-              className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-text"
+              className="field field-auto"
               value={pageSize}
               onChange={(event) => onPageSizeChange(Number(event.target.value))}
               aria-label="Số dòng mỗi trang"
             >
               {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
             </select>
-          </label>
+          </div>
         )}
         {pageCount >= 2 && <>
-          <button type="button" className="btn" disabled={page === 0} onClick={() => onPageChange(page - 1)}>
+          <button type="button" className="btn btn-sm" disabled={page === 0} onClick={() => onPageChange(page - 1)}>
             Trước
           </button>
-          <button type="button" className="btn" disabled={page + 1 >= pageCount} onClick={() => onPageChange(page + 1)}>
+          <button type="button" className="btn btn-sm" disabled={page + 1 >= pageCount} onClick={() => onPageChange(page + 1)}>
             Sau
           </button>
         </>}

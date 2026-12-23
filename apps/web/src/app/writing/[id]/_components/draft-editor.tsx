@@ -569,17 +569,17 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
   const navigation = <div className="flex min-w-0 flex-col gap-1">
     {choices && choices.length > 1 ? (
       <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
-        <button type="button" className="btn btn-sm" onClick={() => chooseHit(nextHit(choices.length, hitIndex, -1))}>← Trước</button>
+        <button type="button" className="btn btn-sm" onClick={() => chooseHit(nextHit(choices.length, hitIndex, -1))}>Trước</button>
         <span>Vị trí {hitIndex + 1}/{choices.length}</span>
-        <button type="button" className="btn btn-sm" onClick={() => chooseHit(nextHit(choices.length, hitIndex, 1))}>Sau →</button>
+        <button type="button" className="btn btn-sm" onClick={() => chooseHit(nextHit(choices.length, hitIndex, 1))}>Sau</button>
       </div>
     ) : blockers.length > 0 ? (
     <div className="flex items-center justify-between gap-2 text-sm">
-      <button type="button" className="btn btn-sm" disabled={at <= 0} onClick={() => navigate(blockers[at - 1])}>← Trước</button>
+      <button type="button" className="btn btn-sm" disabled={at <= 0} onClick={() => navigate(blockers[at - 1])}>Trước</button>
       <span className="tabular-nums">{at < 0 ? `${blockers.length} lỗi chặn` : `${at + 1} / ${blockers.length}`}</span>
-      <button type="button" className="btn btn-sm" disabled={at >= blockers.length - 1} onClick={() => navigate(blockers[at + 1])}>Sau →</button>
+      <button type="button" className="btn btn-sm" disabled={at >= blockers.length - 1} onClick={() => navigate(blockers[at + 1])}>Sau</button>
     </div>
-    ) : report && !returnPoint && <p role="status" className="text-sm text-emerald-700">Không còn lỗi chặn.</p>}
+    ) : report && !returnPoint && <p role="status" className="text-sm text-ok">Không còn lỗi chặn.</p>}
     {returnPoint && <button type="button" className="link self-start text-sm" onClick={() => {
       setSelected(returnPoint.part);
       setChecksOpen(false);

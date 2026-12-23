@@ -38,10 +38,10 @@ export function ResearchOverviewPanel({
 
   const toneBadge =
     m.viabilityTone === "high"
-      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+      ? "bg-ok/8 text-ok border-ok/25"
       : m.viabilityTone === "moderate"
-        ? "bg-amber-50 text-amber-800 border-amber-200"
-        : "bg-red-50 text-red-800 border-red-200";
+        ? "bg-warn/8 text-warn border-warn/25"
+        : "bg-danger/8 text-danger border-danger/25";
 
   async function handleSendClusterToCompetitors() {
     if (!targetClusterId) return;
@@ -61,10 +61,10 @@ export function ResearchOverviewPanel({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* LEFT COLUMN (2/3): cluster header + 4 KPIs + top clusters bar chart */}
       <div className="flex flex-col gap-4 lg:col-span-8">
-        <section className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+        <section className="card ">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0f1b3d] text-white">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-on-accent">
                 <svg
                   viewBox="0 0 24 24"
                   width="20"
@@ -83,10 +83,10 @@ export function ResearchOverviewPanel({
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-bold text-[#0f1b3d]">
+                  <h2 className="text-xl font-semibold text-text">
                     {m.scopeTitle}
                   </h2>
-                  <span className="rounded-full bg-[#0f1b3d] px-2.5 py-0.5 text-xs font-semibold text-white">
+                  <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-on-accent">
                     {m.scopeBadge}
                   </span>
                 </div>
@@ -111,10 +111,10 @@ export function ResearchOverviewPanel({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-[#bcd3ff] bg-[#eaf1ff] px-3 py-1 text-xs font-semibold text-[#1f6bff]">
+              <span className="rounded-full border border-line bg-raised px-3 py-1 text-xs font-semibold text-accent">
                 {m.totalKeywords} Từ khóa
               </span>
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+              <span className="rounded-full border border-ok/25 bg-ok/8 px-3 py-1 text-xs font-semibold text-ok">
                 ⚡ {m.quickWinsCount} từ dễ làm trước
               </span>
             </div>
@@ -126,12 +126,12 @@ export function ResearchOverviewPanel({
               <span className="text-xs font-medium text-muted">
                 Tổng Volume
               </span>
-              <div className="mt-1.5 text-2xl font-bold text-text">
+              <div className="mt-1.5 text-2xl font-semibold text-text">
                 {m.totalVolume !== null
                   ? m.totalVolume.toLocaleString("vi-VN")
                   : "Chưa có"}
               </div>
-              <span className="mt-1 text-xs text-emerald-700">
+              <span className="mt-1 text-xs text-ok">
                 {m.volumeKnownCount}/{m.totalKeywords} từ có số liệu
               </span>
             </div>
@@ -140,7 +140,7 @@ export function ResearchOverviewPanel({
               <span className="text-xs font-medium text-muted">
                 Số cụm
               </span>
-              <div className="mt-1.5 text-2xl font-bold text-text">
+              <div className="mt-1.5 text-2xl font-semibold text-text">
                 {m.clusterCount}
               </div>
               <span className="mt-1 text-xs text-muted">
@@ -152,7 +152,7 @@ export function ResearchOverviewPanel({
               <span className="text-xs font-medium text-muted">
                 Từ dài
               </span>
-              <div className="mt-1.5 text-2xl font-bold text-text">
+              <div className="mt-1.5 text-2xl font-semibold text-text">
                 {m.longTailCount}
                 <span className="text-sm font-normal text-muted">
                   /{m.totalKeywords}
@@ -176,10 +176,10 @@ export function ResearchOverviewPanel({
 
         {/* Top Topic Clusters Bar Chart */}
         {m.topClusters.length > 0 && (
-          <section className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+          <section className="card ">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-text">
+                <h3 className="text-sm font-semibold text-text">
                   Các cụm lớn nhất
                 </h3>
                 <p className="text-xs text-muted">
@@ -189,7 +189,7 @@ export function ResearchOverviewPanel({
               <button
                 type="button"
                 onClick={onDownloadCsv}
-                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-text hover:bg-raised"
+                className="btn btn-sm"
               >
                 Xuất CSV
               </button>
@@ -205,7 +205,7 @@ export function ResearchOverviewPanel({
                     onClick={() => onShow(c.id)}
                     className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-left transition ${
                       isSelected
-                        ? "border-[#4a8dff] bg-[#f4f6ff]"
+                        ? "border-accent bg-raised"
                         : "border-transparent hover:bg-raised"
                     }`}
                   >
@@ -220,9 +220,9 @@ export function ResearchOverviewPanel({
                           : ""}
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#e9f0ff]">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-raised">
                       <div
-                        className="h-full rounded-full bg-[#4a8dff]"
+                        className="h-full rounded-full bg-accent"
                         style={{ width: `${c.pct}%` }}
                       />
                     </div>
@@ -235,13 +235,13 @@ export function ResearchOverviewPanel({
       </div>
 
       {/* RIGHT COLUMN (1/3): Viability Gauge + 4 Checklist Items + CTAs */}
-      <aside className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-xs lg:col-span-4">
+      <aside className="flex flex-col justify-between card lg:col-span-4">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-text">
+            <h3 className="text-base font-semibold text-text">
               Điểm cụm
             </h3>
-            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+            <span className="rounded-full border bg-raised px-2.5 py-0.5 text-xs font-semibold text-text">
               Tổng hợp cụm
             </span>
           </div>
@@ -270,7 +270,7 @@ export function ResearchOverviewPanel({
             <button
               type="button"
               onClick={() => onShow("review")}
-              className="w-full rounded-xl border border-[#b9d0ff] bg-[#f4f6ff] px-4 py-2.5 text-xs font-semibold text-[#3f50c8] hover:bg-[#e8ecff]"
+              className="btn btn-sm w-full"
             >
               Rà soát {m.reviewCount} từ cần duyệt
             </button>
@@ -279,13 +279,13 @@ export function ResearchOverviewPanel({
             type="button"
             disabled={startingComp || !targetClusterId}
             onClick={() => void handleSendClusterToCompetitors()}
-            className="w-full rounded-xl bg-[#0f1b3d] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#243252] disabled:opacity-50"
+            className="btn btn-primary btn-sm w-full"
           >
             {startingComp
               ? "Đang tạo lượt đối thủ..."
               : m.activeClusterId
-                ? "Nghiên cứu đối thủ cho cụm này →"
-                : "Nghiên cứu đối thủ cho cụm top 1 →"}
+                ? "Nghiên cứu đối thủ cho cụm này"
+                : "Nghiên cứu đối thủ cho cụm top 1"}
           </button>
         </div>
       </aside>

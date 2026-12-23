@@ -15,7 +15,7 @@ import {
 } from "@seo/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { Modal } from "../../_components/modal";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useList } from "@/lib/use-load";
 
@@ -261,39 +261,22 @@ export function SendToWritingModal({
     }
   }
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-      <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold text-[#0f1b3d]">
-              Chuyển sang Viết bài
-            </h3>
-            <p className="mt-0.5 text-xs text-[#53648c]">
-              Tự động đổ từ khóa đã duyệt và khung dàn ý tham khảo vào Brief của
-              module Viết bài.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm text-[#5b6c93] hover:text-[#0f1b3d]"
-          >
-            ✕
-          </button>
-        </div>
-
+  return (
+    <Modal
+      wide
+      title="Chuyển sang Viết bài"
+      description="Từ khóa đã duyệt và dàn ý tham khảo được điền sẵn vào bài mới."
+      onClose={onClose}
+    >
         {created ? (
-          <div className="mt-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-            <p className="font-semibold text-amber-900">
+          <div className="mt-4 flex flex-col gap-3 rounded-xl border border-warn/25 bg-warn/8 p-4 text-sm">
+            <p className="font-semibold text-warn">
               Website Hupuna đã có {created.similarTitles.length} bài viết gần
               giống từ khóa &ldquo;{created.focusKeyword}&rdquo;:
             </p>
-            <ul className="list-disc space-y-1 pl-5 text-xs text-amber-900">
+            <ul className="list-disc space-y-1 pl-5 text-xs text-warn">
               {created.similarTitles.map((item) => (
                 <li key={item.url}>
                   <a
@@ -311,7 +294,7 @@ export function SendToWritingModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-[#d3def7] bg-white px-4 py-2 text-xs font-medium text-[#243459]"
+                className="btn btn-sm"
               >
                 Đóng
               </button>
@@ -321,7 +304,7 @@ export function SendToWritingModal({
                   onClose();
                   router.push(`/writing/${created.id}`);
                 }}
-                className="rounded-lg bg-[#3b8cff] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4153db]"
+                className="btn btn-primary btn-sm"
               >
                 Vẫn mở bài #{created.id} để viết
               </button>
@@ -333,14 +316,14 @@ export function SendToWritingModal({
             className="mt-4 flex flex-col gap-3.5"
           >
             {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <div className="rounded-lg border border-danger/25 bg-danger/8 px-3 py-2 text-xs text-danger">
                 {error}
               </div>
             )}
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#243459]">
+                <label className="mb-1 block text-xs font-semibold text-muted">
                   Từ khóa chính *
                 </label>
                 <input
@@ -348,18 +331,18 @@ export function SendToWritingModal({
                   required
                   value={kw}
                   onChange={(e) => setKw(e.target.value)}
-                  className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-sm"
+                  className="field"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#243459]">
+                <label className="mb-1 block text-xs font-semibold text-muted">
                   Nhóm sản phẩm Hupuna *
                 </label>
                 <select
                   value={groupId}
                   onChange={(e) => setGroupId(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 text-sm"
+                  className="field"
                 >
                   {(groups.data ?? []).map((g) => (
                     <option key={g.id} value={g.id}>
@@ -372,7 +355,7 @@ export function SendToWritingModal({
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#243459]">
+                <label className="mb-1 block text-xs font-semibold text-muted">
                   Loại bài
                 </label>
                 <select
@@ -380,7 +363,7 @@ export function SendToWritingModal({
                   onChange={(e) =>
                     setPageType(e.target.value as ArticleCreate["pageType"])
                   }
-                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 text-sm"
+                  className="field"
                 >
                   <option value="blog">Bài blog / hướng dẫn</option>
                   <option value="product">Trang sản phẩm / danh mục</option>
@@ -388,13 +371,13 @@ export function SendToWritingModal({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#243459]">
+                <label className="mb-1 block text-xs font-semibold text-muted">
                   Ý định tìm kiếm (Intent)
                 </label>
                 <select
                   value={intent}
                   onChange={(e) => setIntent(e.target.value as Intent)}
-                  className="w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 text-sm"
+                  className="field"
                 >
                   <option value="informational">Thông tin (Informational)</option>
                   <option value="commercial">Thương mại (Commercial)</option>
@@ -405,7 +388,7 @@ export function SendToWritingModal({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#243459]">
+              <label className="mb-1 block text-xs font-semibold text-muted">
                 Từ khóa phụ đã duyệt (mỗi dòng 1 từ, tối đa 30)
               </label>
               <textarea
@@ -413,26 +396,26 @@ export function SendToWritingModal({
                 value={secondaryText}
                 onChange={(e) => setSecondaryText(e.target.value)}
                 placeholder="Chưa có từ khóa phụ đã duyệt — bạn vẫn có thể nhập thêm tại đây..."
-                className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-xs"
+                className="field"
               />
             </div>
 
             {questionsText && (
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#243459]">
+                <label className="mb-1 block text-xs font-semibold text-muted">
                   Câu hỏi FAQ trích từ dàn ý (mỗi dòng 1 câu)
                 </label>
                 <textarea
                   rows={2}
                   value={questionsText}
                   onChange={(e) => setQuestionsText(e.target.value)}
-                  className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-xs"
+                  className="field"
                 />
               </div>
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#243459]">
+              <label className="mb-1 block text-xs font-semibold text-muted">
                 Thông tin của Hupuna cho bài này
               </label>
               <textarea
@@ -440,15 +423,15 @@ export function SendToWritingModal({
                 value={facts}
                 onChange={(e) => setFacts(e.target.value)}
                 placeholder="Giá, chính sách, ưu điểm riêng mà bài được nói. Bỏ trống thì AI ghi [CẦN BỔ SUNG: …]."
-                className="w-full rounded-lg border border-[#d3def7] px-3 py-2 text-xs"
+                className="field"
               />
-              <p className="mt-1 text-xs text-[#53648c]">
+              <p className="mt-1 text-xs text-muted">
                 Tối đa 2.000 ký tự. Sửa lại được ở tab Dàn ý.
               </p>
             </div>
 
-            <div className="rounded-lg border border-[#e5e8f2] bg-[#f7faff] p-3">
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#1a2850]">
+            <div className="rounded-lg border border-line bg-raised p-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-muted">
                 <input
                   type="checkbox"
                   checked={includeOutlineNotes}
@@ -462,13 +445,13 @@ export function SendToWritingModal({
                   rows={5}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="mt-2 w-full rounded-lg border border-[#d3def7] bg-white px-3 py-2 font-mono text-xs leading-5"
+                  className="field mt-2"
                 />
               )}
             </div>
 
             {(selectedLsi.length > 0 || selectedSem.length > 0) && (
-              <p className="rounded-lg bg-[#f1f6ff] px-3 py-2 text-xs leading-5 text-[#43547d]">
+              <p className="rounded-lg bg-raised px-3 py-2 text-xs leading-5 text-muted">
                 Đã tick {selectedLsi.length} cụm LSI và {selectedSem.length} cụm
                 ngữ nghĩa. Tool tự đọc các cụm này khi lập dàn ý nên không chép
                 vào ghi chú.
@@ -479,14 +462,14 @@ export function SendToWritingModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-[#d3def7] bg-white px-4 py-2 text-sm text-[#43547d] hover:bg-[#f1f6ff]"
+                className="btn"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={busy || !kw.trim()}
-                className="rounded-lg bg-[#3b8cff] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4153db] disabled:opacity-50"
+                className="btn btn-primary"
               >
                 {busy && <span className="spinner" aria-hidden="true" />}
                 {busy ? "Đang tạo bài..." : "Tạo bài viết & Mở trang Viết bài"}
@@ -494,8 +477,6 @@ export function SendToWritingModal({
             </div>
           </form>
         )}
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

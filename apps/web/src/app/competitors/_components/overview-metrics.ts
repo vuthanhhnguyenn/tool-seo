@@ -56,10 +56,10 @@ export type CompetitorOverviewMetrics = {
 };
 
 const INTENT_META: Record<Intent, { label: string; color: string }> = {
-  informational: { label: "Info", color: "#5b70f5" },
-  commercial: { label: "Comm", color: "#f59e0b" },
-  transactional: { label: "Trans", color: "#10b981" },
-  navigational: { label: "Nav", color: "#8b5cf6" },
+  informational: { label: "Info", color: "var(--accent)" },
+  commercial: { label: "Comm", color: "color-mix(in srgb, var(--accent) 55%, var(--surface))" },
+  transactional: { label: "Trans", color: "var(--text)" },
+  navigational: { label: "Nav", color: "var(--muted)" },
 };
 
 const PAGE_KIND_SHORT: Record<PageKind, string> = {

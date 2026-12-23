@@ -15,7 +15,7 @@ function Field({ label, value, range }: { label: string; value: string; range?: 
       <dd className="min-w-0 flex-1 pt-0.5 text-[15px] [overflow-wrap:anywhere]">
         {value || <span className="text-muted">Chưa có</span>}
         {range && (
-          <span className={`ml-2 whitespace-nowrap text-[13px] tabular-nums ${fits ? "text-muted" : "text-orange"}`}>
+          <span className={`ml-2 whitespace-nowrap text-[13px] tabular-nums ${fits ? "text-muted" : "text-warn"}`}>
             {length} ký tự{fits ? "" : `, nên ${range[0]}–${range[1]}`}
           </span>
         )}
@@ -42,7 +42,7 @@ function Findings({ findings, onFix }: { findings: FindingDto[]; onFix?: () => v
       <ul className="flex flex-col gap-3 pb-4">
         {findings.map((finding, i) => (
           <li key={i} className="text-[15px]">
-            <span className={`mr-2 text-[13px] font-medium ${finding.level === "W" ? "text-orange" : "text-danger"}`}>
+            <span className={`mr-2 text-[13px] font-medium ${finding.level === "W" ? "text-warn" : "text-danger"}`}>
               {finding.level === "W" ? "Gợi ý" : "Lỗi"}
             </span>
             {finding.message}

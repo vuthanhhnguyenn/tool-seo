@@ -8,7 +8,7 @@ export function DiffView({ before, after, changesOnly }: { before: string; after
     return (
       <div className="flex flex-col gap-2 wrap-anywhere whitespace-pre-wrap">
         {changed.before && <del aria-label="Nội dung bỏ" className="rounded bg-danger/10 p-2 text-danger">{changed.before}</del>}
-        {changed.after && <ins aria-label="Nội dung thêm" className="rounded bg-blue/10 p-2 text-blue">{changed.after}</ins>}
+        {changed.after && <ins aria-label="Nội dung thêm" className="rounded bg-accent/10 p-2 text-accent">{changed.after}</ins>}
         {!changed.before && !changed.after && <p className="text-muted">Nội dung giữ nguyên.</p>}
       </div>
     );
@@ -19,7 +19,7 @@ export function DiffView({ before, after, changesOnly }: { before: string; after
         part.kind === "same" ? (
           <span key={i}>{part.text} </span>
         ) : part.kind === "add" ? (
-          <ins key={i} className="bg-blue/10 text-blue">
+          <ins key={i} className="bg-accent/10 text-accent">
             {part.text}{" "}
           </ins>
         ) : (

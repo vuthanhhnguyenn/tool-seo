@@ -106,7 +106,7 @@ export function RulePanel({ report, autoFixed, judge, actions, skips = [], navig
                             {f.ruleId} · {hits ? (
                               hits.length ? `${hits.length} vị trí${hits.some(hit => hit.approximate) ? " · Có khớp gần đúng" : ""}`
                                 : "Xem hướng dẫn"
-                            ) : f.quote || f.target ? "Đến vị trí lỗi →" : "Xem hướng dẫn"}
+                            ) : f.quote || f.target ? "Đến vị trí lỗi" : "Xem hướng dẫn"}
                           </span>
                         </button>
                       ) : <><p>{f.ruleId} {f.message}</p>{f.quote && <p className="mt-1 text-muted italic">“{f.quote}”</p>}</>}

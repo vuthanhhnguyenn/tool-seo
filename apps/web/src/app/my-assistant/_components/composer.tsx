@@ -99,12 +99,12 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
         event.preventDefault();
         void submit();
       }}
-      className="rounded-3xl border border-line bg-surface p-2.5 shadow-(--glow-soft) transition-shadow focus-within:shadow-(--glow)"
+      className="rounded-3xl border border-line bg-surface p-2.5 transition-shadow focus-within:shadow-(--glow)"
     >
       <div role="radiogroup" aria-label="Việc cần làm" className="relative mb-2 grid w-full grid-cols-3 rounded-full bg-raised p-1 sm:w-80">
         <span
           aria-hidden="true"
-          className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-surface shadow-sm transition-transform duration-300 ease-(--ease)"
+          className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-surface transition-transform duration-300 ease-(--ease)"
           style={{ transform: `translateX(${MODES.findIndex((m) => m.id === mode) * 100}%)` }}
         />
         {MODES.map((m) => (

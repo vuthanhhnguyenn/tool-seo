@@ -80,7 +80,7 @@ export function SelectionMenu({
         const mark = document.createElement("span");
         const x = Math.max(line.left, bounds.left);
         const y = Math.max(line.top, bounds.top);
-        mark.className = "absolute rounded-sm bg-yellow/40";
+        mark.className = "absolute rounded-sm bg-warn/20";
         mark.style.left = `${x}px`;
         mark.style.top = `${y}px`;
         mark.style.width = `${Math.max(0, Math.min(line.right, bounds.right) - x)}px`;

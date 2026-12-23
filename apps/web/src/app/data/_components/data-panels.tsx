@@ -186,7 +186,7 @@ function GroupTree({ groups, selected, select }: { groups: ProductGroupDto[]; se
           const children = groups.filter((item) => item.parentId === group.id && item.id !== group.id);
           return (
             <li key={group.id}>
-              <button type="button" aria-pressed={selected === group.id} className="w-full rounded-lg p-2 text-left hover:bg-raised aria-pressed:bg-blue-100" onClick={() => select(group.id)}>
+              <button type="button" aria-pressed={selected === group.id} className="w-full rounded-lg p-2 text-left hover:bg-raised aria-pressed:bg-accent/8" onClick={() => select(group.id)}>
                 {group.name} <span className="text-xs text-muted">({group.count})</span>
               </button>
               {children.length > 0 && branch(children)}
@@ -199,7 +199,7 @@ function GroupTree({ groups, selected, select }: { groups: ProductGroupDto[]; se
 
   return (
     <div className="max-h-96 overflow-auto">
-      <button type="button" aria-pressed={selected === null} className="w-full rounded-lg p-2 text-left font-semibold hover:bg-raised aria-pressed:bg-blue-100" onClick={() => select(null)}>Tất cả nhóm</button>
+      <button type="button" aria-pressed={selected === null} className="w-full rounded-lg p-2 text-left font-semibold hover:bg-raised aria-pressed:bg-accent/8" onClick={() => select(null)}>Tất cả nhóm</button>
       {branch(groups.filter((group) => !group.parentId || group.parentId === group.id || !ids.has(group.parentId)))}
     </div>
   );

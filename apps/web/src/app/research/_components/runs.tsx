@@ -153,7 +153,7 @@ export function Runs() {
   return (
     <div className="flex flex-col gap-5">
       {/* Main Hero Keyword Explorer Card */}
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
+      <section className="card sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-text">Khám phá từ khóa mới</h2>
@@ -177,7 +177,7 @@ export function Runs() {
 
         {groups.error && <Problem message={groups.error} retry={groups.reload} />}
         {groups.data?.length === 0 && (
-          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="mb-3 rounded-lg border border-warn/25 bg-warn/8 px-3 py-2 text-sm text-warn">
             Chưa có nhóm sản phẩm để nghiên cứu. Vào trang{" "}
             <Link href="/data" className="font-medium underline">
               Website
@@ -205,7 +205,7 @@ export function Runs() {
                 {seedList.map((seed, idx) => (
                   <span
                     key={`${seed}-${idx}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f1b3d] px-2.5 py-1 text-xs font-medium text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-on-accent"
                   >
                     <span>{seed}</span>
                     <button
@@ -257,7 +257,7 @@ export function Runs() {
               {/* Group Dropdown */}
               <select
                 aria-label="Nhóm sản phẩm"
-                className="h-[46px] w-full rounded-xl border border-line bg-surface px-3 text-sm text-text outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15"
+                className="field"
                 value={currentGroup ?? ""}
                 onChange={(e) => setGroupId(Number(e.target.value))}
               >
@@ -273,7 +273,7 @@ export function Runs() {
               <button
                 type="submit"
                 disabled={state.busy || !groups.data?.length}
-                className="inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-50"
+                className="btn btn-primary justify-center gap-2"
               >
                 {state.busy ? (
                   <span className="spinner" aria-hidden="true" />
@@ -297,7 +297,7 @@ export function Runs() {
             <div className="flex flex-col gap-2.5">
               <textarea
                 rows={3}
-                className="w-full rounded-xl border border-line bg-surface p-3 text-sm text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+                className="field"
                 placeholder={"Mỗi dòng một từ khóa gốc (tối đa 5)\nhộp carton\nthùng carton chuyển nhà"}
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
@@ -305,7 +305,7 @@ export function Runs() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <select
                   aria-label="Nhóm sản phẩm"
-                  className="h-[42px] min-w-[220px] rounded-xl border border-line bg-surface px-3 text-sm text-text outline-none focus:border-accent"
+                  className="field field-auto min-w-[220px]"
                   value={currentGroup ?? ""}
                   onChange={(e) => setGroupId(Number(e.target.value))}
                 >
@@ -319,7 +319,7 @@ export function Runs() {
                 <button
                   type="submit"
                   disabled={state.busy || !groups.data?.length}
-                  className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-50"
+                  className="btn btn-primary justify-center gap-2"
                 >
                   {state.busy && <span className="spinner" aria-hidden="true" />}
                   <span>{state.busy ? "Đang bắt đầu..." : "Nghiên cứu"}</span>
@@ -416,11 +416,11 @@ export function Runs() {
       </section>
 
       {/* Run History Card with Status Filter & Search */}
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
+      <section className="overflow-hidden rounded-2xl border border-line bg-surface ">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-text">Các lượt đã chạy</h2>
-            <div className="flex flex-wrap items-center gap-1 text-xs">
+            <div className="segmented segmented-scroll max-w-full">
               {filterTabs.map(([key, label]) => (
                   <button
                     key={key}
@@ -429,11 +429,7 @@ export function Runs() {
                       setStatusFilter(key);
                       setOffset(0);
                     }}
-                    className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                      statusFilter === key
-                        ? "bg-accent text-white"
-                        : "border border-line bg-raised text-muted hover:text-text"
-                    }`}
+                    aria-pressed={statusFilter === key}
                   >
                     {label}
                   </button>
@@ -449,7 +445,7 @@ export function Runs() {
               setOffset(0);
             }}
             placeholder="Tìm từ khóa gốc, nhóm hoặc #ID"
-            className="w-full rounded-lg border border-line bg-raised/40 px-3 py-1.5 text-xs text-text outline-none transition focus:border-accent focus:bg-surface sm:w-64"
+            className="field sm:w-80"
           />
         </div>
 
@@ -510,7 +506,7 @@ export function Runs() {
                                   key={`${r.id}-${i}`}
                                   href={`/research/${r.id}`}
                                   onClick={(e) => e.stopPropagation()}
-                                  className="rounded-md border border-line bg-raised/70 px-2 py-0.5 text-xs font-medium text-text hover:border-accent"
+                                  className="btn btn-sm"
                                 >
                                   {seed}
                                 </Link>
@@ -552,7 +548,7 @@ export function Runs() {
                               onClick={(e) => e.stopPropagation()}
                               className="font-medium text-accent hover:underline"
                             >
-                              Mở chi tiết →
+                              Mở chi tiết
                             </Link>
                           </td>
                         </tr>

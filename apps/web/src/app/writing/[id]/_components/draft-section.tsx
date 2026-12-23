@@ -54,8 +54,8 @@ type Props = {
 
 const MARK_STYLE: Record<MarkKind, string> = {
   block: "underline decoration-wavy decoration-danger decoration-2 underline-offset-4",
-  advice: "underline decoration-dotted decoration-orange decoration-2 underline-offset-4",
-  spec: "bg-yellow/40",
+  advice: "underline decoration-dotted decoration-warn decoration-2 underline-offset-4",
+  spec: "bg-warn/20",
   missing: "bg-danger/10",
 };
 
@@ -121,7 +121,7 @@ export function Marks({ marks, fill, drop, busy }: { marks: Highlight[]; fill: P
           {mark.kind === "missing" ? null : (
             <>
               <span className="text-muted">Kiểm lại thông số: </span>
-              <mark className="rounded bg-yellow/40 px-1">{mark.quote}</mark>
+              <mark className="rounded bg-warn/20 px-1 text-inherit">{mark.quote}</mark>
             </>
           )}
         </li>
@@ -262,17 +262,17 @@ export function DraftSection(props: Props) {
       {Heading ? (
         <header className="flex flex-wrap items-center gap-2 pr-0">
           <Heading data-jump="heading" tabIndex={-1} className={`min-w-0 flex-1 font-semibold break-words ${level === "h2" ? "text-2xl" : "text-xl"}`}>{title}</Heading>
-          {streaming && <span className="badge badge-orange progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
+          {streaming && <span className="badge badge-warn progress-busy"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
           {unfinished && <span className="badge badge-danger">Chưa xong, hãy viết lại</span>}
         </header>
       ) : (
-        <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+        <p className="text-xs font-semibold tracking-wide text-muted">
           Mở bài
-          {streaming && <span className="badge badge-orange progress-busy ml-2"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
+          {streaming && <span className="badge badge-warn progress-busy ml-2"><span className="spinner" aria-hidden="true" />Đang viết…</span>}
           {unfinished && <span className="badge badge-danger ml-2">Chưa xong, hãy viết lại</span>}
         </p>
       )}
-      <div className={`absolute right-0 -top-8 z-10 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs shadow-sm transition-opacity pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 ${active || props.undo ? "opacity-100" : "opacity-0"}`}>
+      <div className={`absolute right-0 -top-8 z-10 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-1.5 py-1 text-xs transition-opacity pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 ${active || props.undo ? "opacity-100" : "opacity-0"}`}>
         <button type="button" className="link whitespace-nowrap disabled:opacity-50" disabled={busy} onClick={props.rewrite}>
           Viết lại mục
         </button>

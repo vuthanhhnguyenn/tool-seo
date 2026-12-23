@@ -39,7 +39,7 @@ export function WritingOverview({ detail, openChecks }: Props) {
   );
 }
 
-const TONE = { ok: "text-emerald-700", off: "text-amber-700", bad: "text-danger", neutral: "" } as const;
+const TONE = { ok: "text-ok", off: "text-warn", bad: "text-danger", neutral: "" } as const;
 
 function Tile({ label, value, note, tone, action }: { label: string; value: string; note: string; tone: keyof typeof TONE; action?: { label: string; run: () => void } }) {
   return (

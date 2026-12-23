@@ -107,12 +107,12 @@ export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }:
               <li key={s.url} className="flex items-center justify-between gap-2.5 rounded-lg border border-line bg-raised/20 px-2.5 py-2 text-xs">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-1.5 leading-snug">
-                    <span className="badge !py-0 !text-[11px]">{KIND[s.kind]}</span>
+                    <span className="badge !py-0 !text-xs">{KIND[s.kind]}</span>
                     <button
                       type="button"
                       onClick={() => jumpToAnchor(s.sectionIndex, s.anchor)}
                       title={`Bấm để nhảy tới chữ “${s.anchor}” trong ${where(s.sectionIndex)}`}
-                      className="cursor-pointer rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-accent transition-colors hover:bg-blue-100 hover:underline dark:bg-blue-950/50 dark:hover:bg-blue-900/60"
+                      className="cursor-pointer rounded bg-accent/8 px-1.5 py-0.5 font-semibold text-accent transition-colors hover:bg-accent/8 hover:underline "
                     >
                       {s.anchor}
                     </button>
@@ -127,7 +127,7 @@ export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }:
                       {s.title}
                     </a>
                   </div>
-                  <p className="truncate text-[11px] text-muted" title={`Tại mục: ${where(s.sectionIndex)}${extraReason ? ` · ${extraReason}` : ""}`}>
+                  <p className="truncate text-xs text-muted" title={`Tại mục: ${where(s.sectionIndex)}${extraReason ? ` · ${extraReason}` : ""}`}>
                     Tại mục: <span className="text-text/80">{where(s.sectionIndex)}</span>
                     {extraReason && <> · {extraReason}</>}
                   </p>
@@ -162,12 +162,12 @@ export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }:
             <li key={`${l.url}-${i}`} className="flex items-center justify-between gap-2 rounded-lg border border-line px-2.5 py-1.5">
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex flex-wrap items-center gap-1.5 leading-snug">
-                  <span className="badge !py-0 !text-[11px]">{KIND[l.kind]}</span>
+                  <span className="badge !py-0 !text-xs">{KIND[l.kind]}</span>
                   <button
                     type="button"
                     onClick={() => jumpToAnchor(l.sectionIndex, l.anchor)}
                     title={`Bấm để nhảy tới chữ “${l.anchor}” trong ${where(l.sectionIndex)}`}
-                    className="cursor-pointer rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-accent transition-colors hover:bg-blue-100 hover:underline dark:bg-blue-950/50 dark:hover:bg-blue-900/60"
+                    className="cursor-pointer rounded bg-accent/8 px-1.5 py-0.5 font-semibold text-accent transition-colors hover:bg-accent/8 hover:underline "
                   >
                     {l.anchor}
                   </button>
@@ -176,8 +176,8 @@ export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }:
                     {l.url}
                   </a>
                 </div>
-                <span className="truncate text-[11px] text-muted">Tại mục: {where(l.sectionIndex)}</span>
-                {isStale(l, texts) && <span className="text-[11px] text-danger">Chữ này đã bị sửa, link sẽ không được xuất.</span>}
+                <span className="truncate text-xs text-muted">Tại mục: {where(l.sectionIndex)}</span>
+                {isStale(l, texts) && <span className="text-xs text-danger">Chữ này đã bị sửa, link sẽ không được xuất.</span>}
               </div>
               <button type="button" className={`${button} !min-h-0 shrink-0 !px-2.5 !py-1 text-xs`} disabled={busy} onClick={() => change(removeLink(doc.links, i))}>
                 Xóa

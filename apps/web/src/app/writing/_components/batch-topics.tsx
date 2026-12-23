@@ -51,7 +51,7 @@ export function BatchTopics({ topics, onRetry, actionsDisabled = false }: {
   return (
     <section aria-label="Danh sách chủ đề" className="grid min-w-0 gap-3">
       <p className="text-sm text-muted">{topics.length} chủ đề · {topics.filter(topic => topic.status === "review").length} cần duyệt</p>
-      <label className="flex flex-wrap items-center gap-2 text-sm">
+      <label className="w-full max-w-xs text-sm">
         Lọc chủ đề
         <select className={field} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
           <option value="">Tất cả</option>

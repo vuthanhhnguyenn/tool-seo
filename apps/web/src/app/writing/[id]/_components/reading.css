@@ -85,7 +85,7 @@
 
 .reading-editor .reading-save-slot [data-save-state="saved"]::before { background: var(--accent); }
 .reading-editor .reading-save-slot [data-save-state="failed"]::before { background: var(--danger); }
-.reading-editor .reading-save-slot [data-save-state="saving"]::before { background: var(--orange); }
+.reading-editor .reading-save-slot [data-save-state="saving"]::before { background: var(--warn); }
 
 .reading-editor .reading-save-slot [data-save-state] > span {
   min-width: 0;

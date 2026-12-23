@@ -224,7 +224,7 @@ export function RulePlaygroundChat({
       {
         id: `u-stress-${Date.now()}`,
         role: "user",
-        content: `🧪 Chạy Auto Stress-Test (5 mẫu tự động) để kiểm chứng độ chuẩn của ${scopeLabel}`,
+        content: `Chạy Auto Stress-Test (5 mẫu tự động) để kiểm chứng độ chuẩn của ${scopeLabel}`,
       },
     ]);
     setBusy("stress");
@@ -340,28 +340,24 @@ export function RulePlaygroundChat({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* LEFT PANEL: Scope & Rule Inspector */}
       <aside className="flex flex-col gap-3 lg:col-span-4">
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+        <section className="card space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-sm font-semibold text-text">
               Phạm vi kiểm thử
             </h2>
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
+            <span className="rounded-full border border-line bg-raised px-2 py-0.5 text-xs font-medium text-muted">
               Sandbox · Không ghi bẩn log
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs">
+          <div className="segmented">
             <button
               type="button"
               onClick={() => {
                 setMode("single");
                 setMessages([]);
               }}
-              className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                mode === "single"
-                  ? "bg-navy text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              aria-pressed={mode === "single"}
             >
               1 Rule cụ thể
             </button>
@@ -371,11 +367,7 @@ export function RulePlaygroundChat({
                 setMode("suite");
                 setMessages([]);
               }}
-              className={`rounded-md px-2.5 py-1.5 font-medium transition ${
-                mode === "suite"
-                  ? "bg-navy text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              aria-pressed={mode === "suite"}
             >
               Cả bộ Rule
             </button>
@@ -388,7 +380,7 @@ export function RulePlaygroundChat({
                 value={ruleSearch}
                 onChange={(e) => setRuleSearch(e.target.value)}
                 placeholder="Lọc nhanh mã rule (VD: G-01, WR-12, OL-01)..."
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                className="field"
               />
               <select
                 aria-label="Chọn rule muốn kiểm tra"
@@ -397,7 +389,7 @@ export function RulePlaygroundChat({
                   setSelectedRuleKey(e.target.value);
                   setMessages([]);
                 }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800"
+                className="field"
               >
                 {filteredRules.map((r) => (
                   <option key={r.key} value={r.key}>
@@ -407,17 +399,17 @@ export function RulePlaygroundChat({
               </select>
 
               {activeRule && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
+                <div className="rounded-lg border border-line bg-raised p-3 text-xs space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="font-mono font-semibold text-text">
                       {activeRule.id}
                     </span>
                     <div className="flex flex-wrap items-center gap-1">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                           activeRule.enabled
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-200 text-slate-600"
+                            ? "bg-ok/8 text-ok"
+                            : "bg-line text-muted"
                         }`}
                       >
                         {activeRule.enabled ? "Đang bật" : "Đã tắt"}
@@ -425,15 +417,15 @@ export function RulePlaygroundChat({
                       <StatusBadge {...statusInfo("rule", activeRule.level)} />
                     </div>
                   </div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-text">
                     {activeRule.title}
                   </div>
-                  <p className="text-slate-600 leading-relaxed">
+                  <p className="text-muted leading-relaxed">
                     {activeRule.description}
                   </p>
-                  <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-xs text-slate-500">
+                  <div className="flex items-center justify-between border-t border-line pt-2 text-xs text-muted">
                     <span>
-                      Module: <strong className="text-slate-700">{MODULE_LABELS[activeRule.module]}</strong>
+                      Module: <strong className="text-text">{MODULE_LABELS[activeRule.module]}</strong>
                     </span>
                     <span>
                       {activeRule.stats.totalChecks > 0
@@ -446,7 +438,7 @@ export function RulePlaygroundChat({
             </div>
           ) : (
             <div className="space-y-2">
-              <label className="block text-xs text-slate-500">
+              <label className="block text-xs text-muted">
                 Chọn bộ rule kiểm thử cùng lúc
               </label>
               <select
@@ -456,46 +448,46 @@ export function RulePlaygroundChat({
                   setSuite(e.target.value as RulePlaygroundSuite);
                   setMessages([]);
                 }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800"
+                className="field"
               >
                 <option value="article">Toàn bộ rule Viết bài (surface + style + structure + source)</option>
                 <option value="outline">Toàn bộ rule Dàn ý (outline)</option>
                 <option value="competitor">Toàn bộ rule Nghiên cứu đối thủ (review)</option>
               </select>
-              <p className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-600">
+              <p className="rounded-lg border border-line bg-raised p-2.5 text-xs text-muted">
                 Chế độ này chạy <strong>cả bộ rule thật</strong> trên đoạn văn bạn gửi để phát hiện mọi lỗi cùng lúc.
               </p>
             </div>
           )}
 
           {/* Optional Advanced Context */}
-          <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-            <summary className="cursor-pointer font-medium text-slate-800">
+          <details className="rounded-lg border border-line bg-raised p-3 text-xs">
+            <summary className="cursor-pointer font-medium text-text">
               Ngữ cảnh test nâng cao (tùy chọn)
             </summary>
             <div className="mt-2.5 space-y-2">
               <label className="block space-y-1">
-                <span className="text-slate-500">Từ khóa chính</span>
+                <span className="text-muted">Từ khóa chính</span>
                 <input
                   type="text"
                   value={focusKeyword}
                   onChange={(e) => setFocusKeyword(e.target.value)}
-                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  className="field"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-slate-500">
+                <span className="text-muted">
                   Thông tin Hupuna cho phép (facts — dùng test rule G-01)
                 </span>
                 <textarea
                   rows={2}
                   value={facts}
                   onChange={(e) => setFacts(e.target.value)}
-                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  className="field"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-slate-500">
+                <span className="text-muted">
                   Đoạn bài đối thủ mẫu (tùy chọn — dùng test trùng lặp WR-18)
                 </span>
                 <textarea
@@ -503,31 +495,31 @@ export function RulePlaygroundChat({
                   value={competitorSample}
                   onChange={(e) => setCompetitorSample(e.target.value)}
                   placeholder="Dán đoạn văn đối thủ nếu muốn test chống trùng lặp..."
-                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  className="field"
                 />
               </label>
             </div>
           </details>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-sm space-y-1.5">
-          <div className="font-semibold text-slate-900">
+        <section className="card text-xs space-y-1.5">
+          <div className="font-semibold text-text">
             Cơ chế Hybrid (không đoán bừa)
           </div>
-          <ol className="list-decimal space-y-1 pl-4 text-slate-600">
+          <ol className="list-decimal space-y-1 pl-4 text-muted">
             <li>
-              <strong className="text-slate-800">Rule Engine thật</strong> chạy
+              <strong className="text-text">Rule Engine thật</strong> chạy
               trước trên đoạn văn bạn dán (theo đúng cấu hình &amp; từ điển hiện
               hành).
             </li>
             <li>
-              <strong className="text-slate-800">Trợ lý AI</strong> đọc kết quả
+              <strong className="text-text">Trợ lý AI</strong> đọc kết quả
               thật để giải thích, viết lại mẫu đạt chuẩn hoặc chỉ ra chỗ lọt
               lưới.
             </li>
             <li>
               Khi cần chỉnh, bấm{" "}
-              <strong className="text-slate-800">Áp dụng &amp; ghi Audit Log</strong>{" "}
+              <strong className="text-text">Áp dụng &amp; ghi Audit Log</strong>{" "}
               ngay trong chat.
             </li>
           </ol>
@@ -535,16 +527,16 @@ export function RulePlaygroundChat({
       </aside>
 
       {/* RIGHT PANEL: Chat Thread & Composer */}
-      <section className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-8">
+      <section className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface lg:col-span-8">
         {/* Chat Header + Quick Actions */}
-        <div className="border-b border-slate-200 p-4 space-y-2.5">
+        <div className="border-b border-line p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-text">
                 Trợ lý kiểm thử Rule ·{" "}
-                <span className="text-indigo-700">{scopeLabel}</span>
+                <span className="text-accent">{scopeLabel}</span>
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Dán đoạn văn/tiêu đề để chạy rule thật, hoặc trao đổi trực tiếp
                 để rà soát và tinh chỉnh rule.
               </p>
@@ -553,7 +545,7 @@ export function RulePlaygroundChat({
               type="button"
               onClick={() => setMessages([])}
               disabled={busy !== null}
-              className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+              className="btn btn-sm"
             >
               Làm mới hội thoại
             </button>
@@ -564,9 +556,9 @@ export function RulePlaygroundChat({
               type="button"
               disabled={busy !== null}
               onClick={() => void runAutoStressTest()}
-              className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+              className="rounded-full border border-line bg-raised px-3 py-1 text-text hover:border-accent disabled:opacity-50"
             >
-              🧪 Auto Stress-Test (5 mẫu)
+              Tự kiểm 5 mẫu
             </button>
             <button
               type="button"
@@ -577,9 +569,9 @@ export function RulePlaygroundChat({
                   true,
                 )
               }
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-slate-700 hover:border-slate-400 disabled:opacity-50"
+              className="rounded-full border border-line bg-raised px-3 py-1 text-text hover:border-accent disabled:opacity-50"
             >
-              ✍️ Test câu vi phạm mẫu
+              Test câu vi phạm mẫu
             </button>
             <button
               type="button"
@@ -590,9 +582,9 @@ export function RulePlaygroundChat({
                   false,
                 )
               }
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-slate-700 hover:border-slate-400 disabled:opacity-50"
+              className="rounded-full border border-line bg-raised px-3 py-1 text-text hover:border-accent disabled:opacity-50"
             >
-              ❓ Giải thích cách rule bắt lỗi
+              Giải thích cách rule bắt lỗi
             </button>
             <button
               type="button"
@@ -603,9 +595,9 @@ export function RulePlaygroundChat({
                   false,
                 )
               }
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-slate-700 hover:border-slate-400 disabled:opacity-50"
+              className="rounded-full border border-line bg-raised px-3 py-1 text-text hover:border-accent disabled:opacity-50"
             >
-              🔧 Gợi ý tối ưu rule
+              Gợi ý tối ưu rule
             </button>
           </div>
         </div>
@@ -613,13 +605,13 @@ export function RulePlaygroundChat({
         {/* Thread */}
         <div
           ref={threadRef}
-          className="flex min-h-[380px] max-h-[560px] flex-1 flex-col gap-3.5 overflow-y-auto bg-slate-50/40 p-4"
+          className="flex min-h-[380px] max-h-[560px] flex-1 flex-col gap-3.5 overflow-y-auto bg-raised p-4"
         >
           {messages.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600 space-y-2">
-              <p className="font-semibold text-slate-900">
+            <div className="card text-xs text-muted space-y-2">
+              <p className="font-semibold text-text">
                 Xin chào! Bạn đang kiểm thử{" "}
-                <span className="text-indigo-700">{scopeLabel}</span>.
+                <span className="text-accent">{scopeLabel}</span>.
               </p>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
@@ -627,7 +619,7 @@ export function RulePlaygroundChat({
                   dưới để chạy trực tiếp qua <strong>Rule Engine thật</strong>.
                 </li>
                 <li>
-                  Bấm <strong>🧪 Auto Stress-Test (5 mẫu)</strong> để AI tự tạo
+                  Bấm <strong>Tự kiểm 5 mẫu</strong> để AI tự tạo
                   3 câu vi phạm (gồm biến thể) + 2 câu hợp lệ rồi chạy rule thật
                   chấm xem rule có lọt lưới hay bắt nhầm không.
                 </li>
@@ -647,10 +639,10 @@ export function RulePlaygroundChat({
                 <div
                   className={
                     msg.role === "user"
-                      ? "max-w-[85%] rounded-2xl rounded-br-sm bg-navy px-3.5 py-2.5 text-xs text-white shadow-xs"
+                      ? "max-w-[85%] rounded-2xl rounded-br-sm bg-accent px-3.5 py-2.5 text-xs text-on-accent "
                       : msg.isError
-                        ? "max-w-[94%] rounded-2xl rounded-bl-sm border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 shadow-xs"
-                        : "max-w-[94%] rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-4 py-3 text-xs text-slate-800 shadow-xs space-y-2.5"
+                        ? "max-w-[94%] rounded-2xl rounded-bl-sm border border-danger/25 bg-danger/8 px-4 py-3 text-xs text-danger "
+                        : "max-w-[94%] rounded-2xl rounded-bl-sm border border-line bg-surface px-4 py-3 text-xs text-text space-y-2.5"
                   }
                 >
                   {/* Real Sandbox Card */}
@@ -658,36 +650,36 @@ export function RulePlaygroundChat({
                     <div
                       className={`rounded-lg border p-2.5 space-y-1.5 ${
                         !msg.sandbox.supported
-                          ? "border-slate-200 bg-slate-50"
+                          ? "border-line bg-raised"
                           : msg.sandbox.findings.length > 0
-                            ? "border-red-200 bg-red-50/70"
-                            : "border-emerald-200 bg-emerald-50/70"
+                            ? "border-danger/25 bg-danger/8"
+                            : "border-ok/25 bg-ok/8"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span
                           className={`font-semibold ${
                             !msg.sandbox.supported
-                              ? "text-slate-700"
+                              ? "text-text"
                               : msg.sandbox.findings.length > 0
-                                ? "text-red-700"
-                                : "text-emerald-800"
+                                ? "text-danger"
+                                : "text-ok"
                           }`}
                         >
                           {!msg.sandbox.supported
                             ? "ℹ️ Sandbox văn bản không áp dụng trực tiếp"
                             : msg.sandbox.findings.length > 0
-                              ? `❌ BỊ BẮT BỞI RULE ENGINE THẬT (${msg.sandbox.findings.length} lỗi)`
-                              : "✅ ĐẠT CHUẨN RULE ENGINE THẬT (0 lỗi)"}
+                              ? `BỊ BẮT BỞI RULE ENGINE THẬT (${msg.sandbox.findings.length} lỗi)`
+                              : "ĐẠT CHUẨN RULE ENGINE THẬT (0 lỗi)"}
                         </span>
                         {msg.sandbox.checkedRuleIds.length > 0 && (
-                          <span className="font-mono text-xs text-slate-500">
+                          <span className="font-mono text-xs text-muted">
                             Đã chạy {msg.sandbox.checkedRuleIds.length} rule
                           </span>
                         )}
                       </div>
                       {msg.sandbox.note && (
-                        <p className="text-xs text-slate-600">
+                        <p className="text-xs text-muted">
                           {msg.sandbox.note}
                         </p>
                       )}
@@ -696,14 +688,14 @@ export function RulePlaygroundChat({
                           {msg.sandbox.findings.slice(0, 8).map((f, i) => (
                             <li
                               key={`${f.ruleId}-${i}`}
-                              className="rounded bg-white px-2 py-1 text-xs text-slate-800"
+                              className="rounded bg-surface px-2 py-1 text-xs text-text"
                             >
-                              <span className="font-mono font-bold text-red-700">
+                              <span className="font-mono font-semibold text-danger">
                                 [{f.ruleId}] <StatusBadge {...statusInfo("rule", f.level)} />
                               </span>{" "}
                               {f.message}
                               {f.quote && (
-                                <span className="ml-1 rounded bg-red-50 px-1 py-0.5 font-medium text-red-800">
+                                <span className="ml-1 rounded bg-danger/8 px-1 py-0.5 font-medium text-danger">
                                   &ldquo;{f.quote}&rdquo;
                                 </span>
                               )}
@@ -716,17 +708,17 @@ export function RulePlaygroundChat({
 
                   {/* Auto Stress-Test Scoreboard */}
                   {msg.stressTest && msg.stressTest.supported && (
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div className="rounded-lg border border-line bg-raised p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-text">
                           Bảng điểm Auto Stress-Test · {msg.stressTest.ruleSummary}
                         </span>
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                             msg.stressTest.matchedCount ===
                             msg.stressTest.totalCount
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-amber-100 text-amber-800"
+                              ? "bg-ok/8 text-ok"
+                              : "bg-warn/8 text-warn"
                           }`}
                         >
                           {msg.stressTest.matchedCount}/
@@ -737,10 +729,10 @@ export function RulePlaygroundChat({
                         {msg.stressTest.cases.map((tc) => (
                           <div
                             key={tc.id}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs space-y-1"
+                            className="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs space-y-1"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-semibold text-slate-800">
+                              <span className="font-semibold text-text">
                                 {tc.expected === "fail"
                                   ? "Nên chặn"
                                   : "Nên cho qua"}{" "}
@@ -749,8 +741,8 @@ export function RulePlaygroundChat({
                               <span
                                 className={`font-semibold ${
                                   tc.matchedExpectation
-                                    ? "text-emerald-700"
-                                    : "text-red-700"
+                                    ? "text-ok"
+                                    : "text-danger"
                                 }`}
                               >
                                 {tc.matchedExpectation
@@ -762,11 +754,11 @@ export function RulePlaygroundChat({
                                     : "✗ Bắt nhầm!"}
                               </span>
                             </div>
-                            <p className="text-slate-600">
+                            <p className="text-muted">
                               &ldquo;{tc.sampleText}&rdquo;
                             </p>
                             {tc.findings.length > 0 && (
-                              <div className="text-xs text-red-700">
+                              <div className="text-xs text-danger">
                                 Rule bắt:{" "}
                                 {tc.findings
                                   .map(
@@ -797,13 +789,13 @@ export function RulePlaygroundChat({
                         return (
                           <div
                             key={pKey}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/25 bg-accent/8 px-3 py-2"
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="font-semibold text-indigo-950">
+                              <div className="font-semibold text-accent">
                                 Đề xuất cập nhật: {prop.label}
                               </div>
-                              <div className="text-xs text-indigo-800/80">
+                              <div className="text-xs text-accent">
                                 Lý do Audit Log: {prop.reason}
                               </div>
                             </div>
@@ -815,8 +807,8 @@ export function RulePlaygroundChat({
                               }
                               className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                                 done
-                                  ? "border border-emerald-300 bg-emerald-50 text-emerald-800"
-                                  : "bg-navy text-white hover:opacity-90 disabled:opacity-50"
+                                  ? "border border-ok/25 bg-ok/8 text-ok"
+                                  : "bg-accent text-on-accent hover:opacity-90 disabled:opacity-50"
                               }`}
                             >
                               {done
@@ -837,7 +829,7 @@ export function RulePlaygroundChat({
 
           {busy && (
             <div className="flex justify-start">
-              <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600 shadow-xs">
+              <div className="inline-flex items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-xs text-muted ">
                 <span className="spinner" aria-hidden="true" />
                 <span>
                   {busy === "stress"
@@ -855,7 +847,7 @@ export function RulePlaygroundChat({
             e.preventDefault();
             void sendChat(input);
           }}
-          className="border-t border-slate-200 bg-white p-3 space-y-2"
+          className="border-t border-line bg-surface p-3 space-y-2"
         >
           <textarea
             rows={2}
@@ -868,10 +860,10 @@ export function RulePlaygroundChat({
               }
             }}
             placeholder='Dán đoạn văn cần test hoặc hỏi: "Câu này có bị bắt không? Vì sao?" (Enter để gửi, Shift+Enter xuống dòng)...'
-            className="w-full resize-none rounded-lg border border-slate-300 bg-slate-50/40 px-3 py-2 text-xs text-slate-900 outline-none focus:border-navy focus:bg-white"
+            className="field resize-none"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-slate-600">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-muted">
               <input
                 type="checkbox"
                 checked={runSandbox}
@@ -885,7 +877,7 @@ export function RulePlaygroundChat({
             <button
               type="submit"
               disabled={busy !== null || !input.trim()}
-              className="rounded-lg bg-navy px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-40"
+              className="btn btn-primary"
             >
               Gửi &amp; Kiểm tra ↵
             </button>

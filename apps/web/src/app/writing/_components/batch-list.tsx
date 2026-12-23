@@ -34,7 +34,7 @@ export function BatchList() {
         }}
         placeholder="Lọc lô theo từ khóa/tên"
         aria-label="Lọc lô viết theo tên"
-        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+        className="field field-auto"
       />
       {data.total === 0 && <p className="text-sm text-muted">Không tìm thấy lô viết phù hợp.</p>}
       <ul className="divide-y divide-line">
@@ -47,7 +47,7 @@ export function BatchList() {
             <Link className="grid gap-1 rounded px-3 py-2 hover:bg-raised" href={"/writing/batches/" + encodeURIComponent(batch.batchId)}>
               <strong className="break-words">{keywords.length > 80 ? keywords.slice(0, 79) + "…" : keywords}</strong>
               <span className="text-sm text-muted">
-                {batch.mode === "mock" ? "Mock" : "Live"} · {batchStatuses[batch.status]} · {ready}/{articles.length} bài cần duyệt hoặc đã duyệt
+                {batch.mode === "mock" ? "Chạy thử" : "Chạy thật"} · {batchStatuses[batch.status]} · {ready}/{articles.length} bài cần duyệt hoặc đã duyệt
                 {batch.mode === "live" && (cost == null ? " · Chưa có chi phí thực tế" : " · " + cost.toLocaleString("vi-VN", { maximumFractionDigits: 8 }) + " USD")}
               </span>
             </Link>

@@ -1,64 +1,95 @@
-# Giao diện chuẩn của dự án
+# Chuẩn giao diện tool SEO
 
-Theme **sáng**, lấy theo website công ty [hupuna.com](https://hupuna.com). Bảng màu và font đã đối chiếu với file `hupuna-base-style.css` của website ngày 2026-12-07.
+Giao diện đơn giản, yên tĩnh, giống app của Apple: nền xám nhạt, thẻ trắng, một màu xanh cho việc chính. Người dùng là team marketing, nên trang nào cũng phải nhìn là biết bấm vào đâu.
 
-Chỉ mượn phong cách (màu, khung, thẻ, nút). Không dựng các số liệu hay biểu đồ khi tool không có dữ liệu thật.
+`apps/web/src/app/_utils/ui-standard.test.ts` tự bắt các lỗi hay gặp nhất: màu thô, mã màu viết thẳng, chuyển sắc, chữ quá nhỏ, trang bị bó hẹp. Test báo đỏ thì sửa theo tài liệu này, không nới test.
 
-## Màu
+## 1. Bốn nguyên tắc
 
-Khai báo trong `apps/web/src/app/globals.css` (`:root` và `@theme inline`).
+1. **Mỗi khung một việc chính.** Tối đa một nút xanh (`btn btn-primary`) trong một thẻ. Việc phụ dùng `btn`, việc ít dùng gom vào menu.
+2. **Màu chỉ để báo trạng thái.** Xanh dương là chọn được hoặc đang chọn. Xanh lá, cam, đỏ là xong, cần xem, lỗi. Nhãn chỉ để phân loại (Blog, Danh mục, Long-tail) luôn trung tính.
+3. **Rộng hết màn hình.** Trang không đặt `max-w-*`. Chỗ rộng ra thì dùng `grid` để xếp thêm cột, đừng kéo dài một ô nhập.
+4. **Nói bằng chữ.** Nút ghi đúng việc sẽ xảy ra ("Lưu thay đổi"). Không dùng emoji, không thêm mũi tên vào chữ trên nút.
 
-| Tên | Mã | Dùng cho |
+## 2. Khung trang
+
+```tsx
+import { Card, Shell, primary } from "../_components/ui";
+
+export default function Page() {
+  return (
+    <Shell title="Tên giống trong thanh bên" description="Một câu nói trang này để làm gì." actions={<button className={primary}>Việc chính</button>}>
+      <Card title="Tên khối">…</Card>
+    </Shell>
+  );
+}
+```
+
+- `Shell` lo lề, tiêu đề và khoảng cách. Trang chi tiết cần khung riêng thì dùng cùng lớp `page-shell flex w-full min-w-0 flex-1`.
+- Tiêu đề trùng tên trong `app/_components/sidebar.tsx`. Trang mới thêm vào cả thanh bên.
+- Ngoại lệ được căn giữa và hẹp: đăng nhập, màn hình khóa, cài đặt lần đầu, cột hội thoại và cột chữ bài viết (dòng chữ dài quá 80 ký tự thì khó đọc).
+
+## 3. Màu
+
+Khai báo ở đầu `apps/web/src/app/globals.css`, có đủ nền sáng và nền tối.
+
+| Tên | Sáng | Tối | Dùng cho |
+|---|---|---|---|
+| `page` | `#f5f5f7` | `#111113` | Nền trang |
+| `surface` | `#ffffff` | `#1c1c1e` | Thẻ, ô nhập, thanh bên |
+| `raised` | `#f5f5f7` | `#2a2a2d` | Khối con trong thẻ, nhãn, hàng đang trỏ |
+| `line` | `#e3e3e8` | `#3a3a3e` | Viền, đường kẻ |
+| `text` | `#1d1d1f` | `#f5f5f7` | Chữ chính |
+| `muted` | `#62626a` | `#a3a3ab` | Chữ phụ, nhãn cột |
+| `accent` | `#0066cc` | `#4da3ff` | Nút chính, link, mục đang chọn |
+| `on-accent` | `#ffffff` | `#0b1a2b` | Chữ trên nền `accent` |
+| `ok` | `#1b7a3d` | `#5fd08a` | Xong, đạt |
+| `warn` | `#9a5b00` | `#f0b450` | Cần xem lại |
+| `danger` | `#c9242f` | `#ff7b80` | Lỗi, xóa |
+
+Viết `bg-surface`, `text-muted`, `border-line`. Nền nhạt của trạng thái: `bg-warn/8 text-warn`. Vì mọi màu đều có bản tối nên không cần viết `dark:`.
+
+## 4. Thành phần có sẵn
+
+Tìm ở đây trước khi viết mới.
+
+| Cần | Dùng | Ở đâu |
 |---|---|---|
-| `page` | `#f5f5f7` | Nền trang |
-| `surface` | `#ffffff` | Nền thẻ, nền thanh công cụ |
-| `raised` | `#f4f7ff` | Nền phụ: hàng hover, đầu nhóm, nút thường |
-| `line` | `#dbe4fa` | Đường viền, đường kẻ bảng |
-| `text` | `#0f1b3d` | Chữ chính |
-| `muted` | `#53648c` | Chữ phụ, nhãn cột |
-| `accent` | `#1f6bff` | Mục đang chọn, nút chính, viền khi focus |
-| `on-accent` | `#ffffff` | Chữ trên nền `accent` |
-| `navy` | `#0b1f4d` | Nền đậm, trạng thái hover của nút chính |
-| `yellow` | `#ffc83d` | Viền khối gợi ý (`.hint`) |
-| `orange` | `#b45309` | Nhãn cảnh báo |
-| `blue` | `#1f6bff` | Nhãn thông tin |
-| `pink` | `#ff8ad8` | Phân biệt nhóm dữ liệu |
-| `danger` | `#e11d48` | Lỗi, thao tác phá huỷ |
-| `hint-bg` | `#fff8e1` | Nền khối gợi ý (`.hint`) |
+| Khung trang, tiêu đề | `Shell`, `PageHeader` | `_components/ui.tsx` |
+| Thẻ | `Card`, hoặc lớp `card` | `_components/ui.tsx` |
+| Nút | `btn`, `btn btn-primary`, nút nhỏ thêm `btn-sm` | `globals.css` |
+| Ô nhập, ô chọn | `field`; rộng theo nội dung thêm `field-auto` | `globals.css` |
+| Chuyển mục, bộ lọc 2 đến 5 lựa chọn | `segmented`, nút con có `aria-pressed` hoặc `role="tab"` kèm `aria-selected`; nhiều mục thêm `segmented-scroll max-w-full` | `globals.css` |
+| Trạng thái | `StatusBadge` với `statusInfo` | `_components/status.tsx`, `_utils/status.util.ts` |
+| Nhãn phân loại | `rounded bg-raised px-1.5 py-0.5 text-xs` | |
+| Bảng | lớp `table`, bọc `overflow-x-auto` hoặc `table-scroll` | `globals.css` |
+| Hộp thoại | `Modal` | `_components/modal.tsx` |
+| Phân trang | `Pagination` | `_components/ui.tsx` |
+| Việc chạy lâu | `TaskLoading` | `_components/ui.tsx` |
+| Đang tải lần đầu | lớp `skeleton` hoặc `Spinner` | |
+| Trống | `EmptyState`, nói luôn bước tiếp theo | `_components/ui.tsx` |
+| Lỗi | `Problem` kèm nút thử lại | `_components/ui.tsx` |
+| Danh sách mở lại phải nhanh | `useList` | `lib/use-load.ts` |
+| Chọn model AI | `ModelPicker` | `writing/_components/model-picker.tsx` |
+| Khung hội thoại trong bài | `ChatPanel` | `writing/[id]/_components/chat-panel.tsx` |
 
-`--danger` đậm hơn đỏ brand `#ED2C4F` của hupuna.com để chữ trắng trên nền đỏ đạt WCAG AA.
+## 5. Chữ và khoảng cách
 
-Dùng bằng class Tailwind (`bg-surface`, `text-muted`, `border-line`...) hoặc class component trong `globals.css`. **Không viết mã màu trong component.**
+- Font Lexend cho tiêu đề, Plus Jakarta Sans cho nội dung.
+- Tiêu đề trang `text-2xl`, tiêu đề thẻ `font-semibold`, nội dung `text-sm`, chữ phụ `text-xs text-muted`. Không nhỏ hơn 12px, không đậm hơn `font-semibold`, không viết hoa cả cụm.
+- Số trong bảng căn phải, thêm `tabular-nums`.
+- Khoảng cách giữa các khối `gap-5`, trong thẻ `gap-3`. Khối lồng trong thẻ dùng nền `raised`, không lồng thẻ trong thẻ.
 
-## Font
+## 6. Chuyển động
 
-**Lexend** cho tiêu đề và **Plus Jakarta Sans** cho nội dung (Google Fonts, nạp trong `apps/web/src/app/layout.tsx`).
+- 0,15 đến 0,3 giây, dùng `var(--ease)`. Không để thứ gì chạy lặp lại, trừ dấu đang xử lý.
+- Hiệu ứng vào trang dùng `animation … backwards`, không dùng `both`. `both` giữ `transform` trên `main`, làm mọi lớp phủ `fixed` bên trong bị lệch khỏi màn hình.
+- Chỉ thẻ bấm được mới đổi khi trỏ vào.
 
-## Thành phần dùng chung
+## 7. Trước khi gửi
 
-| Cần | Dùng |
-|---|---|
-| Khung trang có tiêu đề | `Shell` trong `app/_components/ui.tsx` |
-| Thẻ | `Card`, hoặc class `card` |
-| Nút thường, nút chính | class `btn`, `btn-primary` |
-| Ô nhập, ô chọn | class `field` |
-| Báo lỗi | `Problem` |
-| Thanh bên | `app/_components/sidebar.tsx`, đã có mục cho cả hai module |
-
-## Lớp hiệu ứng tương tác
-
-Định nghĩa trong `@layer components` cuối `globals.css`, giữ trong layer để Tailwind override được khi cần.
-
-| Class / quy tắc | Công dụng |
-|---|---|
-| `.table-scroll` | Bọc bảng dài: cuộn dọc tối đa `70vh`, ghim `thead` khi cuộn |
-| `.skeleton` | Khung xương khi tải: nền sóng chuyển động nhẹ, bo góc 6px |
-| `.spinner` | Vòng xoay nhỏ đặt cạnh chữ trong nút đang xử lý |
-| `.check-hit` | Vùng bấm cho checkbox/radio: 18px + 8px đệm, tổng 26px |
-| Nút `.btn`, tab, mục menu | Cao tối thiểu 32px; hover đổi nền; nhấn lún 1px |
-| Checkbox, radio | Cạnh 18px, con trỏ bàn tay, vùng bấm tối thiểu 24px |
-| `.field` | Focus có viền `accent` và quầng sáng; `aria-invalid="true"` viền `danger` |
-| `.hint` | Nền `hint-bg`, viền trái `yellow` |
-| Bảng | Hàng hover nền `raised` |
-
-Chuyển động (panel trượt vào, menu bung, tabpanel/alert mờ dần) đều tôn trọng `prefers-reduced-motion`: khi người dùng bật giảm chuyển động, mọi animation và transition gần như tắt hẳn.
+- [ ] Đủ bốn trạng thái: đang tải, trống, lỗi, có dữ liệu.
+- [ ] Xem ở 1440 và 1920 (rộng hết), 390 (không cuộn ngang), nền sáng và nền tối.
+- [ ] Dùng được bằng bàn phím: Tab tới được, Escape đóng hộp thoại, nút chỉ có biểu tượng thì có `aria-label`.
+- [ ] Vùng bấm trên điện thoại từ 44px với nút chính.
+- [ ] `npx vitest run src/app/_utils/ui-standard.test.ts`, `npx tsc --noEmit`, `npx eslint src` trong `apps/web` đều sạch.

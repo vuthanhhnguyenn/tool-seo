@@ -21,10 +21,10 @@ const BUCKET_LABELS: Record<CompetitorSitemapBucket, string> = {
 };
 
 const BUCKET_TONE: Record<CompetitorSitemapBucket, string> = {
-  blog: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  category: "bg-sky-50 text-sky-700 border-sky-200",
-  product: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  page: "bg-slate-100 text-slate-700 border-slate-200",
+  blog: "bg-raised text-text border-line",
+  category: "bg-raised text-text border-line",
+  product: "bg-raised text-text border-line",
+  page: "bg-raised text-text border-line",
   other: "bg-raised text-muted border-line",
 };
 
@@ -34,19 +34,19 @@ const SITEMAP_STATUS_META: Record<
 > = {
   ok: {
     label: "Sitemap ✓",
-    cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    cls: "bg-ok/8 text-ok border-ok/25",
   },
   fallback: {
     label: "Link nội bộ",
-    cls: "bg-amber-50 text-amber-800 border-amber-200",
+    cls: "bg-warn/8 text-warn border-warn/25",
   },
   empty: {
     label: "Sitemap ít trang khớp",
-    cls: "bg-slate-100 text-slate-700 border-slate-200",
+    cls: "bg-raised text-text border-line",
   },
   blocked: {
     label: "Chặn sitemap",
-    cls: "bg-red-50 text-red-700 border-red-200",
+    cls: "bg-danger/8 text-danger border-danger/25",
   },
   pending: {
     label: "Đang quét...",
@@ -190,7 +190,7 @@ export function CompetitorDomainsTree({
   return (
     <div className="flex flex-col gap-4">
       {/* Top summary & Add Domain bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-xs lg:flex-nowrap">
+      <div className="flex flex-wrap items-center justify-between gap-3 card lg:flex-nowrap">
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-text">
             Cây website đối thủ &amp; trang con từ Sitemap
@@ -214,13 +214,13 @@ export function CompetitorDomainsTree({
                 if (e.key === "Enter") void submitAddDomain();
               }}
               placeholder="+ Thêm domain (vd: cartongiare.com)"
-              className="h-9 w-52 rounded-md border border-line bg-surface px-2.5 text-xs text-text focus:border-accent"
+              className="field field-auto w-52"
             />
             <button
               type="button"
               disabled={addingDomain || busy || !newDomain.trim()}
               onClick={() => void submitAddDomain()}
-              className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-accent px-3 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+              className="btn btn-primary btn-sm whitespace-nowrap"
             >
               {addingDomain ? "Đang gửi..." : "Quét sitemap"}
             </button>
@@ -229,7 +229,7 @@ export function CompetitorDomainsTree({
             type="button"
             disabled={reextracting || busy}
             onClick={onReextract}
-            className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-line bg-surface px-3 text-xs font-medium text-text hover:border-accent hover:text-accent disabled:opacity-50"
+            className="btn btn-sm whitespace-nowrap"
           >
             {reextracting ? "Đang trích xuất..." : "Trích xuất lại từ khóa"}
           </button>
@@ -267,7 +267,7 @@ export function CompetitorDomainsTree({
           return (
             <section
               key={dom.id}
-              className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs"
+              className="overflow-hidden rounded-xl border border-line bg-surface "
             >
               {/* Domain Header */}
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
@@ -291,7 +291,7 @@ export function CompetitorDomainsTree({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {dom.serpPosition !== null ? (
-                        <span className="rounded-full bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">
+                        <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-text">
                           Top #{dom.serpPosition}
                         </span>
                       ) : (
@@ -299,7 +299,7 @@ export function CompetitorDomainsTree({
                           Domain trực tiếp
                         </span>
                       )}
-                      <span className="text-sm font-bold text-text">
+                      <span className="text-sm font-semibold text-text">
                         {dom.domain}
                       </span>
                       <span
@@ -329,24 +329,24 @@ export function CompetitorDomainsTree({
                           : ""}
                       </span>
                       {blogCount > 0 && (
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700">
+                        <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-text">
                           {blogCount} Blog
                         </span>
                       )}
                       {categoryCount > 0 && (
-                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs text-sky-700">
+                        <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-text">
                           {categoryCount} Danh mục
                         </span>
                       )}
                       {productCount > 0 && (
-                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-700">
+                        <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-text">
                           {productCount} Sản phẩm
                         </span>
                       )}
                       <span className="rounded bg-raised px-1.5 py-0.5 text-xs text-text">
                         {crawledCount} đã crawl sâu
                       </span>
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                      <span className="rounded bg-raised px-1.5 py-0.5 text-xs font-medium text-text">
                         {kwCount} từ khóa đề xuất
                       </span>
                     </div>
@@ -360,9 +360,9 @@ export function CompetitorDomainsTree({
                   <button
                     type="button"
                     onClick={() => onFilterCandidatesByDomain(domKey)}
-                    className="rounded-lg border border-accent/30 bg-accent/5 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/10"
+                    className="btn btn-sm"
                   >
-                    Xem {kwCount} từ khóa →
+                    Xem {kwCount} từ khóa
                   </button>
                 </div>
               </div>
@@ -401,7 +401,7 @@ export function CompetitorDomainsTree({
                         }
                         className={`rounded-md px-2.5 py-1 font-medium transition ${
                           activeFilter === key
-                            ? "bg-[#0f1b3d] text-white"
+                            ? "bg-accent text-on-accent"
                             : "border border-line bg-surface text-muted hover:text-text"
                         }`}
                       >
@@ -498,7 +498,7 @@ export function CompetitorDomainsTree({
                                 </td>
                                 <td className="px-3 py-2.5">
                                   {crawledOk ? (
-                                    <span className="text-emerald-700">
+                                    <span className="text-ok">
                                       Đã crawl ·{" "}
                                       {(p.wordCount ?? 0).toLocaleString(
                                         "vi-VN",
@@ -506,7 +506,7 @@ export function CompetitorDomainsTree({
                                       từ · {headings.length} heading
                                     </span>
                                   ) : p.crawlError ? (
-                                    <span className="text-red-600">
+                                    <span className="text-danger">
                                       Lỗi: {p.crawlError}
                                     </span>
                                   ) : (

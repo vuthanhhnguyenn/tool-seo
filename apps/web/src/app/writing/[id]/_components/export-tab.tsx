@@ -416,7 +416,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         {imageError && <Problem message={imageError} />}
         {imageJobs.length > 0 && <p role="status" className="hint">Đang tạo {imageJobs.length} ảnh AI. Ảnh sẽ hiện khi tạo xong…</p>}
         {imageJobs.length > 0 && detail.images.length === 0 && (
-          <div className="flex h-28 w-40 items-center justify-center rounded-md border border-line bg-slate-50 px-2 text-center text-xs text-muted">
+          <div className="flex h-28 w-40 items-center justify-center rounded-md border border-line bg-raised px-2 text-center text-xs text-muted">
             Đang tạo gợi ý ảnh và alt…
           </div>
         )}
@@ -427,8 +427,8 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
             const secVal = image.sectionIndex === undefined || image.sectionIndex >= sections.length ? "" : String(image.sectionIndex);
             const placeVal = image.placement ?? "bottom";
             return (
-              <li key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-slate-50">
-                <div className="relative aspect-[4/3] overflow-hidden bg-slate-50">
+              <li key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-raised">
+                <div className="relative aspect-[4/3] overflow-hidden bg-raised">
                   {image.selected === false ? (
                     <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
                       <span>Đã bỏ chọn ảnh</span>
@@ -443,7 +443,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                         console.info("[image-timing] download", { imageId: image.generatedImageId, downloadMs: entry ? Math.round(entry.duration) : null, bytes: entry?.transferSize ?? null });
                       }} />
                       {wpReady && (
-                        <span className="absolute top-1.5 right-1.5 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        <span className="absolute top-1.5 right-1.5 rounded-full bg-ok px-2 py-0.5 text-xs font-semibold text-on-accent">
                           Đã lên WP
                         </span>
                       )}
@@ -479,7 +479,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                   <div className="flex flex-col gap-1.5 border-t border-line bg-surface p-2 text-xs">
                     <select
                       aria-label={`Vị trí mục cho ảnh ${i + 1}`}
-                      className="h-7 w-full rounded border border-line bg-surface px-1.5 text-xs text-text"
+                      className="field"
                       disabled={busy !== ""}
                       value={secVal}
                       onChange={(e) => {
@@ -500,7 +500,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                       {image.sectionIndex !== undefined && image.sectionIndex >= 0 ? (
                         <select
                           aria-label={`Đặt đầu hay cuối mục cho ảnh ${i + 1}`}
-                          className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-1.5 text-xs text-text"
+                          className="field min-w-0 flex-1"
                           disabled={busy !== ""}
                           value={placeVal}
                           onChange={(e) => void updateImagePlacement(i, image.sectionIndex, e.target.value as "top" | "bottom")}
@@ -509,7 +509,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                           <option value="bottom">Cuối mục</option>
                         </select>
                       ) : (
-                        <span className="text-[11px] text-muted">
+                        <span className="text-xs text-muted">
                           {image.sectionIndex === -1 ? "Sau đoạn mở bài" : "Chỉ lưu tham khảo"}
                         </span>
                       )}
@@ -533,21 +533,21 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                     </div>
                     <div className="flex items-center justify-between gap-1.5 border-t border-line/70 pt-1.5">
                       <span
-                        className={`truncate text-[11px] ${altHasKeyword(image.alt) ? "text-emerald-700" : "text-amber-700"}`}
+                        className={`truncate text-xs ${altHasKeyword(image.alt) ? "text-ok" : "text-warn"}`}
                         title={image.alt ? `Alt: ${image.alt}` : "Chưa có alt"}
                       >
                         {altHasKeyword(image.alt) ? "✓ Alt có từ khóa" : "• Alt thiếu từ khóa"}
                       </span>
                       <button
                         type="button"
-                        className="shrink-0 text-[11px] font-medium text-accent hover:underline"
+                        className="shrink-0 text-xs font-medium text-accent hover:underline"
                         disabled={busy !== ""}
                         onClick={() => setEditingImage({ index: i, alt: image.alt, caption: image.caption ?? "" })}
                       >
                         Sửa alt / chú thích
                       </button>
                     </div>
-                    <div className="flex items-center justify-between gap-1.5 border-t border-line/50 pt-1 text-[11px] text-muted">
+                    <div className="flex items-center justify-between gap-1.5 border-t border-line/50 pt-1 text-xs text-muted">
                       <span
                         className="truncate font-mono"
                         title={`Tên file SEO đề xuất: ${seoImageFilename(image.alt, detail.focusKeyword, i)}`}
@@ -638,7 +638,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
             <label className="flex flex-col gap-1 text-sm">
               <span className="flex items-center justify-between gap-2">
                 <span className="font-medium">Alt ảnh (SEO — Rank Math kiểm tra)</span>
-                <span className={`text-xs ${altHasKeyword(editingImage.alt) ? "text-emerald-700" : "text-amber-700"}`}>
+                <span className={`text-xs ${altHasKeyword(editingImage.alt) ? "text-ok" : "text-warn"}`}>
                   {altHasKeyword(editingImage.alt) ? "✓ Có từ khóa chính" : `Chưa có "${detail.focusKeyword}"`}
                 </span>
               </span>
@@ -771,7 +771,7 @@ function Package({ articleId, pack, sections }: { articleId: number; pack: Expor
           </button>
         </div>
       </div>
-      {richStatus && <p role="status" className={`text-xs font-medium ${richStatus.ok ? "text-emerald-700" : "text-amber-700"}`}>{richStatus.text}</p>}
+      {richStatus && <p role="status" className={`text-xs font-medium ${richStatus.ok ? "text-ok" : "text-warn"}`}>{richStatus.text}</p>}
       <div className="reading-export-rows">
         {rows.map(([label, value, height]) => (
           <div key={label} className="flex min-w-0 flex-col gap-1 text-sm" data-wide={height > 3 || undefined}>

@@ -64,7 +64,7 @@ export function TargetCard({ cluster, send, loading = false, error = null, retry
                 : label.tone === "new"
                   ? "badge-blue"
                   : label.tone === "later"
-                    ? "badge-orange"
+                    ? "badge-warn"
                     : "",
             ].join(" ")}
           >

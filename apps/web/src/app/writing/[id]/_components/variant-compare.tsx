@@ -67,7 +67,7 @@ export function VariantCompare({
             }}
           >
             {label}
-            {mock && <span className="badge badge-orange">Giả lập</span>}
+            {mock && <span className="badge badge-warn">Giả lập</span>}
             {articleId === selectedId && <span className="badge badge-accent">Đã chọn</span>}
             {articleId === approvedId && <span className="badge badge-blue">Đã duyệt</span>}
             {articleId === viewedId && <span className="badge">Đang xem</span>}

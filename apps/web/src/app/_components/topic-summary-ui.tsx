@@ -19,10 +19,10 @@ export const INTENT_SHARE_META: Record<
   Intent,
   { label: string; color: string }
 > = {
-  informational: { label: "Info", color: "#4a8dff" },
-  commercial: { label: "Thương mại", color: "#f59e0b" },
-  transactional: { label: "Trans", color: "#10b981" },
-  navigational: { label: "Nav", color: "#8b5cf6" },
+  informational: { label: "Info", color: "var(--accent)" },
+  commercial: { label: "Thương mại", color: "color-mix(in srgb, var(--accent) 55%, var(--surface))" },
+  transactional: { label: "Trans", color: "var(--text)" },
+  navigational: { label: "Nav", color: "var(--muted)" },
 };
 
 /** Đồng hồ bán nguyệt SVG (0–100) dùng chung cho cả Nghiên cứu từ khóa & Nghiên cứu đối thủ. */
@@ -40,7 +40,7 @@ export function ScoreGauge({
   const arcLength = Math.PI * 64;
   const dashOffset = arcLength * (1 - clamped / 100);
   const stroke =
-    tone === "high" ? "#10b981" : tone === "moderate" ? "#f59e0b" : "#ef4444";
+    tone === "high" ? "var(--ok)" : tone === "moderate" ? "var(--warn)" : "var(--danger)";
 
   return (
     <div className="relative mx-auto flex w-48 flex-col items-center">
@@ -52,7 +52,7 @@ export function ScoreGauge({
         <path
           d="M 16 80 A 64 64 0 0 1 144 80"
           fill="none"
-          stroke="#e8ebf3"
+          stroke="var(--line)"
           strokeWidth="12"
           strokeLinecap="round"
         />
@@ -67,10 +67,10 @@ export function ScoreGauge({
         />
       </svg>
       <div className="-mt-11 text-center">
-        <div className="text-3xl font-bold leading-none text-[#0f1b3d]">
+        <div className="text-3xl font-semibold leading-none text-text">
           {clamped}
         </div>
-        <div className="mt-1 text-xs font-medium text-[#5b6c93]">/ 100</div>
+        <div className="mt-1 text-xs font-medium text-muted">/ 100</div>
       </div>
     </div>
   );
@@ -87,7 +87,7 @@ export function IntentBreakdownBar({
   const nonZero = items.filter((s) => s.pct > 0);
   return (
     <div>
-      <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#e9f0ff]">
+      <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-raised">
         {nonZero.map((seg) => (
           <div
             key={seg.intent}
@@ -96,7 +96,7 @@ export function IntentBreakdownBar({
           />
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[#43547d]">
+      <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted">
         {nonZero.length > 0 ? (
           nonZero.slice(0, 3).map((s) => (
             <span key={s.intent} className="inline-flex items-center gap-1">
@@ -108,7 +108,7 @@ export function IntentBreakdownBar({
             </span>
           ))
         ) : (
-          <span className="text-[#9195a6]">{emptyLabel}</span>
+          <span className="text-muted">{emptyLabel}</span>
         )}
       </div>
     </div>
@@ -122,14 +122,14 @@ export function SummaryChecklist({
   items: SummaryChecklistItem[];
 }) {
   return (
-    <ul className="mt-5 space-y-2.5 text-xs text-[#243459]">
+    <ul className="mt-5 space-y-2.5 text-xs text-muted">
       {items.map((item, idx) => (
         <li key={idx} className="flex items-start gap-2">
           <span
-            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
               item.tone === "good"
-                ? "bg-emerald-100 text-emerald-700"
-                : "bg-amber-100 text-amber-700"
+                ? "bg-ok/8 text-ok"
+                : "bg-warn/8 text-warn"
             }`}
           >
             {item.tone === "good" ? "✓" : "!"}
