@@ -1,4 +1,5 @@
 import { JUDGE_RULES } from '../judge/judge';
+import { articleRules } from '../rule-sets';
 import { getRuleRegistry } from './rule-registry';
 
 /** Registry entries of the writing side: the article, the outline and the two judge steps. */
@@ -25,6 +26,13 @@ describe('rule registry (spec §7)', () => {
           e.description.startsWith('Quy tắc chấm ngữ nghĩa'),
       ]).toEqual([e.key, false]);
     }
+  });
+
+  it('lists every rule that runs on an article, so each can be managed', () => {
+    const ids = new Set(writingEntries().map((e) => e.id));
+    expect(articleRules.map((r) => r.id).filter((id) => !ids.has(id))).toEqual(
+      [],
+    );
   });
 
   it('drops the removed rules', () => {

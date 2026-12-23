@@ -15,10 +15,12 @@ import { expandRules } from '../../../modules/keyword-research/rules/expand.rule
 import { filterRules } from '../../../modules/keyword-research/rules/filter.rules';
 import { groupRules } from '../../../modules/keyword-research/rules/group.rules';
 import { preflightRules as kwPreflightRules } from '../../../modules/keyword-research/rules/preflight.rules';
+import { onpageRules } from '../article/onpage.rules';
 import { sourceRules } from '../article/source.rules';
 import { structureRules } from '../article/structure.rules';
 import { styleRules } from '../article/style.rules';
 import { surfaceRules } from '../article/surface.rules';
+import { voiceRules } from '../article/voice.rules';
 import { editRules } from '../edit/edit.rules';
 import type { Rule } from '../engine/types';
 import { htmlRules } from '../export/html.rules';
@@ -905,6 +907,8 @@ export function getRuleRegistry(): RegistryRuleEntry[] {
     ...collectFromRules('article', 'style', styleRules),
     ...collectFromRules('article', 'structure', structureRules),
     ...collectFromRules('article', 'source', sourceRules),
+    ...collectFromRules('article', 'voice', voiceRules),
+    ...collectFromRules('article', 'onpage', onpageRules),
     ...collectFromRules('export_edit', 'edit', editRules),
     ...collectFromRules('export_edit', 'export', htmlRules),
     ...collectJudgeRules('outline', OUTLINE_JUDGE_IDS),
