@@ -403,25 +403,21 @@ export function RulesDashboard() {
       )}
 
       {/* 5 Tabs */}
-      <div className="flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm [&>*]:shrink-0">
+      <div className="segmented segmented-scroll">
         {(
           [
             { key: "rules", label: `Danh sách Rule (${rules.length})` },
             { key: "phrases", label: "Từ điển & Từ cấm" },
             { key: "health", label: "Thống kê định kỳ" },
             { key: "audit", label: "Audit Log" },
-            { key: "playground", label: "💬 Trợ lý kiểm thử Rule" },
+            { key: "playground", label: "Trợ lý kiểm thử Rule" },
           ] as const
         ).map((t) => (
           <button
             key={t.key}
             type="button"
+            aria-pressed={tab === t.key}
             onClick={() => setTab(t.key)}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-              tab === t.key
-                ? "bg-navy text-white shadow-sm"
-                : "text-slate-700 hover:bg-slate-100"
-            }`}
           >
             {t.label}
           </button>

@@ -17,7 +17,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody, useLoad } from "@/lib/use-load";
+import { jsonBody, useList } from "@/lib/use-load";
 
 const GroupsSchema = ProductGroupSchema.array();
 
@@ -116,7 +116,7 @@ export function SendToWritingModal({
   readablePageCount: number;
 }) {
   const router = useRouter();
-  const groups = useLoad(GroupsSchema, "catalog/groups");
+  const groups = useList(GroupsSchema, "catalog/groups");
 
   const defaultSecondary = useMemo(() => {
     const seedNorm = normalizeText(focusKeyword);

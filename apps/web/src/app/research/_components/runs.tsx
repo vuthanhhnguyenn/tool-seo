@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody, useLoad } from "@/lib/use-load";
+import { jsonBody, useList } from "@/lib/use-load";
 import { button, Pagination, primary, Problem } from "../../_components/ui";
 import { readCreateRun } from "../_utils/create-run";
 import { StatusBadge } from "../../_components/status";
@@ -27,7 +27,7 @@ const QUICK_SAMPLES = ["hộp carton", "màng pe quấn hàng", "băng dính đ�
 type StatusFilter = "all" | "done" | "busy" | "awaiting_budget" | "failed";
 
 export function Runs() {
-  const groups = useLoad(Groups, "catalog/groups");
+  const groups = useList(Groups, "catalog/groups");
   const router = useRouter();
 
   const [seedList, setSeedList] = useState<string[]>([]);
@@ -58,7 +58,7 @@ export function Runs() {
   const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset), status: statusFilter });
   if (query) params.set("q", query);
   if (matchingGroupIds.length) params.set("groupIds", matchingGroupIds.join(","));
-  const runs = useLoad(RunList, `research/runs?${params.toString()}`);
+  const runs = useList(RunList, `research/runs?${params.toString()}`);
 
   function addSeeds(items: string[]) {
     setSeedList((prev) => {
@@ -400,15 +400,11 @@ export function Runs() {
               Tìm gần đây:
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
-              {recentRuns.map((r, idx) => (
+              {recentRuns.map((r) => (
                 <Link
                   key={r.id}
                   href={`/research/${r.id}`}
-                  className={`rounded-full px-3 py-1 font-medium transition ${
-                    idx === 0
-                      ? "bg-[#0f1b3d] text-white hover:opacity-90"
-                      : "border border-line bg-raised text-text hover:border-accent"
-                  }`}
+                  className="rounded-full bg-raised px-3 py-1 font-medium text-text transition-colors hover:text-accent"
                 >
                   #{r.id} {r.seeds[0] ?? "Lượt nghiên cứu"}
                   {r.seeds.length > 1 ? ` +${r.seeds.length - 1}` : ""}

@@ -148,10 +148,12 @@ html[data-theme="dark"] {
     border-radius: 50%;
     background: currentColor;
   }
-  .status-done { background: #e3f6ea; color: #155b35; }
-  .status-wait { background: #fff2c6; color: #694604; }
-  .status-error { background: #ffe6e8; color: #8e2030; }
-  .status-idle { background: #edf0f4; color: #424e60; }
+  /* Words stay neutral; the dot alone says how it went. */
+  .status { background: var(--raised); color: var(--text); font-weight: 500; }
+  .status-done::before { background: #34a853; }
+  .status-wait::before { background: #f5a300; }
+  .status-error { color: var(--danger); }
+  .status-idle::before { background: var(--muted); }
   .writing-new .field { min-height: 40px; }
   .writing-new .writing-keyword {
     height: 56px;
@@ -172,8 +174,8 @@ html[data-theme="dark"] {
     bottom: 12px;
     z-index: 40;
     display: grid;
-    width: 56px;
-    height: 56px;
+    width: 48px;
+    height: 48px;
     place-items: center;
     border-radius: 50%;
     touch-action: none;
@@ -755,7 +757,7 @@ html[data-theme="dark"] {
 
   /* --- Neon pass: màu, chuyển động, ô nhập dễ dùng (2026-12-12) --- */
   main {
-    animation: rise 0.55s var(--ease) both;
+    animation: rise 0.25s var(--ease) both;
   }
   @keyframes rise {
     from {
@@ -920,19 +922,49 @@ html[data-theme="dark"] {
   .spinner {
     filter: none;
   }
+  /* Done steps stay quiet; only the step you are on has the accent colour. */
   .steps li[data-state="done"] span {
-    background: var(--accent);
-    box-shadow: var(--glow-soft);
+    background: var(--raised);
+    border-color: var(--line);
+    color: var(--muted);
   }
   .steps li[data-state="active"] span {
-    box-shadow: 0 0 0 4px rgb(31 107 255 / 0.15);
-    animation: pulse-ring 1.8s ease-in-out infinite;
+    background: var(--accent);
+    color: var(--on-accent);
   }
-  @keyframes pulse-ring {
-    50% {
-      box-shadow: 0 0 0 7px rgb(31 107 255 / 0.05);
-    }
+  .segmented {
+    display: flex;
+    flex: none;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--text) 7%, transparent);
   }
+  .segmented button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2rem;
+    padding-inline: 0.75rem;
+    border-radius: 0.5625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--muted);
+    transition: background-color 0.2s var(--ease), color 0.2s var(--ease);
+  }
+  .segmented button:hover { color: var(--text); }
+  .segmented button:is([aria-selected="true"], [aria-pressed="true"]) {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgb(15 27 61 / 0.12);
+  }
+  .segmented-scroll { overflow-x: auto; scrollbar-width: none; }
+  .segmented-scroll button { flex: 1 0 auto; }
+  @media (pointer: coarse) { .segmented button { min-height: 2.75rem; } }
   .panel {
     animation: panel-in 0.3s var(--ease);
     box-shadow: -24px 0 60px -20px rgb(11 31 77 / 0.35);

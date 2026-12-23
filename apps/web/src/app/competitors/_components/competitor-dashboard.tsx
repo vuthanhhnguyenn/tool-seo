@@ -439,7 +439,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
       <header className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
         {/* 1. Tạo lượt phân tích mới */}
         <div className="flex min-w-0 flex-col items-start gap-3">
-          <div className="flex shrink-0 items-center rounded-lg border border-line bg-raised p-1">
+          <div className="segmented">
             {(["research", "keyword", "domain"] as const).map((value) => (
               <button
                 key={value}
@@ -452,11 +452,6 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
                       ? "Tìm theo từ khóa (SERP + Sitemap đối thủ)"
                       : "Soi trực tiếp sitemap miễn phí của 1 domain đối thủ"
                 }
-                className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium ${
-                  mode === value
-                    ? "bg-accent text-white"
-                    : "text-muted hover:bg-surface"
-                }`}
                 onClick={() => setMode(value)}
               >
                 {value === "research"
@@ -718,7 +713,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
         <nav
           role="tablist"
           aria-label="Các mục nghiên cứu đối thủ"
-          className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1.5 shadow-xs"
+          className="segmented segmented-scroll"
         >
           {(
             [
@@ -761,24 +756,11 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               role="tab"
               aria-selected={activeTab === id}
               aria-controls="competitor-tabpanel"
-              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
-                activeTab === id
-                  ? "bg-accent text-white"
-                  : "text-text hover:bg-raised"
-              }`}
               onClick={() => setActiveTab(id)}
             >
               <span>{label}</span>
               {count !== null && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs ${
-                    activeTab === id
-                      ? "bg-white/20 text-white"
-                      : "bg-raised text-text"
-                  }`}
-                >
-                  {count}
-                </span>
+                <span className="tabular-nums text-muted">{count}</span>
               )}
             </button>
           ))}

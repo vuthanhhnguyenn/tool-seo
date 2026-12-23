@@ -3,7 +3,7 @@
 import { CompetitorRunsResponseSchema, effective, isEdited, isWholeCatalog, type ProductGroupDto, type RunDetailDto } from "@seo/shared";
 import { useState } from "react";
 import { startFromCluster } from "@/lib/competitor-handoff";
-import { useLoad } from "@/lib/use-load";
+import { useList } from "@/lib/use-load";
 import { button, field, primary, Problem } from "../../../_components/ui";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
@@ -47,7 +47,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   const [word, setWord] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [pickMode, setPickMode] = useState<"competitor" | "writing" | null>(null);
-  const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=100&offset=0");
+  const competitors = useList(CompetitorRunsResponseSchema, "competitors/runs?limit=100&offset=0");
 
   // Ids of words a rerun or merge removed would otherwise stay in the basket, counted but never shown.
   const picked = pickedRaw.filter((id) => detail.keywords.some((k) => k.id === id));

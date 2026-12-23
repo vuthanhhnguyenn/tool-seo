@@ -9,7 +9,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { myClaude, savedPassword } from "@/lib/my-claude";
-import { useLoad } from "@/lib/use-load";
+import { useList } from "@/lib/use-load";
 import { button, field } from "../../_components/ui";
 import { PasswordForm } from "../../my-assistant/_components/lock-screen";
 
@@ -110,6 +110,8 @@ type Props = {
   compact?: boolean;
   disabled?: boolean;
   label?: string;
+  /** No border and no "AI:" in front, for use inside a message box. */
+  quiet?: boolean;
 };
 
 /** On top of the page and not inside its forms: the picker often sits in one. */
@@ -139,8 +141,8 @@ function PasswordDialog({ host, onOpen, onClose }: { host: Element; onOpen: (pas
 const GAP = 6;
 const LIST_WIDTH = 288;
 
-export function ModelPicker({ mine = false, kind = "writing", compact = false, disabled = false, label }: Props) {
-  const models = useLoad(WritingModelsResponseSchema, "writing/articles/models");
+export function ModelPicker({ mine = false, kind = "writing", compact = false, disabled = false, label, quiet = false }: Props) {
+  const models = useList(WritingModelsResponseSchema, "writing/articles/models");
   const [selection, setSelection] = useAiModel();
   const [open, setOpen] = useState(false);
   const mineModel = useMyClaude();
@@ -241,7 +243,9 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
       }}
       title={myModel ? `${myModel.name}, gói Claude của bạn` : selection ? `${selection.providerId}: ${selection.model}` : defaultModel ? `Mặc định: ${defaultModel}` : "Chọn AI / Model"}
       className={
-        compact
+        quiet
+          ? "inline-flex h-8 max-w-40 items-center gap-1.5 rounded-full px-2 text-xs text-muted transition-colors hover:bg-raised hover:text-text disabled:opacity-50 pointer-coarse:h-11"
+          : compact
           ? "inline-flex h-9 max-w-[235px] items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text transition-colors hover:border-accent/60 hover:bg-raised/40 disabled:opacity-50"
           : "flex h-[42px] w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-text transition-colors hover:border-accent/60 hover:bg-raised/40 disabled:opacity-50"
       }
@@ -249,7 +253,7 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
       <span className="flex min-w-0 items-center gap-1.5">
         <span className={`h-2 w-2 shrink-0 rounded-full ${selection || myModel ? "bg-accent" : "bg-emerald-500"}`} aria-hidden="true" />
         <span className="truncate">
-          {selection || myModel ? activeInfo.name : `Mặc định · ${activeInfo.name}`}
+          {selection || myModel ? activeInfo.name : quiet ? "Mặc định" : `Mặc định · ${activeInfo.name}`}
         </span>
       </span>
       <svg
@@ -443,7 +447,7 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
   if (compact) {
     return (
       <div ref={containerRef} className="relative inline-flex items-center gap-1.5">
-        <span className="text-xs font-medium text-muted">AI:</span>
+        {!quiet && <span className="text-xs font-medium text-muted">AI:</span>}
         {trigger}
         {popover}
         {dialog}

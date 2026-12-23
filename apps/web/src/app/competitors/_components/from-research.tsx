@@ -4,7 +4,7 @@ import { effective, RunDetailSchema, RunSchema } from "@seo/shared";
 import { useState } from "react";
 import { errorMessage } from "@/lib/be-client";
 import { startFromCluster } from "@/lib/competitor-handoff";
-import { useLoad } from "@/lib/use-load";
+import { useList, useLoad } from "@/lib/use-load";
 
 const RunList = RunSchema.array();
 const field = "rounded-lg border border-line bg-surface px-3 py-2 text-sm";
@@ -13,7 +13,7 @@ const submit = "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accen
 type Started = (runId: number, jobId: string) => void;
 
 export function FromResearch({ onStarted }: { onStarted: Started }) {
-  const runs = useLoad(RunList, "research/runs");
+  const runs = useList(RunList, "research/runs");
   const done = runs.data?.filter((r) => r.status === "done") ?? [];
   const [chosen, setChosen] = useState<number | null>(null);
   const runId = chosen ?? done[0]?.id;

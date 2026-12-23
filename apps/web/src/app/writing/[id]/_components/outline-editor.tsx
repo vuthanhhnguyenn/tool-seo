@@ -327,67 +327,25 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
               </details>
             </div>
 
-            {/* CỘT PHẢI STICKY: Mở sẵn Trợ lý Chat AI song song ngay từ đầu trang + Tab Kiểm tra lỗi */}
-            <aside className="flex flex-col gap-3 lg:sticky lg:top-16">
-              <div
-                role="tablist"
-                aria-label="Trợ lý và kiểm tra dàn ý"
-                className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-surface p-1 shadow-xs"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === "chat"}
-                  onClick={() => setRightTab("chat")}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                    rightTab === "chat"
-                      ? "bg-accent text-white shadow-xs"
-                      : "text-muted hover:bg-slate-100 hover:text-text"
-                  }`}
-                >
-                  Trợ lý AI dàn ý
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === "rules"}
-                  onClick={() => setRightTab("rules")}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                    rightTab === "rules"
-                      ? "bg-accent text-white shadow-xs"
-                      : "text-muted hover:bg-slate-100 hover:text-text"
-                  }`}
-                >
-                  <span>Kiểm tra lỗi</span>
+            <aside className="rail-panel outline-rail">
+              <div role="tablist" aria-label="Trợ lý và kiểm tra dàn ý" className="segmented">
+                <button type="button" role="tab" aria-selected={rightTab === "chat"} onClick={() => setRightTab("chat")}>Trợ lý</button>
+                <button type="button" role="tab" aria-selected={rightTab === "rules"} onClick={() => setRightTab("rules")}>
+                  Kiểm tra
                   {totalFindings > 0 && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
-                        rightTab === "rules"
-                          ? "bg-white/20 text-white"
-                          : blockingCount > 0
-                            ? "bg-rose-100 text-rose-700"
-                            : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {blockingCount > 0 ? `${blockingCount} chặn` : totalFindings}
+                    <span className={`tabular-nums ${blockingCount > 0 ? "text-danger" : "text-muted"}`}>
+                      {blockingCount > 0 ? `${blockingCount} lỗi chặn` : totalFindings}
                     </span>
                   )}
                 </button>
               </div>
-
-              <div className={rightTab === "chat" ? "block" : "hidden"}>
-                <AiPrompt
-                  articleId={detail.id}
-                  doc={doc}
-                  target={target}
-                  setTarget={setTarget}
-                  before={autosave.flush}
-                  accept={change}
-                />
+              <div className={rightTab === "chat" ? "contents" : "hidden"}>
+                <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
               </div>
-
               {rightTab === "rules" && (
-                <RulePanel autoFixed={detail.outline?.autoFixed} report={report} judge={judge} skips={detail.skips} navigate={goToIssue} active={issue} choices={choices} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
+                <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+                  <RulePanel autoFixed={detail.outline?.autoFixed} report={report} judge={judge} skips={detail.skips} navigate={goToIssue} active={issue} choices={choices} actions={(finding) => <SkipActions detail={detail} finding={finding} patch={patch} fail={setError} />} />
+                </div>
               )}
             </aside>
           </div>

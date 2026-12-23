@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { anything, jsonBody, useLoad } from "@/lib/use-load";
+import { anything, jsonBody, useList, useLoad } from "@/lib/use-load";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
 import { button, Problem, Spinner, TaskLoading } from "../../../_components/ui";
@@ -62,7 +62,7 @@ export function RunView({ runId }: { runId: number }) {
   const router = useRouter();
   const [version, setVersion] = useState(0);
   const detail = useLoad(RunDetailSchema, `research/runs/${runId}?v=${version}`, isBusy);
-  const groups = useLoad(Groups, "catalog/groups");
+  const groups = useList(Groups, "catalog/groups");
   const [problem, setProblem] = useState<string | null>(null);
   /** Status changes shown before the save and the reload finish. */
   const [pending, setPending] = useState<PendingEdits>({});
@@ -196,7 +196,7 @@ export function RunView({ runId }: { runId: number }) {
             </div>
           </div>
           {!isBusy(d) && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <VolumeUpload runId={runId} done={() => setVersion((v) => v + 1)} />
               <details className="menu">
               <summary className={button}>Thao tác khác ▾</summary>

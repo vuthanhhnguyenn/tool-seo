@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { anything, jsonBody, useLoad } from "@/lib/use-load";
+import { anything, jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Pagination, primary, Problem, Spinner } from "../../_components/ui";
 
 const PipelinePageSchema = z.object({
@@ -62,9 +62,9 @@ export function PipelineList() {
     offset: String(page * pageSize),
   });
   if (searchText.trim()) query.set("q", searchText.trim());
-  const pipelines = useLoad(PipelinePageSchema, `pipelines?${query.toString()}`);
-  const runs = useLoad(RunsPageSchema, "research/runs?limit=50&offset=0");
-  const groups = useLoad(GroupsSchema, "catalog/groups");
+  const pipelines = useList(PipelinePageSchema, `pipelines?${query.toString()}`);
+  const runs = useList(RunsPageSchema, "research/runs?limit=50&offset=0");
+  const groups = useList(GroupsSchema, "catalog/groups");
 
   const availableRuns = (runs.data?.items ?? []).filter((r) => r.status !== "failed");
   const defaultGroupId =
@@ -383,8 +383,8 @@ export function PipelineList() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Link href={`/pipeline/${encodeURIComponent(pipe.id)}`} className={primary}>
-                      Mở quy trình →
+                    <Link href={`/pipeline/${encodeURIComponent(pipe.id)}`} className={button}>
+                      Mở quy trình
                     </Link>
                     <button
                       type="button"

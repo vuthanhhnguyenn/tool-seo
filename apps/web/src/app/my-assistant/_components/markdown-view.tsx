@@ -69,7 +69,7 @@ function BlockView({ block }: { block: Block }) {
 export const MarkdownView = memo(function MarkdownView({ text }: { text: string }) {
   const blocks = useMemo(() => parseMarkdown(text), [text]);
   return (
-    <div className="flex min-w-0 flex-col gap-3.5 text-[16px] leading-[1.7] [overflow-wrap:anywhere]">
+    <div className="markdown flex min-w-0 flex-col gap-3.5 text-[16px] leading-[1.7] [overflow-wrap:anywhere]">
       {blocks.map((block, i) => <BlockView key={i} block={block} />)}
     </div>
   );

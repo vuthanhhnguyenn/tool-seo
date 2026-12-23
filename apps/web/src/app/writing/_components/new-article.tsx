@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody, useLoad } from "@/lib/use-load";
+import { jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
 import { parseWritingQuery, MAX_SECONDARY } from "../../research/[id]/_utils/pick-plan";
@@ -111,7 +111,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   onStyleChange: (next: WritingStyle) => void;
   onReset: () => void;
 }) {
-  const groups = useLoad(Groups, "catalog/groups");
+  const groups = useList(Groups, "catalog/groups");
   const claudeModel = useMyClaude();
   const router = useRouter();
   const mounted = useRef(false);

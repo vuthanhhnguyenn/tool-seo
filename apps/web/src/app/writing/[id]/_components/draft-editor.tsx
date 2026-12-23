@@ -541,9 +541,10 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
       setLocationError(!found);
       if (!found && !panel.current?.getClientRects().length) setChecksOpen(true);
       const row = panel.current?.querySelector<HTMLElement>("[data-active]");
-      if (row && panel.current) {
-        const rect = row.getBoundingClientRect(), bounds = panel.current.getBoundingClientRect();
-        if (rect.top < bounds.top || rect.bottom > bounds.bottom) panel.current.scrollTop += rect.top - bounds.top - 8;
+      const scroller = row?.closest<HTMLElement>("[data-rail-scroll]");
+      if (row && scroller) {
+        const rect = row.getBoundingClientRect(), bounds = scroller.getBoundingClientRect();
+        if (rect.top < bounds.top || rect.bottom > bounds.bottom) scroller.scrollTop += rect.top - bounds.top - 8;
       }
     });
   }
@@ -895,48 +896,18 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
       sections={sections.length} judge={() => checkDraft(true)} actions={actions} />
   );
   const railPanel = doc && (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1 shadow-xs">
-        <button
-          type="button"
-          onClick={() => setRailTab("chat")}
-          className={`rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
-            railTab === "chat" ? "bg-accent text-white shadow-xs" : "text-muted hover:bg-raised hover:text-text"
-          }`}
-        >
-          Trợ lý AI bài viết
-        </button>
-        <button
-          type="button"
-          onClick={() => setRailTab("checks")}
-          className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
-            railTab === "checks" ? "bg-accent text-white shadow-xs" : "text-muted hover:bg-raised hover:text-text"
-          }`}
-        >
-          <span>Kiểm tra & SEO</span>
-          {openFindingCount > 0 && (
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                railTab === "checks" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-              }`}
-            >
-              {openFindingCount}
-            </span>
-          )}
+    <div className="rail-panel">
+      <div role="tablist" aria-label="Bên cạnh bài viết" className="segmented">
+        <button type="button" role="tab" aria-selected={railTab === "chat"} onClick={() => setRailTab("chat")}>Trợ lý</button>
+        <button type="button" role="tab" aria-selected={railTab === "checks"} onClick={() => setRailTab("checks")}>
+          Kiểm tra{openFindingCount > 0 && <span className="tabular-nums text-muted">{openFindingCount}</span>}
         </button>
       </div>
-      <div className={railTab === "chat" ? "block" : "hidden"}>
-        <DraftChat
-          articleId={detail.id}
-          doc={doc}
-          disabled={stream.busy || anyFix}
-          before={autosave.flush}
-          accept={(nextDoc) => {
-            change(nextDoc);
-          }}
-        />
+      {/* Stays mounted, so an answer on its way is not lost when looking at the checks. */}
+      <div className={railTab === "chat" ? "contents" : "hidden"}>
+        <DraftChat articleId={detail.id} doc={doc} disabled={stream.busy || anyFix} before={autosave.flush} accept={change} />
       </div>
-      {railTab === "checks" && scorePanel}
+      {railTab === "checks" && <div data-rail-scroll="" className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{scorePanel}</div>}
     </div>
   );
 

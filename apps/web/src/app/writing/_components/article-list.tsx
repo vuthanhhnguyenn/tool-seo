@@ -145,7 +145,7 @@ export function ArticleList() {
             return (
               <li key={item.id} className="grid min-w-0 gap-2 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                 <div className="min-w-0 space-y-1">
-                  <Link href={"/writing/" + item.id} className="link block font-semibold [overflow-wrap:anywhere]">
+                  <Link href={"/writing/" + item.id} className="block font-semibold transition-colors [overflow-wrap:anywhere] hover:text-accent">
                     {item.title ?? item.focusKeyword}
                   </Link>
                   {item.title && item.title !== item.focusKeyword && (
@@ -161,7 +161,7 @@ export function ArticleList() {
                   <button type="button" disabled={busy !== null} className={button} onClick={() => void mutateArticle(item.id, "duplicate")}>
                     Nhân bản
                   </button>
-                  <button type="button" disabled={busy !== null} className={button + " text-danger"} onClick={() => {
+                  <button type="button" disabled={busy !== null} className={button + " text-muted hover:text-danger"} onClick={() => {
                     if (!actionLock.current && window.confirm('Xóa bài viết "' + item.focusKeyword + '"? Thao tác này không thể hoàn tác.')) {
                       void mutateArticle(item.id, "delete");
                     }

@@ -31,7 +31,7 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
         cache: "no-store",
         ...init,
         headers: { ...myClaudeHeaders(path), ...(init?.headers as Record<string, string> | undefined) },
-        signal: controller.signal,
+        signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
       });
       const data: unknown = await response.json().catch(() => null);
       if (!response.ok) {

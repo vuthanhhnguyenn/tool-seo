@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CompetitorRunsResponseSchema, RunSchema } from "@seo/shared";
 import { z } from "zod";
-import { useLoad } from "@/lib/use-load";
+import { useList } from "@/lib/use-load";
 import { EmptyState, button, Card, Problem } from "./ui";
 import { StatusBadge } from "./status";
 import { statusInfo } from "../_utils/status.util";
@@ -33,10 +33,10 @@ const BatchListSchema = z.object({
 const RUNNING_BATCH = new Set(["preparing", "queued", "running"]);
 
 export function HomeDashboard() {
-  const articles = useLoad(ArticlePageSchema, "writing/articles?limit=20&offset=0");
-  const runs = useLoad(ResearchPageSchema, "research/runs?limit=20&offset=0");
-  const competitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=5&offset=0");
-  const batches = useLoad(BatchListSchema, "writing-batches?limit=10&offset=0");
+  const articles = useList(ArticlePageSchema, "writing/articles?limit=20&offset=0");
+  const runs = useList(ResearchPageSchema, "research/runs?limit=20&offset=0");
+  const competitors = useList(CompetitorRunsResponseSchema, "competitors/runs?limit=5&offset=0");
+  const batches = useList(BatchListSchema, "writing-batches?limit=10&offset=0");
 
   const list = articles.data?.items ?? [];
   const articleTotal = articles.data?.total ?? list.length;
@@ -73,7 +73,7 @@ export function HomeDashboard() {
         />
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MetricCard
           href="/writing"
           label="Bài viết SEO"

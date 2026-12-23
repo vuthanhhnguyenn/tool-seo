@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number };
 export type Viewport = { width: number; height: number };
 
-export const BUTTON_SIZE = 56;
+export const BUTTON_SIZE = 48;
 const INSET = 12;
 
 export function clampPosition(point: Point, { width, height }: Viewport): Point {

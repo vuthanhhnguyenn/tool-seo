@@ -9,7 +9,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { useLoad } from "@/lib/use-load";
+import { useList } from "@/lib/use-load";
 import { field, Problem } from "../../_components/ui";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
 import { createWritingBatch, previewWritingBatch } from "../_utils/batch-api";
@@ -48,7 +48,7 @@ export function BatchCreate({ mock, live, maxTopics }: { mock: boolean; live: bo
 }
 
 function MockBatchComposer(props: Pick<React.ComponentProps<typeof BatchComposer>, "modePicker" | "maxTopics" | "onPreview" | "onStart">) {
-  const runs = useLoad(Runs, "research/runs");
+  const runs = useList(Runs, "research/runs");
   const [runId, setRunId] = useState("");
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [clusterError, setClusterError] = useState("");

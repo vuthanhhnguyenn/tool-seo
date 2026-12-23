@@ -15,7 +15,7 @@ import {
 } from "@seo/shared";
 import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody, useLoad } from "@/lib/use-load";
+import { jsonBody, useList, useLoad } from "@/lib/use-load";
 import { StatusBadge } from "../../_components/status";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
 import { statusInfo } from "../../_utils/status.util";
@@ -49,9 +49,9 @@ function CatalogState<T>({ load, children }: { load: ReturnType<typeof useLoad<T
 }
 
 export function DataPanels() {
-  const groups = useLoad(Groups, "catalog/groups");
-  const products = useLoad(Products, "catalog/products");
-  const summary = useLoad(CatalogSummarySchema, "catalog/summary");
+  const groups = useList(Groups, "catalog/groups");
+  const products = useList(Products, "catalog/products");
+  const summary = useList(CatalogSummarySchema, "catalog/summary");
   const [groupId, setGroupId] = useState<number | null>(null);
   const [postVersion, setPostVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -303,7 +303,7 @@ function PostsPanel({ version, empty }: { version: number; empty: boolean }) {
 }
 
 function PostResults({ query }: { query: string }) {
-  const posts = useLoad(Posts, `catalog/posts?q=${encodeURIComponent(query)}`);
+  const posts = useList(Posts, `catalog/posts?q=${encodeURIComponent(query)}`);
   if (posts.error) return <Problem message={posts.error} retry={posts.reload} />;
   if (!posts.data) return <Loading />;
   if (!posts.data.length) return <p className="text-muted">Chưa tìm thấy bài hoặc trang. Đồng bộ website để cập nhật dữ liệu.</p>;

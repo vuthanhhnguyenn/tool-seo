@@ -3,13 +3,16 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useStream } from "@/lib/use-stream";
-import { button, field, primary, Spinner } from "../ui";
+import { CopyButton } from "../../my-assistant/_components/copy-button";
+import { Icon } from "../../my-assistant/_components/icon";
+import { MarkdownView } from "../../my-assistant/_components/markdown-view";
+import { button } from "../ui";
 import { assistantEvent } from "./assistant-stream";
-import { AssistantMarkdown } from "./markdown";
 import { BUTTON_SIZE, clampPosition, snapPosition, type Point, type Viewport } from "./position";
 
 const STORAGE_KEY = "writing-assistant-position";
 const LIMIT = 500;
+const iconButton = "grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-text pointer-coarse:size-11";
 const SUGGESTIONS = [
   "Màng PE khác màng bóng khí chỗ nào?",
   "Title chuẩn SEO dài bao nhiêu ký tự?",
@@ -226,7 +229,7 @@ function AssistantWidget({ page }: { page: string }) {
           else setOpen(true);
         }}
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
           <path d="m10 2 2.4 6.6L19 11l-6.6 2.4L10 20l-2.4-6.6L1 11l6.6-2.4L10 2Z" />
           <path d="M20 14v7m-3.5-3.5h7" />
         </svg>
@@ -247,53 +250,70 @@ function AssistantWidget({ page }: { page: string }) {
             transformOrigin: `${onRight ? "right" : "left"} ${panelBelow ? "top" : "bottom"}`,
           }}
         >
-          <header className="flex flex-wrap items-center gap-2 border-b p-3">
+          <header className="flex items-center gap-1 px-4 pt-3 pb-1">
             <h2 className="mr-auto font-semibold">Trợ lý tra cứu</h2>
-            <button type="button" className={button} onClick={() => {
-              request.current = null;
-              abort();
-              setMessages([]);
-              setInput("");
-              composer.current?.focus();
-            }}>Cuộc mới</button>
-            <button type="button" className={button} aria-label="Đóng trợ lý" onClick={close}>×</button>
+            {messages.length > 0 && (
+              <button type="button" aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" className={iconButton} onClick={() => {
+                request.current = null;
+                abort();
+                setMessages([]);
+                setInput("");
+                composer.current?.focus();
+              }}><Icon name="plus" /></button>
+            )}
+            <button type="button" className={iconButton} aria-label="Đóng trợ lý" title="Đóng" onClick={close}><Icon name="close" /></button>
           </header>
-          <div ref={log} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" role="log" aria-label="Tin nhắn" aria-live="polite">
-            {!messages.length && SUGGESTIONS.map((question) => (
-              <button key={question} type="button" className={`${button} block h-auto text-left`} onClick={() => void ask(question)}>{question}</button>
-            ))}
-            {messages.map((message, index) => (
-              <div key={index} className={`assistant-message rounded-xl p-3 ${message.role === "user" ? "ml-8 bg-blue-100" : "mr-4 bg-raised"}`}>
-                {message.role === "user" ? <p className="whitespace-pre-wrap">{message.text}</p> : <AssistantMarkdown text={message.text} />}
-                {busy && index === messages.length - 1 && !message.text && !message.error && !message.stopped && !message.sources && <p><Spinner /> Đang tra cứu…</p>}
-                {(message.usedWeb || Boolean(message.sources?.length)) && (
-                  <div className="mt-2 border-t pt-2 text-xs">
-                    {message.usedWeb && <span className="badge badge-blue">Có tra web</span>}
-                    {Boolean(message.sources?.length) && <p className="font-semibold">Nguồn</p>}
-                    {message.sources?.map((source, sourceIndex) => <a key={sourceIndex} className="link block" href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}
-                  </div>
-                )}
-                {message.stopped && <p className="text-xs text-muted">Đã dừng</p>}
-                {message.error && (
-                  <div role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-red-800">
-                    <p>{message.error}</p>
-                    {index === messages.length - 1 && <button type="button" className={button} disabled={busy} onClick={() => void ask(messages[index - 1].text, messages.slice(0, index - 1))}>Thử lại</button>}
-                  </div>
-                )}
-              </div>
-            ))}
+          <div ref={log} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-3 [scrollbar-width:thin]" role="log" aria-label="Tin nhắn" aria-live="polite">
+            {!messages.length && (
+              <ul className="my-auto flex flex-col divide-y divide-line">
+                {SUGGESTIONS.map((question) => (
+                  <li key={question}><button type="button" className="w-full py-3 text-left text-[15px] text-muted transition-colors hover:text-accent" onClick={() => void ask(question)}>{question}</button></li>
+                ))}
+              </ul>
+            )}
+            {messages.map((message, index) => {
+              const last = index === messages.length - 1;
+              if (message.role === "user")
+                return <p key={index} className="assistant-message ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-[18px] bg-raised px-3.5 py-2 text-[15px] [overflow-wrap:anywhere]">{message.text}</p>;
+              return (
+                <div key={index} className="assistant-message flex min-w-0 flex-col gap-2 [&_.markdown]:text-[15px] [&_.markdown]:leading-[1.6]">
+                  {message.text && <MarkdownView text={message.text} />}
+                  {busy && last && !message.text && !message.error && !message.stopped && !message.sources && (
+                    <p className="flex items-center gap-2.5 text-sm text-muted"><span aria-hidden="true" className="size-2 rounded-full bg-accent motion-safe:animate-pulse" />Đang tra cứu</p>
+                  )}
+                  {Boolean(message.sources?.length) && (
+                    <div className="flex flex-col gap-0.5 text-[13px]">
+                      <p className="text-muted">Nguồn{message.usedWeb && " trên web"}</p>
+                      {message.sources?.map((source, i) => <a key={i} className="link truncate" href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}
+                    </div>
+                  )}
+                  {message.stopped && <p className="text-[13px] text-muted">Đã dừng</p>}
+                  {message.error && (
+                    <div role="alert" className="flex flex-col items-start gap-2 rounded-xl bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
+                      <p>{message.error}</p>
+                      {last && <button type="button" className={button} disabled={busy} onClick={() => void ask(messages[index - 1].text, messages.slice(0, index - 1))}>Thử lại</button>}
+                    </div>
+                  )}
+                  {message.text && !(busy && last) && <div className="-ml-2"><CopyButton compact label="Chép câu trả lời" text={message.text} /></div>}
+                </div>
+              );
+            })}
           </div>
-          <form className="grid gap-2 border-t p-3" onSubmit={(event) => { event.preventDefault(); void ask(input); }}>
-            <textarea ref={composer} aria-label="Câu hỏi" className={field} rows={2} maxLength={LIMIT} value={input} placeholder="Bạn muốn tra cứu gì?" onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                void ask(input);
-              }
-            }} />
-            <div className="flex items-center justify-end gap-2">
-              {input.length >= 450 && <span className="mr-auto text-xs text-muted">{input.length}/{LIMIT}</span>}
-              {busy && !messages.at(-1)?.stopped ? <button type="button" className={button} onClick={stop}>Dừng</button> : <button type="submit" className={primary} disabled={!input.trim()}>Gửi</button>}
+          <form className="p-3 pt-1" onSubmit={(event) => { event.preventDefault(); void ask(input); }}>
+            <div className="flex items-end gap-1 rounded-[22px] border border-line p-1.5 transition-colors focus-within:border-accent">
+              <textarea ref={composer} aria-label="Câu hỏi" className="max-h-32 min-h-9 flex-1 resize-none !bg-transparent px-2.5 py-1.5 text-[15px] outline-none [field-sizing:content] placeholder:text-muted pointer-coarse:text-[16px]" rows={1} maxLength={LIMIT} value={input} placeholder="Bạn muốn tra cứu gì?" onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  void ask(input);
+                }
+              }} />
+              {busy && !messages.at(-1)?.stopped ? (
+                <button key="stop" type="button" aria-label="Dừng" title="Dừng" onClick={stop} className="grid size-9 shrink-0 place-items-center rounded-full bg-raised pointer-coarse:size-11"><span aria-hidden="true" className="size-3 rounded-[3px] bg-text" /></button>
+              ) : (
+                <button key="send" type="submit" aria-label="Gửi" title="Gửi" disabled={!input.trim()} className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition-opacity disabled:opacity-35 pointer-coarse:size-11"><Icon name="send" /></button>
+              )}
             </div>
+            {input.length >= 450 && <p className="px-3 pt-1 text-xs text-muted">{input.length}/{LIMIT}</p>}
           </form>
         </section>
       )}

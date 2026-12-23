@@ -28,7 +28,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BeHttpError, callBe, errorMessage } from "@/lib/be-client";
-import { anything, jsonBody, useLoad } from "@/lib/use-load";
+import { anything, jsonBody, useList, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
 import { ModelPicker } from "../../writing/_components/model-picker";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
@@ -154,9 +154,9 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     RunDetailSchema,
     pipeline.data ? `research/runs/${pipeline.data.researchRunId}` : null,
   );
-  const recentCompetitors = useLoad(CompetitorRunsResponseSchema, "competitors/runs?limit=40&offset=0");
-  const productGroups = useLoad(GroupsSchema, "catalog/groups");
-  const articlesSummary = useLoad(ArticlesSummarySchema, "writing/articles");
+  const recentCompetitors = useList(CompetitorRunsResponseSchema, "competitors/runs?limit=40&offset=0");
+  const productGroups = useList(GroupsSchema, "catalog/groups");
+  const articlesSummary = useList(ArticlesSummarySchema, "writing/articles");
 
   const [activeClusterId, setActiveClusterId] = useState<number | null>(null);
   const [busy, setBusy] = useState("");
