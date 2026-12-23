@@ -9,6 +9,8 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 
 import anthropic
@@ -16,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 
 from writer.ai_settings import AiSettings
 from writer.config import Settings
+from writer.openai_compat import OpenAiCompatClient, OpenAiCompatError
 from writer.prompts import RULE_VERSION_PREFIX, Prompt, load_prompt, prompt_version
 from writer.store import Store
 
@@ -40,6 +43,24 @@ TASK_KIND = {
 }
 
 
+MODEL_OVERRIDE: ContextVar[tuple[str, str] | None] = ContextVar("writer_model_override", default=None)
+
+
+@contextmanager
+def use_model(provider_id: str | None, model: str | None) -> Iterator[None]:
+    """Scope a per-request provider + model override to the current context (and copied worker threads)."""
+    pid = (provider_id or "").strip()
+    mod = (model or "").strip()
+    if not pid or not mod:
+        yield
+        return
+    token = MODEL_OVERRIDE.set((pid, mod))
+    try:
+        yield
+    finally:
+        MODEL_OVERRIDE.reset(token)
+
+
 class LlmError(Exception):
     pass
 
@@ -54,6 +75,8 @@ class _Empty(Exception):
 
 def _retryable(error: Exception) -> bool:
     if isinstance(error, anthropic.APIStatusError):
+        return error.status_code == 429 or error.status_code >= 500
+    if isinstance(error, OpenAiCompatError):
         return error.status_code == 429 or error.status_code >= 500
     if isinstance(error, (anthropic.APIConnectionError, _Empty)):
         return True
@@ -74,11 +97,13 @@ class Llm:
     def __init__(self, store: Store, client, models: dict[str, str], effort: str = "low", secret: str = "",
                  sleep: Callable[[float], None] = time.sleep, gpt_effort: str = "medium",
                  stream_calls: bool = False, force_tool: bool = False,
-                 chosen: AiSettings | None = None):
+                 chosen: AiSettings | None = None,
+                 extra_clients: dict[str, tuple[object, str]] | None = None):
         self.store, self.client, self.models = store, client, models
         self.effort, self.secret, self.sleep, self.gpt_effort = effort, secret, sleep, gpt_effort
         self.stream_calls, self.force_tool = stream_calls, force_tool
         self.chosen = chosen
+        self.extra_clients = extra_clients or {}
 
     def _scrub(self, error: Exception, secret: str = "") -> str:
         text = str(error) or type(error).__name__
@@ -91,10 +116,22 @@ class Llm:
         return self.models.get(TASK_KIND.get(task, "planning")) or self.models["polish"]
 
     def _route(self, task: str) -> tuple[object, str, str]:
-        """Client, model and key for an interactive call: the admin page's choice, else the environment's.
+        """Client, model and key for an interactive call: per-request override, else admin page, else env.
 
         Budgeted batches keep the environment's model (model_for): their price list names it.
         """
+        override = MODEL_OVERRIDE.get()
+        if override:
+            provider_id, model = override
+            if provider_id == "env":
+                return (self.client, model, "")
+            if provider_id in self.extra_clients:
+                extra_client, extra_secret = self.extra_clients[provider_id]
+                return (extra_client, model, extra_secret)
+            if self.chosen:
+                chosen = self.chosen.for_provider(provider_id, model)
+                if chosen:
+                    return (chosen.client, chosen.model, chosen.secret)
         choice = self.chosen.for_kind(TASK_KIND.get(task, "planning")) if self.chosen else None
         return (choice.client, choice.model, choice.secret) if choice else (self.client, self.model_for(task), "")
 
@@ -268,7 +305,9 @@ class Llm:
 def make_llm(settings: Settings, store: Store) -> Llm:
     session = f"seo-writer-{uuid.uuid4()}"
 
-    def make_client(api_key: str, base_url: str) -> anthropic.Anthropic:
+    def make_client(api_key: str, base_url: str, kind: str = "anthropic"):
+        if kind == "openai":
+            return OpenAiCompatClient(api_key=api_key, base_url=base_url, timeout=120.0)
         return anthropic.Anthropic(
             api_key=api_key, base_url=base_url,
             # OpenCode Go groups requests by this header; one id per process is enough.
@@ -279,8 +318,22 @@ def make_llm(settings: Settings, store: Store) -> Llm:
         )
 
     client = make_client(settings.opencode_api_key, settings.opencode_base_url)
+    extra_clients: dict[str, tuple[object, str]] = {}
+    gemini_key = settings.resolved_gemini_key()
+    if gemini_key:
+        extra_clients["gemini"] = (
+            OpenAiCompatClient(gemini_key, "https://generativelanguage.googleapis.com/v1beta/openai", timeout=120.0),
+            gemini_key,
+        )
+    groq_key = settings.resolved_groq_key()
+    if groq_key:
+        extra_clients["groq"] = (
+            OpenAiCompatClient(groq_key, "https://api.groq.com/openai/v1", timeout=120.0),
+            groq_key,
+        )
     chosen = AiSettings(store.articles.database["settings"], settings.api_key, make_client) if store else None
     return Llm(store, client, {"planning": settings.model_planning, "writing": settings.model_writing, "polish": settings.model_polish,
                 "light": settings.model_light, "editing": settings.model_editing},
                settings.writer_effort, settings.opencode_api_key, gpt_effort=settings.writer_gpt_effort,
-               stream_calls=settings.writer_stream_calls, force_tool=settings.writer_force_tool, chosen=chosen)
+               stream_calls=settings.writer_stream_calls, force_tool=settings.writer_force_tool,
+               chosen=chosen, extra_clients=extra_clients)

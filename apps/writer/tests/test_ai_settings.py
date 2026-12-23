@@ -77,10 +77,15 @@ def test_budgeted_batches_keep_the_environment_model():
 
 
 @pytest.mark.parametrize("doc", [
-    None, settings_doc(enabled=False), settings_doc(kind="openai"), settings_doc(key="v1:hong:hong"),
+    None, settings_doc(enabled=False), settings_doc(kind="unknown"), settings_doc(key="v1:hong:hong"),
 ])
 def test_unusable_choice_falls_back_to_the_environment(doc):
     assert chosen(doc)[0].for_kind("writing") is None
+
+
+def test_openai_compatible_provider_is_supported():
+    choice = chosen(settings_doc(kind="openai"))[0].for_kind("writing")
+    assert choice is not None and choice.model == "claude-moi"
 
 
 def test_a_change_is_picked_up_without_a_restart():

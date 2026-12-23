@@ -7,8 +7,8 @@ from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
 from writer.export_service import ExportService
-from writer.llm import LlmError
-from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, VersionSummary
+from writer.llm import LlmError, use_model
+from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, GenerateOptions, VersionSummary
 from writer.routes_articles import User, _held
 from writer.sse import locked_sse, sse
 
@@ -30,19 +30,42 @@ def approve_outline(request: Request, article_id: int, user: str = User) -> Arti
 
 
 @router.post("/draft/generate")
-def generate(request: Request, article_id: int, user: str = User):
+def generate(
+    request: Request,
+    article_id: int,
+    body: GenerateOptions | None = Body(default=None),
+    user: str = User,
+):
     store = request.app.state.store
     require_writable(views.require_article(store, article_id))
-    return locked_sse(store, article_id, lambda: _drafts(request).generate(article_id, user))
+    ai_model = body.ai_model if body else None
+
+    def run():
+        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
+            yield from _drafts(request).generate(article_id, user)
+
+    return locked_sse(store, article_id, run)
 
 
 @router.post("/draft/sections/{index}/regenerate")
-def regenerate(request: Request, article_id: int, index: int, user: str = User):
+def regenerate(
+    request: Request,
+    article_id: int,
+    index: int,
+    body: GenerateOptions | None = Body(default=None),
+    user: str = User,
+):
     store = request.app.state.store
     article = views.require_article(store, article_id)
     require_writable(article)
     current_draft(store, article)
-    return locked_sse(store, article_id, lambda: _drafts(request).regenerate(article_id, index, user))
+    ai_model = body.ai_model if body else None
+
+    def run():
+        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
+            yield from _drafts(request).regenerate(article_id, index, user)
+
+    return locked_sse(store, article_id, run)
 
 
 class JudgeChoice(BaseModel):
@@ -111,7 +134,9 @@ def chat_draft(request: Request, article_id: int, body: DraftChatRequest, user: 
     def job():
         try:
             history = [{"role": t.role, "content": t.content} for t in body.history]
-            return _edits(request).chat(article_id, body.message, history, body.target)
+            ai_model = body.ai_model
+            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
+                return _edits(request).chat(article_id, body.message, history, body.target)
         except LlmError as error:
             raise ApiError(502, "AI_ERROR", str(error)) from None
 

@@ -408,3 +408,22 @@ export const DraftChatResponseSchema = z.object({
   report: RuleReportSchema.nullable(),
 });
 export type DraftChatResponse = z.infer<typeof DraftChatResponseSchema>;
+
+export const AiModelSelectionSchema = z.object({
+  providerId: z.string().trim().min(1).max(80),
+  model: z.string().trim().min(1).max(160),
+});
+export type AiModelSelection = z.infer<typeof AiModelSelectionSchema>;
+
+export const WritingModelProviderSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  models: z.array(z.string()),
+});
+
+export const WritingModelsResponseSchema = z.object({
+  defaultPlanning: z.string(),
+  defaultWriting: z.string(),
+  providers: z.array(WritingModelProviderSchema),
+});
+export type WritingModelsResponse = z.infer<typeof WritingModelsResponseSchema>;

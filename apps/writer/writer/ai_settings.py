@@ -5,6 +5,7 @@ The API (apps/api/src/core/llm/ai-settings.service.ts) saves these settings and 
 """
 
 import base64
+import inspect
 import logging
 import time
 from collections.abc import Callable
@@ -60,6 +61,13 @@ class AiSettings:
             self._read_at = self.clock()
         return self._value
 
+    def _build_client(self, key: str, base_url: str, kind: str) -> object:
+        cache_key = (key, base_url, kind)
+        if cache_key not in self._clients:
+            params = len(inspect.signature(self.make_client).parameters)
+            self._clients[cache_key] = self.make_client(key, base_url, kind) if params >= 3 else self.make_client(key, base_url)
+        return self._clients[cache_key]
+
     def for_kind(self, kind: str) -> Choice | None:
         """None means: use the model from the environment."""
         settings = self._settings()
@@ -69,9 +77,55 @@ class AiSettings:
         provider = (settings.get("providers") or {}).get(refs[0]["providerId"]) or {}
         key = open_sealed(provider.get("key") or "", self.secret)
         base_url = provider.get("baseUrl")
-        if not key or not base_url or provider.get("kind") != "anthropic" or provider.get("enabled") is False:
+        pkind = provider.get("kind")
+        if not key or not base_url or pkind not in ("anthropic", "openai") or provider.get("enabled") is False:
             log.warning("Model đã chọn cho writer-%s không dùng được, dùng model mặc định", kind)
             return None
-        if (key, base_url) not in self._clients:
-            self._clients[(key, base_url)] = self.make_client(key, base_url)
-        return Choice(self._clients[(key, base_url)], refs[0]["model"], key)
+        return Choice(self._build_client(key, base_url, pkind), refs[0]["model"], key)
+
+    def for_provider(self, provider_id: str, model: str) -> Choice | None:
+        """Resolve an explicit per-request provider + model override."""
+        clean_model = (model or "").strip()
+        if not provider_id or not clean_model:
+            return None
+        settings = self._settings()
+        provider = (settings.get("providers") or {}).get(provider_id) or {}
+        key = open_sealed(provider.get("key") or "", self.secret)
+        base_url = provider.get("baseUrl")
+        pkind = provider.get("kind")
+        if not key or not base_url or pkind not in ("anthropic", "openai") or provider.get("enabled") is False:
+            log.warning("Provider %s không dùng được cho override, quay về mặc định", provider_id)
+            return None
+        return Choice(self._build_client(key, base_url, pkind), clean_model, key)
+
+    def list_writer_providers(self) -> list[dict]:
+        """Safe provider metadata for UI pickers (never returns secrets or base URLs)."""
+        settings = self._settings()
+        providers = settings.get("providers") or {}
+        routes = settings.get("routes") or {}
+        routed_by_provider: dict[str, list[str]] = {}
+        for feature_id, refs in routes.items():
+            if not str(feature_id).startswith("writer-") or not isinstance(refs, list):
+                continue
+            for ref in refs:
+                if isinstance(ref, dict) and ref.get("providerId") and ref.get("model"):
+                    routed_by_provider.setdefault(str(ref["providerId"]), []).append(str(ref["model"]))
+        result: list[dict] = []
+        for pid, provider in providers.items():
+            if not isinstance(provider, dict):
+                continue
+            if provider.get("kind") not in ("anthropic", "openai") or provider.get("enabled") is False:
+                continue
+            if not provider.get("baseUrl") or not open_sealed(provider.get("key") or "", self.secret):
+                continue
+            raw_models = [
+                *(provider.get("models") or []),
+                *routed_by_provider.get(pid, []),
+            ]
+            models = list(dict.fromkeys(str(m).strip() for m in raw_models if str(m).strip()))
+            result.append({
+                "id": str(pid),
+                "name": str(provider.get("name") or pid),
+                "models": models,
+            })
+        return result

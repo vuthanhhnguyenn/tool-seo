@@ -545,10 +545,20 @@ class OutlineChatTurn(Camel):
     content: str = Field(min_length=1, max_length=2000)
 
 
+class AiModelSelection(Camel):
+    provider_id: str = Field(min_length=1, max_length=80)
+    model: str = Field(min_length=1, max_length=160)
+
+
+class GenerateOptions(Camel):
+    ai_model: AiModelSelection | None = None
+
+
 class OutlineChatRequest(Camel):
     message: str = Field(min_length=1, max_length=1500)
     history: list[OutlineChatTurn] = Field(default_factory=list, max_length=20)
     section_index: int | None = None
+    ai_model: AiModelSelection | None = None
 
 
 class SectionPatch(Camel):
@@ -617,6 +627,7 @@ class DraftChatRequest(Camel):
     message: str = Field(min_length=1, max_length=1500)
     history: list[OutlineChatTurn] = Field(default_factory=list, max_length=20)
     target: str | None = None
+    ai_model: AiModelSelection | None = None
 
 
 class DraftChatModelOutput(Camel):

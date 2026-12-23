@@ -9,6 +9,7 @@ import time
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 
 from pydantic import BaseModel
 
@@ -534,15 +535,15 @@ class DraftService:
             for number, cluster in enumerate(clusters, 1):
                 yield event("status", {"message": f"Đang viết cụm {number}/{lanes}", "cluster": number, "clusters": lanes})
                 for index in cluster:
-                    pool.submit(self._write_part, doc, index, cached, events, stop, tuple(done))
+                    pool.submit(copy_context().run, self._write_part, doc, index, cached, events, stop, tuple(done))
                 yield from pump(set(cluster))
                 # Chỉ mục có chữ mới được mục sau đọc lại, theo thứ tự dàn ý.
                 done += [(heading_of(doc, i), parts[i].text) for i in cluster if parts[i].text]
             # Làn cuối: mở bài và FAQ đọc được toàn bộ thân bài.
             seen = tuple(done)
             yield event("status", {"message": f"Đang viết cụm {lanes}/{lanes}", "cluster": lanes, "clusters": lanes})
-            faq_job = pool.submit(self._faq, doc, cached, seen)
-            pool.submit(self._write_part, doc, INTRO, cached, events, stop, seen)
+            faq_job = pool.submit(copy_context().run, self._faq, doc, cached, seen)
+            pool.submit(copy_context().run, self._write_part, doc, INTRO, cached, events, stop, seen)
             yield from pump({INTRO})
             if failures and not any(p.text for p in parts.values()):
                 raise failures[0]

@@ -1,5 +1,22 @@
+from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _fallback_api_env(key: str) -> str:
+    """Read GEMINI_API_KEY / GROQ_API_KEY from sibling apps/api/.env if not set in apps/writer/.env."""
+    path = Path(__file__).resolve().parents[2] / "api" / ".env"
+    if not path.is_file():
+        return ""
+    prefix = f"{key}="
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith(prefix):
+                return stripped[len(prefix):].strip().strip('"').strip("'")
+    except OSError:
+        return ""
+    return ""
 
 
 class Settings(BaseSettings):
@@ -15,6 +32,14 @@ class Settings(BaseSettings):
     # OpenCode Go, read through its Anthropic-style endpoint (<base>/v1/messages).
     opencode_api_key: str = ""
     opencode_base_url: str = "https://opencode.ai/zen/go"
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
+
+    def resolved_gemini_key(self) -> str:
+        return self.gemini_api_key.strip() or _fallback_api_env("GEMINI_API_KEY")
+
+    def resolved_groq_key(self) -> str:
+        return self.groq_api_key.strip() or _fallback_api_env("GROQ_API_KEY")
     # Each task uses the model that suits it (see TASK_KIND in llm.py).
     model_planning: str = "claude-haiku-5-5"
     model_writing: str = "claude-haiku-5-5"

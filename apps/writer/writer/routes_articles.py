@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from writer import views
@@ -10,15 +10,17 @@ from writer.backlink_store import BacklinkHistoryStore
 from writer.backlinks import validate_backlink_urls, verify_backlink
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
-from writer.llm import LlmError
+from writer.llm import LlmError, use_model
 from writer.models import (
     Camel,
+    AiModelSelection,
     ArticleCreate,
     ArticleDetail,
     ArticleFacts,
     ArticleProductList,
     ArticleProducts,
     ArticleSummary,
+    GenerateOptions,
     OutlineAiEdit,
     OutlineChatRequest,
     OutlineDoc,
@@ -75,6 +77,48 @@ def _held(request: Request, article_id: int, job):
         raise ApiError(502, "BE_ERROR", str(error)) from None
     finally:
         store.unlock(article_id)
+
+
+@router.get("/models")
+def list_writing_models(request: Request, user: str = User) -> dict:
+    """Available AI providers & models for the writing UI picker (never exposes API keys)."""
+    llm = request.app.state.llm
+    chosen = getattr(llm, "chosen", None)
+    default_planning = (chosen.for_kind("planning").model if chosen and chosen.for_kind("planning") else llm.model_for("outline"))
+    default_writing = (chosen.for_kind("writing").model if chosen and chosen.for_kind("writing") else llm.model_for("section"))
+    env_models = list(dict.fromkeys([
+        llm.model_for("outline"),
+        llm.model_for("section"),
+        llm.model_for("outline-chat"),
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "openai/gpt-4.1-mini",
+        "openai/gpt-4o-mini",
+        "anthropic/claude-sonnet-4",
+    ]))
+    extra = getattr(llm, "extra_clients", {}) or {}
+    builtin_extras: list[dict] = []
+    if "gemini" in extra:
+        builtin_extras.append({
+            "id": "gemini",
+            "name": "Google Gemini (AI Studio)",
+            "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
+        })
+    if "groq" in extra:
+        builtin_extras.append({
+            "id": "groq",
+            "name": "Groq (Siêu nhanh)",
+            "models": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
+        })
+    providers = [
+        {"id": "env", "name": "Mặc định (.env / OpenRouter)", "models": [m for m in env_models if m]},
+        *builtin_extras,
+        *(chosen.list_writer_providers() if chosen else []),
+    ]
+    return {
+        "defaultPlanning": default_planning,
+        "defaultWriting": default_writing,
+        "providers": providers,
+    }
 
 
 @router.get("")
@@ -249,10 +293,21 @@ def rewrite_preview(request: Request, body: dict, user: str = User) -> dict:
 
 
 @router.post("/{article_id}/outline/generate")
-def generate_outline(request: Request, article_id: int, user: str = User):
+def generate_outline(
+    request: Request,
+    article_id: int,
+    body: GenerateOptions | None = Body(default=None),
+    user: str = User,
+):
     store = request.app.state.store
     views.require_article(store, article_id)
-    return locked_sse(store, article_id, lambda: _outlines(request).generate(article_id, user))
+    ai_model: AiModelSelection | None = body.ai_model if body else None
+
+    def run():
+        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
+            yield from _outlines(request).generate(article_id, user)
+
+    return locked_sse(store, article_id, run)
 
 @router.post("/{article_id}/research")
 def research(request: Request, article_id: int, user: str = User):
@@ -321,7 +376,9 @@ def chat_outline(request: Request, article_id: int, body: OutlineChatRequest, us
     def job():
         try:
             history = [{"role": t.role, "content": t.content} for t in body.history]
-            return _outlines(request).chat(article_id, body.message, history, body.section_index)
+            ai_model = body.ai_model
+            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
+                return _outlines(request).chat(article_id, body.message, history, body.section_index)
         except LlmError as error:
             raise ApiError(502, "AI_ERROR", str(error)) from None
 
