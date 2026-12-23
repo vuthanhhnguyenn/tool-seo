@@ -91,7 +91,7 @@ Trang `/my-assistant?muc=quyen` liệt kê mọi chức năng Claude dùng đư�
 | Không hoàn tác | Tắt | Xóa, duyệt, đưa lên website. Lần gọi đầu máy chủ chỉ trả lời "chưa làm"; gọi lại đúng dữ liệu đó ở câu hỏi sau mới chạy |
 
 - Quyền kiểm ở máy chủ: Claude không thấy chức năng đang tắt, gọi thẳng cũng bị từ chối.
-- Chức năng cố ý không đưa cho Claude (khóa API ở Quản trị AI, tự cấp quyền cho mình, tải file lên...) nằm trong `NOT_OFFERED` kèm lý do. Thêm route mới mà quên khai thì `tools/actions.spec.ts` báo lỗi.
+- Chức năng cố ý không đưa cho Claude (khóa API ở Quản trị AI, tự cấp quyền cho mình, tải file lên...) nằm trong `NOT_OFFERED` kèm lý do. Thêm route mới mà quên khai thì `tools/actions.spec.ts` báo lỗi. Hướng dẫn từng bước: `docs/quyen-cho-claude.md`.
 
 ## Skill
 

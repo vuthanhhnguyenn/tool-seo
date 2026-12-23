@@ -62,7 +62,11 @@ describe('actions Claude can be given', () => {
             : s === route,
         ),
     );
-    expect(missing).toEqual([]);
+    // The message is for whoever just added a route.
+    if (missing.length > 0)
+      throw new Error(
+        `Chưa khai quyền cho Claude (cách làm: docs/quyen-cho-claude.md):\n${missing.join('\n')}`,
+      );
     // And the other way round: no action points at a route that is gone.
     expect([...offered].filter((route) => !all.includes(route))).toEqual([]);
   });
