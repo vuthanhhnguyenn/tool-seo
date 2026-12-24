@@ -422,9 +422,16 @@ class ToolPages {
         limit: 3,
         items: [{ user: 'local@seo-tool' }],
       });
-      expect(last.steps).toEqual([
-        { title: 'Xem danh sách lượt nghiên cứu', ok: true },
+      expect(last.steps).toMatchObject([
+        { title: 'Để tôi tra thử.', kind: 'note' },
+        { title: 'Tìm trên web', detail: 'giá màng PE', ok: true },
+        {
+          title: 'Xem danh sách lượt nghiên cứu',
+          ok: true,
+          detail: '47 mục',
+        },
       ]);
+      expect(last.ms).toBeGreaterThan(0);
       expect(stream).toContain('Xem danh sách lượt nghiên cứu');
       // The key of the run is not in the arguments, where every user of the machine could read it.
       const run = lastRun();
@@ -438,7 +445,7 @@ class ToolPages {
         'GỌI research_list {"limit":500}',
       );
       expect(bad.text).toContain('Dữ liệu chưa đúng');
-      expect(bad.steps?.[0].ok).toBe(false);
+      expect(bad.steps?.at(-1)?.ok).toBe(false);
     });
 
     it('only uses what the owner allowed', async () => {

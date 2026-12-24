@@ -195,7 +195,7 @@ export class GroupService {
       });
       if (groups.length === 0)
         throw new Error('AI không trả về cụm nào dùng được');
-      await this.repo.progress(runId, 78, 'AI đang biên tập cụm');
+      await this.repo.progress(runId, 78, `AI đang biên tập ${groups.length} cụm`);
       const plan = (await this.edit(runId, groups, first)) ?? groups;
       grouped.clear();
       for (const g of plan) for (const m of g.members) grouped.add(m.id);

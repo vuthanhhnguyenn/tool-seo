@@ -101,7 +101,17 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
   useLayoutEffect(() => {
     const area = scroller.current;
     if (area && following.current) area.scrollTop = area.scrollHeight;
-  }, [thread, live]);
+  }, [thread]);
+  useEffect(() => {
+    // The text flows in between two updates of the page, so its height is what counts.
+    const area = scroller.current;
+    if (!area?.firstElementChild) return;
+    const grown = new ResizeObserver(() => {
+      if (following.current) area.scrollTop = area.scrollHeight;
+    });
+    grown.observe(area.firstElementChild);
+    return () => grown.disconnect();
+  }, []);
 
   function open(id: string | null) {
     following.current = true;
@@ -250,6 +260,7 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
                 onRetry={retry}
                 onSave={save}
                 saving={sending}
+                onRead={({ type, id }) => send({ mode: "analyze", model: "sonnet", source: { type, id } })}
                 onFix={(m) => send({ mode: "ask", web: false, model: "sonnet", text: fixRequest(m) })}
               />
             ))}

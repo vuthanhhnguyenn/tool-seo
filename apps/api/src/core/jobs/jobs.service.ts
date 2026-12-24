@@ -7,6 +7,9 @@ import {
   type StatusJob,
 } from './queues';
 
+/** A job may say what it is doing next to its percent. */
+export type JobProgress = { percent: number; label?: string };
+
 @Injectable()
 export class JobsService {
   constructor(@Inject(JOB_QUEUES) private readonly queues: JobQueues) {}
@@ -24,13 +27,19 @@ export class JobsService {
     id: string,
     job: StatusJob,
   ): Promise<JobStatus> {
+    const { progress } = job;
+    const at =
+      typeof progress === 'number'
+        ? { percent: progress }
+        : (progress as Partial<JobProgress> | undefined);
     const parsedState = JobStateSchema.safeParse(await job.getState());
 
     return {
       id,
       name,
       state: parsedState.success ? parsedState.data : 'unknown',
-      progress: typeof job.progress === 'number' ? job.progress : 0,
+      progress: at?.percent ?? 0,
+      label: at?.label,
       result: job.returnvalue,
       error: job.failedReason,
     };

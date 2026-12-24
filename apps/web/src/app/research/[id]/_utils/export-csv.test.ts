@@ -36,7 +36,7 @@ const cluster: ClusterDto = {
 };
 
 const detail = (keywords: KeywordDto[]): RunDetailDto => ({
-  run: { id: 1, seeds: ["a"], groupId: 1, status: "done", budget: 0, auto: false, newProduct: false, notes: [], error: null, startedBy: "x", createdAt: "", progress: 100, progressLabel: null },
+  run: { id: 1, seeds: ["a"], groupId: 1, status: "done", budget: 0, auto: false, newProduct: false, notes: [], error: null, startedBy: "x", createdAt: "", progress: 100, progressLabel: null, log: [] },
   keywords,
   clusters: [cluster],
 });

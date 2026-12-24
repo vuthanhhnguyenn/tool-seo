@@ -10,7 +10,6 @@ import { ENV, type Env } from '../../../core/config/env';
 import { ArticleSaver } from '../article-saver';
 import { SkillStore } from '../skill.store';
 import { ACTIONS, type Action } from './actions';
-import { fitResult } from './fit-result';
 
 const TIMEOUT_MS = 14 * 60_000;
 const PARAM = /\{(\w+)(:text)?\}/g;
@@ -77,18 +76,17 @@ export class ToolRunner {
     action: Action,
     { input, path, body }: ReturnType<ToolRunner['prepare']>,
     context: ToolContext,
-  ): Promise<string> {
-    if (action.route)
-      return fitResult(await this.call(action.route[0], path, body, context));
+  ): Promise<unknown> {
+    if (action.route) return this.call(action.route[0], path, body, context);
     switch (action.id) {
       case 'tool_overview':
-        return fitResult(await this.overview(context));
+        return this.overview(context);
       case 'articles_save_written':
-        return fitResult(await this.saveArticle(input, context));
+        return this.saveArticle(input, context);
       case 'articles_edit_text':
-        return fitResult(await this.editText(input, context));
+        return this.editText(input, context);
       case 'skills_save':
-        return fitResult(await this.saveSkill(input));
+        return this.saveSkill(input);
       default:
         throw new Error(`Action ${action.id} has no handler`);
     }

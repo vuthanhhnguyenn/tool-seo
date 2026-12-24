@@ -430,6 +430,11 @@ export class CollectService {
           seenIn: item.seenIn,
         })),
       );
+      await this.repo.progress(
+        runId,
+        12,
+        `Google và DuckDuckGo gợi ý ${items.length} từ`,
+      );
       await onKeywordsSaved?.();
       return items;
     });
@@ -440,6 +445,11 @@ export class CollectService {
           source: 'suggest' as const,
           seenIn: ['google' as const],
         })),
+      );
+      await this.repo.progress(
+        runId,
+        20,
+        `Keyword Tool gợi ý thêm ${ideas.length} từ`,
       );
       await onKeywordsSaved?.();
     };
@@ -459,7 +469,14 @@ export class CollectService {
       ),
       collectionDeadlineAt,
       [],
-    );
+    ).then(async (words) => {
+      await this.repo.progress(
+        runId,
+        25,
+        `AI đề xuất thêm ${words.length} từ`,
+      );
+      return words;
+    });
     const [suggested, additions] = await Promise.all([
       suggestedPromise,
       aiPromise,
@@ -479,8 +496,12 @@ export class CollectService {
       (await this.repo.keywords(runId)).map((k) => normKey(k.text)),
     );
     await save(found.filter((k) => !have.has(normKey(k.text))));
-    await this.repo.progress(runId, 35, 'Đang kiểm tra từ AI đề xuất');
     const candidates = uniqueAutocompleteQueries(additions).slice(0, MAX_ADDITIONS);
+    await this.repo.progress(
+      runId,
+      35,
+      `Đang kiểm tra ${candidates.length} từ AI đề xuất có người tìm không`,
+    );
     const checked = await resolveByDeadline(
       mapLimit(
         candidates,

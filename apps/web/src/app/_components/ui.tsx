@@ -3,29 +3,7 @@ export const primary = "btn btn-primary";
 export const field = "field";
 export function Spinner({ label = "Đang xử lý…" }: { label?: string }) { return <span role="status" className="inline-flex items-center gap-1"><span className="spinner" aria-hidden="true" /> <span className="sr-only">{label}</span></span>; }
 
-export function TaskLoading({ label, detail, progress }: { label: string; detail?: React.ReactNode; progress?: number }) {
-  const value = progress === undefined ? undefined : Math.max(0, Math.min(100, Math.round(progress)));
-  return (
-    <div className="task-loading" role="status" aria-live="polite" aria-busy="true">
-      <span className="task-loading-icon" aria-hidden="true">
-        <span className="spinner" />
-      </span>
-      <div className="task-loading-content">
-        <div className="task-loading-heading">
-          <span className="task-loading-label">{label}</span>
-          {value !== undefined && <span className="task-loading-value">{value}%</span>}
-        </div>
-        {detail && <p className="task-loading-detail">{detail}</p>}
-        <div className="task-loading-track" aria-hidden="true">
-          <span
-            className={value === undefined ? "task-loading-fill task-loading-indeterminate" : "task-loading-fill"}
-            style={value === undefined ? undefined : { width: `${value}%` }}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
+export { TaskLoading } from "./task-progress";
 
 export function PageHeader({
   title,

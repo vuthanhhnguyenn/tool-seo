@@ -72,7 +72,7 @@ const page = {
 const search = z.string().optional().describe('Chữ cần tìm');
 const days = { days: z.number().int().min(1).max(365).default(30) };
 const waitsForJob =
-  'Chạy nền: trả về ngay, xem tiến độ bằng cách đọc lại lượt đó hoặc jobs_get.';
+  'Chạy nền vài phút, trả về ngay. Màn hình tự hiện tiến độ của lượt và nút để người dùng nhờ bạn đọc kết quả khi xong, nên đừng gọi lại nhiều lần để chờ và đừng bảo họ quay lại nhắn.';
 const preview = z.object({ draftVersionId: z.number().int().positive() });
 const imagePlace = z.object({ referenceUrl: z.url() });
 

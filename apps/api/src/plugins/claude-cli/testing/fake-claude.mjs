@@ -136,7 +136,17 @@ if (flag('--tools').includes('WebSearch')) {
     index: 1,
     content_block: { type: 'tool_use', name: 'WebSearch', input: {} },
   });
+  const id = 'toolu_web';
+  const input = { query: 'giá màng PE' };
+  say({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', id, name: 'WebSearch', input }] },
+  });
   await sleep(pause * 40);
+  say({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: id }] },
+  });
 }
 /** "GỌI name {json}" in the question uses the functions of the tool, the way the real program does. */
 async function callTool([, name, input]) {

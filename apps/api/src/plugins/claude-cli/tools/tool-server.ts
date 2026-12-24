@@ -4,7 +4,6 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
-import type { ClaudeStep } from '@seo/shared';
 import { randomBytes } from 'node:crypto';
 import {
   createServer,
@@ -16,7 +15,10 @@ import type { AddressInfo } from 'node:net';
 import { z } from 'zod';
 import { PermissionStore } from '../permission.store';
 import { SkillStore } from '../skill.store';
+import type { StepEnd } from '../trail';
 import { ACTIONS, type Action } from './actions';
+import { fitResult } from './fit-result';
+import { outcomeOf, subjectOf } from './step-detail';
 import {
   inputOf,
   ToolError,
@@ -31,8 +33,8 @@ type Session = Omit<ToolContext, 'granted'> & {
   threadId: string;
   /** The question being answered: a yes can only come with a later one. */
   questionId: string;
-  onStart: (title: string) => void;
-  onStep: (step: ClaudeStep) => void;
+  /** Shows a step as running; the returned function says how it ended. */
+  begin: (title: string, detail?: string) => (end: StepEnd) => void;
 };
 type Rpc = { id?: string | number; method?: string; params?: unknown };
 type ToolResult = {
@@ -198,38 +200,32 @@ export class ToolServer implements OnModuleInit, OnModuleDestroy {
     // Read again at every call, so taking a permission back also stops a run already going.
     const granted = await this.permissions.granted();
     if (!granted.has(action.id)) {
-      session.onStep({
-        title: action.title,
-        ok: false,
-        detail: 'Chưa được cấp quyền',
-      });
+      session.begin(action.title)({ ok: false, detail: 'Chưa được cấp quyền' });
       return failed(
         `Người dùng chưa cấp quyền "${action.title}". Nói họ bật quyền này ở Trợ lý riêng, mục Quyền của Claude.`,
       );
     }
+    let end: ReturnType<Session['begin']> | null = null;
     try {
       const request = this.runner.prepare(action, args);
       if (action.risk === 'danger' && !this.confirmed(action, request, session))
         return ok(
           `CHƯA LÀM. "${action.title}" không hoàn tác được. Trả lời người dùng ngay bây giờ: nói rõ sẽ làm gì, với mục nào, rồi hỏi họ có đồng ý không. Khi họ đồng ý ở tin nhắn sau, gọi lại đúng chức năng này với đúng dữ liệu này.`,
         );
-      session.onStart(action.title);
-      const text = await this.runner.run(action, request, {
+      end = session.begin(action.title, subjectOf(request.input));
+      const data = await this.runner.run(action, request, {
         user: session.user,
         signal: session.signal,
         granted,
       });
-      session.onStep({ title: action.title, ok: true });
-      return ok(text);
+      end({ ok: true, ...outcomeOf(action.id, request.input, data) });
+      return ok(fitResult(data));
     } catch (error) {
       if (!(error instanceof ToolError)) this.log.error(name, error);
       const detail =
         error instanceof ToolError ? error.message : 'Lỗi trong tool';
-      session.onStep({
-        title: action.title,
-        ok: false,
-        detail: detail.slice(0, 300),
-      });
+      end ??= session.begin(action.title);
+      end({ ok: false, detail: detail.slice(0, 300) });
       return failed(detail);
     }
   }
@@ -266,7 +262,7 @@ export class ToolServer implements OnModuleInit, OnModuleDestroy {
           ? `Skill ${name} chỉ có: ${skill.files.map((f) => f.path).join(', ')}`
           : `Không có skill ${name} đang bật`,
       );
-    session.onStep({ title: `Đọc skill ${name}`, ok: true, detail: file });
+    session.begin(`Đọc skill ${name}`)({ ok: true, detail: file });
     return ok(found.content);
   }
 }

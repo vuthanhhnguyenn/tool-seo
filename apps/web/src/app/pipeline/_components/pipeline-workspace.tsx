@@ -11,6 +11,7 @@ import {
   CompetitorWorkspaceSchema,
   CreateJobResponseSchema,
   JobStatusSchema,
+  type JobStatus,
   MAX_INTENTS,
   ProductGroupSchema,
   RunDetailSchema,
@@ -34,6 +35,7 @@ import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../
 import { ReviewModelPicker } from "../../_components/review-model-picker";
 import { ModelPicker } from "../../writing/_components/model-picker";
 import { INTENT } from "../../research/_components/labels";
+import { ResearchProgress } from "../../research/_components/research-progress";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
 import { nextQueued, orphanItems, unfinishedJob, type PipelineJob } from "../_utils/jobs";
@@ -170,6 +172,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const toggleClusterRef = useRef<(clusterId: number) => Promise<void>>(async () => {});
   const [batchQueue, setBatchQueue] = useState<number[]>([]);
   const [jobState, setJobState] = useState<PipelineJob | null>(null);
+  /** The last look at that job. */
+  const [jobNow, setJobNow] = useState<JobStatus | null>(null);
   /** Taken from the click until the job ends: two quick clicks must not pay for two scans. */
   const jobLock = useRef(false);
   const resumed = useRef(false);
@@ -419,6 +423,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       const status = await callBe(JobStatusSchema, `jobs/${encodeURIComponent(job.id)}`);
       state = status.state;
       jobError = status.error;
+      if (active()) setJobNow(status);
     } catch (cause) {
       if (!(cause instanceof BeHttpError && cause.status === 404)) return; // network trouble: next tick
       state = "completed"; // Redis no longer has the job: the run itself tells how it ended
@@ -940,7 +945,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
 
       {error && <Problem message={error} />}
       {notice && <p role="status" className="rounded-lg border border-ok/25 bg-ok/8 px-3 py-2 text-sm text-ok">{notice}</p>}
-      {jobState && <TaskLoading label={jobState.label} />}
+      {jobState && (
+        <TaskLoading
+          label={jobState.label}
+          progress={jobNow?.id === jobState.id ? jobNow.progress : undefined}
+          detail={jobNow?.id === jobState.id ? jobNow.label : undefined}
+        />
+      )}
       {!jobState && compRunning && (
         <TaskLoading
           label={
@@ -995,18 +1006,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           {research.error && <Problem message={research.error} retry={research.reload} />}
           {researchRunning && (
             <div className="flex flex-col gap-2 py-2">
-              <TaskLoading
-                label={
-                  research.data?.run.progressLabel ||
-                  (researchStatus === "collecting"
-                    ? "Đang thu thập từ khóa gợi ý…"
-                    : researchStatus === "filtering"
-                      ? "AI đang lọc từ khóa đúng chủ đề…"
-                      : researchStatus === "searching"
-                        ? "Đang kiểm tra lượng tìm kiếm…"
-                        : "AI đang phân cụm bài viết…")
-                }
-              />
+              {research.data && <ResearchProgress detail={research.data} />}
               <p className="text-xs text-muted">
                 Danh sách cụm từ khóa sẽ tự hiện ra ngay tại đây khi chạy xong — không cần chuyển trang.
               </p>

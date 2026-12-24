@@ -84,9 +84,30 @@ export const ClaudeSendSchema = z
   });
 export type ClaudeSend = z.input<typeof ClaudeSendSchema>;
 
-/** One function of the tool Claude used. `ok` is false when the tool refused or failed. */
-export const ClaudeStepSchema = z.object({ title: z.string(), ok: z.boolean(), detail: z.string().optional() });
+/** A run Claude started that goes on in the background after the answer. */
+export const ClaudeRunRefSchema = z.object({
+  type: z.enum(["keywords", "competitors"]),
+  id: z.number().int().positive(),
+  jobId: z.string().optional(),
+});
+export type ClaudeRunRef = z.infer<typeof ClaudeRunRefSchema>;
+
+/** One thing Claude did for an answer. `ok` is false when the tool refused or failed. */
+export const ClaudeStepSchema = z.object({
+  title: z.string(),
+  ok: z.boolean(),
+  /** What it was about or what came out, such as the run it read. */
+  detail: z.string().optional(),
+  /** `note`: a sentence Claude said between two steps. */
+  kind: z.enum(["tool", "note"]).optional(),
+  ms: z.number().optional(),
+  run: ClaudeRunRefSchema.optional(),
+});
 export type ClaudeStep = z.infer<typeof ClaudeStepSchema>;
+
+/** The same step while the answer is being written. */
+export const ClaudeLiveStepSchema = ClaudeStepSchema.extend({ id: z.string(), running: z.boolean() });
+export type ClaudeLiveStep = z.infer<typeof ClaudeLiveStepSchema>;
 
 export const ClaudeMessageSchema = z.object({
   id: z.string(),
@@ -104,6 +125,8 @@ export const ClaudeMessageSchema = z.object({
   articleId: z.number().int().positive().optional(),
   /** What Claude did in the tool to answer. */
   steps: z.array(ClaudeStepSchema).optional(),
+  /** How long the answer took. */
+  ms: z.number().optional(),
 });
 export type ClaudeMessage = z.infer<typeof ClaudeMessageSchema>;
 
@@ -122,10 +145,21 @@ export type ClaudeThread = z.infer<typeof ClaudeThreadSchema>;
 
 /** Events of GET claude-cli/threads/:id/stream. `snapshot` comes first, so a dropped connection can just reconnect. */
 export const ClaudeStreamEventSchema = z.discriminatedUnion("name", [
-  z.object({ name: z.literal("snapshot"), data: z.object({ text: z.string(), activity: z.string().nullable() }) }),
+  z.object({
+    name: z.literal("snapshot"),
+    data: z.object({
+      text: z.string(),
+      activity: z.string().nullable(),
+      steps: z.array(ClaudeLiveStepSchema).default([]),
+      /** Time since the question was sent. */
+      ms: z.number().default(0),
+    }),
+  }),
   z.object({ name: z.literal("delta"), data: z.object({ text: z.string() }) }),
   /** What Claude is doing; the text so far was only a remark before using a tool. */
   z.object({ name: z.literal("activity"), data: z.object({ label: z.string(), clear: z.boolean() }) }),
+  /** A step that started or changed: replaces the one with the same id. */
+  z.object({ name: z.literal("step"), data: ClaudeLiveStepSchema }),
   /** The answer is saved: load the thread again. */
   z.object({ name: z.literal("done"), data: z.object({}) }),
 ]);

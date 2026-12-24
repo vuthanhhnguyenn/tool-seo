@@ -9,8 +9,9 @@ import { anything, jsonBody, useList, useLoad } from "@/lib/use-load";
 import { ModelPicker } from "../../../writing/_components/model-picker";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
-import { button, Problem, Spinner, TaskLoading } from "../../../_components/ui";
+import { button, Problem, Spinner } from "../../../_components/ui";
 import { BUSY } from "../../_components/labels";
+import { ResearchProgress } from "../../_components/research-progress";
 import { downloadCsv } from "../_utils/export-csv";
 import { clusterRows } from "../_utils/clusters";
 import { STEPS, stepStates } from "../_utils/view";
@@ -248,7 +249,7 @@ export function RunView({ runId }: { runId: number }) {
             Đang gửi yêu cầu…
           </p>
         )}
-        {isBusy(d) && <Progress percent={d.run.progress} label={d.run.progressLabel ?? statusInfo("run", d.run.status).label} />}
+        {isBusy(d) && <ResearchProgress detail={d} />}
         {nextStep(d) && <p className="hint">{nextStep(d)}</p>}
         {d.run.error && <Problem message={d.run.error} />}
         {detail.error && <Problem message={detail.error} />}
@@ -279,10 +280,6 @@ export function RunView({ runId }: { runId: number }) {
       <Workspace detail={d} groups={groups.data ?? []} view={shown} show={show} send={send} sendMany={sendMany} sending={sending} reload={() => setVersion((v) => v + 1)} />
     </>
   );
-}
-
-function Progress({ percent, label }: { percent: number; label: string }) {
-  return <TaskLoading label={label} progress={percent} />;
 }
 
 /** Only says the clusters shown are provisional while a re-check runs. */

@@ -119,6 +119,8 @@ export const RunSchema = z.object({
   createdAt: z.string(),
   progress: z.number(),
   progressLabel: z.string().nullable(),
+  /** What the run has done since it was last started, oldest first. */
+  log: z.array(z.object({ at: z.string(), label: z.string() })).default([]),
 });
 export type RunDto = z.infer<typeof RunSchema>;
 

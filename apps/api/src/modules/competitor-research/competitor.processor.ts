@@ -7,6 +7,7 @@ import {
 } from '@nestjs/bullmq';
 import type { Job, Queue } from 'bullmq';
 import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
+import type { JobProgress } from '../../core/jobs/jobs.service';
 import { COMPETITOR_QUEUE, DEFAULT_JOB_OPTIONS } from '../../core/jobs/queues';
 import {
   runModelsForJob,
@@ -69,9 +70,11 @@ export class CompetitorProcessor extends WorkerHost {
     roundId?: number;
   }> {
     const { runId, step } = job.data;
+    const at = (percent: number, label: string) =>
+      job.updateProgress({ percent, label } satisfies JobProgress);
     try {
       if (step === 'outline') {
-        await job.updateProgress(15);
+        await at(15, 'AI đang tổng hợp dàn ý tham khảo');
         await this.referenceOutline.generate(runId);
         await job.updateProgress(100);
         return { runId };
@@ -79,16 +82,20 @@ export class CompetitorProcessor extends WorkerHost {
 
       if (step === 'review') {
         const { roundId } = job.data;
-        await job.updateProgress(5);
+        await at(5, 'AI đang đánh giá từ khóa');
         const round = await this.multiAiReview.runRound(
           runId,
           roundId,
           async (pct) => {
-            await job.updateProgress(Math.min(90, pct));
+            await at(
+              Math.min(90, pct),
+              `AI đang đánh giá từ khóa, xong ${pct}%`,
+            );
           },
         );
         if (round.status === 'done' || round.status === 'partial') {
           try {
+            await at(92, 'AI đang tổng hợp dàn ý tham khảo');
             await this.referenceOutline.generate(runId, roundId);
           } catch (error) {
             const msg =
@@ -113,30 +120,31 @@ export class CompetitorProcessor extends WorkerHost {
           run.researchMode === 'domain'
             ? (run.secondaryKeywords[0] ?? '')
             : run.focusKeyword;
-        await job.updateProgress(15);
+        await at(15, `Đang tìm trang của ${job.data.domain}`);
         const { urlsToCrawl } = await this.sitemapExplorer.exploreSingleDomain(
           runId,
           job.data.domain,
           filterKw,
           MAX_CRAWL_SUBPAGES_PER_DOMAIN + 1,
         );
-        await job.updateProgress(40);
+        await at(40, `Tìm thấy ${urlsToCrawl.length} trang để đọc`);
         if (urlsToCrawl.length > 0) {
           await this.fetcher.crawlUrls(
             runId,
             urlsToCrawl,
             async (completed, total) => {
-              await job.updateProgress(
+              await at(
                 40 + Math.floor((completed / total) * 40),
+                `Đang đọc trang đối thủ, xong ${completed}/${total}`,
               );
             },
           );
         }
         await this.repo.refreshDomainCrawlCounts?.(runId);
-        await job.updateProgress(85);
+        await at(85, 'Đang phân loại và lọc trang lệch chủ đề');
         await this.pageClassifier.classifyRun(runId);
         await this.pruneOffTopicDiscoveredPages(runId);
-        await job.updateProgress(92);
+        await at(92, 'Đang rút từ khóa và so sánh với Hupuna');
         await this.candidateService.extractForRun(runId);
         await this.comparison.compare(runId);
         await this.repo.setStatus(runId, 'done');
@@ -149,7 +157,7 @@ export class CompetitorProcessor extends WorkerHost {
           const run = await this.repo.run(runId);
           if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
           await this.repo.setStatus(runId, 'sitemap_loading');
-          await job.updateProgress(10);
+          await at(10, `Đang đọc sitemap của ${run.focusKeyword}`);
           const filterKw = run.secondaryKeywords[0] ?? '';
           const { urlsToCrawl } =
             await this.sitemapExplorer.exploreSingleDomain(
@@ -158,7 +166,7 @@ export class CompetitorProcessor extends WorkerHost {
               filterKw,
               20,
             );
-          await job.updateProgress(35);
+          await at(35, `Tìm thấy ${urlsToCrawl.length} trang để đọc`);
           if (urlsToCrawl.length > 0) {
             await this.repo.setSelectedUrls(runId, urlsToCrawl);
             await this.repo.setStatus(runId, 'crawling');
@@ -166,18 +174,19 @@ export class CompetitorProcessor extends WorkerHost {
               runId,
               urlsToCrawl,
               async (completed, total) => {
-                await job.updateProgress(
+                await at(
                   35 + Math.floor((completed / total) * 45),
+                  `Đang đọc trang đối thủ, xong ${completed}/${total}`,
                 );
               },
             );
           }
           await this.repo.refreshDomainCrawlCounts?.(runId);
           await this.repo.setStatus(runId, 'analyzing');
-          await job.updateProgress(84);
+          await at(84, 'Đang phân loại và lọc trang lệch chủ đề');
           await this.pageClassifier.classifyRun(runId);
           await this.pruneOffTopicDiscoveredPages(runId);
-          await job.updateProgress(90);
+          await at(90, 'Đang rút từ khóa và so sánh với Hupuna');
           await this.candidateService.extractForRun(runId);
           await this.comparison.compare(runId);
           await this.repo.setStatus(
@@ -188,27 +197,30 @@ export class CompetitorProcessor extends WorkerHost {
           const autoReview = await this.enqueueAutoReview(runId, job.id);
           if (autoReview) return autoReview;
         } else {
-          await job.updateProgress(10);
+          await at(10, 'Đang đọc tên miền đối thủ');
           await this.domainKeywords.analyzeRun(runId);
-          await job.updateProgress(85);
+          await at(85, 'Đang rút từ khóa từ các trang');
           await this.candidateService.extractForRun(runId);
           await job.updateProgress(100);
           const autoReview = await this.enqueueAutoReview(runId, job.id);
           if (autoReview) return autoReview;
         }
       } else if (step === 'serp') {
-        await job.updateProgress(10);
+        await at(10, 'Đang lấy kết quả tìm kiếm Google');
         await this.discovery.discover(runId);
         const run = await this.repo.run(runId);
         if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
 
         let urls: string[];
         if (this.sitemapExplorer) {
-          await job.updateProgress(35);
+          await at(35, 'Đang đọc sitemap của các website đối thủ');
           const explored = await this.sitemapExplorer.exploreRunFromSerp(
             runId,
             async (pct) => {
-              await job.updateProgress(35 + Math.floor((pct / 100) * 55));
+              await at(
+                35 + Math.floor((pct / 100) * 55),
+                `Đang đọc sitemap của các website đối thủ, xong ${pct}%`,
+              );
             },
           );
           urls = explored.urlsToCrawl;
@@ -260,17 +272,20 @@ export class CompetitorProcessor extends WorkerHost {
             `Cần chọn từ 1 đến ${MAX_COMPETITOR_URLS_PER_RUN} URL`,
           );
         await this.repo.setStatus(runId, 'crawling');
-        await job.updateProgress(20);
+        await at(20, `Đang đọc ${run.selectedUrls.length} trang đối thủ`);
         await this.fetcher.crawlRun(runId, async (completed, total) => {
-          await job.updateProgress(20 + Math.floor((completed / total) * 60));
+          await at(
+            20 + Math.floor((completed / total) * 60),
+            `Đang đọc trang đối thủ, xong ${completed}/${total}`,
+          );
         });
         await this.repo.refreshDomainCrawlCounts?.(runId);
         const afterCrawlStatus = (await this.repo.run(runId))?.status ?? 'done';
         await this.repo.setStatus(runId, 'analyzing');
-        await job.updateProgress(85);
+        await at(85, 'Đang phân loại và lọc trang lệch chủ đề');
         await this.pageClassifier.classifyRun(runId);
         await this.pruneOffTopicDiscoveredPages(runId);
-        await job.updateProgress(92);
+        await at(92, 'Đang rút từ khóa và so sánh với Hupuna');
         await this.candidateService.extractForRun(runId);
         await this.comparison.compare(runId);
         await this.repo.setStatus(

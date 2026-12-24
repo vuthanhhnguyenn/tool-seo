@@ -40,6 +40,8 @@ const seedKey = (seeds: string[]) =>
     .sort()
     .join('\u0000');
 
+const MAX_LOG = 60;
+
 @Injectable()
 export class ResearchRepo {
   private readonly progressValues = new Map<number, number>();
@@ -119,7 +121,10 @@ export class ResearchRepo {
   ): Promise<{ items: RunRow[]; total: number }> {
     const filter: Record<string, unknown> = {};
     if (status === 'done') filter.status = 'done';
-    else if (status === 'busy') filter.status = { $in: ['collecting', 'filtering', 'searching', 'clustering'] };
+    else if (status === 'busy')
+      filter.status = {
+        $in: ['collecting', 'filtering', 'searching', 'clustering'],
+      };
     else if (status && status !== 'all') filter.status = status;
 
     const search = query?.trim();
@@ -130,12 +135,18 @@ export class ResearchRepo {
       ];
       const id = Number(search.replace(/^#/, ''));
       if (Number.isSafeInteger(id) && id > 0) alternatives.push({ _id: id });
-      if (groupIds.length > 0) alternatives.push({ groupId: { $in: groupIds } });
+      if (groupIds.length > 0)
+        alternatives.push({ groupId: { $in: groupIds } });
       filter.$or = alternatives;
     }
 
     const [docs, total] = await Promise.all([
-      this.runCol.find(filter).sort({ _id: -1 }).skip(offset).limit(limit).toArray(),
+      this.runCol
+        .find(filter)
+        .sort({ _id: -1 })
+        .skip(offset)
+        .limit(limit)
+        .toArray(),
       this.runCol.countDocuments(filter),
     ]);
     return {
@@ -169,13 +180,24 @@ export class ResearchRepo {
     // Parallel workers write out of order; the filter keeps the bar from going back.
     await this.runCol.updateOne(
       { _id: id, progress: { $lte: next } },
-      { $set: { progress: next, progressLabel: label } },
+      {
+        $set: { progress: next, progressLabel: label },
+        $push: {
+          log: {
+            $each: [{ at: new Date().toISOString(), label }],
+            $slice: -MAX_LOG,
+          },
+        },
+      },
     );
   }
 
   async resetProgress(id: number): Promise<void> {
     this.progressValues.delete(id);
-    await this.runCol.updateOne({ _id: id }, { $set: { progress: 0 } });
+    await this.runCol.updateOne(
+      { _id: id },
+      { $set: { progress: 0, progressLabel: null, log: [] } },
+    );
   }
 
   async note(id: number, ...lines: string[]): Promise<void> {

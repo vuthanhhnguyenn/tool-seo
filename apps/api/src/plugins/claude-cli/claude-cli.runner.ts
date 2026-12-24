@@ -137,7 +137,7 @@ export class ClaudeCliRunner {
   /** Runs one turn. Resolves with the final event; an aborted run resolves with null. */
   async run(
     input: RunInput,
-    onEvent: (event: Extract<CliEvent, { type: 'delta' | 'activity' }>) => void,
+    onEvent: (event: Exclude<CliEvent, { type: 'result' | 'error' }>) => void,
   ): Promise<Extract<CliEvent, { type: 'result' | 'error' }> | null> {
     const program = findCli(this.env.CLAUDE_CLI_PATH, process.env);
     if (!program) return errorEvent('không tìm thấy lệnh claude');

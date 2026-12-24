@@ -65,7 +65,10 @@ Tìm ở đây trước khi viết mới.
 | Bảng | lớp `table`, bọc `overflow-x-auto` hoặc `table-scroll` | `globals.css` |
 | Hộp thoại | `Modal` | `_components/modal.tsx` |
 | Phân trang | `Pagination` | `_components/ui.tsx` |
-| Việc chạy lâu | `TaskLoading` | `_components/ui.tsx` |
+| Việc chạy lâu | `TaskLoading`: việc đang làm, phần trăm, đồng hồ, tự ghi các bước đã xong. Đổi `label` theo từng bước | `_components/task-progress.tsx` |
+| Lượt nghiên cứu từ khóa đang chạy | `ResearchProgress` | `research/_components/research-progress.tsx` |
+| Các bước Claude làm, lượt Claude chạy nền | `LiveSteps`, `DoneSteps`, `RunCard` | `my-assistant/_components` |
+| Chữ AI đang viết ra | `useSmoothText`, bọc trong lớp `answer-live` | `lib/use-smooth-text.ts` |
 | Đang tải lần đầu | lớp `skeleton` hoặc `Spinner` | |
 | Trống | `EmptyState`, nói luôn bước tiếp theo | `_components/ui.tsx` |
 | Lỗi | `Problem` kèm nút thử lại | `_components/ui.tsx` |
