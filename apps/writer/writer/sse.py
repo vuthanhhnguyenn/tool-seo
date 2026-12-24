@@ -39,8 +39,8 @@ class Run:
     """An AI job in its own thread. It outlives the page that started it: phones drop the connection
     as soon as the user switches apps, and the page then reads on from where it was."""
 
-    def __init__(self, events: Iterator[str], release: Callable[[], None]):
-        self._events, self._release = events, release
+    def __init__(self, events: Iterator[str], release: Callable[[], None], failed: Callable[[str], None] = lambda message: None):
+        self._events, self._release, self._failed = events, release, failed
         self._sent: list[str] = []
         self._changed = threading.Condition()
         self._stopping = False
@@ -62,6 +62,11 @@ class Run:
     def _send(self, item: str) -> None:
         if item.startswith("event: status\n"):
             self.message = json.loads(item.split("data: ", 1)[1]).get("message") or self.message
+        elif item.startswith("event: error\n") and not self._stopping:
+            try:  # before the page hears of it, because the page then reloads the article
+                self._failed(json.loads(item.split("data: ", 1)[1]).get("message") or "AI lỗi")
+            except Exception:
+                log.exception("Chưa ghi được lý do lượt AI dừng")
         with self._changed:
             self._sent.append(item)
             self._changed.notify_all()
@@ -151,7 +156,8 @@ def _start(store: Store, article_id: int, events: Callable[[], Iterator[str]]) -
 
     try:
         sign()
-        run = Run(events(), release)
+        store.set_run_error(article_id, None)
+        run = Run(events(), release, lambda message: store.set_run_error(article_id, message))
     except Exception:
         release()
         raise

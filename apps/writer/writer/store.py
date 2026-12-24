@@ -15,7 +15,7 @@ ARTICLE_DEFAULTS = {
     "product_ids": None,
     "status": "new", "outline_version_id": None, "draft_version_id": None, "approved_version_id": None,
     "outline_approval_version_id": None,
-    "idea_links": None, "skips": [], "images": [], "style": {},
+    "idea_links": None, "skips": [], "images": [], "style": {}, "run_error": None,
 }
 
 
@@ -227,6 +227,10 @@ class Store:
         """Sign of life of the article's AI job. Left behind when the server dies under the job."""
         change = {"$set": {"run_alive_at": now()}} if alive else {"$unset": {"run_alive_at": ""}}
         self.articles.update_one({"_id": article_id}, change)
+
+    def set_run_error(self, article_id: int, message: str | None) -> None:
+        """Kept beside the article, so a page opened later still says why the AI stopped."""
+        self.articles.update_one({"_id": article_id}, {"$set": {"run_error": message}})
 
     def cut_off_runs(self) -> list[int]:
         """Articles whose AI job died with its server and that nobody has changed since."""

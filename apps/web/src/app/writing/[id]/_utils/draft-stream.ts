@@ -69,6 +69,13 @@ export function missingCount(doc: DraftDoc | null): number {
   return [doc.draft.intro, ...doc.draft.sections.map((s) => s.text)].reduce((n, text) => n + (text.match(MISSING)?.length ?? 0), 0);
 }
 
+/** Names of the parts nobody has written yet, in reading order. */
+export function unwrittenParts(doc: DraftDoc | null): string[] {
+  if (!doc) return [];
+  const parts = [...doc.incomplete].sort((a, b) => a - b).map((i) => (i === INTRO ? "Mở bài" : (doc.draft.sections[i]?.heading ?? `Mục ${i + 1}`)));
+  return doc.faq.some((item) => !item.answer.trim()) ? [...parts, "Câu hỏi thường gặp"] : parts;
+}
+
 /** The AI's whole-article polish notice: empty when it edited nothing (spec §6.4). */
 export function refineNotice(applied: number): string {
   if (applied <= 0) return "";

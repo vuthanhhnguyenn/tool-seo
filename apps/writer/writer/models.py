@@ -526,6 +526,9 @@ class ArticleSummary(Camel):
     status: ArticleStatus
     title: str | None
     updated_at: str
+    # Parts of the draft that nobody has written yet.
+    missing_parts: int = 0
+    run_error: str | None = None
 
 
 class VersionSummary(Camel):
@@ -538,8 +541,10 @@ class VersionSummary(Camel):
 
 
 class ArticleDetail(Camel):
-    omit_when_none = ("research", "variant_group_id")
+    omit_when_none = ("research", "variant_group_id", "run_error")
     id: int
+    # Why the last AI job stopped; empty once a job ends well.
+    run_error: str | None = None
     focus_keyword: str
     secondary_keywords: list[str]
     questions: list[str]
@@ -608,6 +613,8 @@ class AiModelSelection(Camel):
 
 class GenerateOptions(Camel):
     ai_model: AiModelSelection | None = None
+    # Whole article only: keep the finished parts and write the missing ones.
+    resume: bool = False
 
 
 # Base64, checked again by the API; same limit as CLAUDE_IMAGE_BYTES in packages/shared.

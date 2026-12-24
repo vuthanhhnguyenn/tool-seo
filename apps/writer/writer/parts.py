@@ -94,7 +94,9 @@ def assemble(doc: dict, parts: list[Part], faq: list[dict], head: dict | None = 
         },
         "faq": faq,
         "incomplete": [i for i in indexes if i not in by_index or not by_index[i].complete],
-        "links": links or [],
+        # An unfinished article that is being completed keeps its links while their words are still there.
+        "links": [link for link in doc.get("keptLinks") or [] if link["anchor"] in text.get(link["sectionIndex"], "")]
+        if links is None else links,
     }
 
 

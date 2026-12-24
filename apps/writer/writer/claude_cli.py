@@ -98,7 +98,7 @@ class _Stream:
                     yield data["text"]
                 elif name == "error":
                     # 409: asking again at once would not help.
-                    raise OpenAiCompatError(409, str(data["message"]))
+                    raise OpenAiCompatError(409, str(data["message"]), str(data.get("code") or ""))
                 elif name == "result":
                     self._final = data["text"]
         if not self._final and not self._text:

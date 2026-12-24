@@ -310,6 +310,10 @@ export const ArticleSummarySchema = z.object({
   status: ArticleStatusSchema,
   title: z.string().nullable(),
   updatedAt: z.string(),
+  /** Parts of the draft nobody has written yet. */
+  missingParts: z.number().int().nonnegative().default(0),
+  /** Why the last AI job stopped. */
+  runError: z.string().nullish(),
 });
 export type ArticleSummary = z.infer<typeof ArticleSummarySchema>;
 
@@ -325,6 +329,8 @@ export type VersionSummary = z.infer<typeof VersionSummarySchema>;
 
 const ArticleDetailObject = z.object({
   id: z.number(),
+  /** Why the last AI job stopped; absent once a job ends well. */
+  runError: z.string().nullish(),
   focusKeyword: z.string(),
   secondaryKeywords: z.array(z.string()),
   questions: z.array(z.string()),

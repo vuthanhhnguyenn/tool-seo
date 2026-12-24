@@ -762,8 +762,9 @@ export const ACTION_GROUPS: ActionGroup[] = [
         id: 'articles_generate',
         title: 'Viết bài bằng AI của tool',
         risk: 'paid',
-        hint: 'Mất vài phút, cần dàn ý đã duyệt. Chỉ dùng khi người dùng muốn AI của tool viết; còn không thì bạn tự viết và gọi articles_save_written.',
+        hint: 'Mất vài phút, cần dàn ý đã duyệt. Bài đang viết dở thì gửi resume: true để chỉ viết phần còn thiếu, giữ phần đã có. Chỉ dùng khi người dùng muốn AI của tool viết; còn không thì bạn tự viết và gọi articles_save_written.',
         route: ['POST', '/writing/articles/{id}/draft/generate'],
+        body: z.object({ resume: z.boolean().default(false) }),
       },
       {
         id: 'articles_regenerate_section',

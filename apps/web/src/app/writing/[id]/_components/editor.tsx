@@ -277,6 +277,9 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
           if (next.draft) setTab("draft");
         }).catch((cause) => setNotice(errorMessage(cause)));
       }} />
+      {detail.runError && !detail.draft && !heldByAi && (
+        <p role="alert" className="card text-sm text-danger">Lượt AI trước dừng vì: {detail.runError}</p>
+      )}
       {/* Kept mounted so unsaved typing survives switching tabs. */}
       <div hidden={tab !== "outline"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
         <OutlineEditor key={generation} detail={{ ...detail, skips: article!.skips.filter(s =>

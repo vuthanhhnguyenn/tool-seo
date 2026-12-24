@@ -1,6 +1,6 @@
 import type { DraftDoc, RuleReportDto, Skip } from "@seo/shared";
 import { describe, expect, it } from "vitest";
-import { aiFixCount, applyEvent, mergeUserEdits, missingCount, openBlocking, refineNotice, type StreamState } from "./draft-stream";
+import { aiFixCount, applyEvent, mergeUserEdits, missingCount, openBlocking, refineNotice, unwrittenParts, type StreamState } from "./draft-stream";
 
 const saved: DraftDoc = {
   draft: {
@@ -150,5 +150,12 @@ describe("openBlocking", () => {
     const skips: Skip[] = [{ ruleId: "WR-61", quote: "Hupuna hàng đầu", reason: "đã kiểm chứng" }];
     expect(openBlocking(report, skips).map((f) => f.ruleId)).toEqual(["WR-60", "WR-06"]);
     expect(openBlocking(null, [])).toEqual([]);
+  });
+});
+describe("unwrittenParts", () => {
+  it("names the missing parts in reading order, the questions last", () => {
+    expect(unwrittenParts({ ...saved, incomplete: [1, -1], faq: [{ question: "Hỏi?", answer: " " }] })).toEqual(["Mở bài", "B", "Câu hỏi thường gặp"]);
+    expect(unwrittenParts({ ...saved, incomplete: [], faq: [{ question: "Hỏi?", answer: "Đáp." }] })).toEqual([]);
+    expect(unwrittenParts(null)).toEqual([]);
   });
 });

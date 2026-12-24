@@ -181,7 +181,8 @@ export class ClaudeCliController {
       (text) => send('delta', { text }),
     );
     if (outcome?.type === 'result') send('result', { text: outcome.text });
-    else if (outcome) send('error', { message: outcome.message });
+    else if (outcome)
+      send('error', { message: outcome.message, code: outcome.code });
     res.end();
   }
 

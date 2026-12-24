@@ -43,7 +43,7 @@ def generate(
 
     return locked_sse(store, article_id, lambda: stream_with_model(
         ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None,
-        _drafts(request).generate(article_id, user),
+        _drafts(request).generate(article_id, user, body.resume if body else False),
     ))
 
 

@@ -160,11 +160,15 @@ export function ArticleList() {
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                     {!(run && item.status === "writing") && <StatusBadge {...statusInfo("article", item.status)} />}
                     {!run && presence.cutOff.includes(item.id) && <StatusBadge tone="error" label="AI bị ngắt, cần chạy lại" />}
+                    {!run && item.missingParts > 0 && <StatusBadge tone="error" label={`Viết dở, thiếu ${item.missingParts} phần`} />}
                     {run && <StatusBadge tone="wait" running label={writer ? `AI đang chạy, ${writer} bấm` : "AI đang chạy"} />}
                     {!run && names && <StatusBadge tone="idle" label={`${names} đang mở`} />}
                     {pageType && <span>{pageType}</span>}
                     <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString("vi-VN")}</time>
                   </div>
+                  {!run && item.runError && (item.missingParts > 0 || ["new", "outline_review", "writing"].includes(item.status)) && (
+                    <p className="text-sm text-danger [overflow-wrap:anywhere]">AI dừng vì: {item.runError}</p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <button type="button" disabled={busy !== null} className={button} onClick={() => void mutateArticle(item.id, "duplicate")}>

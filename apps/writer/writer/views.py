@@ -22,6 +22,7 @@ def detail(store: Store, article_id: int, similar: list[dict] | None = None) -> 
     draft = version_of(store, a["draft_version_id"])
     return ArticleDetail.model_validate({
         "id": a["id"],
+        "runError": a["run_error"],
         "focusKeyword": a["focus_keyword"],
         "secondaryKeywords": a["secondary"],
         "questions": a["questions"],
@@ -66,4 +67,6 @@ def summary(store: Store, article: dict) -> ArticleSummary:
         id=article["id"], focus_keyword=article["focus_keyword"], status=article["status"],
         page_type=article["page_type"],
         title=title, updated_at=article["updated_at"],
+        missing_parts=len(draft["content"].get("incomplete") or []) if draft else 0,
+        run_error=article["run_error"],
     )

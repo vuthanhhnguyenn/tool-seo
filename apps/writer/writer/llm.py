@@ -104,7 +104,8 @@ def _picked(header: bytes | None) -> tuple[str, str] | None:
 
 
 class LlmError(Exception):
-    pass
+    # The next call would fail as well: out of quota or money, or a refused key.
+    stops = False
 
 
 class LlmIncomplete(LlmError):
@@ -113,6 +114,9 @@ class LlmIncomplete(LlmError):
 
 class _Empty(Exception):
     """The proxy answered 200 without a message."""
+
+
+_NO_MONEY = re.compile(r"credit|billing|insufficient|quota", re.IGNORECASE)
 
 
 def _retryable(error: Exception) -> bool:
@@ -126,9 +130,17 @@ def _retryable(error: Exception) -> bool:
     return type(error).__module__.startswith(("httpx", "httpcore"))
 
 
+def _stops(error: Exception) -> bool:
+    if getattr(error, "code", "") in ("limit", "auth"):  # the owner's Claude
+        return True
+    status = getattr(error, "status_code", 0)
+    # A 429 may only mean "too many calls this minute".
+    return status in (401, 402, 403) or (status != 429 and bool(_NO_MONEY.search(str(error))))
+
+
 def _refusal_hint(status: int, message: str) -> str | None:
     """Same words as refusalHint in apps/api/src/core/llm/llm.type.ts."""
-    if status in (401, 402, 403) or re.search(r"credit|billing|insufficient|quota", message, re.IGNORECASE):
+    if status in (401, 402, 403) or _NO_MONEY.search(message):
         return "khóa API đã hết tiền hoặc không còn dùng được. Hãy chọn model khác, hoặc nạp tiền hay đổi khóa ở Quản trị AI"
     if status == 413:
         return "nội dung dài hơn mức model này nhận. Hãy chọn model khác"
@@ -291,7 +303,9 @@ class Llm:
                     continue
                 message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, duration)
-                raise LlmError(self._failure(error, request["model"], message)) from None
+                failure = LlmError(self._failure(error, request["model"], message))
+                failure.stops = _stops(error)
+                raise failure from None
 
     def json_call(self, task: str, prompt: Prompt, cached: list[str], user: str,
                   schema: type[BaseModel], max_tokens: int) -> BaseModel:
@@ -352,7 +366,10 @@ class Llm:
                 message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, round((time.monotonic() - began) * 1000))
                 kind = LlmIncomplete if started else LlmError
-                raise kind(f"AI ngắt giữa chừng: {message}" if started else self._failure(error, request["model"], message)) from None
+                stops = _stops(error)
+                failure = kind(f"AI ngắt giữa chừng: {message}" if started and not stops else self._failure(error, request["model"], message))
+                failure.stops = stops
+                raise failure from None
             finished = final.stop_reason == "end_turn"
             self._log(task, request["model"], prompt, final.usage, finished,
                       None if finished else f"stop: {final.stop_reason}", round((time.monotonic() - began) * 1000))

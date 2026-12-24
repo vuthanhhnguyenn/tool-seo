@@ -17,7 +17,7 @@ import { jsonBody } from "@/lib/use-load";
 import { postStream, useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { ModelPicker, readStoredAiModel } from "../../_components/model-picker";
-import { applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, sameSkip, type StreamState } from "../_utils/draft-stream";
+import { applyEvent, INTRO, mergeUserEdits, missingCount, openBlocking, refineNotice, sameSkip, unwrittenParts, type StreamState } from "../_utils/draft-stream";
 import { keywordUsage } from "../_utils/keyword-usage";
 import { isStale, textsOf } from "../_utils/links";
 import { draftFields, findingField, focusLocation, locate, nextHit, type Location } from "../_utils/finding-location";
@@ -396,7 +396,8 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
         const got = await callBe(OutlineSavedSchema, `${base}/draft`, jsonBody("PUT", merged));
         next = { ...next, draft: merged, draftReport: got.report, draftVersionId: got.versionId, approvedVersionId: null, status: "draft" };
       }
-      if (next.draftVersionId !== detail.draftVersionId) return replace(next, failure);
+      // An unfinished article says itself why the AI stopped.
+      if (next.draftVersionId !== detail.draftVersionId) return replace(next, next.runError && next.draft?.incomplete.length ? "" : failure);
     } catch (cause) {
       failure ||= errorMessage(cause);
     }
@@ -670,6 +671,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     return f.ruleId !== "WR-24" && f.quote && hits.length === 1 && !hits[0].approximate && ["intro", "section"].includes(hits[0].name);
   }).length;
   const missing = missingCount(doc);
+  const unwritten = unwrittenParts(doc);
   const liveParts = Object.values(live);
   const doneParts = liveParts.filter((p) => p.state !== "writing").length;
   const specQuotes = (report?.findings ?? []).filter((f) => f.ruleId === "WR-62" && f.quote).map((f) => f.quote as string);
@@ -930,6 +932,17 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
           <button type="button" className={primary} onClick={() => write("draft/generate", {})}>Viết bài</button>
           <ModelPicker kind="writing" compact />
         </div>
+      )}
+      {unwritten.length > 0 && !stream.busy && (
+        <section className="card flex flex-col gap-2" aria-label="Bài viết dở">
+          <p className="font-semibold">Bài viết dở, còn thiếu {unwritten.length} phần</p>
+          <p className="text-sm text-muted">{unwritten.join(" · ")}</p>
+          {detail.runError && <p role="alert" className="text-sm text-danger">AI dừng vì: {detail.runError}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={primary} disabled={anyFix} onClick={() => write("draft/generate", { resume: true })}>Viết nốt phần thiếu</button>
+            <ModelPicker kind="writing" compact />
+          </div>
+        </section>
       )}
       {slot &&
         createPortal(
