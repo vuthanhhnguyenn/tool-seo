@@ -379,8 +379,18 @@ class Skip(Camel):
     reason: str = Field(min_length=5)
 
 
+class ImageCredit(Camel):
+    """Where an openly licensed picture comes from; shown under it wherever the article goes."""
+    id: str
+    title: str
+    creator: str
+    license: str
+    license_url: str
+    source_url: str
+
+
 class ImageIdea(Camel):
-    omit_when_none = ("caption", "filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url")
+    omit_when_none = ("caption", "filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url", "credit")
     shot: str
     alt: str
     caption: str | None = None
@@ -391,6 +401,7 @@ class ImageIdea(Camel):
     generated_model: str | None = None
     reference_url: str | None = None
     published_url: str | None = None
+    credit: ImageCredit | None = None
     selected: bool = True
 
 

@@ -10,12 +10,22 @@ function escapeAttr(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function buildFigure(src: string, alt: string, caption?: string): string {
+/** " (Ảnh: author, licence)", as open licences ask for; same text as `_credit_html` in the Writer. */
+function creditHtml(credit: ImageItem["credit"]): string {
+  if (!credit) return "";
+  const link = (url: string, label: string) =>
+    /^https?:\/\//.test(url)
+      ? `<a href="${escapeAttr(url)}" target="_blank" rel="nofollow noopener">${escapeAttr(label)}</a>`
+      : escapeAttr(label);
+  return ` (Ảnh: ${link(credit.sourceUrl, credit.creator || credit.title || "nguồn")}, ${link(credit.licenseUrl, credit.license)})`;
+}
+
+function buildFigure(src: string, alt: string, caption?: string, credit?: ImageItem["credit"]): string {
   const cleanAlt = alt.trim();
   const cleanCaption = (caption ?? "").trim() || cleanAlt;
   const img = `<p class="has-text-align-center text-center" align="center" style="text-align: center;"><img class="aligncenter" align="middle" src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>`;
   const captionHtml = cleanCaption
-    ? `\n<p class="has-text-align-center text-center" align="center" style="text-align: center;"><em>${escapeAttr(cleanCaption)}</em></p>`
+    ? `\n<p class="has-text-align-center text-center" align="center" style="text-align: center;"><em>${escapeAttr(cleanCaption)}${creditHtml(credit)}</em></p>`
     : "";
   return `${img}${captionHtml}`;
 }
@@ -60,7 +70,7 @@ export function insertLocalImagesIntoHtml(
     if (typeof img.sectionIndex !== "number" || img.sectionIndex < -1) continue;
     const id = img.generatedImageId;
     if (!id || !dataUrls[id]) continue;
-    const fig = buildFigure(dataUrls[id], img.alt, img.caption);
+    const fig = buildFigure(dataUrls[id], img.alt, img.caption, img.credit);
     if (img.sectionIndex === -1) {
       coverFigs.push(fig);
       continue;

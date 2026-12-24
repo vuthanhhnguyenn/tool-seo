@@ -1,6 +1,6 @@
 import type { DraftDoc } from '@seo/shared';
 import { fitResult } from './fit-result';
-import { applyEdits, streamResult } from './tool-runner';
+import { applyEdits, imageContent, streamResult } from './tool-runner';
 
 const doc: DraftDoc = {
   draft: {
@@ -72,5 +72,22 @@ describe('fitResult', () => {
     expect(long.length).toBeLessThan(46_000);
     expect(long).toContain('đã cắt');
     expect(long).toContain('"id":0');
+  });
+});
+
+describe('imageContent', () => {
+  it('names each picture and says which could not be opened', () => {
+    expect(
+      imageContent({
+        images: [
+          { url: 'https://a/1.jpg', mimeType: 'image/jpeg', data: 'eA==' },
+          { url: 'https://a/2.jpg', error: 'HTTP 403' },
+        ],
+      }),
+    ).toEqual([
+      { type: 'text', text: 'https://a/1.jpg' },
+      { type: 'image', data: 'eA==', mimeType: 'image/jpeg' },
+      { type: 'text', text: 'https://a/2.jpg: không xem được (HTTP 403)' },
+    ]);
   });
 });

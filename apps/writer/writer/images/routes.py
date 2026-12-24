@@ -176,6 +176,17 @@ def use_real_image(request: Request, article_id: int, index: int, body: Generate
     return views.detail(request.app.state.store, article_id)
 
 
+class FreeImage(Camel):
+    free_image_id: str
+
+
+@router.post("/images/{index}/use-free")
+def use_free_image(request: Request, article_id: int, index: int, body: FreeImage,
+                   user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).use_free_image(article_id, index, body.free_image_id))
+    return views.detail(request.app.state.store, article_id)
+
+
 @router.post("/images/{index}/upload-real")
 async def upload_real_image(request: Request, article_id: int, index: int, user: str = User) -> ArticleDetail:
     raw = await request.body()

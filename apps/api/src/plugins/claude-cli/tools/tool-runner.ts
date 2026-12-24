@@ -21,6 +21,10 @@ export type ToolContext = {
   granted: ReadonlySet<string>;
 };
 
+export type ToolContent =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string };
+
 /** An answer Claude can read and act on, not a crash. */
 export class ToolError extends Error {}
 
@@ -77,7 +81,11 @@ export class ToolRunner {
     action: Action,
     { input, path, body }: ReturnType<ToolRunner['prepare']>,
     context: ToolContext,
-  ): Promise<string> {
+  ): Promise<string | ToolContent[]> {
+    if (action.returnsImages && action.route)
+      return imageContent(
+        await this.call(action.route[0], path, body, context),
+      );
     if (action.route)
       return fitResult(await this.call(action.route[0], path, body, context));
     switch (action.id) {
@@ -266,6 +274,30 @@ export class ToolRunner {
     });
     return { saved: skill.name, files: skill.files.map((f) => f.path) };
   }
+}
+
+const LookedSchema = z.object({
+  images: z.array(
+    z.object({
+      url: z.string(),
+      mimeType: z.string().optional(),
+      data: z.string().optional(),
+      error: z.string().optional(),
+    }),
+  ),
+});
+
+/** Each picture after its address, so Claude knows which one it is looking at. */
+export function imageContent(answer: unknown): ToolContent[] {
+  return LookedSchema.parse(answer).images.flatMap(
+    ({ url, mimeType, data, error }): ToolContent[] =>
+      data && mimeType
+        ? [
+            { type: 'text', text: url },
+            { type: 'image', data, mimeType },
+          ]
+        : [{ type: 'text', text: `${url}: không xem được (${error})` }],
+  );
 }
 
 type Text = { get: () => string; set: (value: string) => void };

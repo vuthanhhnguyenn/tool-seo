@@ -31,7 +31,7 @@ Luồng làm việc chính:
 1. Nghiên cứu từ khóa ra các cụm, mỗi cụm là một bài nên viết.
 2. Phân tích đối thủ của cụm để biết các trang đang xếp hạng có gì và thiếu gì.
 3. Viết bài từ cụm. Sản phẩm chưa rõ thì hỏi người dùng trước, câu trả lời lưu ở "Sản phẩm đã xác nhận".
-4. Chấm bài bằng bộ quy tắc, sửa lỗi, thêm link và ảnh.
+4. Chấm bài bằng bộ quy tắc, sửa lỗi, thêm link và ảnh. Ảnh thì tự tìm rồi gắn: ảnh thật trên website Hupuna trước, ảnh có giấy phép dùng lại sau, nhìn ảnh trước khi chọn.
 5. Người dùng đọc và duyệt, rồi lấy HTML dán vào WordPress. Tool chưa tự đăng bài lên website.
 
 Các phần của dự án:

@@ -12,6 +12,7 @@ from writer.context import tagged
 from writer.draft_service import DraftService, current_draft
 from writer.errors import ApiError
 from writer.images.branding import add_hupuna_watermark
+from writer.images.free import fetch_free_image
 from writer.images.gemini import generate_image
 from writer.images.ideas import suggest_ideas
 from writer.images.hhtech import generate_image as generate_hhtech_image
@@ -108,13 +109,35 @@ class ImageService(DraftService):
         if (parsed.scheme != "https" or parsed.hostname not in ("hupuna.com", "www.hupuna.com")
                 or parsed.username or parsed.password or port):
             raise ApiError(400, "INVALID_REFERENCE", "Chỉ nhận URL ảnh HTTPS trên website Hupuna")
-        if self.http is None:
-            with httpx.Client(timeout=20, follow_redirects=False) as client:
-                self._validate_reference(client, reference_url)
-        else:
-            self._validate_reference(self.http, reference_url)
+        try:
+            if self.http is None:
+                with httpx.Client(timeout=20, follow_redirects=False) as client:
+                    self._validate_reference(client, reference_url)
+            else:
+                self._validate_reference(self.http, reference_url)
+        except ApiError as error:
+            # The file is not needed here, only its address, which the website itself may have listed.
+            if error.code != "REFERENCE_REFUSED" or not self.be.site_image_listed(reference_url):
+                raise
         self._set_image(article_id, index, images[index].shot, generated_image_id=None, generated_model=None,
-                        reference_url=reference_url, published_url=None)
+                        reference_url=reference_url, published_url=None, credit=None)
+
+    def use_free_image(self, article_id: int, index: int, free_image_id: str) -> None:
+        images = views.require_article(self.store, article_id)["images"]
+        if not 0 <= index < len(images):
+            raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
+        credit, data = fetch_free_image(free_image_id, self.http)
+        image_id = uuid4().hex
+        self._write_free(article_id, image_id, data)
+        self._set_image(article_id, index, images[index]["shot"], generated_image_id=image_id, generated_model=None,
+                        reference_url=None, published_url=None, credit=credit)
+
+    def _write_free(self, article_id: int, image_id: str, data: bytes) -> Path:
+        folder = self.image_dir / str(article_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{image_id}.webp"
+        path.write_bytes(data)
+        return path
 
     def upload_real_image(self, article_id: int, index: int, content_type: str, data: bytes) -> None:
         article = views.require_article(self.store, article_id)
@@ -138,7 +161,7 @@ class ImageService(DraftService):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{image_id}.{suffix}").write_bytes(data)
         self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
-                        reference_url=None, published_url=None)
+                        reference_url=None, published_url=None, credit=None)
 
     def suggest(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)
@@ -190,7 +213,7 @@ class ImageService(DraftService):
 
     def replace(self, article_id: int, incoming: list[ImageIdea]) -> None:
         """Saves the list sent by the client; which file an image points to is only decided here."""
-        kept = ("generated_image_id", "generated_model", "reference_url", "published_url")
+        kept = ("generated_image_id", "generated_model", "reference_url", "published_url", "credit")
         self._validate(incoming, self._section_count(article_id))
 
         def change(current: list[ImageIdea]) -> list[ImageIdea]:
@@ -499,33 +522,40 @@ class ImageService(DraftService):
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[generated_mime]
         (folder / f"{image_id}.{suffix}").write_bytes(generated)
         self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
-                        reference_url=reference_url)
+                        reference_url=reference_url, credit=None)
 
     @staticmethod
     def _validate_reference(client: httpx.Client, reference_url: str) -> None:
         try:
             with client.stream("GET", reference_url) as response:
+                if response.status_code in (401, 403):
+                    raise ApiError(502, "REFERENCE_REFUSED", "Website Hupuna từ chối cho tool đọc ảnh này")
                 response.raise_for_status()
                 mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-                if mime not in ("image/png", "image/jpeg"):
-                    raise ApiError(400, "INVALID_REFERENCE", "Ảnh tham chiếu phải là PNG hoặc JPEG")
+                if mime not in ("image/png", "image/jpeg", "image/webp"):
+                    raise ApiError(400, "INVALID_REFERENCE", "Ảnh phải là PNG, JPEG hoặc WebP")
                 size = 0
                 signature = bytearray()
                 for chunk in response.iter_bytes():
-                    if len(signature) < 8:
-                        signature.extend(chunk[:8 - len(signature)])
+                    if len(signature) < 12:
+                        signature.extend(chunk[:12 - len(signature)])
                     size += len(chunk)
                     if size > 5_000_000:
                         raise ApiError(400, "IMAGE_TOO_LARGE", "Ảnh tham chiếu phải nhỏ hơn 5 MB")
-                valid = signature.startswith(b"\x89PNG\r\n\x1a\n") if mime == "image/png" else signature.startswith(b"\xff\xd8")
+                valid = {
+                    "image/png": signature.startswith(b"\x89PNG\r\n\x1a\n"),
+                    "image/jpeg": signature.startswith(b"\xff\xd8"),
+                    "image/webp": signature[:4] == b"RIFF" and signature[8:12] == b"WEBP",
+                }[mime]
                 if not valid:
-                    raise ApiError(400, "INVALID_REFERENCE", "Nội dung URL không phải ảnh PNG hoặc JPEG hợp lệ")
+                    raise ApiError(400, "INVALID_REFERENCE", "Nội dung URL không phải ảnh hợp lệ")
         except httpx.HTTPError as error:
             raise ApiError(502, "REFERENCE_UNAVAILABLE", "Không đọc được ảnh từ website Hupuna") from error
 
     def file(self, article_id: int, image_id: str) -> tuple[Path, str]:
         article = views.require_article(self.store, article_id)
-        if not any(image.get("generatedImageId") == image_id for image in article["images"]):
+        image = next((i for i in article["images"] if i.get("generatedImageId") == image_id), None)
+        if image is None:
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có ảnh này trong bài")
         if len(image_id) != 32 or any(char not in "0123456789abcdef" for char in image_id):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có ảnh này trong bài")
@@ -534,6 +564,10 @@ class ImageService(DraftService):
             path = folder / f"{image_id}.{suffix}"
             if path.is_file():
                 return path, mime
+        # The server's disk is emptied at every deploy; a licensed picture can be fetched again.
+        if image.get("credit"):
+            _, data = fetch_free_image(image["credit"]["id"], self.http)
+            return self._write_free(article_id, image_id, data), "image/webp"
         raise ApiError(404, "IMAGE_NOT_FOUND", "File ảnh không còn trên máy writer")
 
     def inline_data(self, article_id: int, image_id: str) -> str:

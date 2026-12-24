@@ -15,6 +15,7 @@ import { WriterModule } from './core/writer/writer.module';
 import { BatchesModule } from './modules/writing-batches/batches.module';
 import { ArticleImagesModule } from './modules/article-images/article-images.module';
 import { ImagesModule } from './modules/images/images.module';
+import { ImageSourcesModule } from './modules/image-sources/image-sources.module';
 import { SeoPipelineModule } from './modules/seo-pipeline/pipeline.module';
 import { ClaudeCliModule } from './plugins/claude-cli/claude-cli.module';
 
@@ -41,6 +42,7 @@ class EnvModule {}
     BatchesModule,
     ArticleImagesModule,
     ImagesModule,
+    ImageSourcesModule,
     SeoPipelineModule,
     ClaudeCliModule,
   ],

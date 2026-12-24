@@ -61,6 +61,8 @@ export type Action = {
   body?: z.ZodType;
   /** Sent as is; Claude cannot change it. */
   fixedBody?: unknown;
+  /** Answers with pictures for Claude to look at instead of text. */
+  returnsImages?: true;
   /** Input of an action without a route, which `ToolRunner` carries out itself. */
   input?: z.ZodRawShape;
 };
@@ -75,6 +77,10 @@ const days = { days: z.number().int().min(1).max(365).default(30) };
 const waitsForJob =
   'Chạy nền: trả về ngay, xem tiến độ bằng cách đọc lại lượt đó hoặc jobs_get.';
 const preview = z.object({ draftVersionId: z.number().int().positive() });
+const imageSearch = {
+  q: z.string().min(2).max(200),
+  limit: z.number().int().min(1).max(20).default(12),
+};
 const imagePlace = z.object({ referenceUrl: z.url() });
 
 export const ACTION_GROUPS: ActionGroup[] = [
@@ -800,6 +806,31 @@ export const ACTION_GROUPS: ActionGroup[] = [
     title: 'Hình ảnh',
     actions: [
       {
+        id: 'images_find_site',
+        title: 'Tìm ảnh thật trên website Hupuna',
+        risk: 'read',
+        hint: 'Tìm ở đây trước. q ngắn, đúng tên sản phẩm; không ra thì đổi từ, ví dụ "hộp nam châm" rồi "hộp trà". Trả về url để dùng với article_images_use_real và previewUrl để xem bằng images_look.',
+        route: ['GET', '/image-sources/site'],
+        query: imageSearch,
+      },
+      {
+        id: 'images_find_free',
+        title: 'Tìm ảnh ngoài có giấy phép dùng lại',
+        risk: 'read',
+        hint: 'Chỉ khi website Hupuna không có ảnh hợp. Từ khóa tiếng Anh. Chỉ gồm ảnh được dùng cho mục đích thương mại; tool tự ghi nguồn dưới ảnh. Đây không phải sản phẩm của Hupuna: chỉ dùng minh họa điều chung, alt và chú thích không được nói là hàng Hupuna.',
+        route: ['GET', '/image-sources/free'],
+        query: imageSearch,
+      },
+      {
+        id: 'images_look',
+        title: 'Nhìn ảnh trước khi chọn',
+        risk: 'read',
+        hint: 'Đưa tối đa 4 previewUrl mỗi lần. Chỉ chọn ảnh khớp cảnh của vị trí đó; alt phải tả đúng thứ thấy trong ảnh.',
+        returnsImages: true,
+        route: ['POST', '/image-sources/look'],
+        body: z.object({ urls: z.array(z.url()).min(1).max(4) }),
+      },
+      {
         id: 'images_list',
         title: 'Xem thư viện ảnh',
         risk: 'read',
@@ -822,7 +853,7 @@ export const ACTION_GROUPS: ActionGroup[] = [
         id: 'article_images_save',
         title: 'Lưu danh sách ảnh của bài',
         risk: 'write',
-        hint: 'Thay cả danh sách. Bạn tự nghĩ cảnh chụp và alt được, không cần AI của tool.',
+        hint: 'Thay cả danh sách, tối đa 6 ảnh. Bạn tự nghĩ cảnh chụp và alt được, không cần AI của tool. sectionIndex -1 là ảnh sau mở bài (một ảnh), từ 0 là số thứ tự mục trong bài. Lưu danh sách trước, sau đó gắn ảnh cho từng vị trí.',
         route: ['PUT', '/writing/articles/{id}/images'],
         body: z.object({ images: z.array(ImageIdeaSchema).max(20) }),
       },
@@ -847,10 +878,19 @@ export const ACTION_GROUPS: ActionGroup[] = [
       },
       {
         id: 'article_images_use_real',
-        title: 'Dùng ảnh thật từ một đường dẫn',
+        title: 'Gắn ảnh thật của Hupuna vào bài',
         risk: 'write',
+        hint: 'index là thứ tự trong danh sách ảnh của bài, từ 0. referenceUrl là url từ images_find_site. Ảnh khác cảnh đã ghi thì sửa alt cho đúng ảnh bằng article_images_edit.',
         route: ['POST', '/writing/articles/{id}/images/{index}/use-real'],
         body: imagePlace,
+      },
+      {
+        id: 'article_images_use_free',
+        title: 'Gắn ảnh có giấy phép vào bài, kèm nguồn',
+        risk: 'write',
+        hint: 'freeImageId là id từ images_find_free. Sau đó sửa alt cho đúng ảnh bằng article_images_edit.',
+        route: ['POST', '/writing/articles/{id}/images/{index}/use-free'],
+        body: z.object({ freeImageId: z.uuid() }),
       },
       {
         id: 'images_suggest',
@@ -1333,6 +1373,7 @@ export const NOT_OFFERED: Record<string, string> = {
   'POST /research/runs/{}/volume':
     'Nhận file CSV; Claude dùng research_add_volume với số người dùng dán',
   'PATCH /research/keywords/{}': 'Trùng với research_edit_keywords',
+  'GET /image-sources/site/listed': 'Writer gọi nội bộ khi gắn ảnh',
   'POST /rules/check': 'Writer gọi nội bộ; Claude dùng articles_check',
   'POST /rules/check-outline':
     'Writer gọi nội bộ; Claude dùng articles_check_outline',

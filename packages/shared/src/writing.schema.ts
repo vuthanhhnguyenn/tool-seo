@@ -229,6 +229,16 @@ export const SkipRequestSchema = SkipSchema.omit({ draftVersionId: true }).exten
 });
 export type SkipRequest = z.infer<typeof SkipRequestSchema>;
 
+/** Where an openly licensed picture comes from; shown under it wherever the article goes. */
+export const ImageCreditSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  creator: z.string(),
+  license: z.string(),
+  licenseUrl: z.string(),
+  sourceUrl: z.string(),
+});
+export type ImageCredit = z.infer<typeof ImageCreditSchema>;
 export const ImageIdeaSchema = z.object({
   shot: z.string(),
   alt: z.string(),
@@ -240,6 +250,7 @@ export const ImageIdeaSchema = z.object({
   generatedModel: z.string().optional(),
   referenceUrl: z.string().optional(),
   publishedUrl: z.string().optional(),
+  credit: ImageCreditSchema.optional(),
   selected: z.boolean().optional(),
 });
 export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() });

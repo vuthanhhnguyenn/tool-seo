@@ -203,7 +203,7 @@ class Store:
         values = {f"{prefix}.generatedImageId": image_id, "updated_at": now()}
         if model:
             values[f"{prefix}.generatedModel"] = model
-        removed = {f"{prefix}.referenceUrl": "", f"{prefix}.publishedUrl": ""}
+        removed = {f"{prefix}.referenceUrl": "", f"{prefix}.publishedUrl": "", f"{prefix}.credit": ""}
         if not model:
             removed[f"{prefix}.generatedModel"] = ""
         result = self.articles.update_one(

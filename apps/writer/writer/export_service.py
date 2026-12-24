@@ -37,6 +37,18 @@ def _clean(html: str, external: frozenset[str] = frozenset(), links: bool = True
         lambda m: f'<a href="{m[1]}" target="_blank" rel="noopener">' if unescape(m[1]) in external else m[0], clean)
 
 
+def _credit_html(credit: dict | None) -> str:
+    """" (Ảnh: author, licence)", as open licences ask for; same text as creditHtml in embed-images.ts."""
+    if not credit:
+        return ""
+    def link(url: str, label: str) -> str:
+        if not url.startswith(("https://", "http://")):
+            return escape(label)
+        return f'<a href="{escape(url, quote=True)}" target="_blank" rel="nofollow noopener">{escape(label)}</a>'
+    author = link(credit["sourceUrl"], credit["creator"] or credit["title"] or "nguồn")
+    return f' (Ảnh: {author}, {link(credit["licenseUrl"], credit["license"])})'
+
+
 def _figure_html(image: dict) -> str:
     url = str(image.get("publishedUrl") or image.get("referenceUrl") or "").strip()
     if not url.startswith(("https://", "http://")):
@@ -50,7 +62,7 @@ def _figure_html(image: dict) -> str:
     )
     caption = (
         f'\n<p class="has-text-align-center text-center" align="center" style="text-align: center;">'
-        f'<em>{escape(caption_text)}</em></p>'
+        f'<em>{escape(caption_text)}{_credit_html(image.get("credit"))}</em></p>'
         if caption_text
         else ""
     )

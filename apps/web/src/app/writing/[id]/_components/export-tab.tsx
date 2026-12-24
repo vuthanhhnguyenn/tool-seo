@@ -24,6 +24,23 @@ const jobsOf = (articleId: number) => [...runningJobs].filter(([, job]) => job.a
 /** Articles whose image ideas are being asked for, so reopening the tab does not ask twice. */
 const suggestingFor = new Set<number>();
 
+type Picture = ArticleDetail["images"][number];
+/** The picture to show: a file kept by the tool, or one already on the website. */
+const pictureUrl = (articleId: number, image?: Picture) =>
+  image?.generatedImageId
+    ? `/api/be/writing/articles/${articleId}/images/generated/${encodeURIComponent(image.generatedImageId)}`
+    : image?.publishedUrl ?? image?.referenceUrl;
+
+function Credit({ image }: { image: Picture }) {
+  if (!image.credit) return null;
+  const { creator, title, license, sourceUrl } = image.credit;
+  return (
+    <p className="truncate text-xs text-muted">
+      Ảnh: <a className="text-accent hover:underline" href={sourceUrl} target="_blank" rel="noopener noreferrer">{creator || title || "nguồn"}</a>, {license}
+    </p>
+  );
+}
+
 /** Generates a clean ASCII SEO filename (e.g. `hop-carton-3-lop-nap-gai.webp`) from image alt/focus keyword. */
 function seoImageFilename(alt: string, focusKeyword: string, index: number): string {
   const base = (alt.trim() || focusKeyword.trim() || `anh-${index + 1}`)
@@ -434,17 +451,17 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                       <span>Đã bỏ chọn ảnh</span>
                       <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Hoàn tác</button>
                     </div>
-                  ) : image.generatedImageId ? (
+                  ) : pictureUrl(detail.id, image) ? (
                     <button type="button" className="group relative block h-full w-full cursor-zoom-in text-left" title={image.alt}
                       aria-label={`Phóng to ảnh ${i + 1}: ${image.alt}`} onClick={() => setZoomIndex(i)}>
-                      <img className="h-full w-full object-cover" src={`/api/be/writing/articles/${detail.id}/images/generated/${image.generatedImageId}`} alt={image.alt} onLoad={(event) => {
+                      <img className="h-full w-full object-cover" src={pictureUrl(detail.id, image)} alt={image.alt} onLoad={(event) => {
                         const entries = performance.getEntriesByName(event.currentTarget.currentSrc, "resource");
                         const entry = entries.at(-1) as PerformanceResourceTiming | undefined;
                         console.info("[image-timing] download", { imageId: image.generatedImageId, downloadMs: entry ? Math.round(entry.duration) : null, bytes: entry?.transferSize ?? null });
                       }} />
                       {wpReady && (
                         <span className="absolute top-1.5 right-1.5 rounded-full bg-ok px-2 py-0.5 text-xs font-semibold text-on-accent">
-                          Đã lên WP
+                          {image.publishedUrl ? "Đã lên WP" : "Ảnh trên website"}
                         </span>
                       )}
                       <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
@@ -477,6 +494,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
 
                 {image.selected !== false && (
                   <div className="flex flex-col gap-1.5 border-t border-line bg-surface p-2 text-xs">
+                    <Credit image={image} />
                     <select
                       aria-label={`Vị trí mục cho ảnh ${i + 1}`}
                       className="field"
@@ -573,7 +591,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         </ul>
       </section>
 
-      {zoomIndex !== null && detail.images[zoomIndex]?.generatedImageId && detail.images[zoomIndex].selected !== false && (
+      {zoomIndex !== null && pictureUrl(detail.id, detail.images[zoomIndex]) && detail.images[zoomIndex].selected !== false && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
           <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-end gap-2">
@@ -589,7 +607,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                 Sửa alt / chú thích
               </button>
               <a
-                href={`/api/be/writing/articles/${detail.id}/images/generated/${encodeURIComponent(detail.images[zoomIndex].generatedImageId)}`}
+                href={pictureUrl(detail.id, detail.images[zoomIndex])}
                 download={seoImageFilename(detail.images[zoomIndex].alt, detail.focusKeyword, zoomIndex)}
                 className={button}
               >
@@ -612,7 +630,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
               <button type="button" className={button} disabled={busy !== ""} onClick={() => void selectImage(zoomIndex, false)}>Bỏ chọn ảnh</button>
               <button type="button" className={button} onClick={() => setZoomIndex(null)}>Đóng</button>
             </div>
-            <img className="max-h-[75vh] w-full rounded-lg object-contain" src={`/api/be/writing/articles/${detail.id}/images/generated/${detail.images[zoomIndex].generatedImageId}`} alt={detail.images[zoomIndex].alt} />
+            <img className="max-h-[75vh] w-full rounded-lg object-contain" src={pictureUrl(detail.id, detail.images[zoomIndex])} alt={detail.images[zoomIndex].alt} />
             <div className="flex flex-col gap-0.5 text-sm text-white">
               <p><strong>Alt:</strong> {detail.images[zoomIndex].alt}{detail.images[zoomIndex].generatedModel ? ` · ${detail.images[zoomIndex].generatedModel}` : ""}</p>
               {detail.images[zoomIndex].caption && <p><strong>Chú thích:</strong> {detail.images[zoomIndex].caption}</p>}

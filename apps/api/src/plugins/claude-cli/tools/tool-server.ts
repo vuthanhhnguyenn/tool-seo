@@ -21,6 +21,7 @@ import {
   inputOf,
   ToolError,
   ToolRunner,
+  type ToolContent,
   type ToolContext,
 } from './tool-runner';
 
@@ -37,7 +38,7 @@ type Session = Omit<ToolContext, 'granted'> & {
 };
 type Rpc = { id?: string | number; method?: string; params?: unknown };
 type ToolResult = {
-  content: { type: 'text'; text: string }[];
+  content: ToolContent[];
   isError?: boolean;
 };
 
@@ -234,13 +235,13 @@ export class ToolServer implements OnModuleInit, OnModuleDestroy {
         );
       }
       session.onStart(action.title);
-      const text = await this.runner.run(action, request, {
+      const answer = await this.runner.run(action, request, {
         user: session.user,
         signal: session.signal,
         granted,
       });
       session.onStep({ title: action.title, ok: true });
-      return ok(text);
+      return typeof answer === 'string' ? ok(answer) : { content: answer };
     } catch (error) {
       if (!(error instanceof ToolError)) this.log.error(name, error);
       const detail =

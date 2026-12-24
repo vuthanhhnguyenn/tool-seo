@@ -96,6 +96,13 @@ class BeClient:
         """Bài trên website có thể cho biết vật trong từ khóa là gì."""
         return self.link_targets(names)
 
+    def site_image_listed(self, url: str) -> bool:
+        """Whether the website's own API listed this picture; false when the API cannot tell."""
+        try:
+            return bool(self._call("GET", "/image-sources/site/listed", params={"url": url}).get("listed"))
+        except BeError:
+            return False
+
     def check_outline(self, body: dict) -> dict:
         return self._call("POST", "/rules/check-outline", json=body)
 
