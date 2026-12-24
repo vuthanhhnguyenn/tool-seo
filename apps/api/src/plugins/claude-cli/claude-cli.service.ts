@@ -26,7 +26,7 @@ import { ENV, type Env } from '../../core/config/env';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { ArticleSaver } from './article-saver';
 import { checkArticle } from './check-article';
-import { WriterKnowledge } from './writer-knowledge';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { applyFixes, unsupported } from './fact-check';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import {
@@ -139,6 +139,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     let prompt = input.text;
     let text = input.text;
     let article: ThreadDoc['article'] = null;
+    let web = input.web;
     const source = input.source && (await this.sources.load(input.source));
     if (input.mode === 'analyze') {
       if (input.source && source) {
@@ -148,6 +149,7 @@ export class ClaudeCliService implements OnModuleDestroy {
           source.text(),
           pageList(this.catalog, terms),
           input.text,
+          await this.knowledge.note(source.topics[0]?.keyword ?? source.label),
         );
         const what = input.source.type === 'keywords' ? 'từ khóa' : 'đối thủ';
         text = `Phân tích ${what}: ${source.label}${input.text && `\n\n${input.text}`}`;
@@ -160,6 +162,8 @@ export class ClaudeCliService implements OnModuleDestroy {
         this.knowledge.about([brief.keyword, ...brief.secondary]),
         this.knowledge.topic(brief.keyword, brief.secondary),
       ]);
+      // Nothing in the tool describes this product, so Claude reads about it before writing.
+      web ||= topic?.listed === false;
       const written = writePrompt(brief, this.catalog, {
         research: source?.text(brief.keyword),
         knowledge,
@@ -197,7 +201,7 @@ export class ClaudeCliService implements OnModuleDestroy {
       mode: input.mode,
       text,
       createdAt: now,
-      request: { prompt, model: input.model, web: input.web },
+      request: { prompt, model: input.model, web },
     };
 
     const existing = input.threadId ? await this.require(input.threadId) : null;

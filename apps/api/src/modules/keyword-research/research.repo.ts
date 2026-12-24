@@ -119,7 +119,10 @@ export class ResearchRepo {
   ): Promise<{ items: RunRow[]; total: number }> {
     const filter: Record<string, unknown> = {};
     if (status === 'done') filter.status = 'done';
-    else if (status === 'busy') filter.status = { $in: ['collecting', 'filtering', 'searching', 'clustering'] };
+    else if (status === 'busy')
+      filter.status = {
+        $in: ['collecting', 'filtering', 'searching', 'clustering'],
+      };
     else if (status && status !== 'all') filter.status = status;
 
     const search = query?.trim();
@@ -130,12 +133,18 @@ export class ResearchRepo {
       ];
       const id = Number(search.replace(/^#/, ''));
       if (Number.isSafeInteger(id) && id > 0) alternatives.push({ _id: id });
-      if (groupIds.length > 0) alternatives.push({ groupId: { $in: groupIds } });
+      if (groupIds.length > 0)
+        alternatives.push({ groupId: { $in: groupIds } });
       filter.$or = alternatives;
     }
 
     const [docs, total] = await Promise.all([
-      this.runCol.find(filter).sort({ _id: -1 }).skip(offset).limit(limit).toArray(),
+      this.runCol
+        .find(filter)
+        .sort({ _id: -1 })
+        .skip(offset)
+        .limit(limit)
+        .toArray(),
       this.runCol.countDocuments(filter),
     ]);
     return {
@@ -176,6 +185,12 @@ export class ResearchRepo {
   async resetProgress(id: number): Promise<void> {
     this.progressValues.delete(id);
     await this.runCol.updateOne({ _id: id }, { $set: { progress: 0 } });
+  }
+
+  /** The run keeps words about goods the company does not sell yet. */
+  async markNewProduct(id: number, why: string): Promise<void> {
+    await this.runCol.updateOne({ _id: id }, { $set: { newProduct: true } });
+    await this.note(id, why);
   }
 
   async note(id: number, ...lines: string[]): Promise<void> {

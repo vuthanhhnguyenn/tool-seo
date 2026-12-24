@@ -43,18 +43,21 @@ import { SkillStore } from './skill.store';
 import { ThreadStore } from './thread.store';
 import { ToolRunner } from './tools/tool-runner';
 import { ToolServer } from './tools/tool-server';
-import { WriterKnowledge } from './writer-knowledge';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 
 const KEY = 'k'.repeat(32);
 const PASSWORD = 'mật khẩu của chủ';
 /** An older Writer, or one that cannot read the catalog, sends no profile. */
 let withProfile = false;
+let listed: boolean | null = null;
 const knowledge = {
+  note: () => Promise.resolve(''),
   about: () => Promise.resolve('Màng PE co giãn tới 300%.'),
   topic: () =>
     Promise.resolve({
       sense: 'Màng PE là màng nhựa mỏng.',
       productUrls: ['https://hupuna.com/mang-pe-17'],
+      listed,
       confirmed: withProfile ? 'Màng PE: màng quấn, không phải túi.' : '',
       prices: withProfile ? 'Giá: 25.640đ' : '',
       profile: withProfile

@@ -10,6 +10,7 @@ Nhiệm vụ gồm hai việc, cả hai chỉ dựa trên từ khóa gốc, cata
 2. **Đề xuất 8 đến 14 từ khóa ngữ nghĩa / thực thể** (`items`) để rải vào thân bài. Chỉ đề xuất cụm một người đọc đang tìm hiểu từ khóa gốc sẽ thật sự gặp hoặc cần. Ít mà đúng tốt hơn nhiều mà sai: không đủ cụm tốt thì trả ít hơn.
 
 Quy tắc cho `items`:
+- Phần điều cần biết ghi đây là sản phẩm mới thì dựa vào đúng món hàng đó và dữ liệu đối thủ; không lấy thuật ngữ của hàng khác trong catalog.
 - KHÔNG lặp lại từ khóa gốc (`{{seed}}`) và KHÔNG lặp lại các cụm LSI đã có.
 - Mỗi cụm 2 đến 5 từ tiếng Việt tự nhiên, viết hoa đúng từ viết tắt khi là tên vật liệu hay thuật ngữ thật (PE, PVC, OPP...). Chỉ dùng vật liệu, thông số, ứng dụng thật sự liên quan đến từ khóa gốc; không kéo sang sản phẩm khác trong catalog.
 - Phân loại `category`:
@@ -26,6 +27,9 @@ Từ khóa gốc: {{seed}}
 
 Catalog thật của Hupuna:
 {{catalog}}
+
+Điều cần biết về sản phẩm của từ khóa gốc (trống là không có gì thêm):
+{{productNote}}
 
 Cụm LSI đã rút từ trang đối thủ (JSON):
 {{lsiTerms}}

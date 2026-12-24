@@ -51,8 +51,11 @@ export const myClaude = {
   },
 };
 
+/** AI steps outside the three flows; they follow the choice made for writing. */
+const LIKE_WRITING = /^(images\/suggestions|rules\/manage\/playground\/)/;
+
 export const flowOf = (path: string): ClaudeFlow | undefined =>
-  (["writing", "research", "competitors"] as const).find((flow) => path.startsWith(`${flow}/`));
+  LIKE_WRITING.test(path) ? "writing" : (["writing", "research", "competitors"] as const).find((flow) => path.startsWith(`${flow}/`));
 
 /** The owner's Claude is chosen and open in this tab, so the flow uses it and not a shared model. */
 export const usesMyClaude = (flow: ClaudeFlow) => typeof window !== "undefined" && Boolean(myClaude.get(flow) && savedPassword.get());
@@ -64,11 +67,11 @@ export function myClaudeHeaders(path: string): Record<string, string> {
   return { "x-claude-model": myClaude.get(flow)!, ...ownerHeaders(savedPassword.get()) };
 }
 
-/** The calls that make the AI work. Several-AI scoring has its own list of models and never uses the owner's Claude. */
+/** The calls that make the AI work. */
 const STARTS_AI: Record<ClaudeFlow, RegExp> = {
-  writing: /\/(series|generate|regenerate|suggest|ai-edit|chat|fix|review|ideas|images|understanding)$/,
+  writing: /\/(series|generate|regenerate|suggest|ai-edit|chat|fix|review|ideas|images|understanding|drop-missing|generate-text|ask|many|suggestions|stress-test)$/,
   research: /^research\/runs(\/\d+\/(rerun|assign|map|locations))?$/,
-  competitors: /^competitors\/runs\/\d+\/(serp|domain-keywords|domains|select|comparison|insights|rerun|candidates\/extract|reference-outline(\/ai-edit)?|semantic-keywords\/generate)$/,
+  competitors: /^competitors\/runs\/\d+\/(serp|domain-keywords|domains|select|comparison|insights|rerun|candidates\/extract|reference-outline(\/ai-edit)?|semantic-keywords\/generate|reviews)$/,
 };
 export const startsAi = (path: string) => {
   const flow = flowOf(path);

@@ -1,3 +1,4 @@
+import { withRunModels } from '../../core/llm/run-models';
 import { loadEnv } from '../../core/config/env';
 import type { LlmProvider, ProviderConfig } from '../../core/llm/llm.type';
 import { testMongo } from '../../core/db/testing';
@@ -110,6 +111,61 @@ describe('MultiAiReviewService', () => {
     expect((await repo.candidateById(candidates[0].id))?.consensus?.state).toBe(
       'consensus',
     );
+  });
+
+  it("lets two of the owner's Claude models score when the run uses their account", async () => {
+    const db = mongo.db;
+    const repo = new CompetitorRepo(db, mongo.client);
+    const { run, candidates } = await seedRunWithCandidate(repo);
+    const asked: string[] = [];
+    const prompts: string[] = [];
+    const owner = {
+      generate: (model: string, req: { prompt: string }) => {
+        asked.push(model);
+        prompts.push(req.prompt);
+        return Promise.resolve({
+          model: `claude-cli/${model}`,
+          text: JSON.stringify({
+            items: candidates.map((c) => ({
+              candidateId: c.id,
+              verdict: 'fit',
+              productFit: 'high',
+              businessFit: 'high',
+              intent: 'commercial',
+              contentType: 'blog',
+              reason: 'Đúng loại hàng của từ khóa gốc [ev-1].',
+              evidenceIds: ['ev-1'],
+            })),
+          }),
+        });
+      },
+    };
+    const svc = new MultiAiReviewService(
+      makeEnv(),
+      db,
+      repo,
+      fakeCatalog() as never,
+      null,
+      owner as never,
+      { note: () => Promise.resolve('Sản phẩm mới') } as never,
+    );
+    svc.providerFactory = () => {
+      throw new Error('không được dùng khóa chung');
+    };
+    await withRunModels({ claude: 'sonnet' }, async () => {
+      const est = await svc.estimate(run.id);
+      expect(est.warning).toContain('không tốn khóa API');
+      const round = await repo.createReviewRound({
+        runId: run.id,
+        providers: est.providers,
+        candidateCount: est.candidateCount,
+        plannedCalls: est.plannedCalls,
+        startedBy: 'dev@hupuna.com',
+      });
+      expect((await svc.runRound(run.id, round.id)).status).toBe('done');
+    });
+    expect(asked.sort()).toEqual(['opus', 'sonnet']);
+    expect(prompts[0]).toContain('Sản phẩm mới');
   });
 
   it('handles partial provider failure and invalid JSON without pretending consensus', async () => {

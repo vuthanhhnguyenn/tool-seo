@@ -16,7 +16,7 @@ import type {
 } from '../../core/catalog/catalog.service';
 import type { Env } from '../../core/config/env';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
-import type { Topic } from './writer-knowledge';
+import type { Topic } from '../../core/writer/writer-knowledge';
 
 const DIR = resolve(__dirname, '../../../prompts/claude-cli');
 const load = (name: string) => readFileSync(resolve(DIR, `${name}.md`), 'utf8');
@@ -70,7 +70,8 @@ export const analyzeRunPrompt = (
   data: string,
   pages: string,
   text: string,
-) => fill(load(`analyze-${type}`), { data, pages, text });
+  product = '',
+) => fill(load(`analyze-${type}`), { data, pages, text, product });
 
 export const pageList = (catalog: Catalog, terms: string[]) =>
   catalog

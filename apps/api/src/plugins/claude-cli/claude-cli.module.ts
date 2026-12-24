@@ -4,6 +4,7 @@ import {
   type NestModule,
 } from '@nestjs/common';
 import { CatalogModule } from '../../core/catalog/catalog.module';
+import { WriterModule } from '../../core/writer/writer.module';
 import { CompetitorResearchModule } from '../../modules/competitor-research/competitor-research.module';
 import { ResearchModule } from '../../modules/keyword-research/research.module';
 import { Completions } from './completions';
@@ -17,12 +18,16 @@ import { PermissionStore } from './permission.store';
 import { ResearchSource } from './research-source';
 import { SkillStore } from './skill.store';
 import { ThreadStore } from './thread.store';
-import { WriterKnowledge } from './writer-knowledge';
 import { ToolRunner } from './tools/tool-runner';
 import { ToolServer } from './tools/tool-server';
 
 @Module({
-  imports: [CatalogModule, ResearchModule, CompetitorResearchModule],
+  imports: [
+    CatalogModule,
+    WriterModule,
+    ResearchModule,
+    CompetitorResearchModule,
+  ],
   controllers: [ClaudeCliController],
   providers: [
     ClaudeCliService,
@@ -32,7 +37,6 @@ import { ToolServer } from './tools/tool-server';
     ArticleSaver,
     PermissionStore,
     SkillStore,
-    WriterKnowledge,
     Completions,
     OwnerGuard,
     OwnerAnalysis,
@@ -42,6 +46,6 @@ import { ToolServer } from './tools/tool-server';
 })
 export class ClaudeCliModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(OwnerAnalysis).forRoutes('research', 'competitors');
+    consumer.apply(OwnerAnalysis).forRoutes('research', 'competitors', 'rules');
   }
 }

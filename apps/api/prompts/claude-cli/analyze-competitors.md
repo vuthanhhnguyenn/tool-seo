@@ -14,6 +14,15 @@ Trình bày theo thứ tự:
 
 Dữ liệu chỉ có tiêu đề và số từ, không có nội dung đầy đủ. Điều gì suy ra từ tiêu đề thì nói là suy đoán, hoặc đọc trang đó nếu có công cụ web.
 
+Nếu <san_pham> ghi đây là sản phẩm mới chưa có trong danh mục:
+- Phần 5 thêm: người mua của món này là ai, Hupuna cần chuẩn bị thông tin gì (chất liệu, cỡ, giá, ảnh thật) trước khi mở bán.
+- Phần 6 là bài kiến thức giúp chọn đúng hàng, không có mục báo giá hay đặt hàng.
+- Không viết như Hupuna đang bán món này.
+
+<san_pham>
+{{product}}
+</san_pham>
+
 <du_lieu>
 {{data}}
 </du_lieu>

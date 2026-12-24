@@ -27,7 +27,13 @@ export class Completions {
   ) {}
 
   async complete(
-    input: { model: ClaudeModel; prompt: string; signal: AbortSignal },
+    input: {
+      model: ClaudeModel;
+      prompt: string;
+      signal: AbortSignal;
+      /** Lets this one answer look things up on the web. */
+      web?: boolean;
+    },
     onText: (text: string) => void,
   ): Promise<Outcome | null> {
     if (!(await this.store.isActive()))
@@ -46,7 +52,7 @@ export class Completions {
         {
           ...input,
           systemPrompt: SYSTEM,
-          web: false,
+          web: input.web ?? false,
           sessionId: null,
           resume: false,
           tools: null,

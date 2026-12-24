@@ -602,6 +602,16 @@ export const ACTION_GROUPS: ActionGroup[] = [
         }),
       },
       {
+        id: 'articles_create_many',
+        title: 'Viết nhiều từ khóa một lượt bằng AI của tool',
+        risk: 'paid',
+        hint: 'Mỗi từ khóa một bài, tối đa 10, viết lần lượt trong nền, mỗi bài vài phút. Trả về ngay danh sách bài.',
+        route: ['POST', '/writing/articles/many'],
+        body: z.object({
+          articles: z.array(ArticleCreateSchema).min(1).max(10),
+        }),
+      },
+      {
         id: 'articles_save_outline',
         title: 'Sửa dàn ý',
         risk: 'write',

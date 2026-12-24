@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   AiEditReferenceOutlineResultSchema,
@@ -28,6 +29,7 @@ import { AiCallService } from '../../core/llm/ai-call.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runWithFixes } from '../../core/rules/engine/fix-loop';
 import { runRules } from '../../core/rules/engine/runner';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { CompetitorRepo } from './competitor.repo';
 import {
   referenceOutlineRules,
@@ -87,6 +89,7 @@ export class ReferenceOutlineService {
     private readonly ai: AiCallService,
     private readonly catalog: CatalogService,
     @Inject(MONGO) private readonly db: Db,
+    @Optional() private readonly knowledge: WriterKnowledge | null = null,
   ) {}
 
   async generate(
@@ -210,6 +213,9 @@ export class ReferenceOutlineService {
       ...pages.map((p) => p.domain),
     ];
 
+    const productNote =
+      (await this.knowledge?.note(seedKeyword)) || '(không có)';
+
     const askOutline = async (
       errors: string,
     ): Promise<ReferenceOutlineRuleInput> => {
@@ -220,6 +226,7 @@ export class ReferenceOutlineService {
         vars: {
           seed: seedKeyword,
           catalog: catalogContext,
+          productNote,
           candidates: JSON.stringify(candidatePayload),
           competitorTopics: JSON.stringify({
             topics,

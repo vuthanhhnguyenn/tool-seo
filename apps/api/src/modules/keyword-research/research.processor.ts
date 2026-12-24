@@ -1,7 +1,9 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { Optional } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
 import { withRunModels, type RunModels } from '../../core/llm/run-models';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
 import { GroupService } from './group.service';
@@ -22,6 +24,7 @@ export class ResearchProcessor extends WorkerHost {
     private readonly filterer: FilterService,
     private readonly grouper: GroupService,
     private readonly locator: LocationService,
+    @Optional() private readonly knowledge: WriterKnowledge | null = null,
   ) {
     super();
   }
@@ -34,6 +37,7 @@ export class ResearchProcessor extends WorkerHost {
     const data = job.data;
     try {
       if (data.step === 'collect') {
+        await this.lookForNewProduct(data.runId);
         await this.collector.collect(data.runId, () =>
           this.filterer.filterNew(data.runId),
         );
@@ -59,6 +63,17 @@ export class ResearchProcessor extends WorkerHost {
     }
     await job.updateProgress(100);
     return { runId: data.runId };
+  }
+
+  /** Judged against the catalog, a product the company does not sell yet would lose the very words the user asked for. */
+  private async lookForNewProduct(runId: number): Promise<void> {
+    if (!this.knowledge) return;
+    const run = await this.repo.run(runId);
+    if (run && !run.newProduct && (await this.knowledge.allNew(run.seeds)))
+      await this.repo.markNewProduct(
+        runId,
+        'Danh mục chưa có sản phẩm này nên lượt chạy theo hướng sản phẩm mới, giữ cả từ về hàng chưa bán.',
+      );
   }
 
   @OnWorkerEvent('error')
