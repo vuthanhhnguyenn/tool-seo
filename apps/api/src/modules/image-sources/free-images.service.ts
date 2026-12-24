@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   BadGatewayException,
   BadRequestException,
@@ -17,6 +18,9 @@ const DAY_MS = 24 * 60 * 60_000;
 const MAX_CACHED = 500;
 const MAX_FILE = 15_000_000;
 const PER_LIBRARY = 10;
+const TRIES = 4;
+/** A longer wait than this means the quota is used up, not that calls came too close together. */
+const LONGEST_WAIT_S = 5;
 /** Wikimedia turns away callers that do not say what they are. */
 const AGENT = 'seo-article-tool/1.0';
 
@@ -66,10 +70,8 @@ export class FreeImagesService {
       throw new BadRequestException(
         'Giấy phép của ảnh này không cho dùng trên website bán hàng',
       );
-    const res = await this.fetchImpl(found.fileUrl, {
-      headers: { 'user-agent': AGENT },
+    const res = await this.get(found.fileUrl, 60_000, {
       redirect: 'error',
-      signal: AbortSignal.timeout(60_000),
     }).catch(() => null);
     if (!res?.ok || Number(res.headers.get('content-length')) > MAX_FILE)
       throw new BadGatewayException(`${provider.name} không gửi được file ảnh`);
@@ -89,12 +91,27 @@ export class FreeImagesService {
     return items;
   }
 
+  /** Waits as long as the library asks when it says calls come too close together. */
+  private async get(url: string, timeout: number, init?: RequestInit) {
+    for (let tried = 1; ; tried++) {
+      const res = await this.fetchImpl(url, {
+        ...init,
+        headers: { 'user-agent': AGENT, ...init?.headers },
+        signal: AbortSignal.timeout(timeout),
+      });
+      const wait = Number(res.headers.get('retry-after'));
+      if (
+        res.status !== 429 ||
+        tried === TRIES ||
+        !(wait > 0 && wait <= LONGEST_WAIT_S)
+      )
+        return res;
+      await sleep(wait * 1000);
+    }
+  }
+
   private readonly read: ReadJson = async (url, init) => {
-    const res = await this.fetchImpl(url.toString(), {
-      ...init,
-      headers: { 'user-agent': AGENT, ...init?.headers },
-      signal: AbortSignal.timeout(20_000),
-    }).catch(() => {
+    const res = await this.get(url.toString(), 20_000, init).catch(() => {
       throw new Error('không trả lời');
     });
     if (res.status === 429) throw new Error('đã hết lượt tìm, thử lại sau');

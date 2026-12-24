@@ -156,6 +156,28 @@ describe('pictures from free libraries', () => {
     ]);
   });
 
+  it('waits when a library asks to slow down, but not for a long quota', async () => {
+    const { free } = setup();
+    const calls = { commons: 0, openverse: 0 };
+    const slow = (seconds: string) =>
+      new Response('', { status: 429, headers: { 'retry-after': seconds } });
+    free.fetchImpl = (input) => {
+      if (String(input).includes('openverse')) {
+        calls.openverse++;
+        return Promise.resolve(slow('3600'));
+      }
+      return Promise.resolve(
+        calls.commons++ === 0
+          ? slow('0.01')
+          : json({ query: { pages: [commons(1, 1, 'cc0')] } }),
+      );
+    };
+    const { items, unavailable } = await free.find('box', 10);
+    expect(items.map((i) => i.id)).toEqual(['commons:1']);
+    expect(unavailable.map((u) => u.source)).toEqual(['Openverse']);
+    expect(calls).toEqual({ commons: 2, openverse: 1 });
+  });
+
   it('hands over a file only with a licence checked again', async () => {
     const { free } = setup();
     const answer = (license: string) => {
