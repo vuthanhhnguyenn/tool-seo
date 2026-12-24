@@ -17,6 +17,7 @@ const STARTS_KEYWORD_RUN = [
   'research_create',
   'research_rerun',
   'research_assign',
+  'research_resume',
 ];
 
 /** What a call is about, from what Claude sent: the keyword, the search, the number. */

@@ -6,7 +6,8 @@ type Status = { tone: StatusTone; label: string; running?: boolean };
 const article = {
   new: { tone: "wait", label: "Mới tạo" },
   outline_review: { tone: "wait", label: "Chờ duyệt dàn ý" },
-  writing: { tone: "wait", label: "Đang viết", running: true },
+  // The outline is approved. Whether the AI is at work now is told by presence, not by this status.
+  writing: { tone: "wait", label: "Chờ viết bài" },
   draft: { tone: "wait", label: "Đang soạn bài" },
   approved: { tone: "done", label: "Đã duyệt" },
 } satisfies Record<ArticleStatus, Status>;

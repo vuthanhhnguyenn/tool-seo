@@ -251,7 +251,14 @@ export function RunView({ runId }: { runId: number }) {
         )}
         {isBusy(d) && <ResearchProgress detail={d} />}
         {nextStep(d) && <p className="hint">{nextStep(d)}</p>}
-        {d.run.error && <Problem message={d.run.error} />}
+        {d.run.status === "failed" && (
+          <Problem
+            message={d.run.error ?? "Lượt chạy bị lỗi"}
+            retry={sending ? undefined : () => void send(`research/runs/${runId}/resume`, "POST")}
+            retryLabel="Chạy tiếp"
+          />
+        )}
+        {d.run.status !== "failed" && d.run.error && <Problem message={d.run.error} />}
         {detail.error && <Problem message={detail.error} />}
         {problem && <Problem message={problem} />}
         {notice && <p role="status" className="text-xs text-muted">{notice}</p>}

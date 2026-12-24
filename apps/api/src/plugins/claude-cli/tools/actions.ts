@@ -157,6 +157,13 @@ export const ACTION_GROUPS: ActionGroup[] = [
         body: RerunSchema,
       },
       {
+        id: 'research_resume',
+        title: 'Chạy tiếp lượt bị lỗi hoặc bị ngắt',
+        risk: 'paid',
+        hint: `Giữ nguyên từ khóa và cụm đã có. ${waitsForJob}`,
+        route: ['POST', '/research/runs/{id}/resume'],
+      },
+      {
         id: 'research_assign',
         title: 'Xếp từ khóa lẻ vào cụm',
         risk: 'paid',

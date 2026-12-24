@@ -1,6 +1,12 @@
 // Steps 8 and 9: competitor research, page classification, candidate extraction & multi-AI review.
-import { BullModule } from '@nestjs/bullmq';
-import { Inject, Module, type OnModuleInit } from '@nestjs/common';
+import { BullModule, InjectQueue } from '@nestjs/bullmq';
+import {
+  Inject,
+  Module,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import type { Db } from 'mongodb';
 import { ensureIndexes } from '../../core/db/indexes';
 import { MONGO } from '../../core/db/mongo.module';
@@ -11,10 +17,14 @@ import { SearchModule } from '../../core/search/search.module';
 import { CandidateService } from './candidate.service';
 import { ComparisonService } from './comparison.service';
 import { CompetitorController } from './competitor.controller';
-import { CompetitorProcessor } from './competitor.processor';
+import {
+  CompetitorProcessor,
+  type CompetitorJob,
+} from './competitor.processor';
 import { CompetitorRepo } from './competitor.repo';
 import { COMPETITOR_INDEXES } from './db/collections';
 import { CompetitorService } from './competitor.service';
+import { watchCompetitors } from './competitor.watch';
 import { DomainKeywordsService } from './domain-keywords.service';
 import { HandoffClient } from './handoff.client';
 import { InsightService } from './insight.service';
@@ -53,10 +63,23 @@ import { SitemapExplorerService } from './sitemap-explorer.service';
   ],
   exports: [CompetitorService],
 })
-export class CompetitorResearchModule implements OnModuleInit {
-  constructor(@Inject(MONGO) private readonly db: Db) {}
+export class CompetitorResearchModule implements OnModuleInit, OnModuleDestroy {
+  private readonly watch: ReturnType<typeof watchCompetitors>;
+
+  constructor(
+    @Inject(MONGO) private readonly db: Db,
+    @InjectQueue(COMPETITOR_QUEUE) queue: Queue<CompetitorJob>,
+    repo: CompetitorRepo,
+  ) {
+    this.watch = watchCompetitors(queue, repo);
+  }
 
   async onModuleInit(): Promise<void> {
     await ensureIndexes(this.db, COMPETITOR_INDEXES);
+    this.watch.start();
+  }
+
+  onModuleDestroy(): void {
+    this.watch.stop();
   }
 }

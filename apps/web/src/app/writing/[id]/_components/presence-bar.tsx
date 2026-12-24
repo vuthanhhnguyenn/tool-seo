@@ -23,7 +23,8 @@ export function PresenceBar({ articleId, presence, onFinished }: Props) {
   const [stopping, setStopping] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
 
-  if (!run && people.length === 0) return null;
+  const cutOff = !run && presence.cutOff.includes(articleId);
+  if (!run && !cutOff && people.length === 0) return null;
   const writer = people.find((p) => p.writing)?.name;
   const names = [...new Set(people.map((p) => p.name))];
   return (
@@ -43,6 +44,11 @@ export function PresenceBar({ articleId, presence, onFinished }: Props) {
             void stopJob(`writing/articles/${articleId}`).finally(() => setStopping(false));
           }}>Dừng</button>
         </div>
+      )}
+      {cutOff && (
+        <p role="alert" className="text-sm text-danger">
+          Lượt AI của bài này bị ngắt vì máy chủ khởi động lại. Phần đã lưu vẫn còn, bạn chạy lại bước đang dở là được.
+        </p>
       )}
       {names.length > 0 && (
         <p className="text-sm text-muted" role="status">

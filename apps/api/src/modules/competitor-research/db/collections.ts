@@ -55,6 +55,8 @@ export type CompetitorRunDoc = {
   startedBy: string;
   createdAt: string;
   updatedAt: string;
+  /** Last sign of life of the job working on the run. */
+  aliveAt?: string;
 };
 
 export type CompetitorDomainDoc = {
@@ -186,6 +188,7 @@ export type CompetitorReviewRoundDoc = {
   startedBy: string;
   createdAt: string;
   finishedAt: string | null;
+  aliveAt?: string;
 };
 
 export type CompetitorReviewCallDoc = {

@@ -41,4 +41,5 @@ class Presence:
                 {"articleId": article_id, "message": run.message, "seconds": run.seconds}
                 for article_id, run in list(store.runs.items()) if not run.finished
             ],
+            "cutOff": store.cut_off_runs(),
         }

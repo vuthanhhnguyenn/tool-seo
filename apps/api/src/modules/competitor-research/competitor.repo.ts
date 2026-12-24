@@ -20,7 +20,7 @@ import type {
   ReviewVerdict,
   SemanticKeywordItem,
 } from '@seo/shared';
-import type { ClientSession, Db, MongoClient } from 'mongodb';
+import type { ClientSession, Db, Filter, MongoClient } from 'mongodb';
 import { nextId } from '../../core/db/counters';
 import { fromDoc } from '../../core/db/ids';
 import { MONGO, MONGO_CLIENT } from '../../core/db/mongo.module';
@@ -58,6 +58,30 @@ export type CreateCompetitorRunRow = {
   selectedUrls: string[];
   startedBy: string;
 };
+
+const noSign = (before: string) => [
+  { aliveAt: { $exists: false } },
+  { aliveAt: { $lt: before } },
+];
+const silentRun = (before: string): Filter<CompetitorRunDoc> => ({
+  status: {
+    $in: [
+      'queued',
+      'serp_loading',
+      'sitemap_loading',
+      'domain_loading',
+      'crawling',
+      'analyzing',
+    ],
+  },
+  updatedAt: { $lt: before },
+  $or: noSign(before),
+});
+const silentRound = (before: string): Filter<CompetitorReviewRoundDoc> => ({
+  status: { $in: ['queued', 'running'] },
+  createdAt: { $lt: before },
+  $or: noSign(before),
+});
 
 @Injectable()
 export class CompetitorRepo {
@@ -112,7 +136,12 @@ export class CompetitorRepo {
     const collection = this.db.collection<CompetitorRunDoc>(COMPETITOR.runs);
     const search = query?.trim();
     const filter = search
-      ? { focusKeyword: { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }
+      ? {
+          focusKeyword: {
+            $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+            $options: 'i',
+          },
+        }
       : {};
     const [docs, total] = await Promise.all([
       collection
@@ -176,6 +205,71 @@ export class CompetitorRepo {
         { $set: { status, error, updatedAt: new Date().toISOString() } },
       );
     return this.run(id);
+  }
+
+  /** Sign of life of the job working on the run, and on its review round if that is the job. */
+  async beat(runId: number, roundId?: number): Promise<void> {
+    const alive = { $set: { aliveAt: new Date().toISOString() } };
+    if (roundId === undefined)
+      await this.db
+        .collection<CompetitorRunDoc>(COMPETITOR.runs)
+        .updateOne({ _id: runId }, alive);
+    else
+      await this.db
+        .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+        .updateOne({ _id: roundId }, alive);
+  }
+
+  async silentRuns(before: string): Promise<number[]> {
+    const docs = await this.db
+      .collection<CompetitorRunDoc>(COMPETITOR.runs)
+      .find(silentRun(before), { projection: { _id: 1 } })
+      .toArray();
+    return docs.map((doc) => doc._id);
+  }
+
+  async closeSilentRun(
+    id: number,
+    before: string,
+    error: string,
+  ): Promise<void> {
+    await this.db.collection<CompetitorRunDoc>(COMPETITOR.runs).updateOne(
+      { _id: id, ...silentRun(before) },
+      {
+        $set: {
+          status: 'failed',
+          error,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    );
+  }
+
+  async silentRounds(before: string): Promise<number[]> {
+    const docs = await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .find(silentRound(before), { projection: { _id: 1 } })
+      .toArray();
+    return docs.map((doc) => doc._id);
+  }
+
+  async closeSilentRound(
+    id: number,
+    before: string,
+    error: string,
+  ): Promise<void> {
+    await this.db
+      .collection<CompetitorReviewRoundDoc>(COMPETITOR.reviewRounds)
+      .updateOne(
+        { _id: id, ...silentRound(before) },
+        {
+          $set: {
+            status: 'failed',
+            error,
+            finishedAt: new Date().toISOString(),
+          },
+        },
+      );
   }
 
   async comparisonPages(runId: number) {
@@ -465,31 +559,29 @@ export class CompetitorRepo {
     note: string | null;
   }): Promise<CompetitorDomainRow> {
     const now = new Date().toISOString();
-    await this.db
-      .collection<CompetitorDomainDoc>(COMPETITOR.domains)
-      .updateOne(
-        { runId: input.runId, domain: input.domain },
-        {
-          $set: {
-            serpPosition: input.serpPosition,
-            serpUrl: input.serpUrl,
-            sitemapStatus: input.sitemapStatus,
-            sitemapUrl: input.sitemapUrl,
-            totalSitemapUrls: input.totalSitemapUrls,
-            matchedSubpageCount: input.matchedSubpageCount,
-            crawledSubpageCount: input.crawledSubpageCount,
-            note: input.note,
-            updatedAt: now,
-          },
-          $setOnInsert: {
-            _id: await nextId(this.db, COMPETITOR.domains),
-            runId: input.runId,
-            domain: input.domain,
-            createdAt: now,
-          },
+    await this.db.collection<CompetitorDomainDoc>(COMPETITOR.domains).updateOne(
+      { runId: input.runId, domain: input.domain },
+      {
+        $set: {
+          serpPosition: input.serpPosition,
+          serpUrl: input.serpUrl,
+          sitemapStatus: input.sitemapStatus,
+          sitemapUrl: input.sitemapUrl,
+          totalSitemapUrls: input.totalSitemapUrls,
+          matchedSubpageCount: input.matchedSubpageCount,
+          crawledSubpageCount: input.crawledSubpageCount,
+          note: input.note,
+          updatedAt: now,
         },
-        { upsert: true },
-      );
+        $setOnInsert: {
+          _id: await nextId(this.db, COMPETITOR.domains),
+          runId: input.runId,
+          domain: input.domain,
+          createdAt: now,
+        },
+      },
+      { upsert: true },
+    );
     const saved = await this.db
       .collection<CompetitorDomainDoc>(COMPETITOR.domains)
       .findOne({ runId: input.runId, domain: input.domain });

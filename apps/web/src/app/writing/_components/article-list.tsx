@@ -158,7 +158,8 @@ export function ArticleList() {
                     <p className="text-sm text-muted [overflow-wrap:anywhere]">{item.focusKeyword}</p>
                   )}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                    <StatusBadge {...statusInfo("article", item.status)} />
+                    {!(run && item.status === "writing") && <StatusBadge {...statusInfo("article", item.status)} />}
+                    {!run && presence.cutOff.includes(item.id) && <StatusBadge tone="error" label="AI bị ngắt, cần chạy lại" />}
                     {run && <StatusBadge tone="wait" running label={writer ? `AI đang chạy, ${writer} bấm` : "AI đang chạy"} />}
                     {!run && names && <StatusBadge tone="idle" label={`${names} đang mở`} />}
                     {pageType && <span>{pageType}</span>}

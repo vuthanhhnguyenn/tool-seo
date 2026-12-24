@@ -1015,7 +1015,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           {researchStatus === "failed" && (
             <Problem
               message={research.data?.run.error || "Lượt nghiên cứu từ khóa gặp lỗi."}
-              retry={research.reload}
+              retry={() => void callBe(anything, `research/runs/${pipeline.data!.researchRunId}/resume`, jsonBody("POST", {}))
+                .catch((cause) => setError(errorMessage(cause)))
+                .finally(reloadResearch)}
+              retryLabel="Chạy tiếp"
             />
           )}
           {researchStatus === "awaiting_budget" && (

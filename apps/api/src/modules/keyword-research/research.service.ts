@@ -12,12 +12,11 @@ import {
   effective,
   type KeywordEdit,
   type KeywordEdits,
-  type RunStatus,
 } from '@seo/shared';
 import { mapLimit } from '../../core/search/pool';
 import { normKey } from './keyword';
 import { parsePlannerCsv } from './planner-csv';
-import { aiValue, ResearchRepo } from './research.repo';
+import { aiValue, BUSY_RUN, NOT_JUDGED, ResearchRepo } from './research.repo';
 
 export type Step = 'filter' | 'cluster';
 
@@ -175,6 +174,37 @@ export class ResearchService {
     await this.repo.setStatus(runId, 'clustering');
   }
 
+  /** Picks a failed run up where it stopped; nothing it holds is thrown away. */
+  async prepareResume(runId: number): Promise<'collect' | 'filter' | 'assign'> {
+    const { run, keywords, clusters } = await this.detail(runId);
+    if (run.status !== 'failed')
+      throw new ConflictException('Chỉ chạy tiếp được lượt bị lỗi');
+    const step =
+      clusters.length > 0
+        ? 'assign'
+        : keywords.length > run.seeds.length
+          ? 'filter'
+          : 'collect';
+    for (const k of keywords)
+      if (k.reason === NOT_JUDGED && k.status.edited === null)
+        await this.repo.updateKeyword(k.id, {
+          status: aiValue('new' as const),
+          reason: null,
+        });
+    await this.repo.resetProgress(runId);
+    await this.repo.setStatus(
+      runId,
+      (
+        {
+          collect: 'collecting',
+          filter: 'filtering',
+          assign: 'clustering',
+        } as const
+      )[step],
+    );
+    return step;
+  }
+
   /** Clears what the step will write again. Needs confirm when user edits would be lost. */
   async prepareRerun(
     runId: number,
@@ -209,13 +239,7 @@ export class ResearchService {
   async prepareLocations(runId: number): Promise<void> {
     const run = await this.repo.run(runId);
     if (!run) throw new NotFoundException(`Không có lượt chạy ${runId}`);
-    const busy: RunStatus[] = [
-      'collecting',
-      'filtering',
-      'searching',
-      'clustering',
-    ];
-    if (busy.includes(run.status))
+    if (BUSY_RUN.includes(run.status))
       throw new ConflictException(
         'Lượt chạy đang chạy, đợi xong rồi gom địa điểm',
       );

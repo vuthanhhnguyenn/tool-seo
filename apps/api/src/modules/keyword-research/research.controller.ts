@@ -146,6 +146,14 @@ export class ResearchController {
     return this.enqueue({ runId: id, step });
   }
 
+  @Post('runs/:id/resume')
+  async resume(@Param('id', ParseIntPipe) id: number) {
+    return this.enqueue({
+      runId: id,
+      step: await this.research.prepareResume(id),
+    });
+  }
+
   /** Places the words that have no cluster; existing clusters are left as they are. */
   @Post('runs/:id/assign')
   async assign(@Param('id', ParseIntPipe) id: number) {
