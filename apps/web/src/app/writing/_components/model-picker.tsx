@@ -55,8 +55,8 @@ export const useMyClaude = (flow: ClaudeFlow = "writing") => useSyncExternalStor
 
 /** Models of the owner's Claude subscription: only with their password. */
 export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
-  { id: "sonnet", name: "Claude Sonnet", tag: "Cân bằng" },
-  { id: "opus", name: "Claude Opus", tag: "Kỹ nhất" },
+  { id: "opus", name: "Claude Opus 5.5", tag: "Mặc định" },
+  { id: "sonnet", name: "Claude Sonnet", tag: "Nhẹ hơn" },
   { id: "haiku", name: "Claude Haiku", tag: "Nhanh nhất" },
 ];
 

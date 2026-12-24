@@ -6,6 +6,7 @@ import {
   ClaudeSourceItemSchema,
   ClaudeSourceTopicSchema,
   ClaudeThreadSummarySchema,
+  DEFAULT_CLAUDE_MODEL,
   type ClaudeAsk,
   type ClaudeMessage,
   type ClaudeMode,
@@ -153,7 +154,7 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
       following.current = true;
       refresh();
     });
-  const say = (text: string) => send({ mode: "ask", web: false, model: "sonnet", text });
+  const say = (text: string) => send({ mode: "ask", web: false, model: DEFAULT_CLAUDE_MODEL, text });
   const allow = (asks: ClaudeAsk[]) =>
     act(async () => {
       await call(anything, "permissions", "PUT", { grants: Object.fromEntries(asks.map((a) => [a.id, true])) });
@@ -268,9 +269,9 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
                 onRetry={retry}
                 onSave={save}
                 saving={sending}
-                onRead={({ type, id }) => send({ mode: "analyze", model: "sonnet", source: { type, id } })}
+                onRead={({ type, id }) => send({ mode: "analyze", model: DEFAULT_CLAUDE_MODEL, source: { type, id } })}
                 answers={{ onAgree: (asks) => say(agreeText(asks)), onDecline: () => say(DECLINE_TEXT), onAllow: allow }}
-                onFix={(m) => send({ mode: "ask", web: false, model: "sonnet", text: fixRequest(m) })}
+                onFix={(m) => send({ mode: "ask", web: false, model: DEFAULT_CLAUDE_MODEL, text: fixRequest(m) })}
               />
             ))}
             {live && <LiveView answer={live} />}

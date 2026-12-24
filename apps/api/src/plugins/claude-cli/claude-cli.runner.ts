@@ -42,6 +42,13 @@ export type RunInput = {
   tools: { url: string; token: string } | null;
 };
 
+/** The owner asked for Opus 5.5; the bare name "opus" follows the newest Opus. */
+const CLI_MODEL: Record<ClaudeModel, string> = {
+  sonnet: 'sonnet',
+  opus: 'claude-opus-5-5',
+  haiku: 'haiku',
+};
+
 /** The only place that starts Claude Code. It runs the program as published and never touches its login files. */
 @Injectable()
 export class ClaudeCliRunner {
@@ -170,7 +177,7 @@ export class ClaudeCliRunner {
       ...['--output-format', 'stream-json'],
       '--verbose',
       '--include-partial-messages',
-      ...['--model', input.model],
+      ...['--model', CLI_MODEL[input.model]],
       ...['--system-prompt', input.systemPrompt],
       // No shell and no file tools; anything not listed is refused.
       ...['--tools', builtin.join(',')],

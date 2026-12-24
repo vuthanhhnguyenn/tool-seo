@@ -1,10 +1,8 @@
 // The owner's own Claude as the AI of the tool: the model each flow uses, and the password that opens it.
-import { ClaudeModelSchema, type ClaudeModel } from "@seo/shared";
+import { ClaudeModelSchema, DEFAULT_CLAUDE_MODEL, type ClaudeModel } from "@seo/shared";
 
 export type ClaudeFlow = "writing" | "research" | "competitors";
 
-/** Used until someone picks another AI in this browser. */
-const DEFAULT_MODEL: ClaudeModel = "sonnet";
 const OFF = "off";
 const MODEL = "seo.claude.";
 const PASSWORD = "my-assistant-password";
@@ -39,7 +37,7 @@ export const myClaude = {
   /** Null: this flow uses a shared model. The password may still be missing. */
   get(flow: ClaudeFlow = "writing"): ClaudeModel | null {
     const saved = read("localStorage", MODEL + flow);
-    return saved === OFF ? null : (ClaudeModelSchema.safeParse(saved).data ?? DEFAULT_MODEL);
+    return saved === OFF ? null : (ClaudeModelSchema.safeParse(saved).data ?? DEFAULT_CLAUDE_MODEL);
   },
   set(model: ClaudeModel | null, flow: ClaudeFlow = "writing") {
     write("localStorage", MODEL + flow, model ?? OFF);

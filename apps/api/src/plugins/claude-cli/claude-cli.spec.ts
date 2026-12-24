@@ -822,6 +822,14 @@ class ToolPages {
       });
     });
 
+    it('runs Opus at the version the owner chose', async () => {
+      await call('post', 'complete')
+        .send({ model: 'opus', prompt: 'Chào' })
+        .expect(201);
+      const { args } = lastRun();
+      expect(args[args.indexOf('--model') + 1]).toBe('claude-opus-5-5');
+    });
+
     it('answers the Writer once, without tools or a conversation', async () => {
       const path = 'complete';
       await call('post', path).send({ model: 'gpt', prompt: 'a' }).expect(400);

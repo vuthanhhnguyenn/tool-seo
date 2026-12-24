@@ -27,13 +27,13 @@ afterEach(() => {
 });
 
 it("uses the owner's Claude by default, in every flow, once the password is there", () => {
-  expect(myClaude.get()).toBe("sonnet");
+  expect(myClaude.get()).toBe("opus");
   expect(myClaudeHeaders("writing/articles/1/draft/chat")).toEqual({});
   savedPassword.set("mật khẩu");
   for (const path of ["writing/articles/1/draft/chat", "research/runs", "competitors/runs/1/insights"])
-    expect(myClaudeHeaders(path)).toEqual({ "x-claude-model": "sonnet", "x-admin-password": encodeURIComponent("mật khẩu") });
+    expect(myClaudeHeaders(path)).toEqual({ "x-claude-model": "opus", "x-admin-password": encodeURIComponent("mật khẩu") });
   for (const path of ["images/suggestions", "rules/manage/playground/chat"])
-    expect(myClaudeHeaders(path), path).toHaveProperty("x-claude-model", "sonnet");
+    expect(myClaudeHeaders(path), path).toHaveProperty("x-claude-model", "opus");
   // A photo is made by another service, and the old batches run on the shared key.
   for (const path of ["images/jobs", "rules/manage/rules", "writing-batches/preview"]) expect(myClaudeHeaders(path), path).toEqual({});
 });
@@ -45,7 +45,7 @@ it("keeps another choice for its own flow only", () => {
   myClaude.set(null, "research");
   expect(myClaudeHeaders("research/runs")).toEqual({});
   expect(aiModelHeaders("research/runs")).not.toEqual({});
-  expect(myClaude.get("writing")).toBe("sonnet");
+  expect(myClaude.get("writing")).toBe("opus");
 });
 
 it("asks for the password once before the AI starts, and not for reading or saving", async () => {

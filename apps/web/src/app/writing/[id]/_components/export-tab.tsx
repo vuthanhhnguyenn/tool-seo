@@ -2,7 +2,7 @@
 
 import { approveWritingArticle, type WritingGroup } from "../../_utils/group-contract";
 import { flushPendingAutosaves } from "../_utils/use-autosave";
-import { ExportPackageSchema, FoundImagesSchema, type ArticleDetail, type ExportPackage, type FoundImages } from "@seo/shared";
+import { DEFAULT_CLAUDE_MODEL, ExportPackageSchema, FoundImagesSchema, type ArticleDetail, type ExportPackage, type FoundImages } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -550,7 +550,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         )}
         {imageError && (
           <Problem message={imageError} retryLabel="Dùng Claude của bạn"
-            retry={mode === "find" && finder === "AI" && failedFind.length > 0 ? () => { myClaude.set("sonnet"); void findImages(failedFind); } : undefined} />
+            retry={mode === "find" && finder === "AI" && failedFind.length > 0 ? () => { myClaude.set(DEFAULT_CLAUDE_MODEL); void findImages(failedFind); } : undefined} />
         )}
         {imageJobs.length > 0 && <p role="status" className="hint">Đang tạo {imageJobs.length} ảnh AI. Ảnh sẽ hiện khi tạo xong…</p>}
         {imageJobs.length > 0 && detail.images.length === 0 && (

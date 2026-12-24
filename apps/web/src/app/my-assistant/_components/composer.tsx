@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { ClaudeMode, ClaudeModel, ClaudeSend, ClaudeSource, ClaudeSourceItem, ClaudeSourceTopic } from "@seo/shared";
+import { DEFAULT_CLAUDE_MODEL, type ClaudeMode, type ClaudeModel, type ClaudeSend, type ClaudeSource, type ClaudeSourceItem, type ClaudeSourceTopic } from "@seo/shared";
 import { IMAGE_ONLY, imageData, pastedImages, useChatImages } from "../_utils/chat-images";
 import { AddImages, ImageTray } from "./chat-images";
 import { Icon } from "./icon";
@@ -13,8 +13,8 @@ export const MODES: { id: ClaudeMode; label: string }[] = [
   { id: "write", label: "Viết bài" },
 ];
 const MODELS: { id: ClaudeModel; label: string }[] = [
-  { id: "sonnet", label: "Sonnet, cân bằng" },
-  { id: "opus", label: "Opus, kỹ nhất" },
+  { id: "opus", label: "Opus 5.5, kỹ nhất" },
+  { id: "sonnet", label: "Sonnet, nhẹ hơn" },
   { id: "haiku", label: "Haiku, nhanh nhất" },
 ];
 const PLACEHOLDER = {
@@ -49,7 +49,7 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
   onSend: (body: ClaudeSend) => Promise<boolean>;
   onStop: () => void;
 }) {
-  const [model, setModel] = useState<ClaudeModel>("sonnet");
+  const [model, setModel] = useState<ClaudeModel>(DEFAULT_CLAUDE_MODEL);
   const [web, setWeb] = useState(true);
   const [brief, setBrief] = useState({ keyword: "", secondary: "", pageType: "blog" as "blog" | "product", words: 1200, facts: "", notes: "" });
   const box = useRef<HTMLTextAreaElement>(null);

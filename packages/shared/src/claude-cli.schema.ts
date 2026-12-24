@@ -10,6 +10,8 @@ export type ClaudeMode = z.infer<typeof ClaudeModeSchema>;
 /** Aliases the CLI resolves to its latest model of that size. */
 export const ClaudeModelSchema = z.enum(["sonnet", "opus", "haiku"]);
 export type ClaudeModel = z.infer<typeof ClaudeModelSchema>;
+/** Used in every flow until the owner picks another. */
+export const DEFAULT_CLAUDE_MODEL: ClaudeModel = "opus";
 
 export const ClaudeStatusSchema = z.object({
   active: z.boolean(),
@@ -75,7 +77,7 @@ export const ClaudeSendSchema = z
   .object({
     threadId: z.uuid().optional(),
     mode: ClaudeModeSchema,
-    model: ClaudeModelSchema.default("sonnet"),
+    model: ClaudeModelSchema.default(DEFAULT_CLAUDE_MODEL),
     /** Lets Claude search the web and read public pages. */
     web: z.boolean().default(true),
     text: z.string().trim().max(60_000).default(""),
