@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
-import { useMyClaude } from "../../_components/model-picker";
+import { ModelPicker, useMyClaude } from "../../_components/model-picker";
+import { myClaude } from "@/lib/my-claude";
 import { ImageCandidates } from "./image-candidates";
 import { openBlocking } from "../_utils/draft-stream";
 import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
@@ -85,6 +86,8 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   /** Which proposed picture is being looked at, by place. */
   const [looking, setLooking] = useState<Record<number, number>>({});
   const [makerDown, setMakerDown] = useState(false);
+  /** Places whose search failed, to offer it again with the owner's Claude. */
+  const [failedFind, setFailedFind] = useState<number[]>([]);
   const finder = useMyClaude("writing") ? "Claude" : "AI";
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
@@ -217,6 +220,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   async function findImages(indexes: number[]) {
     setBusy("images-find");
     setImageError(null);
+    setFailedFind([]);
     try {
       const next = await callBe(FoundImagesSchema, `${base}/images/find`, {
         method: "POST",
@@ -226,6 +230,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
       const others = (found?.slots ?? []).filter((slot) => !indexes.includes(slot.index));
       keepFound({ slots: [...others, ...next.slots], unavailable: next.unavailable });
     } catch (cause) {
+      setFailedFind(indexes);
       setImageError(errorMessage(cause));
     } finally {
       setBusy("");
@@ -503,6 +508,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
               : "AI vẽ ảnh theo cảnh đã ghi, có tốn phí. Ảnh chờ bạn duyệt rồi mới vào bài."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
+            {mode === "find" && <ModelPicker compact disabled={busy !== ""} />}
             {mode === "find" && proposals.size > 0 && (
               <button type="button" className={primary} disabled={busy !== ""} onClick={() => void takeProposals([...proposals.keys()])}>
                 {busy === "images-use" ? "Đang thêm ảnh…" : `Dùng ${proposals.size} ảnh đang chọn`}
@@ -542,7 +548,10 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
             </ul>
           </details>
         )}
-        {imageError && <Problem message={imageError} />}
+        {imageError && (
+          <Problem message={imageError} retryLabel="Dùng Claude của bạn"
+            retry={mode === "find" && finder === "AI" && failedFind.length > 0 ? () => { myClaude.set("sonnet"); void findImages(failedFind); } : undefined} />
+        )}
         {imageJobs.length > 0 && <p role="status" className="hint">Đang tạo {imageJobs.length} ảnh AI. Ảnh sẽ hiện khi tạo xong…</p>}
         {imageJobs.length > 0 && detail.images.length === 0 && (
           <div className="flex h-28 w-40 items-center justify-center rounded-md border border-line bg-raised px-2 text-center text-xs text-muted">
