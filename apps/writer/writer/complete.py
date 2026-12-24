@@ -9,7 +9,7 @@ from pydantic import Field
 
 from writer.context import tagged
 from writer.knowledge import fold
-from writer.links import Target, check_picks, deterministic_picks, strong_internal
+from writer.links import Target, check_picks, deterministic_picks, page_name, strong_internal
 from writer.models import Camel, DraftLink
 from writer.parts import INTRO, Part
 from writer.refine import _NEGATION, _PLACEHOLDER, _measurements, _same_promises
@@ -100,24 +100,30 @@ def focus_uses(focus: str, total_words: int, count: int) -> list[int]:
 
 
 def topic_overlap(text: str, title: str) -> int:
-    return len({w for w in fold(text).split() if len(w) >= 3} & {w for w in fold(title).split() if len(w) >= 3})
+    words = [{w for w in re.findall(r"\w+", fold(value)) if len(w) >= 3} for value in (text, title)]
+    return len(words[0] & words[1])
 
 
 _READING = ("Hupuna có bài riêng về phần này: {}.", "Bạn đọc kỹ hơn ở bài {}.", "Phần liên quan nằm trong bài {}.")
 
 
-def add_reading_line(text: str, title: str, turn: int = 0) -> str | None:
-    """Thêm câu dẫn tới một trang vào cuối đoạn văn cuối cùng của mục; None khi mục không có đoạn văn hợp."""
-    name = re.split(r"\s[-–|]\s|[,:?!.–|]", title)[0].strip()
-    if len(name.split()) < 3:
-        return None
+def append_sentence(text: str, sentence: str) -> str | None:
+    """Thêm câu vào cuối đoạn văn cuối cùng của mục; None khi mục không có đoạn văn hợp."""
     paragraphs = text.split("\n\n")
     for index in range(len(paragraphs) - 1, -1, -1):
         body = paragraphs[index].rstrip()
         if body.endswith(".") and not re.match(r"\s*(?:\||#|[-*]\s|\d+[.)]\s)", body) and "\n" not in body.strip():
-            paragraphs[index] = f"{body} {_READING[turn % len(_READING)].format(name)}"
+            paragraphs[index] = f"{body} {sentence}"
             return "\n\n".join(paragraphs)
     return None
+
+
+def add_reading_line(text: str, title: str, turn: int = 0) -> str | None:
+    """Thêm câu dẫn tới một trang; None khi tên trang quá ngắn hoặc mục không có đoạn văn hợp."""
+    name = page_name(title)
+    if len(name.split()) < 3:
+        return None
+    return append_sentence(text, _READING[turn % len(_READING)].format(name))
 
 
 def fill_internal_links(content: dict, targets: Sequence[dict], focus: str) -> dict:

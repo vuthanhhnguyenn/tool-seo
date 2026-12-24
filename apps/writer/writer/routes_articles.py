@@ -31,6 +31,7 @@ from writer.models import (
     WritingStyle,
     ArticleTypeBody,
 )
+from writer.outside import add_outside_link, external_targets
 from writer.outline_service import OutlineService, dump
 from writer.series_service import angle_note, plan_angles, write_whole
 from writer.site_products import select_products
@@ -296,6 +297,8 @@ def import_article(request: Request, body: ArticleImport, user: str = User) -> d
         if body.style.add_links:
             targets = _outlines(request).idea_links(focus, secondary)
             content = fill_internal_links(content, [t for t in targets if t["kind"] != "external"], focus)
+            content = add_outside_link(content, {"focus_keyword": focus, "secondary": secondary},
+                                       external_targets(s.settings.external_links)) or content
         report = service.check(s.store.get_article(article_id), outline, content)
         service._save(article_id, content, report, "ai", "Bài viết ở Trợ lý riêng", user)
     except Exception as error:

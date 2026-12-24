@@ -8,6 +8,12 @@ from writer.main import create_app
 from writer.store import Store
 
 
+@pytest.fixture(autouse=True)
+def no_outside_pages(monkeypatch):
+    """Tests never reach the web; one that needs a page replaces this."""
+    monkeypatch.setattr("writer.outside._get", lambda url, params=None: None)
+
+
 @pytest.fixture
 def settings(tmp_path):
     # Tài liệu sản phẩm giả trong thư mục tạm, không đụng tới data/knowledge thật.
