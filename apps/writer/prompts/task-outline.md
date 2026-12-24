@@ -22,4 +22,5 @@ Trước khi trả, tự soát và sửa nếu sai:
 
 - Mỗi heading phải trả lời được bằng dữ liệu đang có. Nếu thiếu bảng kích thước, giá, địa chỉ hoặc dữ liệu mà heading hứa cung cấp, đổi sang câu hỏi trả lời được.
 - Mục so sánh phải liệt kê trong mustCover ít nhất một tiêu chí đo được lấy từ tài liệu (loại sóng, độ dày, định lượng, tải trọng).
+- Có dòng "Góc riêng của bài này" trong ghi chú thì mục đầu, thứ tự mục, tiêu đề và ví dụ đều phải theo góc đó; đọc danh sách heading mà không nhận ra góc riêng thì lập lại.
 - Chọn khung theo ý định và dữ liệu của bài này. Tránh lặp thứ tự khung của các bài gần đây đã gửi kèm.

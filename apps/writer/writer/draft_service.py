@@ -20,10 +20,12 @@ from writer.be_client import BeClient, BeError
 from writer.voice_cleanup import clean_voice
 from writer.evaluation import assess
 from writer.brief import reference
+from writer.complete import MIN_INTERNAL, CompleteEdits, apply_complete, complete_packet, focus_uses, missing_focus
 from writer.context import intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
 from writer.llm import Llm, LlmError, LlmIncomplete
-from writer.links import strong_internal
+from writer.images.ideas import suggest_ideas
+from writer.links import Target, deterministic_picks, strong_internal
 from writer.models import DraftLink, ReviewEdit, ReviewEdits
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
@@ -167,6 +169,13 @@ def _written_block(written: Sequence[tuple[str, str]]) -> list[str]:
             *[f"## {heading}\n{text}" for heading, text in written]]
 
 
+def _focus_line(doc: dict, index: int) -> list[str]:
+    """Phần từ khóa chính của mục này, để cả bài đủ mật độ mà không mục nào bị nhồi."""
+    focus, sections = doc["outline"].get("focusKeyword") or "", doc["outline"]["sections"]
+    uses = focus_uses(focus, sum(s.get("targetWords") or 0 for s in sections), len(sections))[index]
+    return [f'Từ khóa chính trong mục này: viết nguyên văn "{focus}" khoảng {uses} lần, mỗi lần ở một đoạn khác nhau'] if uses else []
+
+
 def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = ()) -> str:
     """Việc của riêng một phần, kèm phạm vi các mục khác để không viết lấn."""
     sections = doc["outline"]["sections"]
@@ -202,6 +211,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),
         "Phải nói:",
         *[f"- {idea}" for idea in s.get("mustCover") or []],
+        *_focus_line(doc, index),
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
         *[f"Chứng cứ cho mục [{e['id']}]: {e['excerpt']}" for e in evidence if e["id"] in sources],
@@ -493,6 +503,69 @@ class DraftService:
                                        link_leads=warning_quotes(findings, "WR-83"))
         return revised, applied, refine_faq(faq, edits.remove_faq, findings)
 
+    def _pages_to_name(self, doc: dict, parts: list[Part]) -> dict[int, list[str]]:
+        """Trang nội bộ đã chọn trong dàn ý mà bài chưa có chữ nào đủ rõ để gắn link."""
+        targets: dict[int, list[Target]] = {}
+        for index, section in enumerate(doc["outline"]["sections"]):
+            targets[index] = [
+                Target(id=t["targetId"], title=t["title"], url=t["url"], kind=t["kind"])
+                for t in section.get("linkTargets") or [] if t.get("kind") != "external"
+            ]
+        by_id = {t.id: t for section in targets.values() for t in section}
+        picks = [{"kind": "internal", "anchor": pick.anchor, "title": by_id[pick.target_id].title, "url": by_id[pick.target_id].url}
+                 for pick in deterministic_picks({p.index: p.text for p in parts}, targets)]
+        ready = {pick["url"] for pick in strong_internal(picks, doc["outline"].get("focusKeyword") or "")}
+        if len(ready) >= MIN_INTERNAL:
+            return {}
+        return {index: titles for index, section in targets.items()
+                if (titles := [t.title for t in section if t.url not in ready])}
+
+    def _complete(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict,
+                  cached: list[str]) -> tuple[list[Part], dict, int]:
+        """Bổ sung từ khóa chính, ví dụ và tên trang nội bộ còn thiếu; bản nào sinh lỗi mới thì bỏ."""
+        headings = {i: s["heading"] for i, s in enumerate(doc["outline"]["sections"])}
+        focus = doc["outline"].get("focusKeyword") or ""
+        with_links = style_of(article["style"]).get("addLinks", True)
+        total = 0
+        for _ in range(2):
+            pages = self._pages_to_name(doc, parts) if with_links and not total else {}
+            packet = complete_packet(parts, headings, focus, report, pages)
+            if packet is None or (total and not missing_focus(report)):
+                break
+            got = self.llm.json_call("complete", load_prompt("writer", task="complete"), cached, packet, CompleteEdits, 3000)
+            before, applied = assemble(doc, parts, faq), 0
+            # Cả lượt trước; nếu hỏng thì thử lại từng mục để giữ phần dùng được.
+            groups = [got.edits, *([e for e in got.edits if e.section_index == i] for i in sorted({e.section_index for e in got.edits}))]
+            for edits in groups:
+                candidate, count = apply_complete(parts, edits, refine_protected(doc))
+                if not count:
+                    continue
+                after = assemble(doc, candidate, faq)
+                checked = self.check(article, doc, after)
+                if (_new_blockers(report, checked) or new_snapshot_blockers(doc.get("snapshot"), before, after, report, checked)
+                        or len(checked["findings"]) > len(report["findings"])):
+                    continue
+                parts, report, before = candidate, checked, after
+                applied += count
+                if edits is got.edits:
+                    break
+            if not applied:
+                break
+            total += applied
+        return parts, report, total
+
+    def _store_image_ideas(self, article: dict, doc: dict, cached: list[str]) -> None:
+        """Bài mới viết có sẵn gợi ý ảnh kèm alt; ảnh người dùng đã chọn thì giữ nguyên."""
+        try:
+            latest = self.store.get_article(article["id"])
+            if latest["images"]:
+                return
+            draft = current_draft(self.store, latest)["content"]["draft"]
+            ideas = [idea for idea in suggest_ideas(self.llm, draft, cached) if idea.shot.strip() and idea.alt.strip() and len(idea.alt) <= 125]
+            self.store.replace_images(article["id"], [], [dump(idea) for idea in ideas])
+        except Exception:
+            logging.getLogger(__name__).warning("Không gợi ý được ảnh tự động", exc_info=True)
+
     def generate(self, article_id: int, user: str) -> Iterator[str]:
         parts: dict[int, Part] = {}
         faq: list[dict] = []
@@ -598,14 +671,26 @@ class DraftService:
                     yield event("status", {"message": f"Không biên tập được, giữ bản AI viết: {error}"})
                 if edit_count:
                     revised["autoFixed"] = auto_fixed(report, checked)
-                    report = checked
+                    report, ordered = checked, candidate
                     self._save(article_id, revised, report, "ai", f"AI biên tập: {edit_count} chỗ", user)
                     yield event("refined", {"applied": edit_count, "edits": [
                         {"sectionIndex": e.section_index, "kind": e.kind, "reason": e.reason} for e in applied]})
+                yield event("status", {"message": "AI đang bổ sung từ khóa, ví dụ và liên kết còn thiếu"})
+                try:
+                    ordered, report, added = self._complete(
+                        article, doc, ordered, revised_faq if edit_count else faq, report, cached)
+                    if added:
+                        self._save(article_id, assemble(doc, ordered, revised_faq if edit_count else faq), report, "ai",
+                                   f"AI bổ sung: {added} chỗ", user)
+                except (LlmError, BeError) as error:
+                    yield event("status", {"message": f"Không bổ sung được, giữ bản trước: {error}"})
             if style_of(article["style"]).get("addLinks", True) and hasattr(self, "suggest_links"):
                 yield event("status", {"message": "Đang gợi ý liên kết…"})
                 self._store_link_suggestions(article_id)
                 report = self._insert_strong_links(article_id, user) or report
+            if self.refine and not check_failed and complete:
+                yield event("status", {"message": "Đang gợi ý ảnh và mô tả ảnh"})
+                self._store_image_ideas(article, doc, cached)
             yield event("report", {"report": report})
             yield event("done", {"detail": dump(views.detail(self.store, article_id))})
         except (LlmError, BeError, ApiError) as error:

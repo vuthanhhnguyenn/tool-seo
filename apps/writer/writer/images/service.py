@@ -13,6 +13,7 @@ from writer.draft_service import DraftService, current_draft
 from writer.errors import ApiError
 from writer.images.branding import add_hupuna_watermark
 from writer.images.gemini import generate_image
+from writer.images.ideas import suggest_ideas
 from writer.images.hhtech import generate_image as generate_hhtech_image
 from writer.images.muapi import generate_image as generate_muapi_image
 from writer.images.muse2api import generate_image as generate_muse2api_image
@@ -23,10 +24,6 @@ from writer.llm import LlmError
 from writer.models import Camel, ImageIdea
 from writer.outline_service import current_outline, dump
 from writer.prompts import load_prompt
-
-
-class ImageList(Camel):
-    images: list[ImageIdea] = Field(min_length=3, max_length=6)
 
 
 IMAGE_SOURCES = ("gpt-image-2", "grok-imagine-image", "muse")
@@ -148,39 +145,11 @@ class ImageService(DraftService):
         draft = current_draft(self.store, article)["content"]["draft"]
         outline = current_outline(self.store, article)["content"]
         cached = self._cached(article, outline)
-        numbered = ["[-1] Ảnh đại diện đầu bài"] + [
-            f"[{idx}] {section['heading']}" for idx, section in enumerate(draft["sections"])
-        ]
-        lines = [f"Từ khóa chính: {draft['focusKeyword']}", f"Tiêu đề: {draft['title']}",
-                 "Các mục: " + " | ".join(numbered)]
         try:
-            got = self.llm.json_call("images", load_prompt("writer", task="images"), cached,
-                                     tagged("du_lieu", "\n".join(lines)), ImageList, 1000)
+            images = suggest_ideas(self.llm, draft, cached)
         except LlmError as error:
             raise ApiError(502, "AI_FAILED", str(error)) from error
-        section_count = len(draft["sections"])
-        cover_seen = False
-        for i, image in enumerate(got.images):
-            image.generated_image_id = None
-            image.generated_model = None
-            image.reference_url = None
-            image.published_url = None
-            idx = image.section_index
-            if idx is None:
-                idx = -1 if i == 0 and not cover_seen else (min(i - 1, section_count - 1) if section_count > 0 else None)
-            if idx == -1:
-                if cover_seen:
-                    idx = 0 if section_count > 0 else None
-                else:
-                    cover_seen = True
-            elif idx is not None and not (0 <= idx < section_count):
-                idx = None
-            image.section_index = idx
-            if idx is not None and idx >= 0 and image.placement not in ("top", "bottom"):
-                image.placement = "bottom"
-            elif idx is None or idx == -1:
-                image.placement = None
-        self.save(article_id, got.images)
+        self.save(article_id, images)
 
     def save(self, article_id: int, images: list[ImageIdea]) -> None:
         self._validate(images, self._section_count(article_id))

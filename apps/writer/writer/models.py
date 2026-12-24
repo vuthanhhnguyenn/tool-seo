@@ -436,6 +436,12 @@ class ArticleCreate(Camel):
         return self
 
 
+class ArticleSeries(Camel):
+    """The body of POST /writing/articles/series: one form, several articles with different angles."""
+    article: ArticleCreate
+    count: int = Field(ge=2, le=4)
+
+
 class ArticleFacts(Camel):
     """The body of PUT /writing/articles/{id}/facts."""
     facts: str = Field(max_length=2000)

@@ -56,6 +56,21 @@ def _product_words(focus: str) -> set[str]:
     return words - INTENT_WORDS or words
 
 
+# Cách hỏi đứng trước tên sản phẩm ("cách chọn băng dính vải" → "băng dính vải").
+_LEADS = ("huong dan", "kinh nghiem", "phan biet", "so sanh", "cach", "chon", "lua chon", "su dung", "do", "tinh", "kich thuoc")
+
+
+def product_name(focus: str) -> str:
+    """Tên sản phẩm còn lại khi bỏ cách hỏi ở đầu từ khóa; bỏ hết thì giữ nguyên từ khóa."""
+    words = focus.split()
+    while len(words) > 2:
+        lead = next((n for lead in _LEADS if _key(" ".join(words[:(n := len(lead.split()))])) == lead), 0)
+        if not lead or len(words) - lead < 2:
+            break
+        words = words[lead:]
+    return " ".join(words)
+
+
 def _on_topic(phrase: str, product_words: set[str]) -> bool:
     return product_words <= set(_key(phrase).split())
 
@@ -75,7 +90,7 @@ def build_keyword_set(
     article: dict, report: dict | None, suggestions: list[str], pack: dict | None, competitors: list[str] | tuple = ()
 ) -> dict:
     """Dựng bộ từ khóa: long-tail từ PAA, gợi ý tìm kiếm và từ khóa đối thủ; LSI và ngữ nghĩa từ pack đã tick."""
-    focus = _product_words(article["focus_keyword"])
+    focus = _product_words(product_name(article["focus_keyword"]))
     candidates: list[tuple[str, str, int | None]] = [
         *((question, "paa", None) for question in article.get("questions", [])),
         *((s, "suggest", None) for s in suggestions or []),

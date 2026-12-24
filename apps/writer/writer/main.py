@@ -1,3 +1,4 @@
+import threading
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -35,6 +36,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     app.state.image_settings = ImageSettings()
     app.state.store = store or Store.connect(settings.mongodb_uri, settings.mongodb_db)
     app.state.presence = Presence()
+    app.state.series_turn = threading.Semaphore(1)  # A small server writes one article of a series at a time.
     app.state.group_repository = GroupRepository(app.state.store)
     app.state.group_repository.ensure_indexes()
     app.state.be = be or make_be_client(settings)

@@ -591,6 +591,17 @@ export const ACTION_GROUPS: ActionGroup[] = [
         body: ArticleCreateSchema,
       },
       {
+        id: 'articles_create_series',
+        title: 'Viết nhiều bài khác góc từ một từ khóa bằng AI của tool',
+        risk: 'paid',
+        hint: 'Tạo 2 đến 4 bài, mỗi bài một góc, viết lần lượt trong nền, mỗi bài vài phút. Trả về ngay danh sách bài.',
+        route: ['POST', '/writing/articles/series'],
+        body: z.object({
+          article: ArticleCreateSchema,
+          count: z.number().int().min(2).max(4),
+        }),
+      },
+      {
         id: 'articles_save_outline',
         title: 'Sửa dàn ý',
         risk: 'write',

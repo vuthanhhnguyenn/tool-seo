@@ -307,7 +307,7 @@ export const structureRules: Rule<ArticleCheckInput>[] = [
           });
     const text = prose.join('\n\n');
     for (const k of extras)
-      if ((!focus || !containsPhrase(k, focus)) && findPhrase(text, k).length > 4)
+      if ((!focus || (!containsPhrase(k, focus) && !containsPhrase(focus, k))) && findPhrase(text, k).length > 4)
         out.push({ quote: short(k), message: `"${k}" lặp quá 4 lần cả bài` });
     return out;
   }),

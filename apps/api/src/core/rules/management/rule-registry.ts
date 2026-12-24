@@ -546,7 +546,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'WR-50': {
     title: 'Không nhồi từ khóa và cụm liên quan',
     description:
-      'Bỏ qua bảng. Trong một đoạn, cảnh báo khi từ khóa chính từ 3 âm tiết hoặc cụm khác từ 2 âm tiết lặp quá 2 lần. Cả bài, cảnh báo cụm liên quan và từ khóa dài lặp quá 4 lần nếu chúng không chứa từ khóa chính.',
+      'Bỏ qua bảng. Trong một đoạn, cảnh báo khi từ khóa chính từ 3 âm tiết hoặc cụm khác từ 2 âm tiết lặp quá 2 lần. Cả bài, cảnh báo cụm liên quan và từ khóa dài lặp quá 4 lần nếu chúng không chứa và không nằm trong từ khóa chính.',
   },
   'WR-60': {
     title: 'Giá phải có trong "Thông tin của Hupuna cho bài này"',

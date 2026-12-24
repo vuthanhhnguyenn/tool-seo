@@ -63,6 +63,12 @@ export const ArticleCreateSchema = z.object({
   }
 });
 export type ArticleCreate = z.infer<typeof ArticleCreateSchema>;
+
+/** The answer of POST /writing/articles/series: one article per angle, already being written. */
+export const ArticleSeriesResultSchema = z.object({
+  articles: z.array(z.object({ id: z.number().int(), angle: z.string() })),
+});
+export type ArticleSeriesResult = z.infer<typeof ArticleSeriesResultSchema>;
 export const ArticleTypeBodySchema = z.object({ pageType: PageTypeSchema, researchMode: z.boolean(), sourceUrl: z.string().nullable().optional() }).superRefine((v, ctx) => {
   if (v.pageType === "rewrite" && (!v.sourceUrl || !/^https?:\/\//i.test(v.sourceUrl))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Bài viết lại cần link hợp lệ" });
 });

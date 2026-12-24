@@ -58,10 +58,26 @@ def test_chosen_ids_are_used_as_given_and_unknown_ids_are_dropped():
     assert ids(select_products(CATALOG, ["băng keo"], [99, 3])) == [3]
 
 
-def test_without_focus_keywords_it_matches_by_name_as_before():
+def test_without_focus_keywords_only_the_named_product_is_used():
     from writer.site_products import select_products
 
-    assert select_products(PRODUCTS, ["khay xốp foam"], None) == match_products(PRODUCTS, ["khay xốp foam"])
+    assert [p["name"] for p in select_products(PRODUCTS, ["khay xốp foam"], None)] == ["Khay xốp foam PE"]
+
+
+def test_a_product_that_only_shares_part_of_the_name_is_not_used():
+    from writer.site_products import select_products
+
+    products = [
+        {"id": 1, "name": "Khay carton đựng gà quay, vịt quay size 25x25x5cm", "focusKeyword": "Khay carton đựng gà"},
+        {"id": 2, "name": "Thùng carton đựng tủ lạnh", "focusKeyword": "thùng carton đựng tủ lạnh"},
+        {"id": 3, "name": "Khay carton", "focusKeyword": "khay carton"},
+        {"id": 4, "name": "Cuộn bóng khí (Màng xốp hơi)", "focusKeyword": "cuộn bóng khí"},
+        {"id": 5, "name": "Thùng carton A1"},
+    ]
+    assert select_products(products, ["khay carton lạnh"], None) == []
+    assert ids(select_products(products, ["khay carton đựng thịt nướng"], None)) == [3, 1]
+    assert ids(select_products(products, ["xốp nổ bọc hàng dễ vỡ"], None)) == [4]
+    assert set(ids(select_products(products, ["cách đo kích thước thùng carton bình dương"], None))) == {2, 5}
 
 
 def product(**extra):

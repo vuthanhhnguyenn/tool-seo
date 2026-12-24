@@ -4,6 +4,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from writer.be_client import BeError
+from writer.keywords import product_name
 from writer.knowledge import fold
 
 
@@ -30,18 +31,67 @@ def _same_topic(keyword: str, focus: str) -> bool:
     return a.strip() != "" and b.strip() != "" and (a in b or b in a)
 
 
+# Sau các chữ này là việc sử dụng, nơi bán hoặc câu hỏi, không còn là tên sản phẩm.
+_USE = re.compile(r"\s+(?:đựng|cho|để|dùng|bọc|đóng|quấn|dán|gửi|chuyển|tại|ở|là|loại|giá|mua|bán|size|theo|khi|có)(?!\w).*", re.IGNORECASE)
+_ASK = re.compile(r"^(?:giá|mua|bán|đặt|báo giá|kích thước|độ dày|các loại)\s+", re.IGNORECASE)
+_PLACES = re.compile(
+    r"\s+(?:hà nội|bình dương|đà nẵng|thủ đức|nha trang|sài gòn|đồng nai|hải phòng|cần thơ|long an|bắc ninh|tp\.?\s*hcm|hồ chí minh|hcm)(?!\w)",
+    re.IGNORECASE)
+
+
+_LAYERS = re.compile(r"\s*\d+\s*lớp(?!\w)", re.IGNORECASE)  # An option of a product, listed in its attributes.
+# Một vật, nhiều tên bán.
+_SAME_NAME = (("bang keo", "bang dinh"), ("mang xop hoi", "bong khi"), ("xop hoi", "bong khi"), ("xop no", "bong khi"))
+
+
+def _plain_name(text: str) -> set[str]:
+    plain = " ".join(re.findall(r"\w+", fold(text)))
+    for other, name in _SAME_NAME:
+        plain = re.sub(rf"\b{other}\b", name, plain)
+    return set(plain.split())
+
+
+def _named_products(keyword: str) -> list[set[str]]:
+    """The product or products a keyword names, as the words a product name must all carry:
+    "khay carton lạnh" is not any "khay carton", "thùng carton đóng hàng" is any "thùng carton"."""
+    named = []
+    for side in re.split(r"\s+(?:và|hay|với|hoặc)\s+|,", keyword):
+        name = product_name(" ".join(side.split()))
+        name = _LAYERS.sub("", _PLACES.sub("", _ASK.sub("", name)))
+        head = _USE.sub("", name)
+        words = _plain_name(head if len(head.split()) >= 2 else name)
+        if words:
+            named.append(words)
+    return named
+
+
+def kind_words(keyword: str) -> set[str]:
+    """What kind of thing the keyword is about: "khay carton lạnh" → {"khay"}. Hộp and thùng are sold as one kind."""
+    first = fold(_ASK.sub("", product_name(" ".join(keyword.split())))).split()[:1]
+    return {"thung", "hop"} if first and first[0] in ("thung", "hop") else set(first)
+
+
+def is_named_by(product: dict, keywords: list[str]) -> bool:
+    own = _plain_name(f"{product.get('name') or ''} {product.get('focusKeyword') or ''}")
+    return any(words <= own for keyword in keywords for words in _named_products(keyword))
+
+
 def select_products(products: list[dict], keywords: list[str], product_ids: list[int] | None, limit: int = 3) -> list[dict]:
-    """The products an article may use: the user's own list, else focus keyword matches, then name matches."""
+    """The products an article may use: the user's own list, else the products its keywords really name.
+
+    A near namesake is left out: its specs would pull the article towards another product."""
     if product_ids is not None:
         by_id = {p.get("id"): p for p in products}
         return [by_id[i] for i in product_ids if i in by_id]
     main = keywords[0] if keywords else ""
     by_focus = sorted(
-        (p for p in products if p.get("focusKeyword") and _same_topic(main, str(p["focusKeyword"]))),
+        (p for p in products if p.get("focusKeyword") and _same_topic(main, str(p["focusKeyword"])) and is_named_by(p, keywords)),
         key=lambda p: p.get("id") or 0,
     )
     chosen: list[dict] = []
-    for product in [*by_focus, *match_products(products, keywords, limit)]:
+    named = [p for p in products if is_named_by(p, keywords)]
+    # Same thing sold under another name shares no word with the keyword.
+    for product in [*by_focus, *(match_products(named, keywords, limit) or named)]:
         if not any(product is other for other in chosen):
             chosen.append(product)
     return chosen[:limit]

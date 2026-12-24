@@ -104,13 +104,22 @@ class Run:
 
 def locked_sse(store: Store, article_id: int, events: Callable[[], Iterator[str]]) -> StreamingResponse:
     """Streams a job that holds the article, so two writers never interleave."""
+    return sse(_start(store, article_id, events).read())
+
+
+def start_run(store: Store, article_id: int, events: Iterator[str]) -> None:
+    """The same job with no page listening yet."""
+    _start(store, article_id, lambda: events)
+
+
+def _start(store: Store, article_id: int, events: Callable[[], Iterator[str]]) -> Run:
     acquire(store, article_id)
     run = Run(events(), lambda: store.unlock(article_id))
     store.runs.pop(article_id, None)
     store.runs[article_id] = run
     for old in [key for key, value in list(store.runs.items()) if value.finished][:-KEPT_RUNS]:
         store.runs.pop(old, None)
-    return sse(run.read())
+    return run
 
 
 def current_run(store: Store, article_id: int) -> Run:

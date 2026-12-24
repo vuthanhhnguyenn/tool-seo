@@ -2,12 +2,14 @@
 
 import {
   ClusterHandoffSchema,
+  ArticleSeriesResultSchema,
   ProductGroupSchema,
   TopicSnapshotTargetSchema,
   RewritePreviewSchema,
   WritingStyleSchema,
   type Intent,
   type IntentLayout,
+  type ArticleSeriesResult,
   type RewritePreview,
   type WritingStyle,
   MAX_INTENTS,
@@ -24,6 +26,7 @@ import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type 
 import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { ArticleWait } from "./article-wait";
+import { SeriesStarted } from "./series-started";
 import { ToneField } from "./style-fields";
 import { ClaudeWriting, type ClaudeJob } from "./claude-writing";
 import { ModelPicker, useMyClaude } from "./model-picker";
@@ -184,6 +187,10 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<ArticleDetail | null>(null);
+  /** More than one: the AI writes that many whole articles, each from its own angle. */
+  const [count, setCount] = useState(1);
+  const [series, setSeries] = useState<ArticleSeriesResult | null>(null);
+  const many = count > 1 && pageType !== "rewrite";
   const previewRequest = useRef(0);
 
   const shouldRestore = params.get("restore") === "1";
@@ -322,6 +329,26 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       return;
     }
 
+    if (many) {
+      submitLock.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const made = await callBe(ArticleSeriesResultSchema, "writing/articles/series", jsonBody("POST", {
+          article: { ...prepared.data, ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks },
+          count,
+        }));
+        saveFormDraft();
+        if (mounted.current) setSeries(made);
+      } catch (cause) {
+        if (mounted.current) setError(errorMessage(cause));
+      } finally {
+        submitLock.current = false;
+        if (mounted.current) setBusy(false);
+      }
+      return;
+    }
+
     if (claudeModel) {
       saveFormDraft();
       onClaude({ article: prepared.data, model: claudeModel });
@@ -388,6 +415,8 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       }
     }
   }
+
+  if (series) return <SeriesStarted keyword={focusKeyword.trim()} series={series} />;
 
   if (created) {
     return (
@@ -467,7 +496,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       }} />}
 
       {/* 2. Cấu hình cốt lõi: 5 ô gọn gàng */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Kiểu bài</span>
           <select
@@ -510,6 +539,21 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
             <option value={1200}>Khoảng 1.200 từ</option>
             <option value={1500}>Khoảng 1.500 từ</option>
             <option value={2000}>Khoảng 2.000 từ</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Số bài</span>
+          <select
+            className={field}
+            value={pageType === "rewrite" ? 1 : count}
+            disabled={busy || pageType === "rewrite"}
+            onChange={(e) => setCount(Number(e.target.value))}
+          >
+            <option value={1}>1 bài</option>
+            <option value={2}>2 bài khác góc</option>
+            <option value={3}>3 bài khác góc</option>
+            <option value={4}>4 bài khác góc</option>
           </select>
         </label>
 
@@ -695,7 +739,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <span className="text-xs text-muted">
-          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-xs">Ctrl + Enter</kbd> {claudeModel ? "để Claude viết trọn bài." : "để tạo bài & lập dàn ý nhanh."}
+          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-xs">Ctrl + Enter</kbd> {many ? `để viết trọn ${count} bài.` : claudeModel ? "để Claude viết trọn bài." : "để tạo bài & lập dàn ý nhanh."}
         </span>
         <button
           type="submit"
@@ -704,7 +748,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           className={`${primary} min-h-[44px] px-6 text-sm`}
         >
           {busy && <Spinner />}
-          {busy ? "Đang tạo bài…" : claudeModel ? "Viết bài bằng Claude" : "Tạo bài & lập dàn ý ngay"}
+          {busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : claudeModel ? "Viết bài bằng Claude" : "Tạo bài & lập dàn ý ngay"}
         </button>
       </div>
     </form>

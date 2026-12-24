@@ -13,7 +13,7 @@ from pydantic.alias_generators import to_camel
 
 from writer.be_client import BeError
 from writer.context import intents_of, render_facts, used_keywords
-from writer.keywords import build_keyword_set, deaccent
+from writer.keywords import build_keyword_set, deaccent, product_name
 from writer.knowledge import MAX_CHARS, load_knowledge
 from writer.research_service import evidence_snapshot, fact_text_supported
 from writer.site_products import render_product_doc, selected_products
@@ -74,7 +74,8 @@ def _is_http_url(value: str) -> bool:
 
 def suggest_queries(focus: str) -> list[str]:
     """Từ khóa chính và 4 tiền tố, nằm trong giới hạn của POST /search/suggest."""
-    return [focus, *[f"{prefix} {focus}" for prefix in SUGGEST_PREFIXES]]
+    name = product_name(focus)
+    return list(dict.fromkeys([focus, name, *[f"{prefix} {name}" for prefix in SUGGEST_PREFIXES]]))
 
 
 def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, str]:

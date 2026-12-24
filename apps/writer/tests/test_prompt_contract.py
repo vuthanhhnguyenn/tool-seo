@@ -22,7 +22,7 @@ def test_quality_prompts_cover_faq_table_and_comparison():
 def test_outline_prompt_uses_hupuna_headings_as_examples():
     prompt = _rendered("planner", task="outline")
     assert "<heading_bai_hupuna>" in prompt
-    assert "Không chép nguyên văn" in prompt
+    assert "không phải khuôn để theo" in prompt
     assert "tối đa 2 H2" not in prompt
     assert "tối đa 2 mục" not in prompt
 

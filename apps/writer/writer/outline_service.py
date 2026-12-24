@@ -10,6 +10,7 @@ from writer.autofix import auto_fixed, finding_keys
 from writer.voice_cleanup import clean_voice
 from writer.be_client import BeClient, BeError
 from writer.brief import CompetitorOutlineHandoff, build_brief
+from writer.complete import MIN_INTERNAL, topic_overlap
 from writer.context import render_facts, render_reference, request_data, tagged
 from writer.errors import ApiError
 from writer.keywords import SEMANTIC_LIMIT, deaccent
@@ -19,7 +20,7 @@ from writer.knowledge import fold
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
-from writer.site_products import match_products, selected_products
+from writer.site_products import kind_words, match_products, selected_products
 from writer.research_service import (
     ResearchError,
     ResearchService,
@@ -416,8 +417,15 @@ class OutlineService:
         candidates = self._link_candidates([focus, *secondary], [], source_url)
         selected = {}
         counts = {True: 0, False: 0}
+        topic = " ".join([focus, *secondary])
+        kinds = [kind_words(keyword) for keyword in [focus, *secondary]]
         for target in candidates:
             external = target["kind"] == "external"
+            if external and topic_overlap(topic, target["title"]) < 2:
+                continue
+            # "Thùng đựng tủ lạnh" không phải trang nên dẫn từ bài "khay carton lạnh".
+            if target["kind"] == "product" and not any(kinds_ & set(fold(target["title"]).split()) for kinds_ in kinds):
+                continue
             if target["url"] in selected or counts[external] >= (2 if external else 5):
                 continue
             counts[external] += 1
@@ -546,8 +554,8 @@ class OutlineService:
             elif "linkTargets" in section and reserved:
                 section["linkTargets"] = [t for t in section["linkTargets"] if t["url"] not in reserved]
         add_new = add_new and style_of(article["style"]).get("addLinks", True)
+        available = article.get("idea_links")
         if add_new and any("linkTargets" not in section for section in sections):
-            available = article.get("idea_links")
             if available is None:
                 available = self.idea_links(article["focus_keyword"], article.get("secondary", []), article.get("source_url"))
             used = {t["url"] for section in sections for t in section.get("linkTargets", [])}
@@ -558,9 +566,37 @@ class OutlineService:
             )
             for index, section in enumerate(remaining):
                 section["linkTargets"] = matches.get(index, [])
+        if add_new:
+            self._top_up_links(available or [], sections, previous)
         for section in sections:
             section.setdefault("linkTargets", [])
         return {index: section["linkTargets"] for index, section in enumerate(sections)}
+
+    def _top_up_links(self, available: list[dict], sections: list[dict], previous: dict[str, list[dict]]) -> None:
+        """Đủ MIN_INTERNAL trang nội bộ cho cả bài; mục đã có từ dàn ý trước thì giữ đúng lựa chọn của người dùng."""
+        def internal(section: dict) -> int:
+            return sum(t["kind"] != "external" for t in section.get("linkTargets") or [])
+
+        used = {t["url"] for s in sections for t in s.get("linkTargets") or []}
+        open_sections = [s for s in sections if fold(s["heading"]) not in previous]
+        if not open_sections or sum(map(internal, sections)) >= MIN_INTERNAL:
+            return
+        for target in available:
+            if target["kind"] == "external" or target["url"] in used:
+                continue
+            ranked = []
+            for order, section in enumerate(open_sections):
+                text = " ".join([section["heading"], section.get("angle") or "", *(section.get("mustCover") or []), *(section.get("terms") or [])])
+                shared = topic_overlap(text, target["title"])
+                if len(section.get("linkTargets") or []) < 2 and shared >= 2 and not self._different_layers(fold(text), fold(target["title"])):
+                    ranked.append((internal(section), -shared, order, section))
+            if not ranked:
+                continue
+            section = min(ranked, key=lambda item: item[:3])[3]
+            section["linkTargets"] = [*(section.get("linkTargets") or []), target]
+            used.add(target["url"])
+            if sum(map(internal, sections)) >= MIN_INTERNAL:
+                return
 
     def prepare_topic(self, topic: dict) -> dict:
         """Freeze one voice-neutral topic snapshot; callers reuse the returned snapshot for each voice."""

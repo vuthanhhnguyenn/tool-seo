@@ -17,6 +17,7 @@ from writer.models import (
     AiModelSelection,
     ArticleCreate,
     ArticleImport,
+    ArticleSeries,
     ArticleDetail,
     ArticleFacts,
     ArticleProductList,
@@ -30,9 +31,10 @@ from writer.models import (
     ArticleTypeBody,
 )
 from writer.outline_service import OutlineService, dump
+from writer.series_service import angle_note, plan_angles, write_whole
 from writer.site_products import select_products
 from writer.presence import Visit
-from writer.sse import acquire, current_run, locked_sse, sse
+from writer.sse import acquire, current_run, locked_sse, sse, start_run
 from writer.source_reader import SourceReader, SourceReadError
 
 router = APIRouter(prefix="/writing/articles")
@@ -161,9 +163,8 @@ def idea_links(request: Request, body: IdeaLinkRequest, user: str = User) -> lis
     return _outlines(request).idea_links(" ".join(body.focus_keyword.split()), _lines(body.secondary_keywords), body.source_url)
 
 
-@router.post("")
-def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDetail:
-    store, be = request.app.state.store, request.app.state.be
+def _create(request: Request, body: ArticleCreate, user: str) -> int:
+    store = request.app.state.store
     focus = " ".join(body.focus_keyword.split())
     if not focus:
         raise ApiError(400, "BAD_REQUEST", "Nhập từ khóa chính")
@@ -178,7 +179,7 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
             links = [link for link in links if link["url"] in body.idea_link_urls]
             if len(links) != len(set(body.idea_link_urls)):
                 raise ApiError(409, "LINKS_CHANGED", "Danh sách liên kết đã thay đổi. Hãy tải lại gợi ý.")
-    article_id = store.create_article({
+    return store.create_article({
         "idea_links": links,
         "focus_keyword": focus, "secondary": _lines(body.secondary_keywords), "questions": _lines(body.questions),
         "group_id": body.group_id, "intent": body.intent, "intents": body.intents or [body.intent],
@@ -187,11 +188,50 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
         "source_url": body.source_url if body.page_type == "rewrite" else None,
         "style": dump(body.style),
     }, user)
+
+
+@router.post("")
+def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDetail:
+    store, be = request.app.state.store, request.app.state.be
+    article_id = _create(request, body, user)
     try:
-        similar = be.site_posts(focus)
+        similar = be.site_posts(store.get_article(article_id)["focus_keyword"])
     except BeError:
         similar = []
     return views.detail(store, article_id, similar)
+
+
+@router.post("/series")
+def create_series(request: Request, body: ArticleSeries, user: str = User) -> dict:
+    """Several articles for one keyword, each with its own angle, written one after another in the background."""
+    s = request.app.state
+    form = body.article
+    if form.page_type == "rewrite":
+        raise ApiError(400, "BAD_REQUEST", "Viết lại bài cũ chỉ tạo được từng bài")
+    focus = " ".join(form.focus_keyword.split())
+    if not focus:
+        raise ApiError(400, "BAD_REQUEST", "Nhập từ khóa chính")
+    titles = [views.summary(s.store, a).title for a in s.store.list_articles(focus, None) if a["focus_keyword"].casefold() == focus.casefold()]
+    try:
+        angles = plan_angles(s.llm, focus, _lines(form.secondary_keywords), form.intent, form.page_type, form.notes.strip(),
+                             [title for title in titles if title][:10], body.count)
+    except LlmError as error:
+        raise ApiError(502, "AI_FAILED", str(error)) from None
+    outlines = _outlines(request)
+    drafts = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir,
+                         cluster=s.settings.writer_cluster, refine=s.settings.writer_refine, external_links=s.settings.external_links)
+    made = []
+    for index, angle in enumerate(angles):
+        note = "\n\n".join(filter(None, [form.notes.strip(), angle_note(angle, angles[:index] + angles[index + 1:])]))
+        article_id = _create(request, form.model_copy(update={"notes": note}), user)
+        made.append({"id": article_id, "angle": angle.name})
+        start_run(s.store, article_id, write_whole(
+            outlines.generate(article_id, user),
+            lambda article_id=article_id: drafts.approve_outline(article_id),
+            lambda article_id=article_id: drafts.generate(article_id, user),
+            s.series_turn,
+        ))
+    return {"articles": made}
 
 
 @router.post("/import")
