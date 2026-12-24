@@ -4,7 +4,7 @@ import { CompetitorRunsResponseSchema, effective, isEdited, isWholeCatalog, type
 import { useState } from "react";
 import { startFromCluster } from "@/lib/competitor-handoff";
 import { useList } from "@/lib/use-load";
-import { button, field, primary, Problem } from "../../../_components/ui";
+import { button, field, Pagination, primary, Problem } from "../../../_components/ui";
 import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
 import { BUSY, INTENT, SOURCE } from "../../_components/labels";
@@ -44,6 +44,8 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   const [chips, setChips] = useState<Chip[]>([]);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort | null>(null);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
   const [word, setWord] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [pickMode, setPickMode] = useState<"competitor" | "writing" | null>(null);
@@ -59,6 +61,9 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   const shown: View = (typeof view === "number" && !current) || emptyPlace ? "all" : view;
   const viewKey = viewToKey(shown);
   const rows = visible(detail.keywords, shown, chips, search, sort);
+  const pageCount = Math.ceil(rows.length / pageSize);
+  const safePage = pageCount > 0 ? Math.min(page, pageCount - 1) : 0;
+  const pageRows = rows.slice(safePage * pageSize, (safePage + 1) * pageSize);
   // Only rows on screen are changed, so a filter never hides part of a bulk edit.
   const chosen = rows.filter((k) => picked.includes(k.id));
   const count = (v: View) => detail.keywords.filter((k) => inView(k, v)).length;
@@ -77,13 +82,19 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
   };
 
   // The basket of picked words survives a change of cluster, place or filter.
-  const go = (v: View) => show(v);
+  const go = (v: View) => {
+    setPage(0);
+    show(v);
+  };
   const unpick = (ids: number[]) => setPicked((p) => p.filter((id) => !ids.includes(id)));
   const patch = async (body: (id: number) => unknown, ids = chosen.map((k) => k.id)) => {
     await sendMany(ids.map((id) => ({ path: `research/keywords/${id}`, body: body(id) })));
     unpick(ids);
   };
-  const order = (by: Sort["by"]) => setSort((s) => (s?.by === by ? { by, down: !s.down } : { by, down: by === "volume" }));
+  const order = (by: Sort["by"]) => {
+    setPage(0);
+    setSort((s) => (s?.by === by ? { by, down: !s.down } : { by, down: by === "volume" }));
+  };
   const arrow = (by: Sort["by"]) => (sort?.by === by ? (sort.down ? " ▼" : " ▲") : "");
 
   return (
@@ -199,10 +210,30 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
               <LocationGather runId={detail.run.id} gathered={places.gathered} busy={BUSY.includes(detail.run.status)} onFinished={reload} />
             )}
             <div className="flex flex-col gap-2">
-              <input type="search" aria-label="Tìm từ khóa" placeholder="Tìm từ khóa" className={`${field} w-full`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input
+                type="search"
+                aria-label="Tìm từ khóa"
+                placeholder="Tìm từ khóa"
+                className={`${field} w-full`}
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(0);
+                }}
+              />
               <div className="flex items-center gap-2">
                 {CHIPS.map(([id, label, hint]) => (
-                  <button key={id} type="button" title={hint} aria-pressed={chips.includes(id)} className={`${button} min-w-0 flex-1 truncate px-2`} onClick={() => setChips((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))}>
+                  <button
+                    key={id}
+                    type="button"
+                    title={hint}
+                    aria-pressed={chips.includes(id)}
+                    className={`${button} min-w-0 flex-1 truncate px-2`}
+                    onClick={() => {
+                      setChips((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+                      setPage(0);
+                    }}
+                  >
                     {label} <span className="tabular-nums text-muted">{tabs[id]}</span>
                   </button>
                 ))}
@@ -233,7 +264,7 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((k) => {
+                      {pageRows.map((k) => {
                         const status = effective(k.status);
                         const head = current && effective(current.cluster.headKeywordId) === k.id;
                         return (
@@ -279,6 +310,18 @@ export function Workspace({ detail, groups, view, show, send, sendMany, sending,
                   </table>
                 </div>
               </div>
+            )}
+            {rows.length > 0 && (
+              <Pagination
+                total={rows.length}
+                page={safePage}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(0);
+                }}
+              />
             )}
             {picked.length > 0 && (
               <BulkBar

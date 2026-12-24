@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody, useList, useLoad } from "@/lib/use-load";
 import { StatusBadge } from "../../_components/status";
-import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
+import { button, Card, field, Pagination, Problem, primary, Spinner } from "../../_components/ui";
 import { statusInfo } from "../../_utils/status.util";
 import { CatalogSummarySchema, catalogContentTotal } from "../_utils/catalog-summary";
 import { KnowledgePanel } from "./knowledge-panel";
@@ -207,6 +207,8 @@ function GroupTree({ groups, selected, select }: { groups: ProductGroupDto[]; se
 
 function ProductTable({ products, groups, groupId }: { products: ProductDto[]; groups: ProductGroupDto[]; groupId: number | null }) {
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
   const [selected, setSelected] = useState<ProductDto | null>(null);
   const names = new Map(groups.map((group) => [group.id, group.name]));
   const selectedGroups = new Set<number>();
@@ -222,28 +224,53 @@ function ProductTable({ products, groups, groupId }: { products: ProductDto[]; g
     (groupId === null || product.groupIds.some((id) => selectedGroups.has(id))) &&
     product.name.toLocaleLowerCase("vi").includes(term),
   );
+  const pageCount = Math.ceil(matches.length / pageSize);
+  const safePage = pageCount > 0 ? Math.min(page, pageCount - 1) : 0;
+  const visibleProducts = matches.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   return (
     <>
-      <input type="search" aria-label="Tìm sản phẩm" placeholder="Tìm sản phẩm" className={field} value={query} onChange={(event) => setQuery(event.target.value)} />
+      <input
+        type="search"
+        aria-label="Tìm sản phẩm"
+        placeholder="Tìm sản phẩm"
+        className={field}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setPage(0);
+        }}
+      />
       {matches.length === 0 ? <p className="text-muted">{term ? "Không tìm thấy sản phẩm phù hợp." : "Nhóm này chưa có sản phẩm. Bấm Đồng bộ website để cập nhật."}</p> : (
-        <div className="max-h-96 overflow-auto">
-          <table className="table">
-            <thead><tr><th>Sản phẩm</th><th>Nhóm</th><th>Thuộc tính</th></tr></thead>
-            <tbody>
-              {matches.map((product) => (
-                <tr key={product.id} className="cursor-pointer hover:bg-raised" onClick={() => setSelected(product)}>
-                  <td>
-                    <a href={product.url} target="_blank" rel="noreferrer" className="link" onClick={(event) => event.stopPropagation()}>{product.name}</a>
-                    <button type="button" className="link block text-xs" aria-label={`Xem chi tiết ${product.name}`} onClick={(event) => { event.stopPropagation(); setSelected(product); }}>Xem chi tiết</button>
-                  </td>
-                  <td>{product.groupIds.map((id) => names.get(id)).filter(Boolean).join(", ") || "—"}</td>
-                  <td>{product.attributes.length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>Sản phẩm</th><th>Nhóm</th><th>Thuộc tính</th></tr></thead>
+              <tbody>
+                {visibleProducts.map((product) => (
+                  <tr key={product.id} className="cursor-pointer hover:bg-raised" onClick={() => setSelected(product)}>
+                    <td>
+                      <a href={product.url} target="_blank" rel="noreferrer" className="link" onClick={(event) => event.stopPropagation()}>{product.name}</a>
+                      <button type="button" className="link block text-xs" aria-label={`Xem chi tiết ${product.name}`} onClick={(event) => { event.stopPropagation(); setSelected(product); }}>Xem chi tiết</button>
+                    </td>
+                    <td>{product.groupIds.map((id) => names.get(id)).filter(Boolean).join(", ") || "—"}</td>
+                    <td>{product.attributes.length}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            total={matches.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(0);
+            }}
+          />
+        </>
       )}
       {selected && <ProductDrawer product={selected} close={() => setSelected(null)} />}
     </>
@@ -304,15 +331,32 @@ function PostsPanel({ version, empty }: { version: number; empty: boolean }) {
 
 function PostResults({ query }: { query: string }) {
   const posts = useList(Posts, `catalog/posts?q=${encodeURIComponent(query)}`);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
   if (posts.error) return <Problem message={posts.error} retry={posts.reload} />;
   if (!posts.data) return <Loading />;
   if (!posts.data.length) return <p className="text-muted">Chưa tìm thấy bài hoặc trang. Đồng bộ website để cập nhật dữ liệu.</p>;
+  const pageCount = Math.ceil(posts.data.length / pageSize);
+  const safePage = pageCount > 0 ? Math.min(page, pageCount - 1) : 0;
+  const visiblePosts = posts.data.slice(safePage * pageSize, (safePage + 1) * pageSize);
   return (
-    <ul className="max-h-96 space-y-2 overflow-auto">
-      {posts.data.map((post, index) => (
-        <li key={index}><a href={post.url} target="_blank" rel="noreferrer" className="link">{post.title}</a></li>
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-2">
+        {visiblePosts.map((post, index) => (
+          <li key={`${post.url}-${index}`}><a href={post.url} target="_blank" rel="noreferrer" className="link">{post.title}</a></li>
+        ))}
+      </ul>
+      <Pagination
+        total={posts.data.length}
+        page={safePage}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(0);
+        }}
+      />
+    </>
   );
 }
 
