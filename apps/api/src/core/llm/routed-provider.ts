@@ -8,6 +8,7 @@ import {
   type ProviderConfig,
 } from './llm.type';
 import { ProviderChain } from './provider-chain';
+import { runModels } from './run-models';
 
 /** Picks the models chosen for the step being run; a change on the admin page needs no restart. */
 @Injectable()
@@ -22,7 +23,9 @@ export class RoutedProvider implements LlmProvider {
     if (configs.length === 0)
       throw new LlmError(
         'HTTP',
-        'Chưa có model AI nào dùng được. Thêm API key ở trang Quản trị AI.',
+        runModels()?.models?.length
+          ? 'Model AI đã chọn không còn dùng được, hãy chọn model khác.'
+          : 'Chưa có model AI nào dùng được. Thêm API key ở trang Quản trị AI.',
       );
     return this.chain(configs).generate(req);
   }

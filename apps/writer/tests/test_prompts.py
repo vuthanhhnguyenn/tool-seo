@@ -24,7 +24,7 @@ def test_planner_explains_both_layouts_and_the_section_intent():
 def test_planner_price_rule_is_per_section_not_per_article():
     text = _text("planner")
     assert "Giá và cách đặt hàng: chỉ khi bài là transactional hoặc commercial" not in text
-    assert "Giá và cách đặt hàng: chỉ ở mục có ý định transactional hoặc commercial" in text
+    assert "Giá và cách đặt hàng: chỉ tách mục ở `Trang sản phẩm (product)` hoặc bài/khối có ý định `transactional`" in text
     assert "khối transactional" in text
 
 

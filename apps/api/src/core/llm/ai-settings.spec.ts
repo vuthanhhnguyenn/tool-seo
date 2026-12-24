@@ -1,12 +1,20 @@
 import type { ExecutionContext } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import type { Db } from 'mongodb';
 import { AdminGuard } from '../auth/admin.guard';
 import { loadEnv } from '../config/env';
+import { AiModelsController } from './ai-models.controller';
 import { AiSettingsService } from './ai-settings.service';
 import { normalizeBaseUrl } from './base-url';
 import { LlmError, type LlmRequest, type ProviderConfig } from './llm.type';
 import { OpenAiCompatProvider } from './openai-compat.provider';
 import { RoutedProvider } from './routed-provider';
+import {
+  runModels,
+  runModelsForJob,
+  runModelsMiddleware,
+  withRunModels,
+} from './run-models';
 import { open, seal } from './secret-box';
 
 type Doc = Record<string, unknown>;
@@ -169,7 +177,7 @@ describe('AiSettingsService', () => {
     );
   });
 
-  it('writer steps take one Anthropic model with a saved key', async () => {
+  it('writer steps take one model, also with a key set on the server', async () => {
     const { service } = setup({ CLAUDE_API: 'env-claude-key' });
     const { id } = await added(service);
     const set = (...ids: string[]) =>
@@ -177,16 +185,12 @@ describe('AiSettingsService', () => {
         'writer-writing',
         ids.map((providerId, i) => ({ providerId, model: `m${i}` })),
       );
-    await expect(set('opencode')).rejects.toThrow('kiểu Anthropic');
-    await expect(set('claude')).rejects.toThrow('nhập ở trang này');
     await expect(set(id, id)).rejects.toThrow('một model');
     await set(id);
-    await service.update('claude', { apiKey: KEY }, 'a');
-    await set('claude');
-    // Undoing the saved key also drops the choice that needed it.
-    const dto = await service.remove('claude');
-    expect(dto.routes['writer-writing']).toEqual([]);
-    expect(dto.providers.find((p) => p.id === 'claude')?.keySource).toBe('env');
+    const dto = await set('claude');
+    expect(dto.routes['writer-writing']).toEqual([
+      { providerId: 'claude', model: 'm0' },
+    ]);
   });
 
   it('removing a provider removes it from the steps', async () => {
@@ -250,6 +254,82 @@ describe('RoutedProvider', () => {
     await expect(new RoutedProvider(service).generate(request)).rejects.toThrow(
       LlmError,
     );
+  });
+});
+
+describe('models picked for one run', () => {
+  const header = (value: unknown) => encodeURIComponent(JSON.stringify(value));
+  const through = async (raw: string | undefined, run: () => unknown) => {
+    let result: unknown;
+    let status = 200;
+    const res = {
+      status: (code: number) => ((status = code), { json: () => undefined }),
+    };
+    runModelsMiddleware(
+      { headers: { 'x-ai-models': raw } } as unknown as Request,
+      res as unknown as Response,
+      () => (result = run()),
+    );
+    return { status, result: await result };
+  };
+
+  it('win over the admin page for that run only', async () => {
+    const { service } = setup();
+    const { id } = await added(service);
+    await service.setRoute('kw-filter', [{ providerId: id, model: 'm1' }]);
+    const models = () =>
+      service
+        .configsForTask('kw-filter')
+        .then((configs) => configs.map((c) => c.models.lite));
+    const picked = header({ models: [{ providerId: 'opencode', model: 'x' }] });
+    expect((await through(picked, models)).result).toEqual(['x']);
+    expect((await through(undefined, models)).result).toEqual(['m1']);
+  });
+
+  it('one picked model does not shrink the comparison', async () => {
+    const { service } = setup();
+    const { id } = await added(service);
+    const names = () =>
+      service
+        .configsForTask('competitor_candidate_review')
+        .then((configs) => configs.map((c) => c.name));
+    const models = [{ providerId: id, model: 'm1' }];
+    expect((await through(header({ models }), names)).result).toEqual([
+      'opencode',
+      id,
+    ]);
+    expect(
+      (await through(header({ models, reviewModels: models }), names)).result,
+    ).toEqual([id]);
+  });
+
+  it('travel with a job and reach its worker', async () => {
+    const picked = { models: [{ providerId: 'opencode', model: 'x' }] };
+    const { result } = await through(header(picked), runModelsForJob);
+    expect(result).toEqual({ aiModels: picked });
+    expect(withRunModels(picked, runModels)).toEqual(picked);
+    expect(runModelsForJob()).toEqual({});
+  });
+
+  it.each(['%', 'abc', header({ models: [{ providerId: 'A B' }] })])(
+    'refuses a malformed header %s',
+    async (raw) => {
+      const answer = await through(raw, () => 'chạy');
+      expect(answer).toEqual({ status: 400, result: undefined });
+    },
+  );
+});
+
+describe('AiModelsController', () => {
+  it('shows names to everyone and keys only to the writer', async () => {
+    const { service, env } = setup();
+    await added(service);
+    const controller = new AiModelsController(service, env);
+    expect(JSON.stringify(await controller.options())).not.toMatch(
+      /apiKey|baseUrl|sk-moi/,
+    );
+    expect(() => controller.internal(undefined)).toThrow('nội bộ');
+    expect((await controller.internal(env.API_KEY)).at(-1)?.apiKey).toBe(KEY);
   });
 });
 

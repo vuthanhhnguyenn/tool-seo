@@ -7,7 +7,7 @@ from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
 from writer.export_service import ExportService
-from writer.llm import LlmError, use_model
+from writer.llm import LlmError, stream_with_model, use_model
 from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, GenerateOptions, VersionSummary
 from writer.routes_articles import User, _held
 from writer.sse import locked_sse, sse
@@ -40,11 +40,10 @@ def generate(
     require_writable(views.require_article(store, article_id))
     ai_model = body.ai_model if body else None
 
-    def run():
-        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
-            yield from _drafts(request).generate(article_id, user)
-
-    return locked_sse(store, article_id, run)
+    return locked_sse(store, article_id, lambda: stream_with_model(
+        ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None,
+        _drafts(request).generate(article_id, user),
+    ))
 
 
 @router.post("/draft/sections/{index}/regenerate")
@@ -61,11 +60,10 @@ def regenerate(
     current_draft(store, article)
     ai_model = body.ai_model if body else None
 
-    def run():
-        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
-            yield from _drafts(request).regenerate(article_id, index, user)
-
-    return locked_sse(store, article_id, run)
+    return locked_sse(store, article_id, lambda: stream_with_model(
+        ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None,
+        _drafts(request).regenerate(article_id, index, user),
+    ))
 
 
 class JudgeChoice(BaseModel):

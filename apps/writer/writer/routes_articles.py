@@ -11,7 +11,7 @@ from writer.backlinks import validate_backlink_urls, verify_backlink
 from writer.edit_service import EditService
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
-from writer.llm import LlmError, use_model
+from writer.llm import LlmError, stream_with_model, use_model
 from writer.models import (
     Camel,
     AiModelSelection,
@@ -88,15 +88,16 @@ def list_writing_models(request: Request, user: str = User) -> dict:
     chosen = getattr(llm, "chosen", None)
     default_planning = (chosen.for_kind("planning").model if chosen and chosen.for_kind("planning") else llm.model_for("outline"))
     default_writing = (chosen.for_kind("writing").model if chosen and chosen.for_kind("writing") else llm.model_for("section"))
-    env_models = list(dict.fromkeys([
-        llm.model_for("outline"),
-        llm.model_for("section"),
-        llm.model_for("outline-chat"),
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "openai/gpt-4.1-mini",
-        "openai/gpt-4o-mini",
-        "anthropic/claude-sonnet-4",
-    ]))
+    env_models = [llm.model_for("outline"), llm.model_for("section"), llm.model_for("outline-chat")]
+    if "openrouter.ai" in request.app.state.settings.opencode_base_url:
+        # Other gateways do not know these names, so a run with one of them would only fail.
+        env_models += [
+            "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "openai/gpt-4.1-mini",
+            "openai/gpt-4o-mini",
+            "anthropic/claude-sonnet-4",
+        ]
+    env_models = list(dict.fromkeys(env_models))
     extra = getattr(llm, "extra_clients", {}) or {}
     builtin_extras: list[dict] = []
     if "gemini" in extra:
@@ -111,10 +112,12 @@ def list_writing_models(request: Request, user: str = User) -> dict:
             "name": "Groq (Siêu nhanh)",
             "models": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
         })
+    from_settings = chosen.list_writer_providers() if chosen else []
+    listed = {provider["id"] for provider in from_settings}
     providers = [
         {"id": "env", "name": "Mặc định (.env / OpenRouter)", "models": [m for m in env_models if m]},
-        *builtin_extras,
-        *(chosen.list_writer_providers() if chosen else []),
+        *(extra for extra in builtin_extras if extra["id"] not in listed),
+        *from_settings,
     ]
     return {
         "defaultPlanning": default_planning,
@@ -351,11 +354,10 @@ def generate_outline(
     views.require_article(store, article_id)
     ai_model: AiModelSelection | None = body.ai_model if body else None
 
-    def run():
-        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
-            yield from _outlines(request).generate(article_id, user)
-
-    return locked_sse(store, article_id, run)
+    return locked_sse(store, article_id, lambda: stream_with_model(
+        ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None,
+        _outlines(request).generate(article_id, user),
+    ))
 
 @router.post("/{article_id}/research")
 def research(request: Request, article_id: int, user: str = User):

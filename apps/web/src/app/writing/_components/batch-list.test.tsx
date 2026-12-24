@@ -7,7 +7,7 @@ const { load } = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("@/lib/use-load", () => ({ useLoad: load }));
 
 it("renders the empty batch list and a creation link", () => {
-  load.mockReturnValue({ data: { batches: [] } });
+  load.mockReturnValue({ data: { batches: [], total: 0, hasActive: false } });
   const html = renderToStaticMarkup(<BatchList />);
   expect(html).toContain("Chưa có lượt viết nào");
   expect(html).toContain('href="/writing/batches/new"');
@@ -17,7 +17,7 @@ it("renders running and completed batches with detail links", () => {
   load.mockReturnValue({ data: { batches: [
     { batchId: "wb_1", mode: "mock", status: "running", groups: [] },
     { batchId: "wb_2", mode: "live", status: "completed", groups: [], budget: { actualCost: 0.25 } },
-  ] } });
+  ], total: 2, hasActive: true } });
   const html = renderToStaticMarkup(<BatchList />);
   expect(html).toContain('href="/writing/batches/wb_1"');
   expect(html).toContain('href="/writing/batches/wb_2"');

@@ -47,6 +47,7 @@ import type { CompetitorJob } from './competitor.processor';
 import { CompetitorRepo } from './competitor.repo';
 import { CompetitorService } from './competitor.service';
 import { DomainKeywordsService } from './domain-keywords.service';
+import { runModelsForJob } from '../../core/llm/run-models';
 import { InsightService } from './insight.service';
 import { MultiAiReviewService } from './multi-ai-review.service';
 import { ReferenceOutlineService } from './reference-outline.service';
@@ -106,7 +107,7 @@ export class CompetitorController {
     try {
       await this.queue.add(
         COMPETITOR_QUEUE,
-        { runId: id, step: 'serp' },
+        { runId: id, step: 'serp', ...runModelsForJob() },
         {
           jobId,
           ...DEFAULT_JOB_OPTIONS,
@@ -128,7 +129,7 @@ export class CompetitorController {
     try {
       await this.queue.add(
         COMPETITOR_QUEUE,
-        { runId: id, step: 'domain' },
+        { runId: id, step: 'domain', ...runModelsForJob() },
         {
           jobId,
           ...DEFAULT_JOB_OPTIONS,
@@ -161,7 +162,7 @@ export class CompetitorController {
     const jobId = randomUUID();
     await this.queue.add(
       COMPETITOR_QUEUE,
-      { runId: id, step: 'add_domain', domain },
+      { runId: id, step: 'add_domain', domain, ...runModelsForJob() },
       {
         jobId,
         ...DEFAULT_JOB_OPTIONS,
@@ -180,7 +181,7 @@ export class CompetitorController {
     const jobId = randomUUID();
     await this.queue.add(
       COMPETITOR_QUEUE,
-      { runId: id, step: 'selection' },
+      { runId: id, step: 'selection', ...runModelsForJob() },
       {
         jobId,
         ...DEFAULT_JOB_OPTIONS,
@@ -386,7 +387,7 @@ export class CompetitorController {
     try {
       await this.queue.add(
         COMPETITOR_QUEUE,
-        { runId: id, step: 'review', roundId: round.id },
+        { runId: id, step: 'review', roundId: round.id, ...runModelsForJob() },
         {
           jobId,
           ...DEFAULT_JOB_OPTIONS,
@@ -437,7 +438,7 @@ export class CompetitorController {
     const jobId = randomUUID();
     await this.queue.add(
       COMPETITOR_QUEUE,
-      { runId: id, step: 'outline' },
+      { runId: id, step: 'outline', ...runModelsForJob() },
       {
         jobId,
         ...DEFAULT_JOB_OPTIONS,

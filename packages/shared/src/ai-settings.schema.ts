@@ -45,7 +45,7 @@ export const AI_FEATURES: AiFeature[] = [
   { id: "writer-light", group: "Viết bài", label: "Việc ngắn", description: "FAQ, gợi ý ảnh và gợi ý link.", mode: "single", tasks: [] },
 ];
 
-/** The writer service speaks only the Anthropic protocol. */
+/** Steps run by the writer service. */
 export const isWriterFeature = (id: string) => id.startsWith("writer-");
 
 export const AiModelRefSchema = z.object({
@@ -118,6 +118,22 @@ export const UpdateAiProviderSchema = z.object({
   enabled: z.boolean().optional(),
 });
 export type UpdateAiProvider = z.infer<typeof UpdateAiProviderSchema>;
+
+/** Header with the models picked for one run: encodeURIComponent(JSON) of `AiRunModels`. */
+export const AI_MODELS_HEADER = "x-ai-models";
+
+/** models: tried in order; reviewModels: all of them answer in the step that compares several AIs. */
+export const AiRunModelsSchema = z.object({
+  models: z.array(AiModelRefSchema).max(8).optional(),
+  reviewModels: z.array(AiModelRefSchema).max(8).optional(),
+});
+export type AiRunModels = z.infer<typeof AiRunModelsSchema>;
+
+/** What a model picker may show to everyone. */
+export const AiModelOptionsSchema = z.object({
+  providers: z.array(z.object({ id: z.string(), name: z.string(), models: z.array(z.string()) })),
+});
+export type AiModelOptions = z.infer<typeof AiModelOptionsSchema>;
 
 export const UpdateAiRouteSchema = z.object({ models: z.array(AiModelRefSchema).max(8) });
 

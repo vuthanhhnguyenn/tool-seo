@@ -30,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BeHttpError, callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useList, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
+import { ReviewModelPicker } from "../../_components/review-model-picker";
 import { ModelPicker } from "../../writing/_components/model-picker";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
@@ -1336,6 +1337,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </div>
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ModelPicker flow="competitors" compact disabled={busy !== "" || jobState !== null} />
+                    <ReviewModelPicker disabled={busy !== "" || jobState !== null} />
+                  </div>
+
                   {!activeItem.competitorRunId && matchingPastRun && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/25 bg-accent/8 px-3 py-2 text-xs text-accent">
                       <span>
@@ -1630,7 +1636,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </label>
                   </div>
 
-                  <ModelPicker kind="writing" disabled={busy !== ""} label="Model AI (lập dàn ý & viết bài)" />
+                  <ModelPicker mine kind="writing" disabled={busy !== ""} label="Model AI (lập dàn ý & viết bài)" />
 
                   {resolvedPageType === "product" && (
                     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/40 px-3.5 py-2.5 text-xs">

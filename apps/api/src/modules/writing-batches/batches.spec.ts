@@ -224,7 +224,11 @@ describe('writing batches', () => {
       WRITING_BATCH_PRICING_JSON: '',
     } as Env;
     service = new BatchesService(mongo.db as Db, redis, serviceEnv, queue);
+    // The first recovery runs in the background: let it finish, or it may pick up a batch the test is still creating.
+    const recover = jest.spyOn(service as unknown as { recover(): Promise<void> }, 'recover');
     await service.onModuleInit();
+    await recover.mock.results[0].value;
+    recover.mockRestore();
   });
 
   afterEach(async () => {

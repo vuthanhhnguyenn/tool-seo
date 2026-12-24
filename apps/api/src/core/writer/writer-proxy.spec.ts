@@ -81,7 +81,10 @@ describe('writer proxy', () => {
 
   it('keeps internal job staging and commit outside the public writing proxy', async () => {
     const before = upstreamRequests;
-    for (const path of ['/internal/writing/jobs', '/internal/writing/jobs/example/commit']) {
+    for (const path of [
+      '/internal/writing/jobs',
+      '/internal/writing/jobs/example/commit',
+    ]) {
       const result = await fetch(base + path, { method: 'POST' });
       expect(result.status).toBe(404);
     }

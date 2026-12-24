@@ -1,6 +1,8 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import type { AiRunModels } from '@seo/shared';
 import type { Job } from 'bullmq';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
+import { withRunModels } from '../../core/llm/run-models';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
 import { GroupService } from './group.service';
@@ -10,6 +12,7 @@ import { ResearchRepo } from './research.repo';
 export type ResearchJob = {
   runId: number;
   step: 'collect' | 'filter' | 'cluster' | 'assign' | 'locations';
+  aiModels?: AiRunModels;
 };
 
 @Processor(RESEARCH_QUEUE)
@@ -24,7 +27,11 @@ export class ResearchProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<ResearchJob>): Promise<{ runId: number }> {
+  process(job: Job<ResearchJob>): Promise<{ runId: number }> {
+    return withRunModels(job.data.aiModels, () => this.runStep(job));
+  }
+
+  private async runStep(job: Job<ResearchJob>): Promise<{ runId: number }> {
     const data = job.data;
     try {
       if (data.step === 'collect') {

@@ -46,9 +46,7 @@ function FeatureRow({ feature, settings, call, onChange }: Props & { feature: Ai
   const [error, setError] = useState<string | null>(null);
 
   const writer = isWriterFeature(feature.id);
-  const providers = settings.providers.filter(
-    (p) => p.enabled && p.hasKey && (!writer || (p.kind === "anthropic" && p.keySource === "saved")),
-  );
+  const providers = settings.providers.filter((p) => p.enabled && p.hasKey);
   const provider = providers.find((p) => p.id === providerId) ?? providers[0];
   const full = feature.mode === "single" ? draft.length >= 1 : draft.length >= 8;
   const listId = `feature-models-${feature.id}`;
@@ -153,9 +151,7 @@ function FeatureRow({ feature, settings, call, onChange }: Props & { feature: Ai
           </div>
         ) : (
           <p className="text-sm text-muted">
-            {writer
-              ? "Muốn đổi model, hãy nhập một API key kiểu Anthropic ở tab API key."
-              : "Chưa có API key nào dùng được."}
+            Chưa có API key nào dùng được.
           </p>
         ))}
 
