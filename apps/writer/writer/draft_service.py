@@ -320,7 +320,7 @@ class DraftService:
                        for item in evidence if item["kind"] == "catalog"]
             facts = "\n".join(item["excerpt"] for item in evidence if item["kind"] == "company")
             return catalog, "\n".join(item["text"] for item in catalog), facts
-        return reference(self.be, article, self.knowledge_dir)
+        return reference(self.be, article, self.knowledge_dir, self.store)
 
     def _cached(self, article: dict, doc: dict) -> list[str]:
         """Phần giống nhau ở mọi lần gọi của một bài, để được cache."""

@@ -41,7 +41,7 @@ def test_an_unreadable_or_empty_catalog_never_means_not_sold():
     article = {"focus_keyword": "băng dính vải", "secondary": []}
     assert product_profile(be, article)["listed"] is None
     be.products_error = BeError("down")
-    assert product_profile(be, article) == {"listed": None, "text": "", "prices": ""}
+    assert product_profile(be, article) == {"listed": None, "text": "", "prices": "", "confirmed": ""}
 
 
 def test_numbers_are_matched_however_they_are_written():

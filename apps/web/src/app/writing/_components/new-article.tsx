@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
+import { confirmProduct } from "@/lib/confirm-product";
 import { myClaude, openMyClaude } from "@/lib/my-claude";
 import { jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
@@ -186,6 +187,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const [questionsText, setQuestionsText] = useState("");
   const [facts, setFacts] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<ArticleDetail | null>(null);
   /** More than one: the AI writes that many whole articles, each from its own angle. */
@@ -330,6 +332,25 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       return;
     }
 
+    if (claudeModel && !(await openMyClaude("writing"))) return;
+    submitLock.current = true;
+    setBusy(true);
+    setChecking(true);
+    setError(null);
+    try {
+      if (!(await confirmProduct(prepared.data.focusKeyword, prepared.data.secondaryKeywords))) return;
+    } catch (cause) {
+      if (mounted.current) setError(errorMessage(cause));
+      return;
+    } finally {
+      submitLock.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        setChecking(false);
+      }
+    }
+    if (!mounted.current) return;
+
     if (many) {
       submitLock.current = true;
       setBusy(true);
@@ -351,7 +372,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     }
 
     if (claudeModel) {
-      if (!(await openMyClaude("writing"))) return;
       // The shared AI may have been chosen in the password dialog.
       const model = myClaude.get();
       if (model) {
@@ -739,7 +759,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         </div>
       </details>
 
-      {busy && <ArticleWait step="Đang tạo bài và chuyển sang lập dàn ý…" />}
+      {busy && <ArticleWait step={checking ? "AI đang xem lại đã hiểu đúng sản phẩm chưa…" : "Đang tạo bài và chuyển sang lập dàn ý…"} />}
       {error && <Problem message={error} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
@@ -753,7 +773,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           className={`${primary} min-h-[44px] px-6 text-sm`}
         >
           {busy && <Spinner />}
-          {busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : claudeModel ? "Viết bài bằng Claude" : "Tạo bài & lập dàn ý ngay"}
+          {checking ? "Đang xem sản phẩm…" : busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : claudeModel ? "Viết bài bằng Claude" : "Tạo bài & lập dàn ý ngay"}
         </button>
       </div>
     </form>

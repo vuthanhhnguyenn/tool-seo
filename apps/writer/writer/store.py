@@ -1,6 +1,6 @@
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pymongo import DESCENDING, MongoClient, ReturnDocument
 
@@ -55,6 +55,8 @@ class Store:
         self.ai_calls = db["writer_ai_calls"]
         self.standalone_images = db["writer_standalone_images"]
         self.counters = db["writer_counters"]
+        self.product_notes = db["writer_product_notes"]
+        self.clear_keywords = db["writer_clear_keywords"]
         self._busy: set[int] = set()
         self.runs: dict = {}  # the last AI job of each article, see sse.py
         self._guard = threading.Lock()
@@ -107,6 +109,25 @@ class Store:
         if not uri:
             raise ValueError("Thiếu MONGODB_URI trong .env của apps/writer")
         return cls(MongoClient(uri)[name])
+
+    def list_product_notes(self) -> list[dict]:
+        return [_row(doc) for doc in self.product_notes.find().sort("updated_at", DESCENDING)]
+
+    def save_product_note(self, key: str, fields: dict, user: str) -> dict:
+        doc = {**_plain(fields), "updated_by": user, "updated_at": now()}
+        self.product_notes.replace_one({"_id": key}, doc, upsert=True)
+        return {"id": key, **doc}
+
+    def delete_product_note(self, key: str) -> bool:
+        return self.product_notes.delete_one({"_id": key}).deleted_count == 1
+
+    def is_clear_keyword(self, keyword: str) -> bool:
+        """AI đã đọc từ khóa này gần đây và không có gì phải hỏi."""
+        doc = self.clear_keywords.find_one({"_id": " ".join(keyword.casefold().split())})
+        return bool(doc) and doc["at"] > (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+
+    def mark_clear_keyword(self, keyword: str) -> None:
+        self.clear_keywords.replace_one({"_id": " ".join(keyword.casefold().split())}, {"at": now()}, upsert=True)
 
     def _next_id(self, name: str) -> int:
         return self.counters.find_one_and_update(

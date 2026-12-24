@@ -36,6 +36,7 @@ from writer.series_service import angle_note, plan_angles, write_whole
 from writer.site_products import select_products
 from writer.presence import Visit
 from writer.sse import acquire, current_run, locked_sse, sse, start_run
+from writer.product_notes import notes_for, notes_text
 from writer.term_sense import sense_doc
 from writer.source_reader import SourceReader, SourceReadError
 
@@ -217,7 +218,7 @@ def create_series(request: Request, body: ArticleSeries, user: str = User) -> di
     try:
         angles = plan_angles(s.llm, focus, _lines(form.secondary_keywords), form.intent, form.page_type, form.notes.strip(),
                              [title for title in titles if title][:10], body.count,
-                             (sense_doc(s.be, focus) or {}).get("text", ""))
+                             notes_text(notes_for(s.store, focus)) or (sense_doc(s.be, focus) or {}).get("text", ""))
     except LlmError as error:
         raise ApiError(502, "AI_FAILED", str(error)) from None
     outlines = _outlines(request)

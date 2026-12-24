@@ -217,6 +217,7 @@ export function writePrompt(
     phrases: phrases(),
     knowledge: extra.knowledge ?? '',
     sense: extra.topic?.sense ?? '',
+    confirmed: extra.topic?.confirmed ?? '',
     notes: brief.notes,
     facts,
     products,
@@ -228,6 +229,8 @@ export function writePrompt(
       .join('\n'),
   });
   // The rule check blocks a price that is not among the facts.
-  const checked = [facts, extra.topic?.prices].filter(Boolean).join('\n');
+  const checked = [facts, extra.topic?.confirmed, extra.topic?.prices]
+    .filter(Boolean)
+    .join('\n');
   return { prompt, facts: checked, catalogText: products };
 }

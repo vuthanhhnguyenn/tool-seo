@@ -55,6 +55,7 @@ const knowledge = {
     Promise.resolve({
       sense: 'Màng PE là màng nhựa mỏng.',
       productUrls: ['https://hupuna.com/mang-pe-17'],
+      confirmed: withProfile ? 'Màng PE: màng quấn, không phải túi.' : '',
       prices: withProfile ? 'Giá: 25.640đ' : '',
       profile: withProfile
         ? 'CÓ. Hupuna có bán "màng PE". Khổ 5cm đến 90cm.'
@@ -715,6 +716,7 @@ class ToolPages {
           'Từ nội bộ, kể chuyện nguồn',
           'Màng PE là màng nhựa mỏng.',
           'Khổ 5cm đến 90cm.',
+          'Màng PE: màng quấn, không phải túi.',
         ])
           expect(prompt).toContain(part);
         expect(prompt).not.toContain('{{');

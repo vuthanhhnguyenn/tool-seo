@@ -3,6 +3,7 @@
 from writer.be_client import BeError
 from writer.keywords import product_name
 from writer.knowledge import fold
+from writer.product_notes import confirmed_sells, notes_for, notes_text
 from writer.site_products import (
     attribute_text, bare_name, is_named_by, price_text, render_product_doc, render_products_section, select_products)
 
@@ -39,11 +40,15 @@ def family_doc(products: list[dict], keyword: str, with_price: bool = False) -> 
             "text": "\n".join(_row(p, with_price) for p in named[:FAMILY_ROWS])}
 
 
-def status_text(products: list[dict], keyword: str) -> str:
+def status_text(products: list[dict], keyword: str, sells: str | None = None) -> str:
     """Câu trả lời thẳng cho AI, để nó không tự đoán từ các sản phẩm tên gần giống; trống khi chưa có danh mục."""
+    thing = bare_name(product_name(keyword))
+    if sells == "yes":
+        return f'CÓ. Người dùng đã xác nhận Hupuna có bán hoặc nhận làm "{thing}". Chỉ nêu thông số và giá có trong dữ liệu.'
+    if sells == "no":
+        return f'KHÔNG. Người dùng đã xác nhận Hupuna không bán "{thing}": viết như bài kiến thức, không mời đặt mua món này.'
     if not products:
         return ""
-    thing = bare_name(product_name(keyword))
     if any(is_named_by(p, [keyword]) for p in products):
         return f'CÓ. Hupuna có bán "{thing}". Dùng đúng thông số, cỡ và giá ghi trong dữ liệu sản phẩm.'
     lines = [
@@ -78,16 +83,18 @@ def priced_products(be, article: dict) -> list[dict]:
         return []
 
 
-def product_profile(be, article: dict) -> dict:
-    """{listed, text, prices}; listed là None khi không đọc được danh mục, để không ai kết luận là Hupuna không bán."""
+def product_profile(be, article: dict, store=None) -> dict:
+    """{listed, text, prices, confirmed}; listed là None khi không đọc được danh mục, để không ai kết luận là Hupuna không bán."""
     try:
         products = be.products()
     except BeError:
         products = []
-    if not products:
-        return {"listed": None, "text": "", "prices": ""}
     keyword = article["focus_keyword"]
-    blocks = [f"{STATUS_NAME}? {status_text(products, keyword)}"]
+    notes = notes_for(store, keyword)
+    confirmed, sells = notes_text(notes), confirmed_sells(notes, keyword)
+    if not products:
+        return {"listed": None, "text": status_text([], keyword, sells), "prices": "", "confirmed": confirmed}
+    blocks = [f"{STATUS_NAME}? {status_text(products, keyword, sells)}"]
     if family := family_doc(products, keyword, with_price=True):
         blocks.append(f"{family['name']}:\n{family['text']}")
     shown = shown_products(products, article)
@@ -95,4 +102,4 @@ def product_profile(be, article: dict) -> dict:
     if shown:
         blocks.append(prices)
         blocks += [render_product_doc(p)["text"] for p in shown[:DETAILED]]
-    return {"listed": any(is_named_by(p, [keyword]) for p in products), "text": "\n\n".join(blocks), "prices": prices}
+    return {"listed": any(is_named_by(p, [keyword]) for p in products), "text": "\n\n".join(blocks), "prices": prices, "confirmed": confirmed}

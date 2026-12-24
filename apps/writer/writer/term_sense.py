@@ -33,4 +33,4 @@ def sense_doc(be, keyword: str) -> dict | None:
     if not found:
         return None
     lines = [f"- {page['title']}: {page['summary']}" for page in list(found.values())[:MAX_PAGES]]
-    return {"name": DOC_NAME, "text": "Chỉ dùng để hiểu đúng vật trong từ khóa là gì, làm từ gì; không lấy lời quảng cáo hay số liệu.\n" + "\n".join(lines)}
+    return {"name": DOC_NAME, "text": "Bài cũ, có thể sai và chưa ai xác nhận. Chỉ là gợi ý để hiểu vật trong từ khóa; trái với điều người dùng xác nhận, danh mục hoặc tài liệu nội bộ thì bỏ. Không lấy lời quảng cáo hay số liệu.\n" + "\n".join(lines)}

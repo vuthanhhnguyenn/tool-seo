@@ -1113,6 +1113,42 @@ export const ACTION_GROUPS: ActionGroup[] = [
         }),
       },
       {
+        id: 'product_notes_list',
+        title: 'Xem điều đã xác nhận về từng sản phẩm',
+        risk: 'read',
+        route: ['GET', '/writing/knowledge/products'],
+      },
+      {
+        id: 'product_understanding',
+        title: 'Xem AI hiểu sản phẩm trong từ khóa ra sao và cần hỏi gì',
+        risk: 'paid',
+        hint: 'needsReview là true thì hỏi người dùng các câu trong questions trước khi viết bài, không tự trả lời.',
+        route: ['POST', '/writing/knowledge/understanding'],
+        body: z.object({
+          keyword: z.string().min(1).max(200),
+          secondary: z.array(z.string()).max(50).default([]),
+        }),
+      },
+      {
+        id: 'product_note_save',
+        title: 'Lưu điều người dùng xác nhận về một sản phẩm',
+        risk: 'write',
+        hint: 'Chỉ lưu đúng điều người dùng vừa nói, không tự suy ra.',
+        route: ['POST', '/writing/knowledge/products'],
+        body: z.object({
+          name: z.string().min(1).max(120),
+          meaning: z.string().min(1).max(2000),
+          sells: z.enum(['yes', 'no', 'unknown']).default('unknown'),
+          details: z.string().max(4000).default(''),
+        }),
+      },
+      {
+        id: 'product_note_delete',
+        title: 'Xóa điều đã xác nhận về một sản phẩm',
+        risk: 'danger',
+        route: ['DELETE', '/writing/knowledge/products/{id:text}'],
+      },
+      {
         id: 'knowledge_save',
         title: 'Thêm hoặc sửa tài liệu',
         risk: 'write',

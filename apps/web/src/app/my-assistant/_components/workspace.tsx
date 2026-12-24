@@ -15,6 +15,7 @@ import {
   type ClaudeThreadSummary,
 } from "@seo/shared";
 import { errorMessage } from "@/lib/be-client";
+import { confirmProduct } from "@/lib/confirm-product";
 import { anything } from "@/lib/use-load";
 import type { OwnerCall } from "../_utils/owner-call";
 import { useConversation } from "../_utils/use-conversation";
@@ -126,6 +127,8 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
 
   const send = (body: ClaudeSend) =>
     act(async () => {
+      if (body.mode === "write" && body.brief && !(await confirmProduct(body.brief.keyword, body.brief.secondary ?? [])))
+        throw new Error("Chưa viết. Xác nhận sản phẩm rồi gửi lại.");
       const { threadId } = await call(SentSchema, "messages", "POST", { ...body, ...(selected && { threadId: selected }) });
       following.current = true;
       setSelected(threadId);

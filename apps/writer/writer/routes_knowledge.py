@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 import os
 import re
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -10,11 +11,15 @@ from pydantic import BaseModel, Field
 from writer.auth import require_internal_key
 from writer.errors import ApiError
 from writer.knowledge import KEYWORD_PREFIX, MAX_CHARS
+from writer.product_notes import note_key
 from writer.product_profile import product_profile
 from writer.site_products import selected_products
 from writer.term_sense import sense_doc
+from writer.understanding import understand
 
 router = APIRouter(prefix="/writing/knowledge", dependencies=[Depends(require_internal_key)])
+
+User = Depends(require_internal_key)
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 
@@ -27,6 +32,13 @@ class KnowledgePayload(BaseModel):
 class TopicQuestion(BaseModel):
     keyword: str = Field(min_length=1, max_length=200)
     secondary: list[str] = Field(default_factory=list, max_length=50)
+
+
+class ProductNote(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    meaning: str = Field(min_length=1, max_length=2000)
+    sells: Literal["yes", "no", "unknown"] = "unknown"
+    details: str = Field(default="", max_length=4000)
 
 
 def _validate_slug(slug: str) -> str:
@@ -85,9 +97,37 @@ def read_topic(body: TopicQuestion, request: Request) -> dict:
     """What a keyword really names: pages that explain the thing, and the products that are that thing."""
     be = request.app.state.be
     article = {"focus_keyword": body.keyword, "secondary": body.secondary}
-    profile = product_profile(be, article)
-    return {"listed": profile["listed"], "profile": profile["text"], "prices": profile["prices"], "sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
+    profile = product_profile(be, article, request.app.state.store)
+    return {"listed": profile["listed"], "profile": profile["text"], "prices": profile["prices"], "confirmed": profile["confirmed"], "sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
             "productUrls": [product["url"] for product in selected_products(be, article) if product.get("url")]}
+
+
+@router.post("/understanding")
+def read_understanding(body: TopicQuestion, request: Request) -> dict:
+    """How the AI reads the product in a keyword, and what it must ask before an article is written."""
+    s = request.app.state
+    return understand(s.store, s.be, s.llm, s.settings.knowledge_dir, " ".join(body.keyword.split()), body.secondary)
+
+
+@router.get("/products")
+def list_product_notes(request: Request) -> dict:
+    return {"items": request.app.state.store.list_product_notes()}
+
+
+@router.post("/products")
+def save_product_note(body: ProductNote, request: Request, user: str = User) -> dict:
+    key = note_key(body.name)
+    if not key or not body.meaning.strip():
+        raise ApiError(400, "BAD_REQUEST", "Nhập tên sản phẩm và mô tả sản phẩm là gì")
+    fields = {"name": " ".join(body.name.split()), "meaning": body.meaning.strip(), "sells": body.sells, "details": body.details.strip()}
+    return request.app.state.store.save_product_note(key, fields, user)
+
+
+@router.delete("/products/{note_id}")
+def delete_product_note(note_id: str, request: Request) -> dict:
+    if not request.app.state.store.delete_product_note(note_id):
+        raise ApiError(404, "NOT_FOUND", "Không tìm thấy sản phẩm này")
+    return {"deleted": note_id}
 
 
 @router.put("/{slug}")

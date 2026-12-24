@@ -15,6 +15,7 @@ from writer.be_client import BeError
 from writer.context import intents_of, render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent, product_name
 from writer.knowledge import MAX_CHARS, load_knowledge
+from writer.product_notes import DOC_NAME as NOTES_NAME, confirmed_sells, notes_for, notes_text
 from writer.product_profile import STATUS_NAME, family_doc, priced_products, status_text
 from writer.research_service import evidence_snapshot, fact_text_supported
 from writer.site_products import render_product_doc, selected_products
@@ -80,7 +81,7 @@ def suggest_queries(focus: str) -> list[str]:
     return list(dict.fromkeys([focus, name, *[f"{prefix} {name}" for prefix in SUGGEST_PREFIXES]]))
 
 
-def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, str]:
+def reference(be, article: dict, knowledge_dir: str, store=None) -> tuple[list[dict], str, str]:
     """Tài liệu tham khảo [{name, text}], văn bản của nó cho bộ rule, và dữ kiện mức 3 của bài."""
     if article.get("research_mode"):
         data = article.get("research") or {}
@@ -101,6 +102,7 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
             text = fact.get("text", "") + "\nTrích nguyên văn từ nguồn đã đọc:\n" + record["excerpt"]
             docs.append({"name": f"web [{record['id']}]: {record['title']}", "text": text, "evidenceId": record["id"]})
         return docs, "\n".join(d["text"] for d in docs), ""
+    notes = notes_for(store, article["focus_keyword"])
     knowledge = load_knowledge(knowledge_dir, [article["focus_keyword"], *article["secondary"]])
     products = selected_products(be, article)
     remaining = max(0, MAX_CHARS - sum(len(doc["name"]) + 1 + len(doc["text"]) for doc in knowledge))
@@ -120,16 +122,21 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
         docs.insert(0, family)
     # Sản phẩm thật trên website đứng trước file tay: nguồn đọc trước là nguồn AI lấy số.
     docs += knowledge
-    text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in docs)
+    confirmed = {"name": NOTES_NAME, "text": notes_text(notes)} if notes else None
+    text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in ([confirmed] if confirmed else []) + docs)
     # Không vào `text`: tóm tắt bài cũ giúp hiểu từ khóa, không phải căn cứ cho số liệu hay cam kết.
     if sense := sense_doc(be, article["focus_keyword"]):
         docs.insert(0, sense)
     try:
-        if status := status_text(be.products(), article["focus_keyword"]):
+        if status := status_text(be.products(), article["focus_keyword"], confirmed_sells(notes, article["focus_keyword"])):
             docs.insert(0, {"name": STATUS_NAME, "text": status})
     except BeError:
         pass
-    return docs, text, render_facts(article, be.company(), priced_products(be, article))
+    if confirmed:
+        docs.insert(0, confirmed)
+    facts = render_facts(article, be.company(), priced_products(be, article))
+    # Bộ luật chỉ cho nêu giá và cam kết có trong dữ kiện, nên điều người dùng xác nhận cũng phải nằm ở đó.
+    return docs, text, "\n\n".join(filter(None, [facts, confirmed["text"] if confirmed else ""]))
 
 
 def _required_ideas(handoff: CompetitorOutlineHandoff | None) -> list[dict]:
@@ -163,7 +170,7 @@ def _word_counts(report: dict) -> list[int]:
 def build_brief(store, be, article: dict, locked: list[str], knowledge_dir: str, company: dict | None = None) -> tuple[dict, list[dict], str, CompetitorOutlineHandoff | None]:
     """Trả brief, tài liệu tham khảo, văn bản tài liệu và handoff đối thủ đã kiểm schema."""
     company = {} if article.get("research_mode") else (company if company is not None else be.company())
-    docs, docs_text, _ = reference(be, article, knowledge_dir)
+    docs, docs_text, _ = reference(be, article, knowledge_dir, store)
 
     handoff, report, unreadable = None, None, False
     run_id = article.get("competitor_run_id")

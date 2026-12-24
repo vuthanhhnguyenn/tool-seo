@@ -66,7 +66,7 @@ export function myClaudeHeaders(path: string): Record<string, string> {
 
 /** The calls that make the AI work. Several-AI scoring has its own list of models and never uses the owner's Claude. */
 const STARTS_AI: Record<ClaudeFlow, RegExp> = {
-  writing: /\/(series|generate|regenerate|suggest|ai-edit|chat|fix|review|ideas|images)$/,
+  writing: /\/(series|generate|regenerate|suggest|ai-edit|chat|fix|review|ideas|images|understanding)$/,
   research: /^research\/runs(\/\d+\/(rerun|assign|map|locations))?$/,
   competitors: /^competitors\/runs\/\d+\/(serp|domain-keywords|domains|select|comparison|insights|rerun|candidates\/extract|reference-outline(\/ai-edit)?|semantic-keywords\/generate)$/,
 };

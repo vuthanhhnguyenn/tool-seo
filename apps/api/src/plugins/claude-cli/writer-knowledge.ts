@@ -21,6 +21,8 @@ const Topic = z.object({
   profile: z.string().default(''),
   /** The prices an article may quote. */
   prices: z.string().default(''),
+  /** What a person at Hupuna confirmed about the product: stands above every other source. */
+  confirmed: z.string().default(''),
 });
 export type Topic = z.infer<typeof Topic>;
 
