@@ -51,24 +51,26 @@ def _plain_name(text: str) -> set[str]:
     return set(plain.split())
 
 
+def bare_name(name: str) -> str:
+    """The thing itself: "giá thùng carton 5 lớp đóng hàng Bình Dương" → "thùng carton"."""
+    name = _LAYERS.sub("", _PLACES.sub("", _ASK.sub("", name)))
+    head = _USE.sub("", name)
+    return head if len(head.split()) >= 2 else name
+
+
+def names_place(text: str) -> bool:
+    return bool(_PLACES.search(f" {text}"))
+
+
 def _named_products(keyword: str) -> list[set[str]]:
     """The product or products a keyword names, as the words a product name must all carry:
     "khay carton lạnh" is not any "khay carton", "thùng carton đóng hàng" is any "thùng carton"."""
     named = []
     for side in re.split(r"\s+(?:và|hay|với|hoặc)\s+|,", keyword):
-        name = product_name(" ".join(side.split()))
-        name = _LAYERS.sub("", _PLACES.sub("", _ASK.sub("", name)))
-        head = _USE.sub("", name)
-        words = _plain_name(head if len(head.split()) >= 2 else name)
+        words = _plain_name(bare_name(product_name(" ".join(side.split()))))
         if words:
             named.append(words)
     return named
-
-
-def kind_words(keyword: str) -> set[str]:
-    """What kind of thing the keyword is about: "khay carton lạnh" → {"khay"}. Hộp and thùng are sold as one kind."""
-    first = fold(_ASK.sub("", product_name(" ".join(keyword.split())))).split()[:1]
-    return {"thung", "hop"} if first and first[0] in ("thung", "hop") else set(first)
 
 
 def is_named_by(product: dict, keywords: list[str]) -> bool:

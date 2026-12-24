@@ -17,6 +17,7 @@ from writer.keywords import build_keyword_set, deaccent, product_name
 from writer.knowledge import MAX_CHARS, load_knowledge
 from writer.research_service import evidence_snapshot, fact_text_supported
 from writer.site_products import render_product_doc, selected_products
+from writer.term_sense import sense_doc
 
 COMPETITOR_HEADINGS_LIMIT = 40
 UNREADABLE = "Không đọc được phân tích đối thủ, dàn ý chỉ dựa trên từ khóa"
@@ -113,6 +114,9 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
     # Sản phẩm thật trên website đứng trước file tay: nguồn đọc trước là nguồn AI lấy số.
     docs += knowledge
     text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in docs)
+    # Không vào `text`: tóm tắt bài cũ giúp hiểu từ khóa, không phải căn cứ cho số liệu hay cam kết.
+    if sense := sense_doc(be, article["focus_keyword"]):
+        docs.insert(0, sense)
     return docs, text, render_facts(article, be.company(), products)
 
 

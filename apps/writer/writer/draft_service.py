@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
+from dataclasses import replace
 
 from pydantic import BaseModel
 
@@ -20,7 +21,7 @@ from writer.be_client import BeClient, BeError
 from writer.voice_cleanup import clean_voice
 from writer.evaluation import assess
 from writer.brief import reference
-from writer.complete import MIN_INTERNAL, CompleteEdits, apply_complete, complete_packet, focus_uses, missing_focus
+from writer.complete import MIN_INTERNAL, CompleteEdits, add_reading_line, apply_complete, complete_packet, focus_uses, missing_focus
 from writer.context import intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
 from writer.llm import Llm, LlmError, LlmIncomplete
@@ -224,7 +225,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
     return tagged("du_lieu", "\n".join(lines))
 
 
-AUTO_FIX_DRAFT = {"WR-08", "WR-10", "WR-14", "WR-34", "WR-35", "WR-41", "WR-44", "WR-45", "WR-48",
+AUTO_FIX_DRAFT = {"WR-08", "WR-10", "WR-14", "WR-23", "WR-34", "WR-35", "WR-41", "WR-44", "WR-45", "WR-48",
                   "WR-73", "WR-74", "WR-75", "WR-76", "WR-77", "WR-78", "WR-80", "WR-81", "WR-83", "WR-84",
                   "WR-88", "WR-90"}
 # Lỗi chặn duyệt nhưng AI tự sửa được bằng cách viết lại hoặc bỏ câu: chuyện nội bộ lọt vào bài.
@@ -552,7 +553,28 @@ class DraftService:
             if not applied:
                 break
             total += applied
+        if with_links:
+            parts, report, named = self._name_pages(article, doc, parts, faq, report)
+            total += named
         return parts, report, total
+
+    def _name_pages(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict) -> tuple[list[Part], dict, int]:
+        """AI không nhắc được trang nào thì thêm một câu dẫn, để bài đủ link nội bộ."""
+        added = 0
+        pages = [(index, title) for index, titles in self._pages_to_name(doc, parts).items() for title in titles]
+        for index, title in pages:
+            if not self._pages_to_name(doc, parts):
+                break
+            text = next(p.text for p in parts if p.index == index)
+            named = add_reading_line(text, title, added)
+            if named is None:
+                continue
+            candidate = [replace(p, text=named) if p.index == index else p for p in parts]
+            checked = self.check(article, doc, assemble(doc, candidate, faq))
+            if _new_blockers(report, checked):
+                continue
+            parts, report, added = candidate, checked, added + 1
+        return parts, report, added
 
     def _store_image_ideas(self, article: dict, doc: dict, cached: list[str]) -> None:
         """Bài mới viết có sẵn gợi ý ảnh kèm alt; ảnh người dùng đã chọn thì giữ nguyên."""

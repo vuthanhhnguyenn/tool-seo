@@ -73,6 +73,9 @@ class FakeBe:
             raise self.products_error
         return self.products_data
 
+    def term_pages(self, names):
+        return []
+
     def link_targets(self, terms):
         self.link_calls.append(list(terms))
         if isinstance(self.targets, Exception):

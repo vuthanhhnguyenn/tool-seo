@@ -92,6 +92,10 @@ class BeClient:
     def link_targets(self, terms: list[str]) -> list[dict]:
         return self._call("GET", "/catalog/link-targets", params=[("q", t) for t in terms if t.strip()])
 
+    def term_pages(self, names: list[str]) -> list[dict]:
+        """Bài trên website có thể cho biết vật trong từ khóa là gì."""
+        return self.link_targets(names)
+
     def check_outline(self, body: dict) -> dict:
         return self._call("POST", "/rules/check-outline", json=body)
 

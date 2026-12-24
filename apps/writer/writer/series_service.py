@@ -29,12 +29,13 @@ class Angles(Camel):
 
 
 def plan_angles(llm: Llm, focus: str, secondary: list[str], intent: str, page_type: str, notes: str,
-                titles: list[str], count: int) -> list[Angle]:
+                titles: list[str], count: int, sense: str = "") -> list[Angle]:
     """`count` angles for one keyword, told apart by reader, question and structure."""
     question = "\n".join([
         f"Từ khóa chính: {focus}", f"Từ khóa phụ: {'; '.join(secondary) or '(không có)'}",
         f"Ý định tìm kiếm: {intent}", f"Kiểu trang: {page_type}", f"Ghi chú: {notes or '(không có)'}",
         f"Bài đã có cho từ khóa này: {' | '.join(titles) or '(chưa có)'}", f"Số góc cần: {count}",
+        *([f"Cách hiểu từ khóa. {sense}"] if sense else []),
     ])
     angles = llm.json_call("angles", load_prompt("planner", task="angles"), [], tagged("du_lieu", question), Angles, 2500).angles
     different = list({angle.name.casefold(): angle for angle in angles}.values())[:count]

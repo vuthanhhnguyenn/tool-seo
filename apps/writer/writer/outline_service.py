@@ -20,7 +20,7 @@ from writer.knowledge import fold
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
-from writer.site_products import kind_words, match_products, selected_products
+from writer.site_products import is_named_by, match_products, names_place, selected_products
 from writer.research_service import (
     ResearchError,
     ResearchService,
@@ -418,13 +418,15 @@ class OutlineService:
         selected = {}
         counts = {True: 0, False: 0}
         topic = " ".join([focus, *secondary])
-        kinds = [kind_words(keyword) for keyword in [focus, *secondary]]
         for target in candidates:
             external = target["kind"] == "external"
             if external and topic_overlap(topic, target["title"]) < 2:
                 continue
-            # "Thùng đựng tủ lạnh" không phải trang nên dẫn từ bài "khay carton lạnh".
-            if target["kind"] == "product" and not any(kinds_ & set(fold(target["title"]).split()) for kinds_ in kinds):
+            # "Khay đựng gà quay" không phải trang nên dẫn từ bài "khay carton lạnh".
+            if target["kind"] == "product" and not is_named_by({"name": target["title"]}, [focus, *secondary]):
+                continue
+            # Trang bán hàng theo tỉnh chỉ hợp với bài cũng nói về một nơi.
+            if not external and names_place(target["title"]) and not names_place(topic):
                 continue
             if target["url"] in selected or counts[external] >= (2 if external else 5):
                 continue
