@@ -34,6 +34,20 @@ def external_targets(raw: str) -> list[Target]:
         return []
 
 
+# Các bài Wikipedia tiếng Việt đã kiểm là có, dùng khi Wikipedia không trả lời máy chủ.
+_KNOWN = {
+    "giấy": "Giấy", "giấy gói": "Giấy", "bột giấy": "Bột giấy", "túi giấy": "Túi giấy", "cốc giấy": "Cốc giấy",
+    "ly giấy": "Cốc giấy", "carton": "Giấy", "gỗ": "Gỗ", "nhựa": "Chất dẻo", "nilon": "Túi nhựa", "túi nilon": "Túi nhựa",
+    "túi nhựa": "Túi nhựa", "trà": "Trà", "chè": "Trà", "trà xanh": "Trà xanh", "rượu": "Thức uống có cồn",
+    "rượu vang": "Rượu vang", "vang đỏ": "Rượu vang đỏ", "thực phẩm": "Bao bì thực phẩm", "nhôm": "Nhôm",
+}
+
+
+def _wiki_target(title: str) -> Target:
+    return Target(id=f"wiki:{title}", title=f"{title}, Wikipedia", kind="external",
+                  url=f"https://vi.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}")
+
+
 def _host(url: str) -> str:
     parts = urlsplit(url)
     return (parts.hostname or "").lower() if parts.scheme == "https" else ""
@@ -49,10 +63,13 @@ def is_allowed(url: str, allowed: set[str], article: dict) -> bool:
 
 def _get(url: str, params: dict[str, Any] | None = None) -> httpx.Response | None:
     try:
-        response = httpx.get(url, params=params, timeout=8, headers={"User-Agent": "Mozilla/5.0 (compatible; seo-tool)"})
-        return response if response.status_code == 200 else None
-    except httpx.HTTPError:
-        return None
+        response = httpx.get(url, params=params, timeout=8, headers={"User-Agent": "seo-tool/1.0 (link checker) python-httpx"})
+        if response.status_code == 200:
+            return response
+        logging.getLogger(__name__).warning("Trang ngoài %s trả %s", _host(url), response.status_code)
+    except httpx.HTTPError as error:
+        logging.getLogger(__name__).warning("Không mở được trang ngoài %s: %s", _host(url), type(error).__name__)
+    return None
 
 
 def _wikipedia_page(terms: list[str]) -> Target | None:
@@ -66,10 +83,11 @@ def _wikipedia_page(terms: list[str]) -> Target | None:
     phrases = sorted(dict.fromkeys(phrases), key=lambda p: -len(p.split()))[:50]
     if not phrases:
         return None
+    known = next((_wiki_target(_KNOWN[phrase]) for phrase in phrases if phrase in _KNOWN), None)
     response = _get(_WIKI_API, {"action": "query", "format": "json", "formatversion": 2, "redirects": 1,
                                 "prop": "pageprops", "ppprop": "disambiguation", "titles": "|".join(phrases)})
     if response is None:
-        return None
+        return known
     query = response.json().get("query") or {}
     renamed = {row["from"]: row["to"] for key in ("normalized", "redirects") for row in query.get(key) or []}
     pages = {page["title"] for page in query.get("pages") or [] if not page.get("missing") and "pageprops" not in page}
@@ -77,9 +95,8 @@ def _wikipedia_page(terms: list[str]) -> Target | None:
         title = renamed.get(phrase, phrase)
         title = renamed.get(title, title)
         if title in pages:
-            return Target(id=f"wiki:{title}", title=f"{title}, Wikipedia", kind="external",
-                          url=f"https://vi.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}")
-    return None
+            return _wiki_target(title)
+    return known
 
 
 def _sources(article: dict) -> list[tuple[Target, str]]:
@@ -140,7 +157,10 @@ def add_outside_link(content: dict, article: dict, allowed: list[Target]) -> dic
             if topic_overlap(topic, target.title) >= 2 and (done := _place(content, target, target.title, 2)):
                 return done
         page = _wikipedia_page(terms)
-        return _place(content, page, page_name(page.title), 1) if page else None
+        placed = _place(content, page, page_name(page.title), 1) if page else None
+        if placed is None:
+            logging.getLogger(__name__).warning("Không có trang ngoài hợp cho %r, Wikipedia: %s", terms[0], page and page.url)
+        return placed
     except Exception:
         logging.getLogger(__name__).warning("Không gắn được link ngoài", exc_info=True)
         return None
