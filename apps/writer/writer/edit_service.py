@@ -17,6 +17,7 @@ from writer.links import LinkPicks, Target, check_picks, deterministic_picks, li
 from writer.models import DraftAiEdit, DraftChatModelOutput, DraftDoc, DraftLink, ReviewEdits
 from writer.refine import safe_fill
 from writer.outline_service import current_outline, dump, findings_text, fixable
+from writer.outside import external_targets, is_allowed
 from writer.parts import INTRO, Part, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt
 from writer.sse import event
@@ -66,26 +67,12 @@ def _proposal(index: int, text: str, findings: list[dict]) -> str:
     })
 
 
-def _external_targets(raw: str) -> list[Target]:
-    """Outside links the user allowed in EXTERNAL_LINKS; a broken list means none."""
-    try:
-        items = json.loads(raw or "[]")
-        return [
-            Target(id=f"ext:{i}", title=t["title"], url=t["url"], kind="external")
-            for i, t in enumerate(items)
-            if isinstance(t, dict) and isinstance(t.get("title"), str) and t["title"].strip()
-            and isinstance(t.get("url"), str) and t["url"].startswith(("http://", "https://"))
-        ] if isinstance(items, list) else []
-    except (ValueError, TypeError, KeyError):
-        return []
-
-
 def _planned_targets(outline: dict, external_links: str) -> dict[int, list[Target]] | None:
     """None means a legacy outline; a present empty list is an explicit no-link decision."""
     sections = outline.get("outline", {}).get("sections", [])
     if not any(isinstance(section, dict) and "linkTargets" in section for section in sections):
         return None
-    external_by_url = {target.url: target for target in _external_targets(external_links)}
+    external_by_url = {target.url: target for target in external_targets(external_links)}
     by_section: dict[int, list[Target]] = {}
     for index, section in enumerate(sections):
         by_section[index] = []
@@ -165,7 +152,7 @@ class EditService(DraftService):
         texts = {INTRO: draft["intro"], **{i: s["text"] for i, s in enumerate(draft["sections"])}}
         section_ids = _section_ids(outline)
         planned = _planned_targets(outline, external_links)
-        allowed_external = {target.url for target in _external_targets(external_links)}
+        allowed_external = {target.url for target in external_targets(external_links)}
         old_links = content.get("links", [])
         validated = []
 
@@ -180,12 +167,12 @@ class EditService(DraftService):
                              if same_section(old, raw)
                              and all(old.get(key) == raw.get(key) for key in ("anchor", "url", "kind"))), None)
             if previous is not None:
-                if previous.get("kind") == "external" and previous.get("url") not in allowed_external:
+                if previous.get("kind") == "external" and not is_allowed(previous.get("url") or "", allowed_external, article):
                     raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn trong danh sách được phép. Hãy bỏ hoặc chọn lại link.")
                 validated.append(previous)
                 continue
 
-            if raw["kind"] == "external" and raw["url"] not in allowed_external:
+            if raw["kind"] == "external" and not is_allowed(raw["url"], allowed_external, article):
                 raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn trong danh sách được phép. Hãy bỏ hoặc chọn lại link.")
             if not re.match(r"^(https?://|/(?!/))", raw["url"], re.IGNORECASE):
                 raise ApiError(409, "LINK_TARGET_STALE", "URL của link không hợp lệ. Hãy chọn lại đích.")
@@ -269,7 +256,7 @@ class EditService(DraftService):
                 targets = [Target.model_validate(target) for target in self.be.link_targets(
                     [article["focus_keyword"], *article["secondary"]],
                 )]
-                targets += _external_targets(external_links)
+                targets += external_targets(external_links)
             else:
                 targets = list({(target.id, target.url): target for section in targets_by_section.values()
                                 for target in section}.values())

@@ -11,11 +11,13 @@ from .parts import INTRO
 
 __all__ = [
     "DraftLink", "FORBIDDEN_ANCHORS", "LinkPick", "LinkPicks", "Target", "apply_links",
-    "check_picks", "deterministic_picks", "live_links", "position_for_anchor", "strong_internal",
+    "check_picks", "deterministic_picks", "live_links", "page_name", "position_for_anchor", "strong_internal",
 ]
 
 FORBIDDEN_ANCHORS = ("tại đây", "xem thêm", "click", "bấm vào đây", "link", "ở đây")
 MIN_WORDS, MAX_WORDS, PER_SECTION = 2, 8, 2
+# Tên trọn vẹn của trang đích được dài hơn: cắt ngang thì anchor cụt nghĩa.
+MAX_NAME_WORDS = 16
 _MD_LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
 _PLACEHOLDER = re.compile(r"\[CẦN BỔ SUNG:[^\]]*\]", re.IGNORECASE)
 _HEADING = re.compile(r"(?m)^[ \t]*#{1,6}[ \t]+[^\n]*")
@@ -68,6 +70,15 @@ def _topic_words(anchor: str) -> int:
 
 def _names_target(anchor: str, title: str) -> bool:
     return set(_bare(anchor).split()) - _EMPTY_WORDS <= set(re.findall(r"\w+", _bare(title)))
+
+
+def page_name(title: str) -> str:
+    """Tên trang bỏ phần đuôi: "Màng PE là gì? Công dụng" còn "Màng PE là gì"."""
+    return re.split(r"\s[-–|]\s|[,:?!.–|]", title)[0].strip()
+
+
+def _is_name(anchor: str, title: str) -> bool:
+    return anchor.lower() == page_name(title).lower() and len(anchor.split()) <= MAX_NAME_WORDS
 
 
 def strong_internal(suggestions: list[dict], focus_keyword: str, own_url: str | None = None) -> list[dict]:
@@ -197,8 +208,9 @@ def check_picks(
         start, end = matches[0]
         if _blocked(text, start, end):
             continue
-        if (not MIN_WORDS <= len(pick.anchor.split()) <= MAX_WORDS or _bare(pick.anchor) in _FORBIDDEN
-                or _topic_words(pick.anchor) == 0 or _bare(pick.anchor).split()[-1] in _DANGLING):
+        named = _is_name(pick.anchor, target.title)
+        if (not MIN_WORDS <= len(pick.anchor.split()) <= (MAX_NAME_WORDS if named else MAX_WORDS) or _bare(pick.anchor) in _FORBIDDEN
+                or _topic_words(pick.anchor) == 0 or (not named and _bare(pick.anchor).split()[-1] in _DANGLING)):
             continue
         if pick.section_index == INTRO and start < _first_sentence_end(text):
             continue
@@ -224,6 +236,12 @@ def deterministic_picks(parts: dict[int, str], targets_by_section: dict[int, lis
     for index, targets in targets_by_section.items():
         text = parts.get(index, "")
         for target in targets:
+            name = page_name(target.title)
+            whole = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) if len(name.split()) > MAX_WORDS else None
+            if whole and _is_name(whole.group(), target.title) and len(_occurrences(text, whole.group())) == 1 and not _blocked(text, *whole.span()):
+                picks.append(LinkPick(section_index=index, anchor=whole.group(), target_id=target.id,
+                                      reason="Tên trang đích xuất hiện trọn vẹn trong mục này."))
+                continue
             words = target.title.split()
             for size in range(min(MAX_WORDS, len(words)), MIN_WORDS - 1, -1):
                 anchor = None

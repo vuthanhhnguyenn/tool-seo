@@ -10,12 +10,13 @@ from markdown_it import MarkdownIt
 from writer import views
 from writer.draft_service import current_draft, skipped
 from writer.evaluation import assess
-from writer.edit_service import EditService, _external_targets
+from writer.edit_service import EditService
 from writer.errors import ApiError
 from writer.group_repository import GroupRepository, content_hash
 from writer.links import apply_links, live_links
 from writer.models import ExportPackage
 from writer.outline_service import blocking, current_outline
+from writer.outside import external_targets, is_allowed
 from writer.parts import INTRO
 from writer.targeting import apply_skip_targets
 from writer.voice_cleanup import strip_invisible
@@ -223,8 +224,8 @@ class ExportService(EditService):
         draft = content["draft"]
         parts = {INTRO: draft["intro"], **{i: section["text"] for i, section in enumerate(draft["sections"])}}
         links = live_links(parts, content.get("links", []))
-        allowed_external = {target.url for target in _external_targets(external_links)}
-        if any(link.get("kind") == "external" and link["url"] not in allowed_external for link in links):
+        allowed_external = {target.url for target in external_targets(external_links)}
+        if any(link.get("kind") == "external" and not is_allowed(link["url"], allowed_external, article) for link in links):
             raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn được phép. Hãy gỡ link rồi duyệt lại.")
         selected_images = [image for image in article["images"] if image.get("selected", True)]
         html, faq_html = to_html(draft, content["faq"], links, images=selected_images)

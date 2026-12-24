@@ -31,6 +31,7 @@ from writer.links import Target, deterministic_picks, strong_internal
 from writer.models import DraftLink, ReviewEdit, ReviewEdits
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
+from writer.outside import add_outside_link, external_targets
 from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
@@ -741,6 +742,7 @@ class DraftService:
                     yield event("status", {"message": f"Không bổ sung được, giữ bản trước: {error}"})
             if style_of(article["style"]).get("addLinks", True) and hasattr(self, "suggest_links"):
                 yield event("status", {"message": "Đang gợi ý liên kết…"})
+                report = self._insert_outside_link(article_id, doc, report, user) or report
                 self._store_link_suggestions(article_id)
                 report = self._insert_strong_links(article_id, user) or report
             if self.refine and not check_failed and complete:
@@ -767,6 +769,23 @@ class DraftService:
         except Exception:
             logging.getLogger(__name__).warning("Không gợi ý được liên kết tự động", exc_info=True)
 
+    def _insert_outside_link(self, article_id: int, doc: dict, report: dict, user: str) -> dict | None:
+        """Một link tới nguồn đáng tin bên ngoài, vì Rank Math trừ điểm bài không có link nào ra ngoài."""
+        try:
+            article = self.store.get_article(article_id)
+            content = self.store.get_version(article["draft_version_id"])["content"]
+            linked = add_outside_link(content, article, external_targets(self.external_links))
+            if linked is None:
+                return None
+            checked = self.check(article, doc, linked)
+            if _new_blockers(report, checked):
+                return None
+            self._save(article_id, linked, checked, "ai", "Thêm link tới nguồn bên ngoài", user)
+            return checked
+        except Exception:
+            logging.getLogger(__name__).warning("Không gắn được link ngoài", exc_info=True)
+            return None
+
     def _insert_strong_links(self, article_id: int, user: str) -> dict | None:
         """Link nội bộ có anchor nói rõ trang đích được gắn sẵn; người dùng vẫn gỡ được, phần còn lại vẫn là gợi ý."""
         try:
@@ -774,9 +793,10 @@ class DraftService:
             content = self.store.get_version(article["draft_version_id"])["content"]
             stored = content.get("linkSuggestions") or {}
             chosen = strong_internal(stored.get("suggestions", []), article["focus_keyword"], article.get("source_url"))
-            if content.get("links") or not chosen:
+            outside = [link for link in content.get("links") or [] if link["kind"] == "external"]
+            if len(outside) < len(content.get("links") or []) or not chosen:
                 return None
-            links = [DraftLink.model_validate({k: v for k, v in item.items() if k != "reason"}) for item in chosen]
+            links = [DraftLink.model_validate(link) for link in outside] + [DraftLink.model_validate({k: v for k, v in item.items() if k != "reason"}) for item in chosen]
             return self.set_links(article_id, links, user, self.external_links)["report"]
         except Exception:
             logging.getLogger(__name__).warning("Không gắn được liên kết tự động", exc_info=True)

@@ -10,6 +10,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { openBlocking } from "../_utils/draft-stream";
 import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
+import { packContents } from "../_utils/pack-contents";
 import { shrinkImage } from "../_utils/shrink-image";
 import { occurrences, tokens } from "../_utils/seo-check";
 import { z } from "zod";
@@ -707,6 +708,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
 function Package({ articleId, pack, sections }: { articleId: number; pack: ExportPackage; sections: { heading: string }[] }) {
   const [richBusy, setRichBusy] = useState(false);
   const [richStatus, setRichStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const contents = packContents(pack);
   const h1 = (pack.h1 ?? "").trim() || pack.title;
   const rows: [string, string, number][] = [
     ["Title SEO (dán vào Rank Math)", pack.title, 1],
@@ -714,7 +716,7 @@ function Package({ articleId, pack, sections }: { articleId: number; pack: Expor
     ["Meta description", pack.meta, 3],
     ["Focus keyword", [pack.focusKeyword, ...pack.secondaryKeywords].join(", "), 2],
     ["Slug", pack.slug, 1],
-    ["Nội dung HTML", pack.html, 12],
+    ["Nội dung HTML (dán vào tab Văn bản)", pack.html, 12],
     ...(pack.faqHtml ? ([["FAQ (HTML)", pack.faqHtml, 8]] as [string, string, number][]) : []),
     ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
@@ -743,7 +745,7 @@ function Package({ articleId, pack, sections }: { articleId: number; pack: Expor
       }
       setRichStatus(missing
         ? { ok: false, text: `Đã copy bài nhưng thiếu ${missing} ảnh không tải được. Hãy thử lại trước khi dán vào WordPress.` }
-        : { ok: true, text: "Đã copy bài có ảnh — dán (Ctrl+V) vào tab Trực quan của WordPress" });
+        : { ok: true, text: `Đã copy bài kèm ${contents.internal} link nội bộ, ${contents.external} link ngoài, ${contents.images} ảnh. Dán bằng Ctrl+V vào tab Trực quan của WordPress; Ctrl+Shift+V sẽ làm mất link.` });
     } catch {
       setRichStatus({ ok: false, text: "Không copy được vào clipboard, hãy dùng nút Tải file .html" });
     } finally {
@@ -789,6 +791,15 @@ function Package({ articleId, pack, sections }: { articleId: number; pack: Expor
           </button>
         </div>
       </div>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Bản copy này có">
+        {[
+          { ok: contents.internal > 0, label: `${contents.internal} link nội bộ` },
+          { ok: contents.external > 0, label: `${contents.external} link ngoài` },
+          { ok: contents.focusAlt, label: contents.images === 0 ? "Chưa có ảnh nào" : contents.focusAlt ? `${contents.images} ảnh, alt có từ khóa chính` : `${contents.images} ảnh, alt chưa có từ khóa chính` },
+        ].map((item) => (
+          <li key={item.label} className={item.ok ? "text-ok" : "text-warn"}>{item.label}</li>
+        ))}
+      </ul>
       {richStatus && <p role="status" className={`text-xs font-medium ${richStatus.ok ? "text-ok" : "text-warn"}`}>{richStatus.text}</p>}
       <div className="reading-export-rows">
         {rows.map(([label, value, height]) => (
