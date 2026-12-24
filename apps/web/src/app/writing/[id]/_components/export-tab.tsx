@@ -35,7 +35,7 @@ function Credit({ image }: { image: Picture }) {
   if (!image.credit) return null;
   const { creator, title, license, sourceUrl } = image.credit;
   return (
-    <p className="truncate text-xs text-muted">
+    <p className="break-words text-xs text-muted">
       Ảnh: <a className="text-accent hover:underline" href={sourceUrl} target="_blank" rel="noopener noreferrer">{creator || title || "nguồn"}</a>, {license}
     </p>
   );

@@ -13,7 +13,8 @@ export type SiteImage = {
   width: number | null;
   height: number | null;
   product: string | null;
-  productUrl: string | null;
+  /** The product or article that shows it. */
+  pageUrl: string | null;
 };
 
 const text = z
@@ -27,26 +28,17 @@ const ProductSchema = z.object({
     .array(z.object({ src: text, thumbnail: text, name: text, alt: text }))
     .default([]),
 });
-const MediaSchema = z.object({
-  source_url: text,
-  alt_text: text,
-  mime_type: text,
-  title: z.object({ rendered: text }).optional(),
-  // WordPress sends an empty list when a file has no details.
-  media_details: z
-    .object({
-      width: z.number().optional(),
-      height: z.number().optional(),
-      sizes: z
-        .record(z.string(), z.object({ source_url: text }))
-        .optional()
-        .catch(undefined),
-    })
-    .optional()
-    .catch(undefined),
+const PostSchema = z.object({
+  link: text,
+  content: z.object({ rendered: text }),
 });
 const USABLE = /\.(?:jpe?g|png|webp)$/i;
 const MAX_LISTED = 5_000;
+const wordsOf = (value: string) =>
+  value
+    .normalize('NFC')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Pictures the company website lists itself, through the same public endpoints the catalog sync reads. */
 @Injectable()
@@ -61,19 +53,33 @@ export class SiteImagesService {
   }
 
   async find(q: string, limit: number): Promise<SiteImage[]> {
-    const answers = await Promise.allSettled([this.products(q), this.media(q)]);
+    const answers = await Promise.allSettled([
+      this.products(q),
+      this.articles(q),
+    ]);
     if (answers.every((a) => a.status === 'rejected'))
       throw new BadGatewayException(
         `Không đọc được ảnh từ website: ${(answers[0] as PromiseRejectedResult).reason}`,
       );
     const found = new Map<string, SiteImage>();
-    // Product pictures come first: they say which product they show.
     for (const image of answers.flatMap((a) =>
       a.status === 'fulfilled' ? a.value : [],
     ))
       if (this.isSiteImage(image.url) && !found.has(image.url))
         found.set(image.url, image);
-    const items = [...found.values()].slice(0, limit);
+    // A page matches as a whole, so its pictures are ranked by their own words.
+    const words = wordsOf(q);
+    const score = (image: SiteImage) => {
+      const own = new Set(
+        wordsOf(`${image.alt} ${image.name} ${image.product ?? ''}`),
+      );
+      return words.filter((word) => own.has(word)).length;
+    };
+    const items = [...found.values()]
+      .map((image) => ({ image, points: score(image) }))
+      .sort((a, b) => b.points - a.points)
+      .slice(0, limit)
+      .map(({ image }) => image);
     if (this.seen.size > MAX_LISTED) this.seen.clear();
     for (const { url } of items) this.seen.add(url);
     return items;
@@ -113,37 +119,40 @@ export class SiteImagesService {
           width: null,
           height: null,
           product: toPlainText(p.name),
-          productUrl: p.permalink || null,
+          pageUrl: p.permalink || null,
         })),
       );
   }
 
-  private async media(q: string): Promise<SiteImage[]> {
-    const rows = await this.read('/wp-json/wp/v2/media', {
+  /** Articles carry the most pictures, each with an alt that says what it shows. */
+  private async articles(q: string): Promise<SiteImage[]> {
+    const rows = await this.read('/wp-json/wp/v2/posts', {
       search: q,
-      media_type: 'image',
-      per_page: '30',
-      _fields: 'source_url,alt_text,mime_type,title,media_details',
+      per_page: '10',
+      _fields: 'link,content',
     });
     return z
-      .array(MediaSchema)
+      .array(PostSchema)
       .parse(rows)
-      .map((m) => {
-        const sizes = m.media_details?.sizes;
-        return {
-          url: m.source_url,
-          previewUrl:
-            sizes?.medium_large?.source_url ||
-            sizes?.medium?.source_url ||
-            m.source_url,
-          name: toPlainText(m.title?.rendered ?? ''),
-          alt: toPlainText(m.alt_text),
-          width: m.media_details?.width ?? null,
-          height: m.media_details?.height ?? null,
-          product: null,
-          productUrl: null,
-        };
-      });
+      .flatMap((post) =>
+        [...post.content.rendered.matchAll(/<img\b[^>]*>/gi)].map(([tag]) => {
+          const attr = (name: string) =>
+            toPlainText(
+              new RegExp(`\\s${name}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '',
+            );
+          const url = attr('src');
+          return {
+            url,
+            previewUrl: url,
+            name: '',
+            alt: attr('alt'),
+            width: Number(attr('width')) || null,
+            height: Number(attr('height')) || null,
+            product: null,
+            pageUrl: post.link || null,
+          };
+        }),
+      );
   }
 
   private async read(path: string, query: Record<string, string>) {

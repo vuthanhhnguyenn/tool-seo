@@ -43,7 +43,7 @@ export class FreeImagesService {
     });
     if (res.status === 429)
       throw new BadGatewayException(
-        'Kho ảnh Openverse đang giới hạn lượt tìm, thử lại sau một phút',
+        'Kho ảnh Openverse đã hết lượt tìm miễn phí, thử lại sau',
       );
     if (!res.ok)
       throw new BadGatewayException(

@@ -17,7 +17,7 @@ function setup() {
 }
 
 describe('pictures on the website', () => {
-  it('lists product pictures first, once each, and remembers them', async () => {
+  it('ranks pictures by their own words, lists each once and remembers them', async () => {
     const { site, controller } = setup();
     site.fetchImpl = (url) =>
       Promise.resolve(
@@ -32,23 +32,19 @@ describe('pictures on the website', () => {
               },
             ])
           : json([
-              { source_url: `${SITE}/a.jpg`, media_details: [] },
               {
-                source_url: `${SITE}/b.webp`,
-                alt_text: 'Hộp nam châm',
-                media_details: {
-                  width: 900,
-                  sizes: { medium: { source_url: `${SITE}/b-300.webp` } },
+                link: 'https://hupuna.com/bai/',
+                content: {
+                  rendered: `<img src="${SITE}/other.jpg" alt="Kho hàng"><img class="x" src="${SITE}/b.webp" alt="Hộp trà nắp nam châm" width="900"><img src="${SITE}/a.jpg"><img src="https://elsewhere.com/c.jpg" alt="hộp trà"><img src="${SITE}/d.svg">`,
                 },
               },
-              { source_url: 'https://elsewhere.com/c.jpg' },
-              { source_url: `${SITE}/d.svg` },
             ]),
       );
     const { items } = await controller.findSite({ q: 'hộp trà' });
     expect(items.map((i) => [i.url, i.previewUrl, i.product])).toEqual([
       [`${SITE}/a.jpg`, `${SITE}/a-300.jpg`, 'Hộp trà & quà'],
-      [`${SITE}/b.webp`, `${SITE}/b-300.webp`, null],
+      [`${SITE}/b.webp`, `${SITE}/b.webp`, null],
+      [`${SITE}/other.jpg`, `${SITE}/other.jpg`, null],
     ]);
     expect(controller.listed(`${SITE}/b.webp`)).toEqual({ listed: true });
     expect(controller.listed(`${SITE}/z.jpg`)).toEqual({ listed: false });
@@ -60,7 +56,9 @@ describe('pictures on the website', () => {
       Promise.resolve(
         String(url).includes('/wc/store/')
           ? json({}, 403)
-          : json([{ source_url: `${SITE}/b.jpg` }]),
+          : json([
+              { link: '', content: { rendered: `<img src="${SITE}/b.jpg">` } },
+            ]),
       );
     expect(await site.find('hộp', 5)).toHaveLength(1);
     site.fetchImpl = () => Promise.resolve(json({}, 403));

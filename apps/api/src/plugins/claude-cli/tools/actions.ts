@@ -809,7 +809,7 @@ export const ACTION_GROUPS: ActionGroup[] = [
         id: 'images_find_site',
         title: 'Tìm ảnh thật trên website Hupuna',
         risk: 'read',
-        hint: 'Tìm ở đây trước. q ngắn, đúng tên sản phẩm; không ra thì đổi từ, ví dụ "hộp nam châm" rồi "hộp trà". Trả về url để dùng với article_images_use_real và previewUrl để xem bằng images_look.',
+        hint: 'Tìm ở đây trước, gồm ảnh sản phẩm và ảnh trong bài viết. q ngắn, có dấu; không ra thì đổi từ, ví dụ "hộp nam châm" rồi "hộp trà". Trả về url để dùng với article_images_use_real và previewUrl để xem bằng images_look.',
         route: ['GET', '/image-sources/site'],
         query: imageSearch,
       },
