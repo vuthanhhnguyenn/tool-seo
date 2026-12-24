@@ -32,8 +32,9 @@ export function PresenceBar({ articleId, presence, onFinished }: Props) {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <TaskLoading
+              elapsed={run.seconds}
               label={run.message || "AI đang làm việc với bài này…"}
-              detail={`${writer ? `${writer} đang chạy AI. ` : ""}Đã chạy ${run.seconds} giây. Kết quả tự hiện khi xong, bạn chưa sửa được lúc này.`}
+              detail={`${writer ? `${writer} đang chạy AI. ` : ""}Kết quả tự hiện khi xong, bạn chưa sửa được lúc này.`}
             />
           </div>
           <button type="button" className={button} disabled={stopping} onClick={() => {

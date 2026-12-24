@@ -16,7 +16,6 @@ import {
   type ClaudeSourceTopic,
   type ClaudeStatus,
   type ClaudeAsk,
-  type ClaudeStep,
   type ClaudeStreamEvent,
   type ClaudeThread,
   type ClaudeThreadSummary,
@@ -48,6 +47,7 @@ import {
   type StoredMessage,
   type ThreadDoc,
 } from './thread.store';
+import { Trail } from './trail';
 import { ToolServer } from './tools/tool-server';
 
 /** Each run is a program of a few hundred MB, and there is one user. */
@@ -58,6 +58,7 @@ type Listener = (event: ClaudeStreamEvent) => void;
 type Run = {
   text: string;
   activity: string | null;
+  trail: Trail;
   abort: AbortController;
   listeners: Set<Listener>;
   finished: Promise<void>;
@@ -296,7 +297,12 @@ export class ClaudeCliService implements OnModuleDestroy {
     }
     listener({
       name: 'snapshot',
-      data: { text: run.text, activity: run.activity },
+      data: {
+        text: run.text,
+        activity: run.activity,
+        steps: run.trail.steps,
+        ms: run.trail.ms,
+      },
     });
     run.listeners.add(listener);
     return () => run.listeners.delete(listener);
@@ -340,6 +346,15 @@ export class ClaudeCliService implements OnModuleDestroy {
     const run: Run = {
       text: '',
       activity: 'Đang khởi động Claude Code',
+      trail: new Trail((step) => {
+        this.emit(run, { name: 'step', data: step });
+        if (step.kind === 'note') return;
+        run.activity = step.running ? step.title : 'Đang xem kết quả';
+        this.emit(run, {
+          name: 'activity',
+          data: { label: run.activity, clear: false },
+        });
+      }),
       abort: new AbortController(),
       listeners: new Set(),
       finished: new Promise((resolve) => (finish = resolve)),
@@ -370,7 +385,8 @@ export class ClaudeCliService implements OnModuleDestroy {
     const question = thread.messages.findLast((m) => m.request);
     if (!question?.request) return;
     const { request } = question;
-    const steps: ClaudeStep[] = [];
+    const { trail } = run;
+    const webSteps = new Map<string, ReturnType<Trail['begin']>>();
     const asks = new Map<string, ClaudeAsk>();
     const system = systemPrompt(
       await this.skills.list(),
@@ -382,14 +398,7 @@ export class ClaudeCliService implements OnModuleDestroy {
       threadId,
       questionId: question.id,
       signal: run.abort.signal,
-      onStart: (title) => {
-        run.activity = title;
-        this.emit(run, {
-          name: 'activity',
-          data: { label: title, clear: false },
-        });
-      },
-      onStep: (step) => steps.push(step),
+      begin: (title, detail) => trail.begin(title, detail),
       onAsk: (ask) => asks.set([ask.kind, ask.id, ask.detail].join(' '), ask),
     });
 
@@ -419,7 +428,21 @@ export class ClaudeCliService implements OnModuleDestroy {
             this.emit(run, { name: 'delta', data: { text: event.text } });
             return;
           }
-          if (event.clear) run.text = '';
+          if (event.type === 'step') {
+            webSteps.set(
+              event.id,
+              trail.begin(event.title, event.detail, event.id),
+            );
+            return;
+          }
+          if (event.type === 'step_end') {
+            webSteps.get(event.id)?.({ ok: event.ok });
+            return;
+          }
+          if (event.clear) {
+            trail.note(run.text);
+            run.text = '';
+          }
           run.activity = event.label;
           this.emit(run, {
             name: 'activity',
@@ -440,7 +463,7 @@ export class ClaudeCliService implements OnModuleDestroy {
         outcome?.type === 'error' &&
         (outcome.code === 'session_missing' || outcome.code === 'other') &&
         run.text === '' &&
-        steps.length === 0;
+        trail.steps.length === 0;
       if (!thread.sessionId || lost) {
         sessionId = randomUUID();
         outcome = await ask(
@@ -458,8 +481,7 @@ export class ClaudeCliService implements OnModuleDestroy {
           outcome.text || run.text,
           thread.article,
           run,
-          (prompt) => ask(sessionId, true, prompt),
-          steps,
+          (prompt) => ask(sessionId, true, prompt, true),
         );
       if (written && thread.article && !run.abort.signal.aborted)
         written = await this.checkFacts(
@@ -467,7 +489,6 @@ export class ClaudeCliService implements OnModuleDestroy {
           thread.article,
           run,
           (prompt) => ask(sessionId, true, prompt, true),
-          steps,
         );
     } finally {
       tools.close();
@@ -492,7 +513,8 @@ export class ClaudeCliService implements OnModuleDestroy {
         ...(outcome ? {} : { stopped: true }),
         ...(failed ? { error: failed } : {}),
         ...(findings ? { findings, keyword: article?.keyword } : {}),
-        ...(steps.length > 0 ? { steps } : {}),
+        ...(trail.steps.length > 0 ? { steps: trail.result() } : {}),
+        ms: trail.ms,
         ...(asks.size > 0 ? { asks: [...asks.values()] } : {}),
       },
       failed ? {} : { sessionId },
@@ -510,7 +532,6 @@ export class ClaudeCliService implements OnModuleDestroy {
     article: Article,
     run: Run,
     ask: (prompt: string) => Promise<{ type: string; text?: string } | null>,
-    steps: ClaudeStep[],
   ): Promise<{ text: string; findings: FindingDto[] } | null> {
     const findings = await check(text, article);
     if (!findings) return null;
@@ -523,20 +544,20 @@ export class ClaudeCliService implements OnModuleDestroy {
       const enough = round === 0 ? wrong.length === 0 && !thin : !thin;
       if (enough || run.abort.signal.aborted) break;
       const count = wrong.length + missing.length;
-      const label = `Đang sửa ${count} điểm theo bộ quy tắc`;
-      run.text = '';
-      run.activity = label;
-      this.emit(run, { name: 'activity', data: { label, clear: true } });
+      // The article stays on the page while it is written again.
+      const end = run.trail.begin(
+        'Tự sửa theo bộ quy tắc',
+        `${count} điểm cần sửa`,
+      );
       const outcome = await ask(revisePrompt(wrong, missing));
-      const next = outcome?.type === 'result' ? outcome.text || run.text : '';
+      const next = outcome?.type === 'result' ? (outcome.text ?? '') : '';
       const nextFindings = next ? await check(next, article) : undefined;
       const better =
         nextFindings !== undefined &&
         weight(nextFindings) + missingPictures(next).length <
           weight(best.findings) + missing.length &&
         words(next) > words(best.text) * 0.85;
-      steps.push({
-        title: 'Tự sửa theo bộ quy tắc',
+      end({
         ok: true,
         detail: better
           ? `còn ${nextFindings.length} trên ${best.findings.length} điểm`
@@ -554,11 +575,8 @@ export class ClaudeCliService implements OnModuleDestroy {
     article: Article,
     run: Run,
     ask: (prompt: string) => Promise<{ type: string; text?: string } | null>,
-    steps: ClaudeStep[],
   ): Promise<{ text: string; findings: FindingDto[] }> {
-    const label = 'Đang đối chiếu bài với dữ liệu sản phẩm';
-    run.activity = label;
-    this.emit(run, { name: 'activity', data: { label, clear: false } });
+    const end = run.trail.begin('Đối chiếu với dữ liệu sản phẩm');
     const source = [article.catalogText, article.knowledge, article.facts].join(
       '\n',
     );
@@ -572,8 +590,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     const kept =
       findings !== undefined &&
       blocking(findings) <= blocking(written.findings);
-    steps.push({
-      title: 'Đối chiếu với dữ liệu sản phẩm',
+    end({
       ok: outcome?.type === 'result',
       detail:
         outcome?.type !== 'result'

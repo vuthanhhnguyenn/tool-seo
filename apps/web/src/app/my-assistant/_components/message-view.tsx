@@ -1,24 +1,18 @@
 "use client";
 
 import { memo, useDeferredValue, useMemo } from "react";
-import { parseWrittenArticle, type ClaudeMessage, type ClaudeStep } from "@seo/shared";
+import { parseWrittenArticle, type ClaudeMessage, type ClaudeRunRef } from "@seo/shared";
+import { useSmoothText } from "@/lib/use-smooth-text";
 import type { LiveAnswer } from "../_utils/live-answer";
 import { AskCard, type AskAnswers } from "./ask-card";
+import { startedRuns } from "../_utils/steps";
 import { ArticleView } from "./article-view";
 import { CopyButton } from "./copy-button";
-import { Icon } from "./icon";
 import { MarkdownView } from "./markdown-view";
+import { RunCard } from "./run-card";
+import { DoneSteps, LiveSteps, Now } from "./step-trail";
 
 const LONG = 600;
-
-function Activity({ label }: { label: string }) {
-  return (
-    <p role="status" className="flex items-center gap-2.5 text-[15px] text-muted">
-      <span aria-hidden="true" className="size-2 rounded-full bg-accent motion-safe:animate-pulse" />
-      {label}
-    </p>
-  );
-}
 
 const Question = memo(function Question({ text }: { text: string }) {
   const style = "ml-auto w-fit max-w-[85%] rounded-[20px] bg-accent px-4 py-2.5 text-on-accent [overflow-wrap:anywhere]";
@@ -33,34 +27,15 @@ const Question = memo(function Question({ text }: { text: string }) {
   );
 });
 
-/** What Claude really did in the tool, as the tool recorded it. */
-function Steps({ steps }: { steps: ClaudeStep[] }) {
-  const failed = steps.filter((s) => !s.ok).length;
-  return (
-    <details className="group/steps text-sm text-muted">
-      <summary className="flex min-h-8 pointer-coarse:min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 hover:text-text">
-        <Icon name="check" size={15} />
-        Đã dùng {steps.length} chức năng của tool{failed > 0 && `, ${failed} không làm được`}
-        <span className="transition-transform group-open/steps:rotate-180"><Icon name="down" size={14} /></span>
-      </summary>
-      <ol className="mt-1 flex flex-col gap-1.5 border-l border-line pl-4">
-        {steps.map((step, i) => (
-          <li key={i} className={step.ok ? undefined : "text-danger"}>
-            {step.title}{step.detail && `: ${step.detail}`}
-          </li>
-        ))}
-      </ol>
-    </details>
-  );
-}
-
-export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving, answers }: {
+export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving, onRead, answers }: {
   message: ClaudeMessage;
   last: boolean;
   onRetry: () => void;
   onFix?: (message: ClaudeMessage) => void;
   onSave: (message: ClaudeMessage) => void;
   saving: boolean;
+  /** Asks Claude to read a run it started, once that is finished. */
+  onRead?: (run: ClaudeRunRef) => void;
   /** Where the owner can reply; without it Claude's requests are not shown. */
   answers?: AskAnswers;
 }) {
@@ -68,6 +43,7 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
   if (message.role === "user") return <Question text={message.text} />;
   return (
     <div className="group/answer flex flex-col gap-3">
+      {message.steps && <DoneSteps steps={message.steps} ms={message.ms} />}
       {article ? (
         <ArticleView
           article={article}
@@ -78,7 +54,9 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
       ) : (
         message.text && <MarkdownView text={message.text} />
       )}
-      {message.steps && <Steps steps={message.steps} />}
+      {startedRuns(message.steps ?? []).map((run) => (
+        <RunCard key={`${run.type}${run.id}`} run={run} onRead={last && onRead ? () => onRead(run) : undefined} />
+      ))}
       {last && answers && message.asks && <AskCard asks={message.asks} busy={saving} {...answers} />}
       {message.stopped && <p className="text-sm text-muted">Bạn đã dừng câu trả lời này.</p>}
       {message.error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-[15px] text-danger">{message.error}</p>}
@@ -94,15 +72,19 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
 
 export function LiveView({ answer }: { answer: LiveAnswer }) {
   // Typing and scrolling stay smooth while a long text is laid out again.
-  const text = useDeferredValue(answer.text);
+  const text = useDeferredValue(useSmoothText(answer.text));
   const article = useMemo(() => parseWrittenArticle(text), [text]);
   const opening = !article && /^\s*---/.test(text);
+  const current = answer.steps.findLast((s) => s.running);
+  const label = current?.title
+    ?? answer.activity
+    ?? (article ? `Đang viết, đã được ${text.split(/\s+/).length.toLocaleString("vi-VN")} từ` : opening ? "Đang viết tiêu đề và mở bài" : "Đang viết câu trả lời");
   return (
-    <div className="flex flex-col gap-4">
+    <div className="answer-live flex flex-col gap-4">
+      <LiveSteps steps={answer.steps.filter((s) => s !== current)} />
       {article ? <ArticleView article={article} writing /> : !opening && text && <MarkdownView text={text} />}
-      {(answer.activity || opening || article) && (
-        <Activity label={answer.activity ?? (article ? `Đang viết, đã được ${text.split(/\s+/).length.toLocaleString("vi-VN")} từ` : "Đang viết tiêu đề và mở bài")} />
-      )}
+      {startedRuns(answer.steps).map((run) => <RunCard key={`${run.type}${run.id}`} run={run} />)}
+      <Now label={label} detail={current?.detail} ms={answer.ms} />
     </div>
   );
 }

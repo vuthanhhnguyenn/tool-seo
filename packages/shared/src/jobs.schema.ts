@@ -14,6 +14,8 @@ export const JobStatusSchema = z.object({
   name: z.string(),
   state: JobStateSchema,
   progress: z.number().min(0).max(100),
+  /** What the job is doing right now. */
+  label: z.string().optional(),
   result: z.unknown().optional(),
   error: z.string().optional(),
 });

@@ -1,17 +1,22 @@
-import type { ClaudeStreamEvent } from "@seo/shared";
+import type { ClaudeLiveStep, ClaudeStreamEvent } from "@seo/shared";
 
-export type LiveAnswer = { text: string; activity: string | null };
+/** `ms`: how long it had been going when the server last said so. */
+export type LiveAnswer = { text: string; activity: string | null; steps: ClaudeLiveStep[]; ms: number };
 
-export const EMPTY_ANSWER: LiveAnswer = { text: "", activity: "Đang gửi" };
+export const EMPTY_ANSWER: LiveAnswer = { text: "", activity: "Đang gửi", steps: [], ms: 0 };
 
 export function applyEvent(answer: LiveAnswer, event: ClaudeStreamEvent): LiveAnswer {
   switch (event.name) {
     case "snapshot":
       return event.data;
     case "delta":
-      return { text: answer.text + event.data.text, activity: null };
+      return { ...answer, text: answer.text + event.data.text, activity: null };
     case "activity":
-      return { text: event.data.clear ? "" : answer.text, activity: event.data.label };
+      return { ...answer, text: event.data.clear ? "" : answer.text, activity: event.data.label };
+    case "step": {
+      const known = answer.steps.some((s) => s.id === event.data.id);
+      return { ...answer, steps: known ? answer.steps.map((s) => (s.id === event.data.id ? event.data : s)) : [...answer.steps, event.data] };
+    }
     case "done":
       return answer;
   }

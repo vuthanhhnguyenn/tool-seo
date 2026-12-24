@@ -97,13 +97,15 @@ function JobProgressBar({
     [],
   );
   const job = useLoad(JobStatusSchema, `jobs/${jobId}`, active, 1500);
+  // While the next job of the run loads, the answer of the one before it is still here.
+  const current = job.dataPath === `jobs/${jobId}` ? job.data : null;
   const [retries, setRetries] = useState(0);
 
   useEffect(() => {
-    if (job.data?.state === "completed") onFinished(true, job.data.result);
-    else if (job.data?.state === "failed")
-      onFinished(false, undefined, job.data.error);
-  }, [job.data?.state, job.data?.result, job.data?.error, onFinished]);
+    if (current?.state === "completed") onFinished(true, current.result);
+    else if (current?.state === "failed")
+      onFinished(false, undefined, current.error);
+  }, [current?.state, current?.result, current?.error, onFinished]);
 
   // Tự kết nối lại khi BE vừa restart / quá tải nhẹ trong lúc crawl 20 trang
   useEffect(() => {
@@ -126,15 +128,13 @@ function JobProgressBar({
     }
     return <ErrorBanner message={job.error} retry={job.reload} />;
   }
-  if (!job.data)
-    return <TaskLoading label={`Đang tải tiến trình ${label}…`} />;
-
-  const finished = job.data.state === "completed";
-  const failed = job.data.state === "failed";
-  if (finished) return <p role="status" className="text-sm text-muted">{label}: Hoàn tất.</p>;
-  if (failed) return null;
+  if (current?.state === "failed") return null;
+  // Same place for every job of the run, so the steps already done stay listed.
   return (
-    <TaskLoading label={label} progress={job.data.progress} />
+    <TaskLoading
+      label={current?.label ?? label}
+      progress={current?.progress ?? 0}
+    />
   );
 }
 
@@ -670,7 +670,6 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
 
         {jobState && (
           <JobProgressBar
-            key={jobState.id}
             jobId={jobState.id}
             label={jobState.label}
             onFinished={handleJobFinished}

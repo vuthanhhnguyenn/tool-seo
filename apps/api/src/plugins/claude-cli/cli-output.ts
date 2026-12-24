@@ -2,6 +2,9 @@
 export type CliEvent =
   | { type: 'delta'; text: string }
   | { type: 'activity'; label: string; clear: boolean }
+  /** The built-in web tools; the functions of the tool report themselves. */
+  | { type: 'step'; id: string; title: string; detail: string }
+  | { type: 'step_end'; id: string; ok: boolean }
   | { type: 'result'; text: string }
   | { type: 'error'; message: string; code: CliErrorCode };
 
@@ -17,6 +20,31 @@ const TOOL_LABELS: Record<string, string> = {
   WebSearch: 'Đang tìm trên web',
   WebFetch: 'Đang đọc trang web',
 };
+
+const WEB_STEPS: Record<string, string> = {
+  WebSearch: 'Tìm trên web',
+  WebFetch: 'Đọc trang web',
+};
+
+/** A message holds one block: the program prints each block of an answer on its own line. */
+function readWebStep(data: Json): CliEvent | null {
+  const { content } = obj(data.message);
+  for (const block of Array.isArray(content) ? content.map(obj) : []) {
+    const title = WEB_STEPS[str(block.name)];
+    if (block.type === 'tool_use' && title) {
+      const input = obj(block.input);
+      const detail = (str(input.query) || str(input.url)).slice(0, 200);
+      return { type: 'step', id: str(block.id), title, detail };
+    }
+    if (block.type === 'tool_result')
+      return {
+        type: 'step_end',
+        id: str(block.tool_use_id),
+        ok: block.is_error !== true,
+      };
+  }
+  return null;
+}
 
 export function readCliLine(line: string): CliEvent | null {
   let data: Json;
@@ -54,6 +82,8 @@ export function readCliLine(line: string): CliEvent | null {
       label: 'Claude đang bận, chờ thử lại',
       clear: false,
     };
+  if (data.type === 'assistant' || data.type === 'user')
+    return readWebStep(data);
   if (data.type !== 'result') return null;
 
   const text = str(data.result);

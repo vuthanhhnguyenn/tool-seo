@@ -30,6 +30,8 @@ export type RunRow = {
   createdAt: string;
   progress: number;
   progressLabel: string | null;
+  /** Missing on runs made before it was kept. */
+  log?: { at: string; label: string }[];
 };
 
 export type KeywordRow = {

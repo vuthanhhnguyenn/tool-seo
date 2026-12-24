@@ -40,6 +40,8 @@ const seedKey = (seeds: string[]) =>
     .sort()
     .join('\u0000');
 
+const MAX_LOG = 60;
+
 @Injectable()
 export class ResearchRepo {
   private readonly progressValues = new Map<number, number>();
@@ -178,13 +180,24 @@ export class ResearchRepo {
     // Parallel workers write out of order; the filter keeps the bar from going back.
     await this.runCol.updateOne(
       { _id: id, progress: { $lte: next } },
-      { $set: { progress: next, progressLabel: label } },
+      {
+        $set: { progress: next, progressLabel: label },
+        $push: {
+          log: {
+            $each: [{ at: new Date().toISOString(), label }],
+            $slice: -MAX_LOG,
+          },
+        },
+      },
     );
   }
 
   async resetProgress(id: number): Promise<void> {
     this.progressValues.delete(id);
-    await this.runCol.updateOne({ _id: id }, { $set: { progress: 0 } });
+    await this.runCol.updateOne(
+      { _id: id },
+      { $set: { progress: 0, progressLabel: null, log: [] } },
+    );
   }
 
   /** The run keeps words about goods the company does not sell yet. */

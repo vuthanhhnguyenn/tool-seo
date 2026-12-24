@@ -2,11 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useSmoothText } from "@/lib/use-smooth-text";
 import { useStream } from "@/lib/use-stream";
 import { CopyButton } from "../../my-assistant/_components/copy-button";
 import { Icon } from "../../my-assistant/_components/icon";
 import { MarkdownView } from "../../my-assistant/_components/markdown-view";
-import { button } from "../ui";
+import { button, TaskLoading } from "../ui";
 import { assistantEvent } from "./assistant-stream";
 import { BUTTON_SIZE, clampPosition, snapPosition, type Point, type Viewport } from "./position";
 
@@ -50,6 +51,11 @@ export function Assistant() {
   const page = usePathname();
   // My assistant has its own composer in the same corner.
   return page === "/login" || page.startsWith("/login/") || page === "/my-assistant" ? null : <AssistantWidget page={page} />;
+}
+
+/** The answer while it is being written. */
+function LiveText({ text }: { text: string }) {
+  return <div className="answer-live"><MarkdownView text={useSmoothText(text)} /></div>;
 }
 
 function AssistantWidget({ page }: { page: string }) {
@@ -277,9 +283,9 @@ function AssistantWidget({ page }: { page: string }) {
                 return <p key={index} className="assistant-message ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-[18px] bg-raised px-3.5 py-2 text-[15px] [overflow-wrap:anywhere]">{message.text}</p>;
               return (
                 <div key={index} className="assistant-message flex min-w-0 flex-col gap-2 [&_.markdown]:text-[15px] [&_.markdown]:leading-[1.6]">
-                  {message.text && <MarkdownView text={message.text} />}
+                  {message.text && (busy && last ? <LiveText text={message.text} /> : <MarkdownView text={message.text} />)}
                   {busy && last && !message.text && !message.error && !message.stopped && !message.sources && (
-                    <p className="flex items-center gap-2.5 text-sm text-muted"><span aria-hidden="true" className="size-2 rounded-full bg-accent motion-safe:animate-pulse" />Đang tra cứu</p>
+                    <TaskLoading label="Đang tra cứu" />
                   )}
                   {Boolean(message.sources?.length) && (
                     <div className="flex flex-col gap-0.5 text-[13px]">

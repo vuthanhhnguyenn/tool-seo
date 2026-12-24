@@ -137,7 +137,7 @@ export class ClaudeCliRunner {
   /** Runs one turn. Resolves with the final event; an aborted run resolves with null. */
   async run(
     input: RunInput,
-    onEvent: (event: Extract<CliEvent, { type: 'delta' | 'activity' }>) => void,
+    onEvent: (event: Exclude<CliEvent, { type: 'result' | 'error' }>) => void,
   ): Promise<Extract<CliEvent, { type: 'result' | 'error' }> | null> {
     const program = findCli(this.env.CLAUDE_CLI_PATH, process.env);
     if (!program) return errorEvent('không tìm thấy lệnh claude');
@@ -160,6 +160,7 @@ export class ClaudeCliRunner {
         timeout: RUN_TIMEOUT_MS,
       },
     };
+    const allowed = [...builtin, ...(servers ? ['mcp__seo'] : [])];
     const args = [
       '-p',
       ...['--output-format', 'stream-json'],
@@ -169,13 +170,10 @@ export class ClaudeCliRunner {
       ...['--system-prompt', input.systemPrompt],
       // No shell and no file tools; anything not listed is refused.
       ...['--tools', builtin.join(',')],
+      // Nobody is there to answer a permission question, so what is not allowed here is refused.
+      ...(allowed.length > 0 ? ['--allowedTools', allowed.join(',')] : []),
       ...(servers
-        ? [
-            '--allowedTools',
-            [...builtin, 'mcp__seo'].join(','),
-            '--mcp-config',
-            JSON.stringify({ mcpServers: servers }),
-          ]
+        ? ['--mcp-config', JSON.stringify({ mcpServers: servers })]
         : []),
       ...['--permission-mode', 'dontAsk'],
       ...['--setting-sources', ''],
