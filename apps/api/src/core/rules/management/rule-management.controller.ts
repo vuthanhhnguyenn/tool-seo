@@ -38,6 +38,8 @@ export class RuleManagementController {
     @Query('level') levelRaw?: string,
     @Query('q') q?: string,
     @Query('days') daysRaw?: string,
+    @Query('limit') limitRaw?: string,
+    @Query('page') pageRaw?: string,
   ) {
     const module = moduleRaw ? parse(RuleModuleSchema, moduleRaw) : undefined;
     const level = levelRaw
@@ -47,7 +49,21 @@ export class RuleManagementController {
     if (!Number.isInteger(days) || days < 1 || days > 365) {
       throw new BadRequestException('days phải là số nguyên từ 1 đến 365');
     }
-    return this.service.listRules({ module, level, q, days });
+    let limit: number | undefined;
+    if (limitRaw !== undefined && limitRaw !== '') {
+      limit = Number(limitRaw);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+      }
+    }
+    let page: number | undefined;
+    if (pageRaw !== undefined && pageRaw !== '') {
+      page = Number(pageRaw);
+      if (!Number.isInteger(page) || page < 1) {
+        throw new BadRequestException('page phải là số nguyên >= 1');
+      }
+    }
+    return this.service.listRules({ module, level, q, days, limit, page });
   }
 
   @Patch('rules/:key')
@@ -115,15 +131,25 @@ export class RuleManagementController {
     @Query('targetType') targetTypeRaw?: string,
     @Query('targetKey') targetKey?: string,
     @Query('limit') limitRaw = '30',
-    @Query('offset') offsetRaw = '0',
+    @Query('offset') offsetRaw?: string,
+    @Query('page') pageRaw?: string,
   ) {
     const limit = Number(limitRaw);
-    const offset = Number(offsetRaw);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
     }
-    if (!Number.isInteger(offset) || offset < 0) {
-      throw new BadRequestException('offset phải là số nguyên không âm');
+    let offset = 0;
+    if (pageRaw !== undefined && pageRaw !== '') {
+      const page = Number(pageRaw);
+      if (!Number.isInteger(page) || page < 1) {
+        throw new BadRequestException('page phải là số nguyên >= 1');
+      }
+      offset = (page - 1) * limit;
+    } else if (offsetRaw !== undefined && offsetRaw !== '') {
+      offset = Number(offsetRaw);
+      if (!Number.isInteger(offset) || offset < 0) {
+        throw new BadRequestException('offset phải là số nguyên không âm');
+      }
     }
     const targetType = targetTypeRaw
       ? parse(RuleAuditTargetSchema, targetTypeRaw)

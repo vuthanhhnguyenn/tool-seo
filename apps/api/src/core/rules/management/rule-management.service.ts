@@ -113,6 +113,8 @@ export class RuleManagementService implements OnModuleInit, OnModuleDestroy {
     level?: ManagedRuleLevel;
     q?: string;
     days?: number;
+    limit?: number;
+    page?: number;
   }): Promise<ManagedRuleList> {
     const days = Math.min(Math.max(query.days ?? 30, 1), 365);
     const sinceIso = new Date(
@@ -156,7 +158,7 @@ export class RuleManagementService implements OnModuleInit, OnModuleDestroy {
     }
 
     const search = (query.q ?? '').trim().toLowerCase();
-    const items: ManagedRule[] = getRuleRegistry()
+    const filtered: ManagedRule[] = getRuleRegistry()
       .map((entry) => {
         const ov = overrideByKey.get(entry.key);
         const s = statsByRuleId.get(entry.id) ?? {
@@ -207,7 +209,32 @@ export class RuleManagementService implements OnModuleInit, OnModuleDestroy {
         return true;
       });
 
-    return ManagedRuleListSchema.parse({ items, total: items.length, days });
+    const total = filtered.length;
+    const overrideCount = filtered.filter((r) => r.hasOverride).length;
+    const disabledCount = filtered.filter((r) => !r.enabled).length;
+
+    if (query.limit !== undefined) {
+      const page = Math.max(query.page ?? 1, 1);
+      const start = (page - 1) * query.limit;
+      const items = filtered.slice(start, start + query.limit);
+      return ManagedRuleListSchema.parse({
+        items,
+        total,
+        days,
+        page,
+        limit: query.limit,
+        overrideCount,
+        disabledCount,
+      });
+    }
+
+    return ManagedRuleListSchema.parse({
+      items: filtered,
+      total,
+      days,
+      overrideCount,
+      disabledCount,
+    });
   }
 
   async updateRule(

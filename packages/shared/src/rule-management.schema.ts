@@ -47,6 +47,10 @@ export const ManagedRuleListSchema = z.object({
   items: z.array(ManagedRuleSchema),
   total: z.number().int().min(0),
   days: z.number().int().min(1),
+  page: z.number().int().min(1).optional(),
+  limit: z.number().int().min(1).optional(),
+  overrideCount: z.number().int().min(0).optional(),
+  disabledCount: z.number().int().min(0).optional(),
 });
 export type ManagedRuleList = z.infer<typeof ManagedRuleListSchema>;
 

@@ -38,6 +38,15 @@ describe('RuleManagementService', () => {
     expect(list.items.every((r) => r.module === 'competitor_research')).toBe(
       true,
     );
+
+    const all = await service.listRules({});
+    const page1 = await service.listRules({ limit: 10, page: 1 });
+    const page2 = await service.listRules({ limit: 10, page: 2 });
+    expect(page1.total).toBe(all.total);
+    expect(page1.items).toHaveLength(10);
+    expect(page1.page).toBe(1);
+    expect(page1.limit).toBe(10);
+    expect(page2.items[0]?.key).toBe(all.items[10]?.key);
   });
 
   it('updates rule override, applies live in runRules, records audit log, and supports rollback & reset', async () => {

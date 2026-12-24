@@ -19,6 +19,7 @@ import {
 import { callBe, errorMessage } from "@/lib/be-client";
 import { Modal } from "../../_components/modal";
 import { StatusBadge } from "../../_components/status";
+import { Pagination } from "../../_components/ui";
 import { statusInfo } from "../../_utils/status.util";
 import { RulePlaygroundChat } from "./rule-playground-chat";
 
@@ -77,7 +78,13 @@ export function RulesDashboard() {
   const [levelFilter, setLevelFilter] = useState<ManagedRuleLevel | "">("");
   const [search, setSearch] = useState("");
   const [rules, setRules] = useState<ManagedRule[]>([]);
+  const [rulesTotal, setRulesTotal] = useState(0);
+  const [rulesOverrideCount, setRulesOverrideCount] = useState(0);
+  const [rulesDisabledCount, setRulesDisabledCount] = useState(0);
+  const [rulesPage, setRulesPage] = useState(0);
+  const [rulesPageSize, setRulesPageSize] = useState(20);
   const [rulesLoading, setRulesLoading] = useState(true);
+  const [allRules, setAllRules] = useState<ManagedRule[]>([]);
 
   // Edit rule modal state
   const [editingRule, setEditingRule] = useState<ManagedRule | null>(null);
@@ -102,6 +109,8 @@ export function RulesDashboard() {
   // Audit tab state
   const [auditLogs, setAuditLogs] = useState<RuleAuditLog[]>([]);
   const [auditTotal, setAuditTotal] = useState(0);
+  const [auditPage, setAuditPage] = useState(0);
+  const [auditPageSize, setAuditPageSize] = useState(20);
   const [auditTargetType, setAuditTargetType] = useState<RuleAuditTarget | "">("");
   const [auditSearchKey, setAuditSearchKey] = useState("");
   const [auditLoading, setAuditLoading] = useState(false);
@@ -121,18 +130,34 @@ export function RulesDashboard() {
     setRulesLoading(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ days: String(days) });
+      const qs = new URLSearchParams({
+        days: String(days),
+        limit: String(rulesPageSize),
+        page: String(rulesPage + 1),
+      });
       if (moduleFilter) qs.set("module", moduleFilter);
       if (levelFilter) qs.set("level", levelFilter);
       if (search.trim()) qs.set("q", search.trim());
       const res = await callBe(ManagedRuleListSchema, `rules/manage/rules?${qs.toString()}`);
       setRules(res.items);
+      setRulesTotal(res.total);
+      setRulesOverrideCount(res.overrideCount ?? res.items.filter((r) => r.hasOverride).length);
+      setRulesDisabledCount(res.disabledCount ?? res.items.filter((r) => !r.enabled).length);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setRulesLoading(false);
     }
-  }, [days, moduleFilter, levelFilter, search]);
+  }, [days, moduleFilter, levelFilter, search, rulesPage, rulesPageSize]);
+
+  const loadAllRules = useCallback(async () => {
+    try {
+      const res = await callBe(ManagedRuleListSchema, `rules/manage/rules?days=${days}`);
+      setAllRules(res.items);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, [days]);
 
   const loadPhrases = useCallback(async () => {
     setPhrasesLoading(true);
@@ -169,7 +194,10 @@ export function RulesDashboard() {
     setAuditLoading(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ limit: "50", offset: "0" });
+      const qs = new URLSearchParams({
+        limit: String(auditPageSize),
+        page: String(auditPage + 1),
+      });
       if (auditTargetType) qs.set("targetType", auditTargetType);
       if (auditSearchKey.trim()) qs.set("targetKey", auditSearchKey.trim());
       const res = await callBe(RuleAuditLogListSchema, `rules/manage/audit-logs?${qs.toString()}`);
@@ -180,7 +208,7 @@ export function RulesDashboard() {
     } finally {
       setAuditLoading(false);
     }
-  }, [auditTargetType, auditSearchKey]);
+  }, [auditTargetType, auditSearchKey, auditPage, auditPageSize]);
 
   useEffect(() => {
     const id = globalThis.setTimeout(() => {
@@ -189,12 +217,12 @@ export function RulesDashboard() {
       else if (tab === "health") void loadHealth();
       else if (tab === "audit") void loadAudit();
       else if (tab === "playground") {
-        void loadRules();
+        void loadAllRules();
         void loadPhrases();
       }
     }, 0);
     return () => globalThis.clearTimeout(id);
-  }, [tab, loadRules, loadPhrases, loadHealth, loadAudit]);
+  }, [tab, loadRules, loadAllRules, loadPhrases, loadHealth, loadAudit]);
 
   const selectedPhraseGroup = useMemo(
     () => phrases.find((p) => p.key === selectedPhraseKey) ?? null,
@@ -363,8 +391,8 @@ export function RulesDashboard() {
     }
   };
 
-  const overrideCount = useMemo(() => rules.filter((r) => r.hasOverride).length, [rules]);
-  const disabledCount = useMemo(() => rules.filter((r) => !r.enabled).length, [rules]);
+  const overrideCount = rulesOverrideCount;
+  const disabledCount = rulesDisabledCount;
 
   return (
     <div className="flex flex-col gap-5">
@@ -385,7 +413,7 @@ export function RulesDashboard() {
       <div className="segmented segmented-scroll max-w-full">
         {(
           [
-            { key: "rules", label: `Danh sách Rule (${rules.length})` },
+            { key: "rules", label: `Danh sách Rule (${rulesTotal})` },
             { key: "phrases", label: "Từ điển & Từ cấm" },
             { key: "health", label: "Thống kê định kỳ" },
             { key: "audit", label: "Audit Log" },
@@ -422,7 +450,7 @@ export function RulesDashboard() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div className="card">
               <div className="text-xs text-muted">Tổng số Rule đang lọc</div>
-              <div className="mt-1 text-2xl font-semibold text-text">{rules.length}</div>
+              <div className="mt-1 text-2xl font-semibold text-text">{rulesTotal}</div>
             </div>
             <div className="card">
               <div className="text-xs text-muted">Đã tùy chỉnh trên UI</div>
@@ -443,13 +471,19 @@ export function RulesDashboard() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setRulesPage(0);
+              }}
               placeholder="Tìm theo mã rule (VD: OL-01, WR-04, CO-05) hoặc mô tả..."
               className="field min-w-[240px] flex-1"
             />
             <select
               value={moduleFilter}
-              onChange={(e) => setModuleFilter(e.target.value as RuleModule | "")}
+              onChange={(e) => {
+                setModuleFilter(e.target.value as RuleModule | "");
+                setRulesPage(0);
+              }}
               className="field field-auto"
             >
               <option value="">Tất cả module</option>
@@ -461,7 +495,10 @@ export function RulesDashboard() {
             </select>
             <select
               value={levelFilter}
-              onChange={(e) => setLevelFilter(e.target.value as ManagedRuleLevel | "")}
+              onChange={(e) => {
+                setLevelFilter(e.target.value as ManagedRuleLevel | "");
+                setRulesPage(0);
+              }}
               className="field field-auto"
             >
               <option value="">Tất cả mức độ</option>
@@ -572,6 +609,17 @@ export function RulesDashboard() {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            total={rulesTotal}
+            page={rulesPage}
+            pageSize={rulesPageSize}
+            onPageChange={setRulesPage}
+            onPageSizeChange={(size) => {
+              setRulesPageSize(size);
+              setRulesPage(0);
+            }}
+          />
         </div>
       )}
 
@@ -828,7 +876,10 @@ export function RulesDashboard() {
           <div className="flex flex-wrap items-center gap-3 card">
             <select
               value={auditTargetType}
-              onChange={(e) => setAuditTargetType(e.target.value as RuleAuditTarget | "")}
+              onChange={(e) => {
+                setAuditTargetType(e.target.value as RuleAuditTarget | "");
+                setAuditPage(0);
+              }}
               className="field field-auto"
             >
               <option value="">Tất cả đối tượng</option>
@@ -838,7 +889,10 @@ export function RulesDashboard() {
             <input
               type="text"
               value={auditSearchKey}
-              onChange={(e) => setAuditSearchKey(e.target.value)}
+              onChange={(e) => {
+                setAuditSearchKey(e.target.value);
+                setAuditPage(0);
+              }}
               placeholder="Lọc theo mã đối tượng (VD: outline:outline:OL-01 hoặc banned)..."
               className="field min-w-[240px] flex-1"
             />
@@ -918,17 +972,28 @@ export function RulesDashboard() {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            total={auditTotal}
+            page={auditPage}
+            pageSize={auditPageSize}
+            onPageChange={setAuditPage}
+            onPageSizeChange={(size) => {
+              setAuditPageSize(size);
+              setAuditPage(0);
+            }}
+          />
         </div>
       )}
 
       {/* TAB 5: TRỢ LÝ KIỂM THỬ RULE */}
       {tab === "playground" && (
         <RulePlaygroundChat
-          rules={rules}
+          rules={allRules.length > 0 ? allRules : rules}
           phrases={phrases}
           initialRuleKey={playgroundRuleKey}
           onAppliedChange={async () => {
-            await Promise.all([loadRules(), loadPhrases()]);
+            await Promise.all([loadRules(), loadAllRules(), loadPhrases()]);
           }}
           onError={(msg) => setError(msg)}
           onToast={(msg) => showToast(msg)}
