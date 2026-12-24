@@ -12,6 +12,7 @@ from writer.context import tagged
 from writer.draft_service import DraftService, current_draft
 from writer.errors import ApiError
 from writer.images.branding import add_hupuna_watermark
+from writer.images.find import FoundImages, find_images
 from writer.images.free import fetch_free_image
 from writer.images.gemini import generate_image
 from writer.images.ideas import suggest_ideas
@@ -96,6 +97,20 @@ class ImageService(DraftService):
         except httpx.HTTPError:
             return {"status": "error", "message": "Có lỗi mạng khi kiểm tra Muse gateway."}
 
+    def find(self, article_id: int, indexes: list[int] | None) -> FoundImages:
+        article = views.require_article(self.store, article_id)
+        images = [ImageIdea.model_validate(image) for image in article["images"]]
+        wanted = [i for i, image in enumerate(images) if (
+            i in indexes if indexes is not None
+            else image.selected and not (image.generated_image_id or image.reference_url or image.published_url))]
+        if not wanted:
+            raise ApiError(400, "NO_IMAGE_PLACES", "Mọi vị trí trong bài đã có ảnh")
+        draft = current_draft(self.store, article)["content"]["draft"]
+        try:
+            return find_images(self.llm, self.be, draft, images, wanted)
+        except LlmError as error:
+            raise ApiError(502, "AI_FAILED", str(error)) from error
+
     def use_real_image(self, article_id: int, index: int, reference_url: str) -> None:
         article = views.require_article(self.store, article_id)
         images = [ImageIdea.model_validate(image) for image in article["images"]]
@@ -120,17 +135,17 @@ class ImageService(DraftService):
             if error.code != "REFERENCE_REFUSED" or not self.be.site_image_listed(reference_url):
                 raise
         self._set_image(article_id, index, images[index].shot, generated_image_id=None, generated_model=None,
-                        reference_url=reference_url, published_url=None, credit=None)
+                        reference_url=reference_url, published_url=None, credit=None, pending=None)
 
     def use_free_image(self, article_id: int, index: int, free_image_id: str) -> None:
         images = views.require_article(self.store, article_id)["images"]
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
-        credit, data = fetch_free_image(free_image_id, self.http)
+        credit, data = fetch_free_image(self.be, free_image_id)
         image_id = uuid4().hex
         self._write_free(article_id, image_id, data)
         self._set_image(article_id, index, images[index]["shot"], generated_image_id=image_id, generated_model=None,
-                        reference_url=None, published_url=None, credit=credit)
+                        reference_url=None, published_url=None, credit=credit, pending=None)
 
     def _write_free(self, article_id: int, image_id: str, data: bytes) -> Path:
         folder = self.image_dir / str(article_id)
@@ -161,7 +176,7 @@ class ImageService(DraftService):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{image_id}.{suffix}").write_bytes(data)
         self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
-                        reference_url=None, published_url=None, credit=None)
+                        reference_url=None, published_url=None, credit=None, pending=None)
 
     def suggest(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)
@@ -213,7 +228,7 @@ class ImageService(DraftService):
 
     def replace(self, article_id: int, incoming: list[ImageIdea]) -> None:
         """Saves the list sent by the client; which file an image points to is only decided here."""
-        kept = ("generated_image_id", "generated_model", "reference_url", "published_url", "credit")
+        kept = ("generated_image_id", "generated_model", "reference_url", "published_url", "credit", "pending")
         self._validate(incoming, self._section_count(article_id))
 
         def change(current: list[ImageIdea]) -> list[ImageIdea]:
@@ -250,7 +265,7 @@ class ImageService(DraftService):
         images = views.require_article(self.store, article_id)["images"]
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
-        self._set_image(article_id, index, images[index]["shot"], selected=selected)
+        self._set_image(article_id, index, images[index]["shot"], selected=selected, pending=None)
 
     def auto_preview(self, article_id: int, draft_version_id: int) -> None:
         article = self._approved_article(article_id, draft_version_id)
@@ -402,7 +417,7 @@ class ImageService(DraftService):
         wp_base = (self.image_settings.wp_base_url or self.settings.site_url or "").strip()
         uploaded = 0
         for idx, image in enumerate(images):
-            if not image.selected:
+            if not image.selected or image.pending:
                 continue
             if image.reference_url or image.published_url:
                 continue
@@ -522,7 +537,7 @@ class ImageService(DraftService):
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[generated_mime]
         (folder / f"{image_id}.{suffix}").write_bytes(generated)
         self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
-                        reference_url=reference_url, credit=None)
+                        reference_url=reference_url, credit=None, pending=True)
 
     @staticmethod
     def _validate_reference(client: httpx.Client, reference_url: str) -> None:
@@ -566,7 +581,7 @@ class ImageService(DraftService):
                 return path, mime
         # The server's disk is emptied at every deploy; a licensed picture can be fetched again.
         if image.get("credit"):
-            _, data = fetch_free_image(image["credit"]["id"], self.http)
+            _, data = fetch_free_image(self.be, image["credit"]["id"])
             return self._write_free(article_id, image_id, data), "image/webp"
         raise ApiError(404, "IMAGE_NOT_FOUND", "File ảnh không còn trên máy writer")
 

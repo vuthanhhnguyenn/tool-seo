@@ -8,7 +8,8 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { parse } from '../../core/common/parse';
-import { FreeImagesService, isFreePreview } from './free-images.service';
+import { FreeImagesService } from './free-images.service';
+import { isLibraryFile } from './free-providers';
 import { SiteImagesService } from './site-images.service';
 
 const MAX_BYTES = 1_500_000;
@@ -48,13 +49,19 @@ export class ImageSourcesController {
   @Get('free')
   async findFree(@Query() query: unknown) {
     const { q, limit } = parse(FindSchema, query);
-    return { items: await this.free.find(q, limit) };
+    return this.free.find(q, limit);
+  }
+
+  /** For the Writer: it keeps the file with the article. */
+  @Get('free/item')
+  freeItem(@Query('id') id?: string) {
+    return this.free.item(typeof id === 'string' ? id : '');
   }
 
   @Post('look')
   async look(@Body() body: unknown): Promise<{ images: LookedImage[] }> {
     const { urls } = parse(LookSchema, body);
-    if (urls.some((u) => !this.site.isSiteImage(u) && !isFreePreview(u)))
+    if (urls.some((u) => !this.site.isSiteImage(u) && !isLibraryFile(u)))
       throw new BadRequestException(
         'Chỉ xem được previewUrl hoặc url từ kết quả tìm ảnh',
       );

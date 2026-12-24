@@ -200,7 +200,7 @@ class Store:
     def set_generated_image(self, article_id: int, index: int, draft_version_id: int, shot: str,
                             image_id: str, model: str | None) -> bool:
         prefix = f"images.{index}"
-        values = {f"{prefix}.generatedImageId": image_id, "updated_at": now()}
+        values = {f"{prefix}.generatedImageId": image_id, f"{prefix}.pending": True, "updated_at": now()}
         if model:
             values[f"{prefix}.generatedModel"] = model
         removed = {f"{prefix}.referenceUrl": "", f"{prefix}.publishedUrl": "", f"{prefix}.credit": ""}

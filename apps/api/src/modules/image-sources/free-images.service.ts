@@ -1,71 +1,106 @@
-import { BadGatewayException, Injectable } from '@nestjs/common';
-import { z } from 'zod';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import type { FreeImage, ImageSourceProblem } from '@seo/shared';
+import { ENV, type Env } from '../../core/config/env';
+import {
+  freeProviders,
+  type FreeProvider,
+  isLibraryFile,
+  type ReadJson,
+} from './free-providers';
 
-export const OPENVERSE = 'https://api.openverse.org/v1/images/';
-/** Licenses that allow use on a company website. The Writer checks them again before saving. */
-export const FREE_LICENSES = ['cc0', 'pdm', 'by', 'by-sa'] as const;
+const DAY_MS = 24 * 60 * 60_000;
+const MAX_CACHED = 500;
+const MAX_FILE = 15_000_000;
+const PER_LIBRARY = 10;
+/** Wikimedia turns away callers that do not say what they are. */
+const AGENT = 'seo-article-tool/1.0';
 
-const text = z
-  .string()
-  .nullish()
-  .transform((v) => v ?? '');
-const FoundSchema = z.object({
-  results: z.array(
-    z.object({
-      id: z.uuid(),
-      title: text,
-      creator: text,
-      license: text,
-      license_version: text,
-      foreign_landing_url: text,
-      width: z.number().nullish(),
-      height: z.number().nullish(),
-      tags: z.array(z.object({ name: text })).nullish(),
-    }),
-  ),
-});
-
-/** Openly licensed pictures from Openverse, which gathers Wikimedia Commons, Flickr and museums. */
+/** Pictures a shop may use, from several libraries. Each stays on its own when another is down. */
 @Injectable()
 export class FreeImagesService {
   /** Tests swap the fetcher. */
   fetchImpl: typeof fetch = fetch;
+  private readonly providers: FreeProvider[];
+  /** Pixabay asks for a day; for the others it saves their free quota. */
+  private readonly cache = new Map<
+    string,
+    { at: number; items: FreeImage[] }
+  >();
+
+  constructor(@Inject(ENV) env: Env) {
+    this.providers = freeProviders(env);
+  }
 
   async find(q: string, limit: number) {
-    const url = new URL(OPENVERSE);
-    url.searchParams.set('q', q);
-    url.searchParams.set('license', FREE_LICENSES.join(','));
-    url.searchParams.set('page_size', String(limit));
-    const res = await this.fetchImpl(url.toString(), {
-      signal: AbortSignal.timeout(30_000),
-    }).catch(() => {
-      throw new BadGatewayException('Kho ảnh Openverse không trả lời');
-    });
-    if (res.status === 429)
-      throw new BadGatewayException(
-        'Kho ảnh Openverse đã hết lượt tìm miễn phí, thử lại sau',
-      );
-    if (!res.ok)
-      throw new BadGatewayException(
-        `Kho ảnh Openverse trả lỗi HTTP ${res.status}`,
-      );
-    const { results } = FoundSchema.parse(await res.json());
-    return results
-      .filter((r) => FREE_LICENSES.some((license) => license === r.license))
-      .map((r) => ({
-        id: r.id,
-        title: r.title,
-        creator: r.creator,
-        license: `${r.license} ${r.license_version}`.trim(),
-        sourceUrl: r.foreign_landing_url,
-        previewUrl: `${OPENVERSE}${r.id}/thumb/`,
-        width: r.width ?? null,
-        height: r.height ?? null,
-        tags: (r.tags ?? []).slice(0, 8).map((t) => t.name),
-      }));
+    const unavailable: ImageSourceProblem[] = [];
+    const lists = await Promise.all(
+      this.providers.map((provider) =>
+        this.search(provider, q).catch((error: Error) => {
+          unavailable.push({ source: provider.name, reason: error.message });
+          return [];
+        }),
+      ),
+    );
+    // One from each library in turn, so the first library does not fill the list.
+    const longest = Math.max(...lists.map((list) => list.length));
+    const items = Array.from({ length: longest }, (_, i) =>
+      lists.flatMap((list) => list.slice(i, i + 1)),
+    ).flat();
+    return { items: items.slice(0, limit), unavailable };
   }
-}
 
-export const isFreePreview = (url: string) =>
-  url.startsWith(OPENVERSE) &&
-  /^[0-9a-f-]{36}\/thumb\/$/.test(url.slice(OPENVERSE.length));
+  /** The file and who to credit, for the Writer to keep. */
+  async item(ref: string) {
+    const [, name, id] = /^(\w+):([\w-]{1,64})$/.exec(ref) ?? [];
+    const provider = this.providers.find((p) => p.id === name);
+    if (!provider) throw new BadRequestException('Mã ảnh không hợp lệ');
+    const found = await provider.item(id, this.read).catch((error: Error) => {
+      throw new BadGatewayException(`${provider.name}: ${error.message}`);
+    });
+    if (!found || !isLibraryFile(found.fileUrl))
+      throw new BadRequestException(
+        'Giấy phép của ảnh này không cho dùng trên website bán hàng',
+      );
+    const res = await this.fetchImpl(found.fileUrl, {
+      headers: { 'user-agent': AGENT },
+      redirect: 'error',
+      signal: AbortSignal.timeout(60_000),
+    }).catch(() => null);
+    if (!res?.ok || Number(res.headers.get('content-length')) > MAX_FILE)
+      throw new BadGatewayException(`${provider.name} không gửi được file ảnh`);
+    const data = Buffer.from(await res.arrayBuffer());
+    if (data.length > MAX_FILE)
+      throw new BadGatewayException('Ảnh này quá nặng, hãy chọn ảnh khác');
+    return { credit: found.credit, data: data.toString('base64') };
+  }
+
+  private async search(provider: FreeProvider, q: string) {
+    const key = `${provider.id} ${q.toLowerCase()}`;
+    const saved = this.cache.get(key);
+    if (saved && Date.now() - saved.at < DAY_MS) return saved.items;
+    const items = await provider.search(q, PER_LIBRARY, this.read);
+    if (this.cache.size >= MAX_CACHED) this.cache.clear();
+    this.cache.set(key, { at: Date.now(), items });
+    return items;
+  }
+
+  private readonly read: ReadJson = async (url, init) => {
+    const res = await this.fetchImpl(url.toString(), {
+      ...init,
+      headers: { 'user-agent': AGENT, ...init?.headers },
+      signal: AbortSignal.timeout(20_000),
+    }).catch(() => {
+      throw new Error('không trả lời');
+    });
+    if (res.status === 429) throw new Error('đã hết lượt tìm, thử lại sau');
+    if (res.status === 401 || res.status === 403)
+      throw new Error('từ chối máy chủ của tool hoặc khóa API sai');
+    if (!res.ok) throw new Error(`lỗi HTTP ${res.status}`);
+    return (await res.json()) as unknown;
+  };
+}

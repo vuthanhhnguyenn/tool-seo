@@ -1,21 +1,9 @@
 import { BadGatewayException, Inject, Injectable } from '@nestjs/common';
+import type { SiteImage } from '@seo/shared';
 import { z } from 'zod';
 import { toPlainText } from '../../core/catalog/html';
 import { allowedSiteHosts } from '../../core/catalog/sitemap-targets';
 import { ENV, type Env } from '../../core/config/env';
-
-export type SiteImage = {
-  url: string;
-  /** A smaller copy of the same picture, enough to look at. */
-  previewUrl: string;
-  name: string;
-  alt: string;
-  width: number | null;
-  height: number | null;
-  product: string | null;
-  /** The product or article that shows it. */
-  pageUrl: string | null;
-};
 
 const text = z
   .string()
@@ -59,7 +47,8 @@ export class SiteImagesService {
     ]);
     if (answers.every((a) => a.status === 'rejected'))
       throw new BadGatewayException(
-        `Không đọc được ảnh từ website: ${(answers[0] as PromiseRejectedResult).reason}`,
+        (answers[0] as PromiseRejectedResult & { reason: Error }).reason
+          .message,
       );
     const found = new Map<string, SiteImage>();
     for (const image of answers.flatMap((a) =>
@@ -162,7 +151,11 @@ export class SiteImagesService {
     const res = await this.fetchImpl(url.toString(), {
       signal: AbortSignal.timeout(30_000),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (res.status === 403)
+      throw new Error(
+        'Website Hupuna đang chặn máy chủ của tool (HTTP 403), cần nhờ bên hosting mở',
+      );
+    if (!res.ok) throw new Error(`Website Hupuna trả lỗi HTTP ${res.status}`);
     return (await res.json()) as unknown;
   }
 }

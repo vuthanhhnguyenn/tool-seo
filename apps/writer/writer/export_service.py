@@ -226,7 +226,7 @@ class ExportService(EditService):
         allowed_external = {target.url for target in _external_targets(external_links)}
         if any(link.get("kind") == "external" and link["url"] not in allowed_external for link in links):
             raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn được phép. Hãy gỡ link rồi duyệt lại.")
-        selected_images = [image for image in article["images"] if image.get("selected", True)]
+        selected_images = [image for image in article["images"] if image.get("selected", True) and not image.get("pending")]
         html, faq_html = to_html(draft, content["faq"], links, images=selected_images)
         h1 = (draft.get("h1") or "").strip() or draft["title"]
         return ExportPackage.model_validate({

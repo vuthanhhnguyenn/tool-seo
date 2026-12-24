@@ -75,6 +75,11 @@ const envSchema = z
       .min(0)
       .max(10)
       .default(0),
+    // Photo libraries for articles. Empty key = library skipped; Openverse also works without one.
+    PEXELS_API_KEY: z.string().trim().default(''),
+    PIXABAY_API_KEY: z.string().trim().default(''),
+    OPENVERSE_CLIENT_ID: z.string().trim().default(''),
+    OPENVERSE_CLIENT_SECRET: z.string().trim().default(''),
     BRIGHTDATA_API_KEY: z.string().default(''),
     BRIGHTDATA_ZONE: z.string().default(''),
     DATAFORSEO_LOGIN: z.string().default(''),

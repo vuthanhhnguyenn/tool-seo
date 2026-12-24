@@ -817,7 +817,7 @@ export const ACTION_GROUPS: ActionGroup[] = [
         id: 'images_find_free',
         title: 'Tìm ảnh ngoài có giấy phép dùng lại',
         risk: 'read',
-        hint: 'Chỉ khi website Hupuna không có ảnh hợp. Từ khóa tiếng Anh. Chỉ gồm ảnh được dùng cho mục đích thương mại; tool tự ghi nguồn dưới ảnh. Đây không phải sản phẩm của Hupuna: chỉ dùng minh họa điều chung, alt và chú thích không được nói là hàng Hupuna.',
+        hint: 'Chỉ khi website Hupuna không có ảnh hợp. Từ khóa tiếng Anh. Tìm cùng lúc nhiều kho (Pexels, Pixabay, Wikimedia Commons, Openverse). Chỉ gồm ảnh được dùng cho mục đích thương mại; tool tự ghi nguồn dưới ảnh. Đây không phải sản phẩm của Hupuna: chỉ dùng minh họa điều chung, alt và chú thích không được nói là hàng Hupuna.',
         route: ['GET', '/image-sources/free'],
         query: imageSearch,
       },
@@ -890,7 +890,7 @@ export const ACTION_GROUPS: ActionGroup[] = [
         risk: 'write',
         hint: 'freeImageId là id từ images_find_free. Sau đó sửa alt cho đúng ảnh bằng article_images_edit.',
         route: ['POST', '/writing/articles/{id}/images/{index}/use-free'],
-        body: z.object({ freeImageId: z.uuid() }),
+        body: z.object({ freeImageId: z.string().min(3).max(80) }),
       },
       {
         id: 'images_suggest',
@@ -941,6 +941,7 @@ export const ACTION_GROUPS: ActionGroup[] = [
         id: 'article_images_generate',
         title: 'Tạo ảnh cho một vị trí trong bài',
         risk: 'paid',
+        hint: 'Ảnh tạo xong chờ người dùng duyệt ở bước Duyệt và xuất rồi mới vào bài.',
         route: ['POST', '/writing/articles/{id}/images/{index}/generate'],
         body: imagePlace,
       },
@@ -1373,6 +1374,9 @@ export const NOT_OFFERED: Record<string, string> = {
   'POST /research/runs/{}/volume':
     'Nhận file CSV; Claude dùng research_add_volume với số người dùng dán',
   'PATCH /research/keywords/{}': 'Trùng với research_edit_keywords',
+  'GET /image-sources/free/item': 'Writer gọi nội bộ khi gắn ảnh',
+  'POST /writing/articles/{}/images/find':
+    'Nhờ AI khác tìm, Claude tự tìm bằng images_find_site và images_find_free',
   'GET /image-sources/site/listed': 'Writer gọi nội bộ khi gắn ảnh',
   'POST /rules/check': 'Writer gọi nội bộ; Claude dùng articles_check',
   'POST /rules/check-outline':

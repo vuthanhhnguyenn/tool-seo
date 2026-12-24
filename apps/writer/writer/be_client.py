@@ -35,6 +35,16 @@ def sign_jwt(secret: str, now: int | None = None) -> str:
     return f"{head}.{body}.{_b64(sig)}"
 
 
+def _reason(response: httpx.Response) -> str:
+    """What the picture search says went wrong; other callers word their own errors."""
+    if "/image-sources/" not in response.request.url.path:
+        return ""
+    try:
+        return str(response.json().get("message") or "")
+    except (ValueError, AttributeError):
+        return ""
+
+
 class BeClient:
     def __init__(self, base_url: str, api_key: str, http: httpx.Client | None = None, auth_secret: str = ""):
         self.base = base_url.rstrip("/")
@@ -55,7 +65,8 @@ class BeClient:
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as error:
-            raise BeError(f"API {path} lỗi {error.response.status_code}", error.response.status_code) from None
+            raise BeError(_reason(error.response) or f"API {path} lỗi {error.response.status_code}",
+                          error.response.status_code) from None
         except (httpx.HTTPError, ValueError) as error:
             raise BeError(f"Không đọc được {path}: {type(error).__name__}") from None
 
@@ -95,6 +106,22 @@ class BeClient:
     def term_pages(self, names: list[str]) -> list[dict]:
         """Bài trên website có thể cho biết vật trong từ khóa là gì."""
         return self.link_targets(names)
+
+    def site_images(self, q: str) -> list[dict]:
+        return self._images("site", q)["items"]
+
+    def free_images(self, q: str) -> dict:
+        """`items` from every library that answered, `unavailable` with the others."""
+        return self._images("free", q)
+
+    def _images(self, kind: str, q: str) -> dict:
+        answer = self._call("GET", f"/image-sources/{kind}", params={"q": q}, timeout=70.0)
+        if not isinstance(answer, dict) or not isinstance(answer.get("items"), list):
+            raise BeError("Kết quả tìm ảnh không hợp lệ")
+        return answer
+
+    def free_image(self, image_id: str) -> dict:
+        return self._call("GET", "/image-sources/free/item", params={"id": image_id})
 
     def site_image_listed(self, url: str) -> bool:
         """Whether the website's own API listed this picture; false when the API cannot tell."""

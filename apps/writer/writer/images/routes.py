@@ -10,6 +10,7 @@ from pydantic import Field
 from writer import views
 from writer.context import tagged
 from writer.errors import ApiError
+from writer.images.find import FoundImages
 from writer.images.service import ImageService
 from writer.llm import LlmError
 from writer.models import ArticleDetail, Camel, ImageIdea
@@ -39,7 +40,9 @@ def list_standalone_images(
 
 @standalone_router.get("/muse-status")
 def standalone_muse_status(request: Request, user: str = User) -> dict:
-    return _images(request).muse_gateway_status()
+    """`required`: new pictures cannot be made without this gateway."""
+    required = request.app.state.image_settings.text_image_provider.lower() == "muse2api"
+    return _images(request).muse_gateway_status() | {"required": required}
 
 
 class StandaloneGenerateRequest(Camel):
@@ -174,6 +177,16 @@ def use_real_image(request: Request, article_id: int, index: int, body: Generate
                    user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _images(request).use_real_image(article_id, index, body.reference_url))
     return views.detail(request.app.state.store, article_id)
+
+
+class FindImages(Camel):
+    indexes: list[int] | None = Field(default=None, max_length=6)
+
+
+@router.post("/images/find")
+def find_article_images(request: Request, article_id: int, body: FindImages, user: str = User) -> FoundImages:
+    """Only proposes pictures; nothing is saved until the person picks one."""
+    return _images(request).find(article_id, body.indexes)
 
 
 class FreeImage(Camel):

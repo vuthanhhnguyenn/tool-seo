@@ -8,11 +8,10 @@ const json = (body: unknown, status = 200) =>
 const SITE = 'https://hupuna.com/wp-content/uploads';
 const ID = '3f2b8d1e-7c4a-4b6d-9e21-5a0c8f7b6d43';
 
-function setup() {
-  const site = new SiteImagesService({
-    SITE_URL: 'https://hupuna.com',
-  } as Env);
-  const free = new FreeImagesService();
+function setup(keys: Partial<Env> = {}) {
+  const env = { SITE_URL: 'https://hupuna.com', ...keys } as Env;
+  const site = new SiteImagesService(env);
+  const free = new FreeImagesService(env);
   return { site, free, controller: new ImageSourcesController(site, free) };
 }
 
@@ -62,30 +61,120 @@ describe('pictures on the website', () => {
       );
     expect(await site.find('hộp', 5)).toHaveLength(1);
     site.fetchImpl = () => Promise.resolve(json({}, 403));
-    await expect(site.find('hộp', 5)).rejects.toThrow('HTTP 403');
+    await expect(site.find('hộp', 5)).rejects.toThrow('403');
   });
 });
 
-describe('openly licensed pictures', () => {
-  it('asks only for licenses a shop may use and drops any other', async () => {
-    const { free } = setup();
-    let asked = '';
-    const row = { id: ID, title: 'Box', creator: 'An', license_version: '4.0' };
-    free.fetchImpl = (url) => {
-      asked = String(url);
+const openverse = {
+  id: ID,
+  title: 'Box',
+  creator: 'An',
+  license_version: '4.0',
+  foreign_landing_url: 'https://x.org/1',
+};
+const commons = (pageid: number, index: number, license: string) => ({
+  pageid,
+  index,
+  title: `File:Box ${pageid}.jpg`,
+  imageinfo: [
+    {
+      thumburl: `https://upload.wikimedia.org/${pageid}.jpg`,
+      descriptionurl: `https://commons.wikimedia.org/${pageid}`,
+      extmetadata: {
+        License: { value: license },
+        LicenseShortName: { value: license.toUpperCase() },
+        Artist: { value: '<a href="#">Lan</a>' },
+      },
+    },
+  ],
+});
+const pexels = {
+  id: 9,
+  url: 'https://www.pexels.com/photo/9/',
+  photographer: 'Minh',
+  alt: 'Wooden box',
+  src: {
+    medium: 'https://images.pexels.com/9-m.jpg',
+    large2x: 'https://images.pexels.com/9-l.jpg',
+  },
+};
+
+describe('pictures from free libraries', () => {
+  it('mixes the libraries, drops other licences and asks again only after a day', async () => {
+    const { free } = setup({ PEXELS_API_KEY: 'key' });
+    const asked: string[] = [];
+    free.fetchImpl = (input) => {
+      const { hostname } = new URL(String(input));
+      asked.push(hostname);
+      if (hostname === 'api.pexels.com')
+        return Promise.resolve(json({ photos: [pexels] }));
+      if (hostname === 'commons.wikimedia.org')
+        return Promise.resolve(
+          json({
+            query: {
+              pages: [
+                commons(2, 2, 'cc-by-4.0'),
+                commons(1, 1, 'cc0'),
+                commons(3, 3, 'gfdl'),
+              ],
+            },
+          }),
+        );
       return Promise.resolve(
         json({
           results: [
-            { ...row, license: 'by', foreign_landing_url: 'https://x.org/1' },
-            { ...row, license: 'by-nc' },
+            { ...openverse, license: 'by' },
+            { ...openverse, license: 'by-nc' },
           ],
         }),
       );
     };
-    const items = await free.find('gift box', 10);
-    expect(new URL(asked).searchParams.get('license')).toBe('cc0,pdm,by,by-sa');
+    const { items, unavailable } = await free.find('wine box', 10);
+    expect(items.map((i) => [i.id, i.creator, i.license])).toEqual([
+      ['pexels:9', 'Minh', 'Pexels'],
+      ['commons:1', 'Lan', 'CC0'],
+      [`openverse:${ID}`, 'An', 'CC BY 4.0'],
+      ['commons:2', 'Lan', 'CC-BY-4.0'],
+    ]);
+    expect(unavailable).toEqual([]);
+    await free.find('Wine box', 10);
+    expect(asked).toHaveLength(3);
+  });
+
+  it('keeps going when one library is out of searches, and says which', async () => {
+    const { free } = setup();
+    free.fetchImpl = (input) =>
+      Promise.resolve(
+        String(input).includes('openverse')
+          ? json({}, 429)
+          : json({ query: { pages: [commons(1, 1, 'cc0')] } }),
+      );
+    const { items, unavailable } = await free.find('box', 10);
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ license: 'by 4.0', creator: 'An' });
+    expect(unavailable).toEqual([
+      { source: 'Openverse', reason: 'đã hết lượt tìm, thử lại sau' },
+    ]);
+  });
+
+  it('hands over a file only with a licence checked again', async () => {
+    const { free } = setup();
+    const answer = (license: string) => {
+      free.fetchImpl = (input) =>
+        Promise.resolve(
+          String(input).includes('/thumb/')
+            ? new Response('x')
+            : json({ ...openverse, license }),
+        );
+    };
+    answer('by');
+    expect(await free.item(`openverse:${ID}`)).toMatchObject({
+      credit: { license: 'CC BY 4.0', sourceUrl: 'https://x.org/1' },
+      data: 'eA==',
+    });
+    answer('by-nc');
+    await expect(free.item(`openverse:${ID}`)).rejects.toThrow('Giấy phép');
+    for (const id of ['pexels:9', 'openverse:../x', 'other:1', ''])
+      await expect(free.item(id)).rejects.toThrow('Mã ảnh không hợp lệ');
   });
 });
 

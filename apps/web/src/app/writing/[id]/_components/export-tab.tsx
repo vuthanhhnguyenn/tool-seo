@@ -2,12 +2,14 @@
 
 import { approveWritingArticle, type WritingGroup } from "../../_utils/group-contract";
 import { flushPendingAutosaves } from "../_utils/use-autosave";
-import { ExportPackageSchema, type ArticleDetail, type ExportPackage } from "@seo/shared";
+import { ExportPackageSchema, FoundImagesSchema, type ArticleDetail, type ExportPackage, type FoundImages } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
+import { useMyClaude } from "../../_components/model-picker";
+import { ImageCandidates } from "./image-candidates";
 import { openBlocking } from "../_utils/draft-stream";
 import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
 import { shrinkImage } from "../_utils/shrink-image";
@@ -23,6 +25,10 @@ const runningJobs = new Map<string, { articleId: number; startedAt: number }>();
 const jobsOf = (articleId: number) => [...runningJobs].filter(([, job]) => job.articleId === articleId).map(([id]) => id);
 /** Articles whose image ideas are being asked for, so reopening the tab does not ask twice. */
 const suggestingFor = new Set<number>();
+/** Pictures found but not yet picked, by article: reopening the tab must not search again. */
+const foundFor = new Map<number, FoundImages>();
+const MuseStatusSchema = z.object({ status: z.string(), required: z.boolean().optional() });
+type ImageMode = "find" | "make";
 
 type Picture = ArticleDetail["images"][number];
 /** The picture to show: a file kept by the tool, or one already on the website. */
@@ -73,6 +79,12 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [error, setError] = useState<string | null>(null);
   const [imageJobs, setImageJobs] = useState<string[]>(() => jobsOf(detail.id));
   const [imageError, setImageError] = useState<string | null>(null);
+  const [mode, setMode] = useState<ImageMode>("find");
+  const [found, setFound] = useState<FoundImages | null>(() => foundFor.get(detail.id) ?? null);
+  /** Which proposed picture is being looked at, by place. */
+  const [looking, setLooking] = useState<Record<number, number>>({});
+  const [makerDown, setMakerDown] = useState(false);
+  const finder = useMyClaude("writing") ? "Claude" : "AI";
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
@@ -84,6 +96,10 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const altHasKeyword = (text: string) => focusTokens.length > 0 && occurrences(tokens(text), focusTokens) > 0;
   const withoutPicture = detail.images.flatMap((image, i) =>
     image.selected !== false && !image.generatedImageId && !image.referenceUrl && !image.publishedUrl ? [i] : []);
+  /** Proposals still fitting the list: the places may have been planned again since. */
+  const proposals = new Map((found?.slots ?? []).flatMap((slot) =>
+    slot.candidates.length > 0 && withoutPicture.includes(slot.index) && detail.images[slot.index]?.shot === slot.shot
+      ? [[slot.index, slot.candidates] as const] : []));
   const groupSelected = group ? group.selectedArticleId === detail.id : !groupRequired;
   const approved = group ? groupSelected && group.approvedArticleId === detail.id && group.approvedVersionId !== null
     && group.approvedVersionId === detail.draftVersionId
@@ -188,6 +204,63 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     if (failed?.status === "rejected") setImageError(errorMessage(failed.reason));
     setBusy("");
   }
+
+  function keepFound(next: FoundImages | null) {
+    if (next) foundFor.set(detail.id, next);
+    else foundFor.delete(detail.id);
+    setFound(next);
+    setLooking({});
+  }
+
+  /** Proposes pictures that already exist. Nothing goes into the article until one is picked. */
+  async function findImages(indexes: number[]) {
+    setBusy("images-find");
+    setImageError(null);
+    try {
+      const next = await callBe(FoundImagesSchema, `${base}/images/find`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ indexes }),
+      });
+      const others = (found?.slots ?? []).filter((slot) => !indexes.includes(slot.index));
+      keepFound({ slots: [...others, ...next.slots], unavailable: next.unavailable });
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function takeProposals(indexes: number[]) {
+    setBusy("images-use");
+    setImageError(null);
+    try {
+      // One after the other: each answer carries the whole list.
+      for (const index of indexes) {
+        const image = proposals.get(index)?.[looking[index] ?? 0];
+        if (!image) continue;
+        const next = await callBe(ArticleDetailSchema, `${base}/images/${index}/${image.url ? "use-real" : "use-free"}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(image.url ? { referenceUrl: image.url } : { freeImageId: image.freeImageId }),
+        });
+        patch({ images: next.images });
+      }
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  useEffect(() => {
+    if (mode !== "make") return;
+    let left = false;
+    callBe(MuseStatusSchema, "images/muse-status")
+      .then((state) => { if (!left) setMakerDown(Boolean(state.required) && !["ready", "connected"].includes(state.status)); })
+      .catch(() => undefined);
+    return () => { left = true; };
+  }, [mode]);
 
   async function selectImage(index: number, selected: boolean) {
     setBusy("image-selection");
@@ -416,10 +489,31 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
 
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Ảnh cần chụp</h2>
+          <h2 className="font-semibold">Ảnh cho bài</h2>
+          <div className="segmented max-sm:w-full" role="group" aria-label="Cách thêm ảnh">
+            <button type="button" aria-pressed={mode === "find"} onClick={() => setMode("find")}>{finder} tìm ảnh</button>
+            <button type="button" aria-pressed={mode === "make"} onClick={() => setMode("make")}>Tạo ảnh AI</button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="hint min-w-0 flex-1 basis-60">
+            {mode === "find"
+              ? `${finder} tìm ảnh trên website Hupuna và các kho ảnh được phép dùng lại. Bạn chọn ảnh nào thì ảnh đó mới vào bài.`
+              : "AI vẽ ảnh theo cảnh đã ghi, có tốn phí. Ảnh chờ bạn duyệt rồi mới vào bài."}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
-            {withoutPicture.length > 0 && (
-              <button type="button" className={primary} disabled={busy !== "" || imageJobs.length > 0} onClick={() => void generateImages(withoutPicture)}>
+            {mode === "find" && proposals.size > 0 && (
+              <button type="button" className={primary} disabled={busy !== ""} onClick={() => void takeProposals([...proposals.keys()])}>
+                {busy === "images-use" ? "Đang thêm ảnh…" : `Dùng ${proposals.size} ảnh đang chọn`}
+              </button>
+            )}
+            {mode === "find" && proposals.size === 0 && withoutPicture.length > 0 && (
+              <button type="button" className={primary} disabled={busy !== ""} onClick={() => void findImages(withoutPicture)}>
+                Tìm {withoutPicture.length} ảnh
+              </button>
+            )}
+            {mode === "make" && withoutPicture.length > 0 && (
+              <button type="button" className={primary} disabled={busy !== "" || imageJobs.length > 0 || makerDown} onClick={() => void generateImages(withoutPicture)}>
                 Tạo {withoutPicture.length} ảnh AI
               </button>
             )}
@@ -430,6 +524,23 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
           </div>
         </div>
         {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
+        {busy === "images-find" && <TaskLoading label={`${finder} đang tìm ảnh và chọn ảnh hợp từng mục…`} />}
+        {mode === "make" && makerDown && (
+          <p role="status" className="rounded-lg bg-warn/8 p-3 text-sm text-warn">Dịch vụ tạo ảnh AI đang mất kết nối nên chưa tạo ảnh mới được. Bạn dùng cách tìm ảnh hoặc tải ảnh lên.</p>
+        )}
+        {mode === "find" && found && busy === "" && withoutPicture.some((i) => !proposals.has(i)) && (
+          <p role="status" className="hint">
+            {proposals.size === 0 ? "Chưa tìm được ảnh hợp." : `Còn ${withoutPicture.length - proposals.size} vị trí chưa có ảnh hợp.`} Bạn sửa vị trí, tải ảnh lên hoặc tạo ảnh AI.
+          </p>
+        )}
+        {mode === "find" && found && found.unavailable.length > 0 && (
+          <details className="text-sm text-muted">
+            <summary className="cursor-pointer">{found.unavailable.length} nguồn ảnh không dùng được lần này</summary>
+            <ul className="mt-1 flex flex-col gap-1">
+              {found.unavailable.map((item) => <li key={item.source}>{item.source}: {item.reason}</li>)}
+            </ul>
+          </details>
+        )}
         {imageError && <Problem message={imageError} />}
         {imageJobs.length > 0 && <p role="status" className="hint">Đang tạo {imageJobs.length} ảnh AI. Ảnh sẽ hiện khi tạo xong…</p>}
         {imageJobs.length > 0 && detail.images.length === 0 && (
@@ -443,6 +554,8 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
             const wpReady = Boolean(image.publishedUrl || image.referenceUrl);
             const secVal = image.sectionIndex === undefined || image.sectionIndex >= sections.length ? "" : String(image.sectionIndex);
             const placeVal = image.placement ?? "bottom";
+            const options = mode === "find" ? proposals.get(i) : undefined;
+            const look = looking[i] ?? 0;
             return (
               <li key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-raised">
                 <div className="relative aspect-[4/3] overflow-hidden bg-raised">
@@ -459,39 +572,45 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                         const entry = entries.at(-1) as PerformanceResourceTiming | undefined;
                         console.info("[image-timing] download", { imageId: image.generatedImageId, downloadMs: entry ? Math.round(entry.duration) : null, bytes: entry?.transferSize ?? null });
                       }} />
-                      {wpReady && (
+                      {image.pending && (
+                        <span className="absolute top-1.5 right-1.5 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-warn">Chờ duyệt</span>
+                      )}
+                      {wpReady && !image.pending && (
                         <span className="absolute top-1.5 right-1.5 rounded-full bg-ok px-2 py-0.5 text-xs font-semibold text-on-accent">
                           {image.publishedUrl ? "Đã lên WP" : "Ảnh trên website"}
                         </span>
                       )}
                       <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
                     </button>
+                  ) : options ? (
+                    <>
+                      <img className="h-full w-full object-cover" src={options[look].previewUrl} alt={options[look].title || image.alt} />
+                      <span className="absolute top-1.5 right-1.5 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-accent">Ảnh đề xuất</span>
+                    </>
                   ) : (
                     <div className="flex h-full flex-col items-center justify-center gap-2 p-2 text-sm text-muted">
-                      <span>{imageJobs.length ? "Đang tạo ảnh…" : "Chưa có ảnh"}</span>
+                      <span>{imageJobs.length ? "Đang tạo ảnh…" : busy === "images-find" ? "Đang tìm ảnh…" : "Chưa có ảnh"}</span>
                       {!imageJobs.length && (
                         <div className="flex flex-wrap items-center justify-center gap-1.5">
-                          <button type="button" className={button} disabled={busy !== ""} onClick={() => void generateImages([i])}>Tạo ảnh AI</button>
-                          <label className={`${button} cursor-pointer`}>
-                            {busy === `upload-${i}` ? "Đang tải…" : "Tải ảnh lên"}
-                            <input
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp"
-                              className="sr-only"
-                              disabled={busy !== ""}
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) void uploadRealImage(i, file);
-                                e.target.value = "";
-                              }}
-                            />
-                          </label>
+                          {mode === "find"
+                            ? <button type="button" className={button} disabled={busy !== ""} onClick={() => void findImages([i])}>Tìm ảnh</button>
+                            : <button type="button" className={button} disabled={busy !== "" || makerDown} onClick={() => void generateImages([i])}>Tạo ảnh AI</button>}
                         </div>
                       )}
                     </div>
                   )}
                 </div>
 
+                {image.selected !== false && options && (
+                  <ImageCandidates candidates={options} chosen={look} disabled={busy !== ""}
+                    onChoose={(next) => setLooking((all) => ({ ...all, [i]: next }))} onUse={() => void takeProposals([i])} />
+                )}
+                {image.selected !== false && image.pending && (
+                  <div className="flex flex-wrap gap-2 border-t border-line bg-surface p-2">
+                    <button type="button" className={`${primary} btn-sm`} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Duyệt ảnh</button>
+                    <button type="button" className={`${button} btn-sm`} disabled={busy !== "" || imageJobs.length > 0} onClick={() => void generateImages([i])}>Tạo lại</button>
+                  </div>
+                )}
                 {image.selected !== false && (
                   <div className="flex flex-col gap-1.5 border-t border-line bg-surface p-2 text-xs">
                     <Credit image={image} />

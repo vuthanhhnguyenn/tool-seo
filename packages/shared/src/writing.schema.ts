@@ -251,8 +251,56 @@ export const ImageIdeaSchema = z.object({
   referenceUrl: z.string().optional(),
   publishedUrl: z.string().optional(),
   credit: ImageCreditSchema.optional(),
+  /** Made by AI and not yet accepted by a person: left out of the article until then. */
+  pending: z.boolean().optional(),
   selected: z.boolean().optional(),
 });
+
+/** A picture the company website lists itself. */
+export const SiteImageSchema = z.object({
+  url: z.string(),
+  previewUrl: z.string(),
+  name: z.string(),
+  alt: z.string(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  product: z.string().nullable(),
+  pageUrl: z.string().nullable(),
+});
+export type SiteImage = z.infer<typeof SiteImageSchema>;
+/** A picture from a library whose licence allows use by a shop. `id` is "library:number". */
+export const FreeImageSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  title: z.string(),
+  creator: z.string(),
+  license: z.string(),
+  sourceUrl: z.string(),
+  previewUrl: z.string(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  tags: z.array(z.string()),
+});
+export type FreeImage = z.infer<typeof FreeImageSchema>;
+export const ImageSourceProblemSchema = z.object({ source: z.string(), reason: z.string() });
+export type ImageSourceProblem = z.infer<typeof ImageSourceProblemSchema>;
+/** One picture proposed for a place in the article: from the website (`url`) or a library (`freeImageId`). */
+export const ImageCandidateSchema = z.object({
+  url: z.string().nullable(),
+  freeImageId: z.string().nullable(),
+  previewUrl: z.string(),
+  title: z.string(),
+  source: z.string(),
+  creator: z.string(),
+  license: z.string(),
+  sourceUrl: z.string().nullable(),
+});
+export type ImageCandidate = z.infer<typeof ImageCandidateSchema>;
+export const FoundImagesSchema = z.object({
+  slots: z.array(z.object({ index: z.number(), shot: z.string(), candidates: z.array(ImageCandidateSchema) })),
+  unavailable: z.array(ImageSourceProblemSchema),
+});
+export type FoundImages = z.infer<typeof FoundImagesSchema>;
 export const SimilarTitleSchema = z.object({ title: z.string(), url: z.string() });
 
 export const ArticleSummarySchema = z.object({

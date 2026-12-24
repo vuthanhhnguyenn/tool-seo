@@ -28,6 +28,7 @@ def suggest_ideas(llm: Llm, draft: dict, cached: list[str]) -> list[ImageIdea]:
         image.reference_url = None
         image.published_url = None
         image.credit = None
+        image.pending = None
         idx = image.section_index
         if idx is None:
             idx = -1 if i == 0 and not cover_seen else (min(i - 1, section_count - 1) if section_count > 0 else None)
