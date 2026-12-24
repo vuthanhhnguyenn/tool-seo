@@ -4,6 +4,7 @@ import { memo, useDeferredValue, useMemo } from "react";
 import { parseWrittenArticle, type ClaudeMessage, type ClaudeRunRef } from "@seo/shared";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import type { LiveAnswer } from "../_utils/live-answer";
+import { AskCard, type AskAnswers } from "./ask-card";
 import { startedRuns } from "../_utils/steps";
 import { ArticleView } from "./article-view";
 import { CopyButton } from "./copy-button";
@@ -26,7 +27,7 @@ const Question = memo(function Question({ text }: { text: string }) {
   );
 });
 
-export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving, onRead }: {
+export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving, onRead, answers }: {
   message: ClaudeMessage;
   last: boolean;
   onRetry: () => void;
@@ -35,6 +36,8 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
   saving: boolean;
   /** Asks Claude to read a run it started, once that is finished. */
   onRead?: (run: ClaudeRunRef) => void;
+  /** Where the owner can reply; without it Claude's requests are not shown. */
+  answers?: AskAnswers;
 }) {
   const article = useMemo(() => (message.role === "assistant" ? parseWrittenArticle(message.text) : null), [message]);
   if (message.role === "user") return <Question text={message.text} />;
@@ -54,6 +57,7 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
       {startedRuns(message.steps ?? []).map((run) => (
         <RunCard key={`${run.type}${run.id}`} run={run} onRead={last && onRead ? () => onRead(run) : undefined} />
       ))}
+      {last && answers && message.asks && <AskCard asks={message.asks} busy={saving} {...answers} />}
       {message.stopped && <p className="text-sm text-muted">Bạn đã dừng câu trả lời này.</p>}
       {message.error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-[15px] text-danger">{message.error}</p>}
       <div className="-ml-2 flex items-center gap-1">

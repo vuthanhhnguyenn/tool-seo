@@ -43,6 +43,11 @@ const envSchema = z
     REDIS_URL: z.string().default('redis://localhost:6379'),
     // AI providers, tried in order: Groq, then OpenRouter. Empty key = provider skipped.
     SITE_URL: z.string().default('https://hupuna.com'),
+    // Where people open this tool, so Claude can hand out links that work.
+    WEB_URL: z
+      .url()
+      .default('https://tool-seo-web.vercel.app')
+      .transform((url) => url.replace(/\/+$/, '')),
     // Optional newline-separated Hupuna page URLs for offline sitemap input.
     CATALOG_SITEMAP_URLS: z.string().default(''),
     // Read key of the site's product API plugin (sp-api/v1). Set = products come from

@@ -20,7 +20,7 @@ from writer.knowledge import fold
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
-from writer.product_profile import priced_products
+from writer.product_profile import priced_products, product_profile
 from writer.site_products import is_named_by, match_products, names_place
 from writer.research_service import (
     ResearchError,
@@ -799,6 +799,14 @@ class OutlineService:
                 data = ResearchService(self.store, self._settings).run(article)
                 self.store.update_article(article_id, research=data)
                 article = views.require_article(self.store, article_id)
+            elif not article.get("research") and product_profile(self.be, article, self.store)["listed"] is False:
+                yield event("status", {"message": "Sản phẩm chưa có trong danh mục, đang tìm tài liệu trên web…"})
+                try:
+                    data = ResearchService(self.store, self._settings).run(article)
+                    self.store.update_article(article_id, research=data)
+                    article = views.require_article(self.store, article_id)
+                except ResearchError:
+                    pass  # The article can still be written from general knowledge.
             yield event("status", {"message": "Đang gom dữ liệu cho bài"})
             previous = views.version_of(self.store, article["outline_version_id"])
             # Người đã lưu dàn ý thì bộ từ khóa trên thẻ là của họ; bản AI chưa ai đụng thì dựng lại.

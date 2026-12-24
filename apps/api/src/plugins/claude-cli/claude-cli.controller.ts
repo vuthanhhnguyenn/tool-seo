@@ -156,7 +156,11 @@ export class ClaudeCliController {
   @Post('complete')
   async complete(@Body() body: unknown, @Res() res: Response): Promise<void> {
     const input = parse(
-      z.object({ model: ClaudeModelSchema, prompt: z.string().min(1) }),
+      z.object({
+        model: ClaudeModelSchema,
+        prompt: z.string().min(1),
+        web: z.boolean().default(false),
+      }),
       body,
     );
     const gone = new AbortController();

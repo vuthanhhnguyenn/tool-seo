@@ -15,6 +15,11 @@ const PATHS = {
   book: "M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11",
   down: "M6 9l6 6 6-6",
   back: "M19 12H5M11 6l-6 6 6 6",
+  compare: "M4 20V10M10 20V4M16 20v-7M21 20H3",
+  flow: "M5 5h5v5H5zM14 14h5v5h-5zM10 7.5h6.5V14",
+  image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15 9h.01",
+  stack: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
+  data: "M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0",
   close: "M6 6l12 12M18 6L6 18",
 } as const;
 export type IconName = keyof typeof PATHS;

@@ -45,6 +45,8 @@ describe("forwardToBe", () => {
     };
     expect(await call(["writing", "articles", "1", "draft", "chat"], "p")).toEqual(["sonnet", "p"]);
     expect(await call(["writing", "articles"])).toEqual([null, null]);
+    expect(await call(["images", "suggestions"], "p")).toEqual(["sonnet", "p"]);
+    expect(await call(["images", "jobs"], "p")).toEqual([null, null]);
     expect(await call(["jobs", "1"], "p")).toEqual([null, null]);
   });
 

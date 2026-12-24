@@ -43,18 +43,21 @@ import { SkillStore } from './skill.store';
 import { ThreadStore } from './thread.store';
 import { ToolRunner } from './tools/tool-runner';
 import { ToolServer } from './tools/tool-server';
-import { WriterKnowledge } from './writer-knowledge';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 
 const KEY = 'k'.repeat(32);
 const PASSWORD = 'mật khẩu của chủ';
 /** An older Writer, or one that cannot read the catalog, sends no profile. */
 let withProfile = false;
+let listed: boolean | null = null;
 const knowledge = {
+  note: () => Promise.resolve(''),
   about: () => Promise.resolve('Màng PE co giãn tới 300%.'),
   topic: () =>
     Promise.resolve({
       sense: 'Màng PE là màng nhựa mỏng.',
       productUrls: ['https://hupuna.com/mang-pe-17'],
+      listed,
       confirmed: withProfile ? 'Màng PE: màng quấn, không phải túi.' : '',
       prices: withProfile ? 'Giá: 25.640đ' : '',
       profile: withProfile
@@ -64,6 +67,13 @@ const knowledge = {
 };
 const FAKE = resolve(__dirname, 'testing/fake-claude.mjs');
 const catalog = {
+  summary: () => ({
+    groups: 2,
+    products: 53,
+    posts: 210,
+    pages: 12,
+    syncedAt: null,
+  }),
   company: () => ({
     brand: 'Hupuna',
     contact: '',
@@ -457,6 +467,14 @@ class ToolPages {
         ).map((t) => t.name);
       const { last } = await use(undefined, 'GỌI competitors_delete {"id":5}');
       expect(last.text).toContain('chưa cấp quyền');
+      expect(last.asks).toMatchObject([
+        { kind: 'permission', id: 'competitors_delete', risk: 'danger' },
+      ]);
+      const { last: asked } = await use(
+        undefined,
+        'GỌI permissions_request {"ids":["research_list","articles_delete"]}',
+      );
+      expect(asked.asks?.map((a) => a.id)).toEqual(['articles_delete']);
       expect(names()).toContain('research_list');
       expect(names()).not.toContain('competitors_delete');
       expect(names()).not.toContain('articles_save_written');
@@ -477,6 +495,9 @@ class ToolPages {
       const text = 'GỌI competitors_delete {"id":55}';
       const first = await use(undefined, text);
       expect(first.last.text).toContain('CHƯA LÀM');
+      expect(first.last.asks).toMatchObject([
+        { kind: 'confirm', id: 'competitors_delete', detail: 'số 55' },
+      ]);
       // Asking the same question again is not a yes, and neither is one in another conversation.
       await call('post', `threads/${first.thread.id}/retry`).expect(201);
       expect((await answer(first.thread.id)).last.text).toContain('CHƯA LÀM');
@@ -523,6 +544,8 @@ class ToolPages {
         return args[args.indexOf('--system-prompt') + 1];
       };
       expect(prompt()).toContain('- cach-chao: Dùng khi chào khách');
+      expect(prompt()).toContain('https://tool-seo-web.vercel.app/writing/12');
+      expect(prompt()).not.toContain('{{');
 
       await call('put', 'skills/cach-chao/enabled')
         .send({ enabled: false })
@@ -811,6 +834,12 @@ class ToolPages {
       expect(args).not.toContain('--mcp-config');
       expect(args[args.indexOf('--tools') + 1]).toBe('');
       expect(env).not.toContain('SEO_TOOL_RUN_KEY');
+      expect(args).not.toContain('--allowedTools');
+      await call('post', path)
+        .send({ model: 'haiku', prompt: 'Tra web', web: true })
+        .expect(201);
+      const web = lastRun().args;
+      expect(web[web.indexOf('--allowedTools') + 1]).toBe('WebSearch,WebFetch');
       password = 'sai';
       await call('post', path)
         .send({ model: 'haiku', prompt: 'a' })

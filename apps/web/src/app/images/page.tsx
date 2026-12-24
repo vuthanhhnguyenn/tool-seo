@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Card, Pagination, Problem, Shell, TaskLoading, button, field, primary } from "../_components/ui";
+import { ModelPicker } from "../writing/_components/model-picker";
 import { BeHttpError, callBe, errorMessage } from "../../lib/be-client";
 
 const ImageRecordSchema = z.object({
@@ -244,7 +245,8 @@ export default function ImagesPage() {
               placeholder="Ví dụ: khay xốp PE định hình"
             />
           </label>
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <ModelPicker compact disabled={suggesting} />
             <button className={primary} type="button" disabled={suggesting || loading || topic.trim().length < 3} onClick={suggestScenes}>
               {suggesting ? "AI đang lên ý tưởng…" : "AI tạo brief và gợi ý cảnh ảnh"}
             </button>
@@ -276,6 +278,7 @@ export default function ImagesPage() {
       </Card>
 
       <Card title="Tạo ảnh mới">
+        <p className="text-sm text-muted">Ảnh giống chụp thật do Muse tạo. Claude không tạo được loại ảnh này, chỉ gợi ý cảnh và viết mô tả ở mục trên.</p>
         <form className="flex flex-col gap-3" onSubmit={createImages}>
           <label className="flex flex-col gap-1.5 text-sm">
             Mô tả cảnh ảnh

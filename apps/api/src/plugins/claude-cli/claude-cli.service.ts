@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -14,16 +15,18 @@ import {
   type ClaudeSourceItem,
   type ClaudeSourceTopic,
   type ClaudeStatus,
+  type ClaudeAsk,
   type ClaudeStreamEvent,
   type ClaudeThread,
   type ClaudeThreadSummary,
 } from '@seo/shared';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import { ENV, type Env } from '../../core/config/env';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { ArticleSaver } from './article-saver';
 import { checkArticle } from './check-article';
-import { WriterKnowledge } from './writer-knowledge';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { applyFixes, unsupported } from './fact-check';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import {
@@ -82,6 +85,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     private readonly tools: ToolServer,
     private readonly skills: SkillStore,
     private readonly knowledge: WriterKnowledge,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -137,6 +141,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     let prompt = input.text;
     let text = input.text;
     let article: ThreadDoc['article'] = null;
+    let web = input.web;
     const source = input.source && (await this.sources.load(input.source));
     if (input.mode === 'analyze') {
       if (input.source && source) {
@@ -146,6 +151,7 @@ export class ClaudeCliService implements OnModuleDestroy {
           source.text(),
           pageList(this.catalog, terms),
           input.text,
+          await this.knowledge.note(source.topics[0]?.keyword ?? source.label),
         );
         const what = input.source.type === 'keywords' ? 'từ khóa' : 'đối thủ';
         text = `Phân tích ${what}: ${source.label}${input.text && `\n\n${input.text}`}`;
@@ -158,6 +164,8 @@ export class ClaudeCliService implements OnModuleDestroy {
         this.knowledge.about([brief.keyword, ...brief.secondary]),
         this.knowledge.topic(brief.keyword, brief.secondary),
       ]);
+      // Nothing in the tool describes this product, so Claude reads about it before writing.
+      web ||= topic?.listed === false;
       const written = writePrompt(brief, this.catalog, {
         research: source?.text(brief.keyword),
         knowledge,
@@ -195,7 +203,7 @@ export class ClaudeCliService implements OnModuleDestroy {
       mode: input.mode,
       text,
       createdAt: now,
-      request: { prompt, model: input.model, web: input.web },
+      request: { prompt, model: input.model, web },
     };
 
     const existing = input.threadId ? await this.require(input.threadId) : null;
@@ -379,13 +387,19 @@ export class ClaudeCliService implements OnModuleDestroy {
     const { request } = question;
     const { trail } = run;
     const webSteps = new Map<string, ReturnType<Trail['begin']>>();
-    const system = systemPrompt(await this.skills.list());
+    const asks = new Map<string, ClaudeAsk>();
+    const system = systemPrompt(
+      await this.skills.list(),
+      this.env,
+      this.catalog.summary(),
+    );
     const tools = this.tools.open({
       user,
       threadId,
       questionId: question.id,
       signal: run.abort.signal,
       begin: (title, detail) => trail.begin(title, detail),
+      onAsk: (ask) => asks.set([ask.kind, ask.id, ask.detail].join(' '), ask),
     });
 
     // Quiet: the answer is for the tool, so the article on the page stays as it is.
@@ -501,6 +515,7 @@ export class ClaudeCliService implements OnModuleDestroy {
         ...(findings ? { findings, keyword: article?.keyword } : {}),
         ...(trail.steps.length > 0 ? { steps: trail.result() } : {}),
         ms: trail.ms,
+        ...(asks.size > 0 ? { asks: [...asks.values()] } : {}),
       },
       failed ? {} : { sessionId },
     );

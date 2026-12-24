@@ -26,6 +26,7 @@ import {
   PatchClusterTargetSchema,
   RerunCompetitorAnalysisSchema,
   RerunSchema,
+  RuleStressTestRequestSchema,
   ResetRuleOverrideSchema,
   RollbackRuleAuditSchema,
   SelectCompetitorPagesSchema,
@@ -176,6 +177,24 @@ export const ACTION_GROUPS: ActionGroup[] = [
         risk: 'write',
         route: ['PATCH', '/research/keywords'],
         body: KeywordEditsSchema,
+      },
+      {
+        id: 'research_add_volume',
+        title: 'Thêm lượt tìm người dùng dán vào',
+        risk: 'write',
+        hint: 'Chỉ dùng số người dùng đưa, không tự ước lượng.',
+        input: {
+          id: z.number().int().positive(),
+          volumes: z
+            .array(
+              z.object({
+                keyword: z.string().min(1).max(200),
+                volume: z.number().int().min(0),
+              }),
+            )
+            .min(1)
+            .max(1000),
+        },
       },
       {
         id: 'research_edit_cluster',
@@ -469,6 +488,19 @@ export const ACTION_GROUPS: ActionGroup[] = [
         route: ['GET', '/writing/articles/{id}'],
       },
       {
+        id: 'articles_run_wait',
+        title: 'Đợi lượt AI đang chạy của một bài',
+        risk: 'read',
+        hint: 'Dùng khi bài đang được AI lập dàn ý hoặc viết. Trả về khi lượt đó xong, rồi đọc lại bài.',
+        route: ['GET', '/writing/articles/{id}/run'],
+      },
+      {
+        id: 'articles_run_stop',
+        title: 'Dừng lượt AI đang chạy của một bài',
+        risk: 'write',
+        route: ['POST', '/writing/articles/{id}/run/stop'],
+      },
+      {
         id: 'articles_versions',
         title: 'Xem các phiên bản của bài',
         risk: 'read',
@@ -599,6 +631,16 @@ export const ACTION_GROUPS: ActionGroup[] = [
         body: z.object({
           article: ArticleCreateSchema,
           count: z.number().int().min(2).max(4),
+        }),
+      },
+      {
+        id: 'articles_create_many',
+        title: 'Viết nhiều từ khóa một lượt bằng AI của tool',
+        risk: 'paid',
+        hint: 'Mỗi từ khóa một bài, tối đa 10, viết lần lượt trong nền, mỗi bài vài phút. Trả về ngay danh sách bài.',
+        route: ['POST', '/writing/articles/many'],
+        body: z.object({
+          articles: z.array(ArticleCreateSchema).min(1).max(10),
         }),
       },
       {
@@ -1241,6 +1283,13 @@ export const ACTION_GROUPS: ActionGroup[] = [
         route: ['POST', '/rules/manage/audit-logs/{id}/rollback'],
         body: RollbackRuleAuditSchema,
       },
+      {
+        id: 'rules_stress_test',
+        title: 'Thử quy tắc với nhiều đoạn văn mẫu',
+        risk: 'paid',
+        route: ['POST', '/rules/manage/playground/stress-test'],
+        body: RuleStressTestRequestSchema,
+      },
     ],
   },
   {
@@ -1281,15 +1330,14 @@ export const NOT_OFFERED: Record<string, string> = {
   'ALL /claude-cli': 'Chính trang này: Claude không tự cấp quyền cho mình',
   'ALL /article-image-jobs':
     'Hàng đợi của trang web cho cùng việc với article_images_generate',
-  'POST /research/runs/{}/volume': 'Nhận file CSV người dùng chọn trên máy',
+  'POST /research/runs/{}/volume':
+    'Nhận file CSV; Claude dùng research_add_volume với số người dùng dán',
   'PATCH /research/keywords/{}': 'Trùng với research_edit_keywords',
   'POST /rules/check': 'Writer gọi nội bộ; Claude dùng articles_check',
   'POST /rules/check-outline':
     'Writer gọi nội bộ; Claude dùng articles_check_outline',
   'POST /rules/manage/playground/chat':
     'Trò chuyện với AI khác, Claude tự làm được',
-  'POST /rules/manage/playground/stress-test':
-    'Chạy thử hàng loạt tốn tiền, dành cho người bấm',
   'POST /competitors/runs/{}/reference-outline/ai-edit':
     'Nhờ AI khác sửa, Claude tự làm được',
   'POST /writing/articles/import':
@@ -1300,10 +1348,6 @@ export const NOT_OFFERED: Record<string, string> = {
     'Trò chuyện với AI khác, Claude tự làm được',
   'POST /writing/articles/presence':
     'Trang web báo ai đang mở bài, không phải chức năng',
-  'GET /writing/articles/{}/run':
-    'Trang web nối lại lượt AI đang chạy, Claude đợi luôn kết quả',
-  'POST /writing/articles/{}/run/stop':
-    'Chỉ người dùng được dừng lượt AI đang chạy',
   'POST /writing/articles/{}/outline/fix':
     'Nhờ AI khác sửa, Claude tự làm được',
   'POST /writing/articles/{}/draft/ai-edit':

@@ -11,9 +11,12 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
+from writer.claude_cli import PROVIDER, ClaudeCliClient
 from writer.config import Settings
 from writer.context import safe
+from writer.llm import MODEL_OVERRIDE
 from writer.models import EvidenceRecord, TopicSnapshot
+from writer.openai_compat import OpenAiCompatError
 from writer.prompts import load_prompt
 from writer.store import Store
 
@@ -456,8 +459,18 @@ class ResearchError(Exception):
 
 class ResearchService:
     def __init__(self, store: Store, settings: Settings, http: httpx.Client | None = None):
-        self.store, self.settings = store, settings
+        self.store, self.settings, self.owner_http = store, settings, http
         self.http = http or httpx.Client(timeout=settings.research_timeout)
+
+    def _ask_owner(self, question: str) -> dict:
+        """The owner's Claude reads the web itself. The pages it names carry no text to check against, so nothing here becomes evidence."""
+        client = ClaudeCliClient(self.settings.be_url, self.settings.api_key, self.settings.auth_secret, self.owner_http)
+        message = client.messages.create(
+            model=MODEL_OVERRIDE.get()[1], messages=[{"role": "user", "content": question}], web=True)
+        text = message.content[0].text
+        data = json.loads(text[text.find("{"):text.rfind("}") + 1])
+        read = [{"url": s.get("url"), "title": s.get("title")} for s in data.get("sources") or [] if isinstance(s, dict)]
+        return {"output": [{"type": "web_search_call", "sources": read}, {"type": "message", "content": [{"type": "text", "text": text}]}]}
 
     def run(self, article: dict) -> dict:
         prompt = load_prompt("planner", task="research")
@@ -468,14 +481,14 @@ class ResearchService:
             keyword += "\n<bai_cu_can_lam_moi>\nTiêu đề: " + safe(source.get("title", "")) + "\nHeading cũ: " + safe(headings) + "\nHãy tìm thông tin mới, số liệu đã đổi, ý còn thiếu và ý lỗi thời.\n</bai_cu_can_lam_moi>"
         body = {"model": self.settings.model_planning, "input": keyword + "\n" + prompt.task, "max_output_tokens": self.settings.research_max_tokens, "reasoning": {"effort": "low"}, "tools": [{"type": "web_search"}]}
         version = hashlib.sha256(prompt.task.encode()).hexdigest()[:8]
+        owner = (MODEL_OVERRIDE.get() or ("",))[0] == PROVIDER
+        model = MODEL_OVERRIDE.get()[1] if owner else self.settings.model_planning
         last = None
         for _ in range(2):
             started = monotonic()
             usage = {}
             try:
-                response = self.http.post(self.settings.opencode_base_url.rstrip("/") + "/v1/responses", headers={"Authorization": "Bearer " + self.settings.opencode_api_key}, json=body)
-                response.raise_for_status()
-                payload = response.json()
+                payload = self._ask_owner(body["input"]) if owner else self.http.post(self.settings.opencode_base_url.rstrip("/") + "/v1/responses", headers={"Authorization": "Bearer " + self.settings.opencode_api_key}, json=body).raise_for_status().json()
                 usage = payload.get("usage") or {}
                 text = ""
                 for item in payload.get("output", []):
@@ -485,18 +498,18 @@ class ResearchService:
                 captured_at = datetime.now(timezone.utc).isoformat()
                 result = _with_verified_evidence(ResearchResult.model_validate(data), payload, captured_at)
                 data = result.model_dump(by_alias=True, mode="json", exclude_none=True)
-                self.store.log_call("research", self.settings.model_planning, version,
+                self.store.log_call("research", model, version,
                                     usage.get("input_tokens"), usage.get("output_tokens"), None, None,
                                     True, None, int((monotonic() - started) * 1000))
                 return data
             except httpx.TimeoutException as error:
-                self.store.log_call("research", self.settings.model_planning, version, None, None, None, None,
+                self.store.log_call("research", model, version, None, None, None, None,
                                     False, "Timeout", int((monotonic() - started) * 1000))
                 # A timeout already cost the full wait: trying again would double it.
                 raise ResearchError("Tìm tài liệu quá lâu, hãy thử lại") from error
-            except (httpx.HTTPError, ValueError, ValidationError) as error:
+            except (httpx.HTTPError, OpenAiCompatError, ValueError, ValidationError) as error:
                 last = error
-                self.store.log_call("research", self.settings.model_planning, version,
+                self.store.log_call("research", model, version,
                                     usage.get("input_tokens"), usage.get("output_tokens"), None, None,
                                     False, type(error).__name__, int((monotonic() - started) * 1000))
         raise ResearchError("Chưa lấy được tài liệu hợp lệ. Hãy thử lại.") from last

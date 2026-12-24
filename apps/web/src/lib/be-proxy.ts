@@ -1,4 +1,5 @@
 import { AI_MODELS_HEADER, signJwt } from "@seo/shared";
+import { flowOf } from "./my-claude";
 
 // Server-only: attaches the BE secrets. Never import from a client component.
 export type BeEnv = {
@@ -66,7 +67,7 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
     headers.set("Authorization", `Bearer ${jwt}`);
   }
   if (input.adminPassword && ["ai-settings", "claude-cli"].includes(input.path[0])) headers.set("x-admin-password", input.adminPassword);
-  if (input.claudeModel && input.adminPassword && ["writing", "research", "competitors"].includes(input.path[0])) {
+  if (input.claudeModel && input.adminPassword && flowOf(input.path.join("/"))) {
     headers.set("x-claude-model", input.claudeModel);
     headers.set("x-admin-password", input.adminPassword);
   }

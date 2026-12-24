@@ -17,6 +17,7 @@ import {
 } from "@seo/shared";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { StatusBadge } from "../../_components/status";
+import { ModelPicker } from "../../writing/_components/model-picker";
 import { statusInfo } from "../../_utils/status.util";
 
 const MODULE_LABELS: Record<RuleModule, string> = {
@@ -874,13 +875,16 @@ export function RulePlaygroundChat({
                 vào
               </span>
             </label>
-            <button
-              type="submit"
-              disabled={busy !== null || !input.trim()}
-              className="btn btn-primary"
-            >
-              Gửi &amp; Kiểm tra ↵
-            </button>
+            <span className="flex items-center gap-2">
+              <ModelPicker compact disabled={busy !== null} />
+              <button
+                type="submit"
+                disabled={busy !== null || !input.trim()}
+                className="btn btn-primary"
+              >
+                Gửi &amp; Kiểm tra
+              </button>
+            </span>
           </div>
         </form>
       </section>

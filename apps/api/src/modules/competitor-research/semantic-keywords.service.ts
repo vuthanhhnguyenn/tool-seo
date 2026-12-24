@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   SemanticKeywordCategorySchema,
   SemanticKeywordPackSchema,
@@ -9,6 +9,7 @@ import {
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { AiCallService } from '../../core/llm/ai-call.service';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { CompetitorRepo } from './competitor.repo';
 import { extractLsiFromPages, normalizeLsiKey } from './lsi-extractor';
 import { resolveRunTopicKeyword } from './run-topic';
@@ -45,6 +46,7 @@ export class SemanticKeywordsService {
     private readonly repo: CompetitorRepo,
     private readonly ai: AiCallService,
     private readonly catalog: CatalogService,
+    @Optional() private readonly knowledge: WriterKnowledge | null = null,
   ) {}
 
   async getOrExtractLsi(runId: number): Promise<SemanticKeywordPack | null> {
@@ -158,6 +160,7 @@ export class SemanticKeywordsService {
       vars: {
         seed: topicSeed || run.focusKeyword,
         catalog: catalogContext,
+        productNote: (await this.knowledge?.note(topicSeed)) || '(không có)',
         lsiTerms: JSON.stringify(lsiItems.map((i) => i.term)),
         topics: JSON.stringify(topics),
       },

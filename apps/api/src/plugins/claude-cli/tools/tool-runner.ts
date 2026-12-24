@@ -85,6 +85,8 @@ export class ToolRunner {
         return this.saveArticle(input, context);
       case 'articles_edit_text':
         return this.editText(input, context);
+      case 'research_add_volume':
+        return this.addVolume(input, context);
       case 'skills_save':
         return this.saveSkill(input);
       default:
@@ -232,6 +234,24 @@ export class ToolRunner {
     if (!detail.draft) throw new ToolError('Bài này chưa có nội dung');
     const draft = applyEdits(detail.draft, edits);
     return this.call('PUT', `/writing/articles/${id}/draft`, draft, context);
+  }
+
+  /** The page takes a Keyword Planner file, so the numbers are sent as one. */
+  private addVolume(input: Record<string, unknown>, context: ToolContext) {
+    const { id, volumes } = input as {
+      id: number;
+      volumes: { keyword: string; volume: number }[];
+    };
+    const csv = [
+      'Keyword,Avg. monthly searches',
+      ...volumes.map((v) => `"${v.keyword.replaceAll('"', '""')}",${v.volume}`),
+    ].join('\n');
+    return this.call(
+      'POST',
+      `/research/runs/${id}/volume`,
+      { file: Buffer.from(csv).toString('base64') },
+      context,
+    );
   }
 
   private async saveSkill(input: Record<string, unknown>) {

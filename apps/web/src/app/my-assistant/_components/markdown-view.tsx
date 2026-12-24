@@ -1,21 +1,33 @@
 import { Fragment, memo, useMemo, type ReactNode } from "react";
 import { parseMarkdown, type Block, type Inline } from "@seo/shared";
+import { splitLinks } from "../_utils/split-links";
 
-function inline(nodes: Inline[]): ReactNode {
+const LINK = {
+  target: "_blank",
+  rel: "noreferrer",
+  className: "text-accent underline decoration-accent/30 underline-offset-[3px] hover:decoration-accent",
+};
+
+const linkify = (text: string): ReactNode =>
+  splitLinks(text).map((part, i) => (part.href ? <a key={i} href={part.href} {...LINK}>{part.text}</a> : part.text));
+
+/** A link inside a link is not valid, so the words of a link are shown as they are. */
+function inline(nodes: Inline[], links = true): ReactNode {
+  const linked = (text: string) => (links ? linkify(text) : text);
   return nodes.map((node, i) => {
     switch (node.type) {
       case "text":
-        return <Fragment key={i}>{node.text}</Fragment>;
+        return <Fragment key={i}>{linked(node.text)}</Fragment>;
       case "code":
-        return <code key={i} className="rounded bg-raised px-1.5 py-0.5 text-[0.9em]">{node.text}</code>;
+        return <code key={i} className="rounded bg-raised px-1.5 py-0.5 text-[0.9em]">{linked(node.text)}</code>;
       case "strong":
-        return <strong key={i} className="font-semibold">{inline(node.children)}</strong>;
+        return <strong key={i} className="font-semibold">{inline(node.children, links)}</strong>;
       case "em":
-        return <em key={i}>{inline(node.children)}</em>;
+        return <em key={i}>{inline(node.children, links)}</em>;
       case "link":
         return (
-          <a key={i} href={node.href} target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/30 underline-offset-[3px] hover:decoration-accent">
-            {inline(node.children)}
+          <a key={i} href={node.href} {...LINK}>
+            {inline(node.children, false)}
           </a>
         );
     }
@@ -60,7 +72,7 @@ function BlockView({ block }: { block: Block }) {
         </div>
       );
     case "code":
-      return <pre className="overflow-x-auto rounded-xl bg-raised p-4 text-sm"><code>{block.text}</code></pre>;
+      return <pre className="overflow-x-auto rounded-xl bg-raised p-4 text-sm"><code>{linkify(block.text)}</code></pre>;
     case "rule":
       return <hr className="border-line" />;
   }

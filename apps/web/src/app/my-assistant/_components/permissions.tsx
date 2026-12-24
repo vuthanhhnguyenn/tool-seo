@@ -6,79 +6,96 @@ import { ClaudeActionGroupSchema, type ClaudeAction, type ClaudeActionGroup, typ
 import { errorMessage } from "@/lib/be-client";
 import { Spinner } from "../../_components/ui";
 import type { OwnerCall } from "../_utils/owner-call";
-import { Icon } from "./icon";
+import { currentLevel, levelsOf, sectionsOf } from "../_utils/permission-levels";
+import { Icon, type IconName } from "./icon";
 import { Switch } from "./switch";
 
 const GroupsSchema = z.array(ClaudeActionGroupSchema);
 const RISKS: { id: ClaudeRisk; label: string; hint: string }[] = [
-  { id: "read", label: "Xem", hint: "Chỉ đọc dữ liệu, không thay đổi gì" },
-  { id: "write", label: "Tạo và sửa", hint: "Thay đổi dữ liệu trong tool, sửa lại được" },
-  { id: "paid", label: "Tốn phí", hint: "Gọi AI hoặc nguồn tra cứu tính tiền theo khóa API của công ty" },
-  { id: "danger", label: "Không hoàn tác", hint: "Xóa, duyệt, đưa lên website. Claude luôn hỏi bạn trong cuộc trò chuyện trước khi làm" },
+  { id: "read", label: "Xem", hint: "Chỉ đọc dữ liệu" },
+  { id: "write", label: "Tạo và sửa", hint: "Sửa lại được" },
+  { id: "paid", label: "Tốn phí", hint: "Dùng AI hoặc nguồn tra cứu tính tiền" },
+  { id: "danger", label: "Không hoàn tác", hint: "Luôn hỏi bạn trước khi làm" },
 ];
 const PRESETS: { label: string; hint: string; risks: ClaudeRisk[] }[] = [
-  { label: "Chỉ xem", hint: "Trả lời câu hỏi về dữ liệu", risks: ["read"] },
-  { label: "Làm việc hằng ngày", hint: "Xem, tạo và sửa, không tốn phí", risks: ["read", "write"] },
-  { label: "Toàn quyền", hint: "Làm được mọi chức năng", risks: ["read", "write", "paid", "danger"] },
+  { label: "Chỉ xem", hint: "Claude trả lời câu hỏi về dữ liệu, không thay đổi gì.", risks: ["read"] },
+  { label: "Xem và sửa", hint: "Claude xem, tạo và sửa, không làm việc tốn phí hay không hoàn tác được.", risks: ["read", "write"] },
+  { label: "Toàn quyền", hint: "Claude làm được mọi chức năng.", risks: ["read", "write", "paid", "danger"] },
 ];
+const ICONS: Record<string, IconName> = {
+  overview: "ask",
+  research: "analyze",
+  competitors: "compare",
+  pipelines: "flow",
+  articles: "write",
+  images: "image",
+  batches: "stack",
+  catalog: "data",
+  knowledge: "book",
+  rules: "check",
+  skills: "book",
+};
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
+type SetActions = (actions: ClaudeAction[], granted: (action: ClaudeAction) => boolean) => void;
 
-/** Turns every function of one kind in one group on or off. */
-function RiskChip({ risk, actions, onSet }: { risk: (typeof RISKS)[number]; actions: ClaudeAction[]; onSet: (on: boolean) => void }) {
-  const on = actions.filter((a) => a.granted).length;
-  const all = on === actions.length;
-  return (
-    <button
-      type="button"
-      aria-pressed={all ? "true" : on > 0 ? "mixed" : "false"}
-      title={risk.hint}
-      onClick={() => onSet(!all)}
-      className={`flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 rounded-full border px-3.5 text-sm transition-colors ${all ? "border-accent bg-accent/10 font-medium text-accent" : on > 0 ? "border-accent/50 text-text" : "border-line text-muted hover:border-accent"}`}
-    >
-      {all && <Icon name="check" size={14} />}
-      {risk.label}
-      <span className="tabular-nums">{on}/{actions.length}</span>
-    </button>
-  );
-}
-
-function Group({ group, open, onToggle, onSet }: {
+function Group({ group, all, open, onToggle, onSet }: {
   group: ClaudeActionGroup;
+  /** Every function of the group: a search shows only some of them, the level is always about all. */
+  all: ClaudeAction[];
   open: boolean;
   onToggle: () => void;
-  onSet: (ids: ClaudeAction[], on: boolean) => void;
+  onSet: SetActions;
 }) {
+  const level = currentLevel(all);
   return (
-    <section className="rounded-2xl border border-line bg-surface">
-      <div className="flex flex-col gap-2.5 p-4">
-        <h2 className="text-base">
-          <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-9 pointer-coarse:min-h-11 w-full items-center gap-2 text-left">
-            <span className="flex-1">{group.title}</span>
-            <span className="text-sm font-normal text-muted">{open ? "Thu gọn" : "Từng quyền"}</span>
-            <span className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}><Icon name="down" size={16} /></span>
+    <li>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+        <h3 className="min-w-52 flex-1 text-[15px]">
+          <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-10 pointer-coarse:min-h-11 w-full items-center gap-3 text-left">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-raised text-accent"><Icon name={ICONS[group.id] ?? "shield"} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{group.title}</span>
+              <span className="block text-[13px] font-normal text-muted">{!level && "Tùy chỉnh, "}bật {all.filter((a) => a.granted).length} trên {all.length}</span>
+            </span>
+            <span className={`text-muted transition-transform duration-300 ease-(--ease) ${open ? "rotate-180" : ""}`}><Icon name="down" size={16} /></span>
           </button>
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {RISKS.map((risk) => {
-            const actions = group.actions.filter((a) => a.risk === risk.id);
-            return actions.length > 0 && <RiskChip key={risk.id} risk={risk} actions={actions} onSet={(on) => onSet(actions, on)} />;
-          })}
+        </h3>
+        <div role="group" aria-label={`Mức quyền ${group.title}`} className="segmented max-sm:w-full">
+          {levelsOf(all).map((option) => (
+            <button key={option.label} type="button" aria-pressed={option.label === level?.label} className="max-sm:flex-1" onClick={() => onSet(all, (a) => option.risks.includes(a.risk))}>
+              {option.label}
+            </button>
+          ))}
         </div>
       </div>
       {open && (
-        <ul className="divide-y divide-line border-t border-line">
-          {group.actions.map((action) => (
-            <li key={action.id} className="flex items-center gap-3 px-4 py-1.5">
-              <span className="min-w-0 flex-1 text-[15px]">
-                {action.title}
-                {action.risk !== "read" && <span className={`ml-2 text-[13px] ${action.risk === "danger" ? "text-danger" : "text-muted"}`}>{RISKS.find((r) => r.id === action.risk)?.label}</span>}
-              </span>
-              <Switch small on={action.granted} label={action.title} onChange={(on) => onSet([action], on)} />
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-4 bg-raised/50 px-4 py-4">
+          {RISKS.map((risk) => {
+            const actions = group.actions.filter((a) => a.risk === risk.id);
+            if (actions.length === 0) return null;
+            const on = actions.every((a) => a.granted);
+            return (
+              <section key={risk.id}>
+                <div className="mb-1.5 flex items-center gap-3 px-1">
+                  <h4 className="min-w-0 flex-1 text-[13px] font-normal text-muted"><span className="font-semibold text-text">{risk.label}</span> · {risk.hint}</h4>
+                  {actions.length > 1 && (
+                    <button type="button" className="min-h-8 pointer-coarse:min-h-11 px-1 text-[13px] font-medium text-accent" onClick={() => onSet(actions, () => !on)}>{on ? "Tắt hết" : "Bật hết"}</button>
+                  )}
+                </div>
+                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                  {actions.map((action) => (
+                    <li key={action.id} className="flex items-center gap-3 px-3.5 py-1">
+                      <span className="min-w-0 flex-1 text-[15px]">{action.title}</span>
+                      <Switch small on={action.granted} label={action.title} onChange={(granted) => onSet([action], () => granted)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
-    </section>
+    </li>
   );
 }
 
@@ -125,60 +142,52 @@ export function Permissions({ call }: { call: OwnerCall }) {
   const all = groups.flatMap((g) => g.actions);
   const wanted = plain(query.trim());
   const shown = wanted ? groups.map((g) => ({ ...g, actions: g.actions.filter((a) => plain(`${g.title} ${a.title}`).includes(wanted)) })).filter((g) => g.actions.length > 0) : groups;
+  const preset = PRESETS.find((p) => all.every((a) => a.granted === p.risks.includes(a.risk)));
+  const toggle = (id: string) =>
+    setOpened((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   return (
-    <main className="page-shell flex w-full min-w-0 flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
+    <main className="page-shell flex w-full min-w-0 flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <header>
         <h1 className="text-2xl leading-tight tracking-tight">Quyền của Claude</h1>
-        <p className="mt-1 text-sm text-muted">Claude chỉ dùng được chức năng bạn bật. Đang bật {all.filter((a) => a.granted).length} trên {all.length}, đổi là có hiệu lực ngay.</p>
+        <p className="mt-1 text-sm text-muted">Đang bật {all.filter((a) => a.granted).length} trên {all.length} chức năng. Đổi là có hiệu lực ngay.</p>
       </header>
 
-      <div className="grid gap-2.5 sm:grid-cols-3">
-        {PRESETS.map((preset) => {
-          const current = all.every((a) => a.granted === preset.risks.includes(a.risk));
-          return (
-            <button
-              key={preset.label}
-              type="button"
-              aria-pressed={current}
-              onClick={() => setLevel(preset.risks)}
-              className={`rounded-2xl border bg-surface p-4 text-left transition-colors hover:border-accent ${current ? "border-accent" : "border-line"}`}
-            >
-              <span className="flex items-center gap-2 font-semibold">{preset.label}{current && <span className="text-accent"><Icon name="check" size={16} /></span>}</span>
-              <span className="block text-sm text-muted">{preset.hint}</span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="-mt-2 text-sm text-muted">Chọn một mức ở trên thì chức năng thêm vào tool sau này cũng tự theo mức đó. Việc xóa, duyệt và đưa lên website vẫn phải được bạn đồng ý từng lần.</p>
-
-      <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
-        {RISKS.map((risk) => (
-          <div key={risk.id} className="contents">
-            <dt className="font-medium">{risk.label}</dt>
-            <dd className="mb-1.5 text-muted sm:mb-0">{risk.hint}.</dd>
-          </div>
-        ))}
-      </dl>
+      <section aria-label="Mức chung" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-line bg-surface p-4">
+        <div role="group" aria-label="Mức quyền chung" className="segmented max-sm:w-full">
+          {PRESETS.map((p) => (
+            <button key={p.label} type="button" aria-pressed={p === preset} className="max-sm:flex-1" onClick={() => setLevel(p.risks)}>{p.label}</button>
+          ))}
+        </div>
+        <p className="min-w-60 flex-1 text-sm text-muted">
+          {preset ? `${preset.hint} Chức năng thêm vào tool sau này cũng theo mức này.` : "Bạn đang chọn riêng từng quyền. Bấm một mức để áp dụng cho tất cả."} Việc xóa, duyệt, đưa lên website luôn hỏi bạn từng lần.
+        </p>
+      </section>
 
       <input type="search" className="field" aria-label="Tìm quyền" placeholder="Tìm quyền, ví dụ: xóa, dàn ý, ảnh" value={query} onChange={(event) => setQuery(event.target.value)} />
       {error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-2.5 text-[15px] text-danger">{error}</p>}
       {shown.length === 0 && <p className="text-muted">Không có quyền nào khớp.</p>}
-      <div className="grid items-start gap-3 xl:grid-cols-2">
-        {shown.map((group) => (
-          <Group
-            key={group.id}
-            group={group}
-            open={wanted !== "" || opened.has(group.id)}
-            onToggle={() =>
-              setOpened((now) => {
-                const next = new Set(now);
-                if (!next.delete(group.id)) next.add(group.id);
-                return next;
-              })
-            }
-            onSet={(actions, on) => save(actions, () => on)}
-          />
+      <div className="grid items-start gap-6 2xl:grid-cols-2">
+        {sectionsOf(shown).map((section) => (
+          <section key={section.title}>
+            <h2 className="mb-2 px-1 text-sm font-semibold text-muted">{section.title}</h2>
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+              {section.groups.map((group) => (
+                <Group
+                  key={group.id}
+                  group={group}
+                  all={groups.find((g) => g.id === group.id)?.actions ?? []}
+                  open={wanted !== "" || opened.has(group.id)}
+                  onToggle={() => toggle(group.id)}
+                  onSet={save}
+                />
+              ))}
+            </ul>
+          </section>
         ))}
       </div>
       <p className="text-sm text-muted">Khóa API ở trang Quản trị AI không nằm trong danh sách: Claude không đọc và không sửa được.</p>

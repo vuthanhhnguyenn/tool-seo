@@ -28,6 +28,10 @@ Yêu cầu bắt buộc cho mỗi phương án trong `options` (2 đến 3 phư�
   - `group`: `"mandatory"` (ý đối thủ đều có — chỉ dùng khi có ≥ 3 trang đối thủ đọc được), `"opportunity"` (điểm khác biệt từ catalog Hupuna), hoặc `"faq"` (câu hỏi thường gặp).
   - `candidateIds`: chỉ dùng `candidateId` có trong danh sách đầu vào. KHÔNG bịa ID.
   - `evidenceUrls`: chỉ dùng URL có trong dữ liệu đối thủ. KHÔNG bịa URL.
+- Khi phần điều cần biết ghi đây là sản phẩm mới chưa có trong danh mục:
+  - Phương án đầu là bài blog giúp người đọc hiểu và chọn đúng món hàng. Không đề xuất trang danh mục, trang sản phẩm, mục báo giá hay đặt hàng, trừ khi phần đó ghi Hupuna CÓ bán.
+  - Các mục đi từ điều người mua cần để quyết định: vật là gì và nhận ra thế nào, cấu tạo và chất liệu, các loại khác nhau ở đâu, hợp và không hợp với hàng nào, điều gì làm giá tăng giảm, cách kiểm tra khi nhận hàng. Chọn theo từ khóa ứng viên, không nhồi đủ.
+  - `"opportunity"` lấy từ câu hỏi có trong từ khóa ứng viên mà ít trang đối thủ trả lời, không lấy từ catalog. Không viết như Hupuna đang bán món này.
 - KHÔNG bịa giá, thông số sản phẩm, cam kết giao hàng, bảo hành, chứng nhận, search volume, traffic hay thứ hạng.
 - TUYỆT ĐỐI KHÔNG gắn tên miền hay tên thương hiệu đối thủ (ví dụ `dizota.vn`, `vietbox.vn`, `cartongiare.com`…) vào Title SEO, Slug, Meta description, H1 hay bất kỳ mục H2/H3 nào — bài viết là cho website của Hupuna.
 
@@ -70,6 +74,9 @@ Từ khóa gốc:
 
 Catalog sản phẩm thật của Hupuna:
 {{catalog}}
+
+Điều cần biết về sản phẩm của từ khóa gốc (trống là không có gì thêm):
+{{productNote}}
 
 Danh sách từ khóa ứng viên nổi bật (JSON):
 {{candidates}}

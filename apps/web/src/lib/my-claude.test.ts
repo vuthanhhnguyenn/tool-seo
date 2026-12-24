@@ -32,7 +32,10 @@ it("uses the owner's Claude by default, in every flow, once the password is ther
   savedPassword.set("mật khẩu");
   for (const path of ["writing/articles/1/draft/chat", "research/runs", "competitors/runs/1/insights"])
     expect(myClaudeHeaders(path)).toEqual({ "x-claude-model": "sonnet", "x-admin-password": encodeURIComponent("mật khẩu") });
-  expect(myClaudeHeaders("writing-batches/preview")).toEqual({});
+  for (const path of ["images/suggestions", "rules/manage/playground/chat"])
+    expect(myClaudeHeaders(path), path).toHaveProperty("x-claude-model", "sonnet");
+  // A photo is made by another service, and the old batches run on the shared key.
+  for (const path of ["images/jobs", "rules/manage/rules", "writing-batches/preview"]) expect(myClaudeHeaders(path), path).toEqual({});
 });
 
 it("keeps another choice for its own flow only", () => {
@@ -64,8 +67,8 @@ it("stops the call when the dialog is closed, and goes on with the shared AI whe
 });
 
 it("knows which calls make the AI work", () => {
-  for (const path of ["writing/articles/series", "writing/articles/7/images", "research/runs/3/rerun", "competitors/runs/3/reference-outline/ai-edit"])
+  for (const path of ["writing/articles/series", "writing/articles/7/images", "research/runs/3/rerun", "competitors/runs/3/reference-outline/ai-edit", "competitors/runs/3/reviews", "writing/articles/many", "writing/assistant/ask", "writing/articles/7/draft/drop-missing", "images/suggestions", "rules/manage/playground/stress-test"])
     expect(startsAi(path), path).toBe(true);
-  for (const path of ["writing/articles", "writing/articles/presence", "writing/articles/7/run/stop", "competitors/runs/direct", "competitors/runs/3/reviews"])
+  for (const path of ["writing/articles", "writing/articles/presence", "writing/articles/7/run/stop", "competitors/runs/direct", "images/jobs", "rules/manage/rules"])
     expect(startsAi(path), path).toBe(false);
 });

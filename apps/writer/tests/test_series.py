@@ -57,3 +57,21 @@ def test_a_blocked_outline_waits_for_the_user_and_lets_the_next_article_go():
     got = list(write_whole(outline_events(), refuse, lambda: iter(()), turn))
     assert got[-1].startswith("event: error") and not any(e.startswith("event: done") for e in got)
     assert turn.acquire(blocking=False)
+
+
+def test_each_keyword_becomes_a_whole_draft(client, llm, store):
+    llm.answers = [outline(), outline()]
+    llm.streams = [["Một."], ["Hai."], ["Mở bài."]] * 2
+    forms = [FORM, FORM | {"focusKeyword": "băng dính trong"}]
+    got = client.post("/writing/articles/many", json={"articles": forms}, headers=HEADERS)
+    assert got.status_code == 200, got.text
+    made = got.json()["articles"]
+    assert [m["keyword"] for m in made] == ["thùng carton", "băng dính trong"]
+    wait_for(store, [m["id"] for m in made])
+    assert all(store.get_article(m["id"])["draft_version_id"] for m in made)
+
+
+def test_a_repeated_keyword_creates_nothing(client, store):
+    got = client.post("/writing/articles/many", json={"articles": [FORM, FORM | {"focusKeyword": " Thùng  carton"}]}, headers=HEADERS)
+    assert got.status_code == 400
+    assert store.list_articles(None, None) == []

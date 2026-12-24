@@ -18,7 +18,7 @@ from writer.models import (
     AiModelSelection,
     ArticleCreate,
     ArticleImport,
-    ArticleSeries,
+    ArticleMany, ArticleSeries,
     ArticleDetail,
     ArticleFacts,
     ArticleProductList,
@@ -204,6 +204,34 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
     return views.detail(store, article_id, similar)
 
 
+def _write_in_background(request: Request, form: ArticleCreate, user: str) -> int:
+    s = request.app.state
+    drafts = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir,
+                         cluster=s.settings.writer_cluster, refine=s.settings.writer_refine, external_links=s.settings.external_links)
+    article_id = _create(request, form, user)
+    start_run(s.store, article_id, write_whole(
+        _outlines(request).generate(article_id, user),
+        lambda: drafts.approve_outline(article_id),
+        lambda: drafts.generate(article_id, user),
+        s.series_turn,
+    ))
+    return article_id
+
+
+@router.post("/many")
+def create_many(request: Request, body: ArticleMany, user: str = User) -> dict:
+    """One article per keyword, written one after another in the background."""
+    keywords = [" ".join(form.focus_keyword.split()) for form in body.articles]
+    if len({k.casefold() for k in keywords}) != len(keywords):
+        raise ApiError(400, "BAD_REQUEST", "Mỗi từ khóa chỉ nhập một lần")
+    if not all(keywords):
+        raise ApiError(400, "BAD_REQUEST", "Nhập từ khóa chính")
+    if any(form.page_type == "rewrite" for form in body.articles):
+        raise ApiError(400, "BAD_REQUEST", "Viết lại bài cũ chỉ tạo được từng bài")
+    return {"articles": [{"id": _write_in_background(request, form, user), "keyword": keyword}
+                         for form, keyword in zip(body.articles, keywords)]}
+
+
 @router.post("/series")
 def create_series(request: Request, body: ArticleSeries, user: str = User) -> dict:
     """Several articles for one keyword, each with its own angle, written one after another in the background."""
@@ -221,20 +249,11 @@ def create_series(request: Request, body: ArticleSeries, user: str = User) -> di
                              notes_text(notes_for(s.store, focus)) or (sense_doc(s.be, focus) or {}).get("text", ""))
     except LlmError as error:
         raise ApiError(502, "AI_FAILED", str(error)) from None
-    outlines = _outlines(request)
-    drafts = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir,
-                         cluster=s.settings.writer_cluster, refine=s.settings.writer_refine, external_links=s.settings.external_links)
     made = []
     for index, angle in enumerate(angles):
         note = "\n\n".join(filter(None, [form.notes.strip(), angle_note(angle, angles[:index] + angles[index + 1:])]))
-        article_id = _create(request, form.model_copy(update={"notes": note}), user)
+        article_id = _write_in_background(request, form.model_copy(update={"notes": note}), user)
         made.append({"id": article_id, "angle": angle.name})
-        start_run(s.store, article_id, write_whole(
-            outlines.generate(article_id, user),
-            lambda article_id=article_id: drafts.approve_outline(article_id),
-            lambda article_id=article_id: drafts.generate(article_id, user),
-            s.series_turn,
-        ))
     return {"articles": made}
 
 

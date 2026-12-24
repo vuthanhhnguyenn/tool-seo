@@ -200,6 +200,12 @@ export class ResearchRepo {
     );
   }
 
+  /** The run keeps words about goods the company does not sell yet. */
+  async markNewProduct(id: number, why: string): Promise<void> {
+    await this.runCol.updateOne({ _id: id }, { $set: { newProduct: true } });
+    await this.note(id, why);
+  }
+
   async note(id: number, ...lines: string[]): Promise<void> {
     if (lines.length === 0) return;
     await this.runCol.updateOne(

@@ -4,6 +4,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import type { ClaudeAsk } from '@seo/shared';
 import { randomBytes } from 'node:crypto';
 import {
   createServer,
@@ -35,6 +36,7 @@ type Session = Omit<ToolContext, 'granted'> & {
   questionId: string;
   /** Shows a step as running; the returned function says how it ended. */
   begin: (title: string, detail?: string) => (end: StepEnd) => void;
+  onAsk: (ask: ClaudeAsk) => void;
 };
 type Rpc = { id?: string | number; method?: string; params?: unknown };
 type ToolResult = {
@@ -53,7 +55,8 @@ const SkillRead = z.object({
   name: z.string(),
   file: z.string().default('SKILL.md'),
 });
-/** Always there: reading its own skills and permissions changes nothing. */
+const PermissionRequest = z.object({ ids: z.array(z.string()).min(1).max(20) });
+/** Always there: none of them changes anything. */
 const OWN_TOOLS = [
   {
     name: 'skill_read',
@@ -66,6 +69,12 @@ const OWN_TOOLS = [
     description:
       'Xem mọi chức năng của tool và chức năng nào người dùng đã cho phép. Gọi khi không thấy công cụ cho việc được nhờ.',
     inputSchema: schemaOf(z.object({})),
+  },
+  {
+    name: 'permissions_request',
+    description:
+      'Xin người dùng bật chức năng đang tắt mà việc được nhờ cần tới. ids lấy từ permissions_list. Người dùng thấy nút bật ngay dưới câu trả lời.',
+    inputSchema: schemaOf(PermissionRequest),
   },
 ].map((tool) => ({ ...tool, _meta: { 'anthropic/alwaysLoad': true } }));
 
@@ -193,6 +202,8 @@ export class ToolServer implements OnModuleInit, OnModuleDestroy {
   ): Promise<ToolResult> {
     if (name === 'permissions_list')
       return ok(JSON.stringify(await this.permissions.groups()));
+    if (name === 'permissions_request')
+      return this.requestPermissions(args, session);
     if (name === 'skill_read') return this.readSkill(args, session);
 
     const action = ACTIONS.find((a) => a.id === name);
@@ -201,17 +212,27 @@ export class ToolServer implements OnModuleInit, OnModuleDestroy {
     const granted = await this.permissions.granted();
     if (!granted.has(action.id)) {
       session.begin(action.title)({ ok: false, detail: 'Chưa được cấp quyền' });
+      session.onAsk(askFor('permission', action));
       return failed(
-        `Người dùng chưa cấp quyền "${action.title}". Nói họ bật quyền này ở Trợ lý riêng, mục Quyền của Claude.`,
+        `Người dùng chưa cấp quyền "${action.title}". ${ASK_FOR_PERMISSION}`,
       );
     }
     let end: ReturnType<Session['begin']> | null = null;
     try {
       const request = this.runner.prepare(action, args);
-      if (action.risk === 'danger' && !this.confirmed(action, request, session))
+      if (
+        action.risk === 'danger' &&
+        !this.confirmed(action, request, session)
+      ) {
+        const { id } = request.input;
+        session.onAsk({
+          ...askFor('confirm', action),
+          ...(typeof id === 'number' ? { detail: `số ${id}` } : {}),
+        });
         return ok(
-          `CHƯA LÀM. "${action.title}" không hoàn tác được. Trả lời người dùng ngay bây giờ: nói rõ sẽ làm gì, với mục nào, rồi hỏi họ có đồng ý không. Khi họ đồng ý ở tin nhắn sau, gọi lại đúng chức năng này với đúng dữ liệu này.`,
+          `CHƯA LÀM. "${action.title}" không hoàn tác được. Trả lời người dùng ngay bây giờ: nói rõ sẽ làm gì, với mục nào. Nút Đồng ý hiện sẵn dưới câu trả lời, đừng bảo họ gõ chữ. Khi họ đồng ý ở tin nhắn sau, gọi lại đúng chức năng này với đúng dữ liệu này.`,
         );
+      }
       end = session.begin(action.title, subjectOf(request.input));
       const data = await this.runner.run(action, request, {
         user: session.user,
@@ -245,6 +266,27 @@ export class ToolServer implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
+  private async requestPermissions(
+    args: unknown,
+    session: Session,
+  ): Promise<ToolResult> {
+    const wanted = PermissionRequest.safeParse(args);
+    if (!wanted.success) return failed('Cần ids của các chức năng');
+    const granted = await this.permissions.granted();
+    const unknown = wanted.data.ids.filter(
+      (id) => !ACTIONS.some((a) => a.id === id),
+    );
+    if (unknown.length > 0)
+      return failed(`Không có chức năng ${unknown.join(', ')}`);
+    const off = ACTIONS.filter(
+      (a) => wanted.data.ids.includes(a.id) && !granted.has(a.id),
+    );
+    if (off.length === 0)
+      return ok('Các chức năng này đã bật, dùng được ngay.');
+    for (const action of off) session.onAsk(askFor('permission', action));
+    return ok(ASK_FOR_PERMISSION);
+  }
+
   private async readSkill(
     args: unknown,
     session: Session,
@@ -266,6 +308,14 @@ export class ToolServer implements OnModuleInit, OnModuleDestroy {
     return ok(found.content);
   }
 }
+
+const ASK_FOR_PERMISSION =
+  'Nút bật quyền hiện sẵn dưới câu trả lời. Dừng ở đây, nói ngắn cần quyền nào và để làm gì; khi họ bật xong sẽ có tin nhắn làm tiếp.';
+
+const askFor = (
+  kind: ClaudeAsk['kind'],
+  { id, title, risk }: Action,
+): ClaudeAsk => ({ kind, id, title, risk });
 
 const ok = (text: string): ToolResult => ({
   content: [{ type: 'text', text }],

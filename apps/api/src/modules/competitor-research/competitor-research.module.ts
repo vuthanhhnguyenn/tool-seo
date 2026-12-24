@@ -4,6 +4,7 @@ import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import { ensureIndexes } from '../../core/db/indexes';
 import { MONGO } from '../../core/db/mongo.module';
+import { WriterModule } from '../../core/writer/writer.module';
 import { CatalogModule } from '../../core/catalog/catalog.module';
 import { COMPETITOR_QUEUE } from '../../core/jobs/queues';
 import { SearchModule } from '../../core/search/search.module';
@@ -30,6 +31,7 @@ import { SitemapExplorerService } from './sitemap-explorer.service';
     BullModule.registerQueue({ name: COMPETITOR_QUEUE }),
     CatalogModule,
     SearchModule,
+    WriterModule,
   ],
   controllers: [CompetitorController],
   providers: [

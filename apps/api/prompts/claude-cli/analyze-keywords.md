@@ -9,6 +9,16 @@ Trình bày theo thứ tự:
 4. **Nguy cơ tranh hạng**: cụm nào đã có trang trong <trang_da_co>, và nên sửa trang cũ hay viết trang mới.
 5. **Dàn ý gợi ý** cho bài đầu tiên: title 50 đến 60 ký tự và các H2, mỗi H2 một dòng nói điều người đọc nhận được.
 
+Nếu <san_pham> ghi đây là sản phẩm mới chưa có trong danh mục:
+- Phần 1 nêu rõ nhu cầu này có đáng làm hàng mới không, dựa vào số từ mang ý mua và lượt tìm nếu có.
+- Phần 2 xếp bài kiến thức và bài so sánh trước, trang sản phẩm chỉ viết khi đã có hàng.
+- Phần 5 là bài kiến thức giúp chọn đúng hàng, không có mục báo giá hay đặt hàng.
+- Không viết như Hupuna đang bán món này.
+
+<san_pham>
+{{product}}
+</san_pham>
+
 <du_lieu>
 {{data}}
 </du_lieu>

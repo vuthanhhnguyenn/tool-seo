@@ -109,6 +109,8 @@ class _Messages:
         if self._auth_secret:
             headers["Authorization"] = f"Bearer {sign_jwt(self._auth_secret)}"
         body = {"model": request["model"].removeprefix(f"{PROVIDER}/"), "prompt": _prompt(request)}
+        if request.get("web"):
+            body["web"] = True
         with self._http.stream("POST", self._url, headers=headers, json=body) as response:
             if response.status_code >= 400:
                 response.read()

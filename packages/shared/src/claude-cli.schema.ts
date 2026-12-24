@@ -108,6 +108,20 @@ export type ClaudeStep = z.infer<typeof ClaudeStepSchema>;
 /** The same step while the answer is being written. */
 export const ClaudeLiveStepSchema = ClaudeStepSchema.extend({ id: z.string(), running: z.boolean() });
 export type ClaudeLiveStep = z.infer<typeof ClaudeLiveStepSchema>;
+export const ClaudeRiskSchema = z.enum(["read", "write", "paid", "danger"]);
+export type ClaudeRisk = z.infer<typeof ClaudeRiskSchema>;
+
+/** What Claude needs from the owner before it can go on; the page shows it as buttons. */
+export const ClaudeAskSchema = z.object({
+  /** `confirm`: something that cannot be undone. `permission`: a function that is switched off. */
+  kind: z.enum(["confirm", "permission"]),
+  id: z.string(),
+  title: z.string(),
+  risk: ClaudeRiskSchema,
+  /** What it would be done to, when that is known. */
+  detail: z.string().optional(),
+});
+export type ClaudeAsk = z.infer<typeof ClaudeAskSchema>;
 
 export const ClaudeMessageSchema = z.object({
   id: z.string(),
@@ -127,6 +141,7 @@ export const ClaudeMessageSchema = z.object({
   steps: z.array(ClaudeStepSchema).optional(),
   /** How long the answer took. */
   ms: z.number().optional(),
+  asks: z.array(ClaudeAskSchema).optional(),
 });
 export type ClaudeMessage = z.infer<typeof ClaudeMessageSchema>;
 
@@ -169,9 +184,6 @@ export type ClaudeStreamEvent = z.infer<typeof ClaudeStreamEventSchema>;
  * What a function of the tool does when Claude uses it. `paid` calls an AI provider or a data source
  * billed by API key; `danger` cannot be undone, so Claude has to ask in the conversation first.
  */
-export const ClaudeRiskSchema = z.enum(["read", "write", "paid", "danger"]);
-export type ClaudeRisk = z.infer<typeof ClaudeRiskSchema>;
-
 export const ClaudeActionSchema = z.object({ id: z.string(), title: z.string(), risk: ClaudeRiskSchema, granted: z.boolean() });
 export type ClaudeAction = z.infer<typeof ClaudeActionSchema>;
 

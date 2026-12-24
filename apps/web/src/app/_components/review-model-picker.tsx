@@ -2,6 +2,7 @@
 
 import { AiModelOptionsSchema, type AiModelRef } from "@seo/shared";
 import { useAiModels } from "../_utils/use-ai-models";
+import { useMyClaude } from "../writing/_components/model-picker";
 import { useLoad } from "@/lib/use-load";
 
 const MAX = 8;
@@ -10,6 +11,8 @@ const MAX = 8;
 export function ReviewModelPicker({ disabled = false, onChange }: { disabled?: boolean; onChange?: () => void }) {
   const options = useLoad(AiModelOptionsSchema, "ai-models");
   const [picked, setPicked] = useAiModels("review");
+  const mine = Boolean(useMyClaude("competitors"));
+  const unpicked = mine ? "Claude Sonnet và Opus của bạn" : "theo cài đặt chung";
   const isPicked = (ref: AiModelRef) => picked.some((p) => p.providerId === ref.providerId && p.model === ref.model);
 
   function change(next: AiModelRef[]) {
@@ -20,7 +23,7 @@ export function ReviewModelPicker({ disabled = false, onChange }: { disabled?: b
   return (
     <details className="relative text-xs">
       <summary className="inline-flex h-9 cursor-pointer select-none items-center rounded-lg border border-line bg-surface px-2.5 font-medium text-text">
-        {picked.length > 0 ? `Chấm từ khóa: ${picked.length} model` : "Chấm từ khóa: theo cài đặt chung"}
+        {picked.length > 0 ? `Chấm từ khóa: ${picked.length} model` : `Chấm từ khóa: ${unpicked}`}
       </summary>
       <fieldset
         disabled={disabled}
@@ -57,7 +60,7 @@ export function ReviewModelPicker({ disabled = false, onChange }: { disabled?: b
         ))}
         {picked.length > 0 && (
           <button type="button" className="self-start font-medium text-accent" onClick={() => change([])}>
-            Dùng cài đặt chung
+            {mine ? "Dùng Claude của bạn" : "Dùng cài đặt chung"}
           </button>
         )}
       </fieldset>

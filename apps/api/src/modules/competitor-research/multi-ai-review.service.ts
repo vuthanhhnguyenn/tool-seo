@@ -25,6 +25,8 @@ import { nextId } from '../../core/db/counters';
 import { MONGO } from '../../core/db/mongo.module';
 import { AiSettingsService } from '../../core/llm/ai-settings.service';
 import { createProvider } from '../../core/llm/create-provider';
+import { OwnerModel } from '../../core/llm/owner-model';
+import { runModels } from '../../core/llm/run-models';
 import {
   LlmError,
   type LlmProvider,
@@ -35,7 +37,9 @@ import { toStrictSchema } from '../../core/llm/strict-schema';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runRules } from '../../core/rules/engine/runner';
 import { deaccent } from '../../core/rules/text/deaccent';
+import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { CompetitorRepo } from './competitor.repo';
+import { resolveRunTopicKeyword } from './run-topic';
 import { computeConsensus } from './consensus';
 import { reviewRules } from './rules/review.rules';
 
@@ -67,6 +71,24 @@ const BatchOutputSchema = z.object({
   items: z.array(BatchItemSchema),
 });
 
+/** Two of the owner's Claude models score apart when the run uses their account. */
+const OWNER_REVIEWERS = (['sonnet', 'opus'] as const).map((model) => ({
+  model,
+  cfg: {
+    name: `claude-${model}`,
+    baseUrl: '',
+    apiKey: '',
+    models: {
+      write: model,
+      lite: model,
+      cluster: model,
+      judge: model,
+      plan: model,
+    },
+    rpm: 0,
+  } as ProviderConfig,
+}));
+
 export type ProviderFactory = (cfg: ProviderConfig) => LlmProvider;
 
 function wrapData(name: string, value: string): string {
@@ -86,10 +108,27 @@ export class MultiAiReviewService {
     @Optional()
     @Inject(AiSettingsService)
     private readonly aiSettings: AiSettingsService | null = null,
+    @Optional() private readonly owner: OwnerModel | null = null,
+    @Optional() private readonly knowledge: WriterKnowledge | null = null,
   ) {}
+
+  /** Models ticked for this step go first; without them the owner's Claude does the scoring. */
+  private usesOwner(): boolean {
+    const picked = runModels();
+    return Boolean(
+      this.owner && picked?.claude && !picked.reviewModels?.length,
+    );
+  }
+
+  private clientFor(cfg: ProviderConfig): LlmProvider {
+    const reviewer = OWNER_REVIEWERS.find((r) => r.cfg === cfg);
+    if (!reviewer) return this.providerFactory(cfg);
+    return { generate: (req) => this.owner!.generate(reviewer.model, req) };
+  }
 
   /** The models chosen on the admin page, or every provider that has a key. */
   async configuredProviders(): Promise<ProviderConfig[]> {
+    if (this.usesOwner()) return OWNER_REVIEWERS.map((r) => r.cfg);
     if (this.aiSettings)
       return this.aiSettings.configsForTask('competitor_candidate_review');
     try {
@@ -106,7 +145,9 @@ export class MultiAiReviewService {
     const configured = await this.configuredProviders();
     const configuredNames = new Set<string>(configured.map((p) => p.name));
     const chosen =
-      (await this.aiSettings?.hasRoute('competitor_candidate_review')) ?? false;
+      this.usesOwner() ||
+      ((await this.aiSettings?.hasRoute('competitor_candidate_review')) ??
+        false);
     // Leaving a provider out on purpose is not a missing configuration.
     const missingProviders = chosen
       ? []
@@ -119,7 +160,9 @@ export class MultiAiReviewService {
     const independent = configured.length >= 2;
 
     let warning: string;
-    if (configured.length === 0) {
+    if (this.usesOwner()) {
+      warning = `Claude Sonnet và Claude Opus của bạn chấm độc lập ${candidateCount}/${allCandidates.length} từ tiềm năng (${plannedCalls} lượt), rồi tool so kết quả. Tính vào gói Claude của bạn, không tốn khóa API.`;
+    } else if (configured.length === 0) {
       warning =
         'Chưa cấu hình API key AI nào (OPENCODE_API_KEY, GEMINI_API_KEY, GROQ_API_KEY hoặc OPENROUTER_API_KEY). Thêm key ở trang Quản trị AI.';
     } else if (configured.length === 1) {
@@ -184,10 +227,12 @@ export class MultiAiReviewService {
     const jsonSchema = toStrictSchema(BatchOutputSchema);
 
     const catalogContext = this.buildCatalogContext();
+    const productNote =
+      (await this.knowledge?.note(resolveRunTopicKeyword(run))) || '(không có)';
     const instances = configured.map((cfg) => ({
       cfg,
       model: `${cfg.name}/${cfg.models.lite}`,
-      client: this.providerFactory(cfg),
+      client: this.clientFor(cfg),
     }));
 
     const batches: (typeof candidates)[] = [];
@@ -220,7 +265,10 @@ export class MultiAiReviewService {
         };
       });
       const prompt = bodyTemplate
-        .replace(/\{\{catalog\}\}/g, wrapData('catalog', catalogContext))
+        .replace(/\{\{catalog\}\}/g, () => wrapData('catalog', catalogContext))
+        .replace(/\{\{productNote\}\}/g, () =>
+          wrapData('productNote', productNote),
+        )
         .replace(
           /\{\{candidates\}\}/g,
           wrapData('candidates', JSON.stringify(payload)),

@@ -16,6 +16,7 @@ describe('loadEnv', () => {
       MONGODB_DB: 'seo',
       REDIS_URL: 'redis://localhost:6379',
       SITE_URL: 'https://hupuna.com',
+      WEB_URL: 'https://tool-seo-web.vercel.app',
       CATALOG_SITEMAP_URLS: '',
       SITE_PRODUCT_API_KEY: '',
       GEEKFLARE_API_KEY: '',

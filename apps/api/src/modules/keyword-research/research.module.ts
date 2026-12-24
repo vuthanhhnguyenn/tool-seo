@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import type { Db } from 'mongodb';
+import { WriterModule } from '../../core/writer/writer.module';
 import { CatalogModule } from '../../core/catalog/catalog.module';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
 import {
@@ -32,6 +33,7 @@ import { ResearchService } from './research.service';
     BullModule.registerQueue({ name: RESEARCH_QUEUE }),
     CatalogModule,
     SearchModule,
+    WriterModule,
   ],
   controllers: [ResearchController],
   providers: [

@@ -454,6 +454,11 @@ class ArticleSeries(Camel):
     count: int = Field(ge=2, le=4)
 
 
+class ArticleMany(Camel):
+    """The body of POST /writing/articles/many: one form per keyword, each written whole."""
+    articles: list[ArticleCreate] = Field(min_length=1, max_length=10)
+
+
 class ArticleFacts(Camel):
     """The body of PUT /writing/articles/{id}/facts."""
     facts: str = Field(max_length=2000)

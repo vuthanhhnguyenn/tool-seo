@@ -17,9 +17,8 @@ describe("batch writing", () => {
     { data: null, error: null },
     { data: null, error: "404" },
     { data: { mode: "mock", canRun: false }, error: null },
-  ])("keeps the entry point and composer hidden until mock is ready (%j)", (capability) => {
+  ])("hides the shared-key composer until it can run (%j)", (capability) => {
     useLoad.mockReturnValue({ ...capability, reload: vi.fn() });
-    expect(renderToStaticMarkup(<BatchEntry />)).toBe("");
     expect(renderToStaticMarkup(<BatchAccess />)).not.toContain("Xem dự toán");
   });
 

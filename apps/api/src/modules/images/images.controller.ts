@@ -6,6 +6,7 @@ import {
   Controller,
   Get,
   GatewayTimeoutException,
+  Headers,
   Inject,
   NotFoundException,
   Param,
@@ -67,7 +68,11 @@ export class ImagesController {
   }
 
   @Post('suggestions')
-  async suggest(@Body() body: { topic?: string }) {
+  async suggest(
+    @Body() body: { topic?: string },
+    @Headers('x-claude-model') claudeModel?: string,
+    @Headers('x-admin-password') password?: string,
+  ) {
     const topic = typeof body?.topic === 'string' ? body.topic.trim() : '';
     if (topic.length < 3 || topic.length > 2000) {
       throw new BadRequestException('Nh\u1eadp ch\u1ee7 \u0111\u1ec1 ho\u1eb7c m\u00f4 t\u1ea3 t\u1eeb 3 \u0111\u1ebfn 2000 k\u00fd t\u1ef1');
@@ -76,7 +81,12 @@ export class ImagesController {
     try {
       response = await fetch(`${this.env.WRITER_URL}/images/suggestions`, {
         method: 'POST',
-        headers: { 'x-internal-key': this.env.API_KEY, 'content-type': 'application/json' },
+        headers: {
+          'x-internal-key': this.env.API_KEY,
+          'content-type': 'application/json',
+          // The owner's own Claude; its password is checked when the Writer calls it.
+          ...(claudeModel && password && { 'x-claude-model': claudeModel, 'x-admin-password': password }),
+        },
         body: JSON.stringify({ topic }),
         signal: AbortSignal.timeout(180000),
       });
