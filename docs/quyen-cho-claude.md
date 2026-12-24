@@ -14,7 +14,8 @@ Khai xong thì chức năng tự hiện ở bảng quyền (`/my-assistant?muc=q
 4. Route không nên cho Claude dùng thì thêm vào `NOT_OFFERED`, ghi lý do.
 5. Chạy `cd apps/api && npx jest src/plugins/claude-cli`.
 6. Cách làm việc có nhiều bước thì thêm vào skill `hupuna-seo-tool-operator`, file `references/workflows.md`.
-7. Sau khi deploy, nhờ Claude làm thử một lần. Chủ tài khoản đã chọn một mức (ví dụ Toàn quyền) thì chức năng mới tự theo mức đó, nên chọn mức quyền đúng là việc quan trọng nhất. Chưa chọn mức nào thì chỉ quyền xem tự bật.
+7. Thêm trang mới trên web thì thêm một dòng vào bảng trong `apps/api/prompts/claude-cli/project.md`, để Claude đưa link và chỉ đường đúng. Quên thì `project-map.spec.ts` báo lỗi.
+8. Sau khi deploy, nhờ Claude làm thử một lần. Chủ tài khoản đã chọn một mức (ví dụ Toàn quyền) thì chức năng mới tự theo mức đó, nên chọn mức quyền đúng là việc quan trọng nhất. Chưa chọn mức nào thì chỉ quyền xem tự bật.
 
 ## Chọn mức quyền
 

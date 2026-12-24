@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -21,6 +22,7 @@ import {
 } from '@seo/shared';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import { ENV, type Env } from '../../core/config/env';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { ArticleSaver } from './article-saver';
 import { checkArticle } from './check-article';
@@ -81,6 +83,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     private readonly tools: ToolServer,
     private readonly skills: SkillStore,
     private readonly knowledge: WriterKnowledge,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -363,7 +366,11 @@ export class ClaudeCliService implements OnModuleDestroy {
     if (!question?.request) return;
     const { request } = question;
     const steps: ClaudeStep[] = [];
-    const system = systemPrompt(await this.skills.list());
+    const system = systemPrompt(
+      await this.skills.list(),
+      this.env,
+      this.catalog.summary(),
+    );
     const tools = this.tools.open({
       user,
       threadId,

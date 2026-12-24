@@ -64,6 +64,13 @@ const knowledge = {
 };
 const FAKE = resolve(__dirname, 'testing/fake-claude.mjs');
 const catalog = {
+  summary: () => ({
+    groups: 2,
+    products: 53,
+    posts: 210,
+    pages: 12,
+    syncedAt: null,
+  }),
   company: () => ({
     brand: 'Hupuna',
     contact: '',
@@ -516,6 +523,8 @@ class ToolPages {
         return args[args.indexOf('--system-prompt') + 1];
       };
       expect(prompt()).toContain('- cach-chao: Dùng khi chào khách');
+      expect(prompt()).toContain('https://tool-seo-web.vercel.app/writing/12');
+      expect(prompt()).not.toContain('{{');
 
       await call('put', 'skills/cach-chao/enabled')
         .send({ enabled: false })

@@ -10,7 +10,11 @@ import {
 } from '@seo/shared';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { CatalogService } from '../../core/catalog/catalog.service';
+import type {
+  CatalogService,
+  CatalogSummary,
+} from '../../core/catalog/catalog.service';
+import type { Env } from '../../core/config/env';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import type { Topic } from './writer-knowledge';
 
@@ -34,9 +38,25 @@ const fill = (template: string, values: Record<string, string>) =>
 
 type Catalog = Pick<CatalogService, 'company' | 'products' | 'linkTargets'>;
 
+/** Every page of the tool and how the parts fit together, so Claude hands out links that open. */
+const projectMap = (
+  env: Pick<Env, 'WEB_URL' | 'SITE_URL'>,
+  { posts, pages, products }: CatalogSummary,
+) =>
+  fill(load('project').trim(), {
+    web: env.WEB_URL,
+    site: env.SITE_URL,
+    counts: `${posts} bài viết, ${pages} trang, ${products} sản phẩm`,
+  });
+
 /** Only names and descriptions: Claude reads the text of a skill when the work calls for it. */
-export const systemPrompt = (skills: ClaudeSkill[]) =>
+export const systemPrompt = (
+  skills: ClaudeSkill[],
+  env: Pick<Env, 'WEB_URL' | 'SITE_URL'>,
+  summary: CatalogSummary,
+) =>
   fill(load('system').trim(), {
+    project: projectMap(env, summary),
     skills: skills
       .filter((s) => s.enabled)
       .map((s) => `- ${s.name}: ${s.description}`)
