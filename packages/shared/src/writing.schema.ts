@@ -68,6 +68,10 @@ export type ArticleCreate = z.infer<typeof ArticleCreateSchema>;
 export const ArticleSeriesResultSchema = z.object({
   articles: z.array(z.object({ id: z.number().int(), angle: z.string() })),
 });
+export const ArticleManyResultSchema = z.object({
+  articles: z.array(z.object({ id: z.number().int(), keyword: z.string() })),
+});
+export type ArticleManyResult = z.infer<typeof ArticleManyResultSchema>;
 export type ArticleSeriesResult = z.infer<typeof ArticleSeriesResultSchema>;
 export const ArticleTypeBodySchema = z.object({ pageType: PageTypeSchema, researchMode: z.boolean(), sourceUrl: z.string().nullable().optional() }).superRefine((v, ctx) => {
   if (v.pageType === "rewrite" && (!v.sourceUrl || !/^https?:\/\//i.test(v.sourceUrl))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sourceUrl"], message: "Bài viết lại cần link hợp lệ" });
