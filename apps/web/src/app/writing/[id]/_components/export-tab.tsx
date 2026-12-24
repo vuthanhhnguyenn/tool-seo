@@ -608,7 +608,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                 )}
                 {image.selected !== false && image.pending && (
                   <div className="flex flex-wrap gap-2 border-t border-line bg-surface p-2">
-                    <button type="button" className={`${primary} btn-sm`} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Duyệt ảnh</button>
+                    <button type="button" className={`${button} btn-sm`} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Duyệt ảnh</button>
                     <button type="button" className={`${button} btn-sm`} disabled={busy !== "" || imageJobs.length > 0} onClick={() => void generateImages([i])}>Tạo lại</button>
                   </div>
                 )}

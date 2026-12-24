@@ -65,7 +65,7 @@ export function insertLocalImagesIntoHtml(
   const bottomBySection = new Map<number, string[]>();
 
   for (const img of images) {
-    if (img.selected === false) continue;
+    if (img.selected === false || img.pending) continue;
     if (img.publishedUrl || img.referenceUrl) continue;
     if (typeof img.sectionIndex !== "number" || img.sectionIndex < -1) continue;
     const id = img.generatedImageId;
@@ -111,6 +111,7 @@ export async function fetchImageDataUrls(
   const needed = images.filter(
     (img) =>
       img.selected !== false &&
+      !img.pending &&
       !img.publishedUrl &&
       !img.referenceUrl &&
       typeof img.sectionIndex === "number" &&

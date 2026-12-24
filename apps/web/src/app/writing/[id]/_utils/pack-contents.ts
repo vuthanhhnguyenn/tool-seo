@@ -6,7 +6,7 @@ export function packContents(pack: Pick<ExportPackage, "html" | "images" | "focu
   // The export opens outside pages in a new tab; a photo credit is nofollow and does not count.
   const links = [...pack.html.matchAll(/<a\s[^>]*>/g)].map(([tag]) => tag).filter((tag) => !tag.includes("nofollow"));
   const external = links.filter((tag) => tag.includes('target="_blank"')).length;
-  const pictures = pack.images.filter((i) => i.selected !== false && (i.generatedImageId || i.referenceUrl || i.publishedUrl));
+  const pictures = pack.images.filter((i) => i.selected !== false && !i.pending && (i.generatedImageId || i.referenceUrl || i.publishedUrl));
   const focus = tokens(pack.focusKeyword);
   return {
     internal: links.length - external,

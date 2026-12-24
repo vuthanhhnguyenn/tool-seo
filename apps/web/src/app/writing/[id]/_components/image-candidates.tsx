@@ -2,7 +2,7 @@
 
 import type { ImageCandidate } from "@seo/shared";
 import { useState } from "react";
-import { primary } from "../../../_components/ui";
+import { button } from "../../../_components/ui";
 
 /** Pictures found for one place: look at each, then take one. */
 export function ImageCandidates({ candidates, chosen, disabled, onChoose, onUse }: {
@@ -40,7 +40,7 @@ export function ImageCandidates({ candidates, chosen, disabled, onChoose, onUse 
         {shown.sourceUrl ? <a className="text-accent hover:underline" href={shown.sourceUrl} target="_blank" rel="noopener noreferrer">{from}</a> : from}
         {shown.license && shown.license !== shown.source ? `, ${shown.license}` : ""}
       </p>
-      <button type="button" className={`${primary} btn-sm`} disabled={disabled} onClick={onUse}>Dùng ảnh này</button>
+      <button type="button" className={`${button} btn-sm`} disabled={disabled} onClick={onUse}>Dùng ảnh này</button>
     </div>
   );
 }

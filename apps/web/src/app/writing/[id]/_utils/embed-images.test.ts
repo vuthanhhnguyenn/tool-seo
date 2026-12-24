@@ -34,14 +34,16 @@ describe("insertLocalImagesIntoHtml", () => {
       sampleHtml,
       [
         { shot: "c", alt: "Ảnh đại diện", sectionIndex: -1, generatedImageId: "c1", selected: true },
+        { shot: "p", alt: "Chờ duyệt", sectionIndex: 0, generatedImageId: "p1", pending: true },
         { shot: "d", alt: "Đã bỏ chọn", sectionIndex: 0, generatedImageId: "d1", selected: false },
         { shot: "e", alt: "Đã lên WP", sectionIndex: 1, generatedImageId: "e1", publishedUrl: "https://hupuna.com/a.jpg", selected: true },
       ],
-      { c1: "data:image/jpeg;base64,C1", d1: "data:image/jpeg;base64,D1", e1: "data:image/jpeg;base64,E1" },
+      { p1: "data:image/jpeg;base64,PP1", c1: "data:image/jpeg;base64,C1", d1: "data:image/jpeg;base64,D1", e1: "data:image/jpeg;base64,E1" },
       sections,
     );
     expect(out.indexOf("<p>Mở bài ngắn.</p>")).toBeLessThan(out.indexOf("data:image/jpeg;base64,C1"));
     expect(out.indexOf("data:image/jpeg;base64,C1")).toBeLessThan(out.indexOf("<h2>Màng PE là gì?</h2>"));
+    expect(out).not.toContain("PP1");
     expect(out).not.toContain("data:image/jpeg;base64,D1");
     expect(out).not.toContain("data:image/jpeg;base64,E1");
   });
