@@ -47,12 +47,17 @@ import { WriterKnowledge } from './writer-knowledge';
 
 const KEY = 'k'.repeat(32);
 const PASSWORD = 'mật khẩu của chủ';
+/** An older Writer, or one that cannot read the catalog, sends no profile. */
+let withProfile = false;
 const knowledge = {
   about: () => Promise.resolve('Màng PE co giãn tới 300%.'),
   topic: () =>
     Promise.resolve({
       sense: 'Màng PE là màng nhựa mỏng.',
       productUrls: ['https://hupuna.com/mang-pe-17'],
+      profile: withProfile
+        ? 'CÓ. Hupuna có bán "màng PE". Khổ 5cm đến 90cm.'
+        : '',
     }),
 };
 const FAKE = resolve(__dirname, 'testing/fake-claude.mjs');
@@ -696,7 +701,9 @@ class ToolPages {
       };
 
       it('gives Claude everything chosen in the form, the rules and the knowledge', async () => {
+        withProfile = true;
         await send();
+        withProfile = false;
         const { prompt } = lastRun();
         for (const part of [
           'Quấn mấy vòng là đủ?',
@@ -706,6 +713,7 @@ class ToolPages {
           'Màng PE co giãn tới 300%.',
           'Từ nội bộ, kể chuyện nguồn',
           'Màng PE là màng nhựa mỏng.',
+          'Khổ 5cm đến 90cm.',
         ])
           expect(prompt).toContain(part);
         expect(prompt).not.toContain('{{');
@@ -725,7 +733,34 @@ class ToolPages {
         ) as { prompt: string };
         expect(prompt).toContain(kept.findings?.[0].message);
         expect(prompt).toContain('cần ít nhất 3 ảnh');
-        expect(kept.steps?.at(-1)?.detail).toContain('giữ bản trước');
+        expect(kept.steps?.at(-2)?.detail).toContain('giữ bản trước');
+      });
+
+      it('corrects the finished article against the product data', async () => {
+        const first =
+          'Chọn đúng loại thì kiện hàng không xê dịch khi xe phanh gấp.';
+        writeFileSync(
+          join(home, 'fixes.json'),
+          JSON.stringify([
+            { cu: first, moi: 'Khổ 90 cm quấn được kiện cao.' },
+            { cu: 'Cuộn nhỏ, một người cầm được.', moi: 'Cuộn nặng 77 kg.' },
+          ]),
+        );
+        withProfile = true;
+        try {
+          const last = await send();
+          expect(last.text).toContain('Khổ 90 cm quấn được kiện cao.');
+          expect(last.text).not.toContain(first);
+          expect(last.text).not.toContain('77 kg');
+          expect(last.steps?.at(-1)?.detail).toBe('đã sửa 1 chỗ');
+          const { prompt } = JSON.parse(
+            readFileSync(join(home, 'last-factcheck.json'), 'utf8'),
+          ) as { prompt: string };
+          expect(prompt).toContain('17–20 micron');
+        } finally {
+          withProfile = false;
+          rmSync(join(home, 'fixes.json'));
+        }
       });
 
       it('saves the finished article by itself, and keeps the answer when that fails', async () => {

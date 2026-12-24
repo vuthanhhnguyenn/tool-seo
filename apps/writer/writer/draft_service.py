@@ -24,6 +24,7 @@ from writer.brief import reference
 from writer.complete import MIN_INTERNAL, CompleteEdits, add_reading_line, apply_complete, complete_packet, focus_uses, missing_focus
 from writer.context import intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
+from writer.factcheck import apply_factcheck, factcheck_packet
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.images.ideas import suggest_ideas
 from writer.links import Target, deterministic_picks, strong_internal
@@ -562,6 +563,25 @@ class DraftService:
             total += named
         return parts, report, total
 
+    def _factcheck(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict,
+                   cached: list[str]) -> tuple[list[Part], list[dict], dict, int]:
+        """Sửa chỗ bài nói sai về sản phẩm; bản sửa sinh lỗi chặn mới thì bỏ."""
+        if article.get("research_mode"):
+            return parts, faq, report, 0
+        _, catalog_text, facts = self._references(article, doc)
+        source = f"{catalog_text}\n{facts}"
+        headings = {i: s["heading"] for i, s in enumerate(doc["outline"]["sections"])}
+        got = self.llm.json_call("factcheck", load_prompt("writer", task="factcheck"), cached,
+                                 factcheck_packet(parts, headings, faq, source), CompleteEdits, 3000)
+        revised, revised_faq, count = apply_factcheck(parts, faq, got.edits, source)
+        if not count:
+            return parts, faq, report, 0
+        before, after = assemble(doc, parts, faq), assemble(doc, revised, revised_faq)
+        checked = self.check(article, doc, after)
+        if _new_blockers(report, checked) or new_snapshot_blockers(doc.get("snapshot"), before, after, report, checked):
+            return parts, faq, report, 0
+        return revised, revised_faq, checked, count
+
     def _name_pages(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict) -> tuple[list[Part], dict, int]:
         """AI không nhắc được trang nào thì thêm một câu dẫn, để bài đủ link nội bộ."""
         added = 0
@@ -701,12 +721,21 @@ class DraftService:
                     self._save(article_id, revised, report, "ai", f"AI biên tập: {edit_count} chỗ", user)
                     yield event("refined", {"applied": edit_count, "edits": [
                         {"sectionIndex": e.section_index, "kind": e.kind, "reason": e.reason} for e in applied]})
+                final_faq = revised_faq if edit_count else faq
+                yield event("status", {"message": "AI đang đối chiếu bài với dữ liệu sản phẩm"})
+                try:
+                    ordered, final_faq, report, corrected = self._factcheck(article, doc, ordered, final_faq, report, cached)
+                    if corrected:
+                        self._save(article_id, assemble(doc, ordered, final_faq), report, "ai",
+                                   f"AI đối chiếu sản phẩm: {corrected} chỗ", user)
+                except (LlmError, BeError) as error:
+                    yield event("status", {"message": f"Không đối chiếu được, giữ bản trước: {error}"})
                 yield event("status", {"message": "AI đang bổ sung từ khóa, ví dụ và liên kết còn thiếu"})
                 try:
                     ordered, report, added = self._complete(
-                        article, doc, ordered, revised_faq if edit_count else faq, report, cached)
+                        article, doc, ordered, final_faq, report, cached)
                     if added:
-                        self._save(article_id, assemble(doc, ordered, revised_faq if edit_count else faq), report, "ai",
+                        self._save(article_id, assemble(doc, ordered, final_faq), report, "ai",
                                    f"AI bổ sung: {added} chỗ", user)
                 except (LlmError, BeError) as error:
                     yield event("status", {"message": f"Không bổ sung được, giữ bản trước: {error}"})

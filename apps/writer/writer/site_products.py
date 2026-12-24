@@ -105,9 +105,10 @@ _SPEC_ROW = re.compile(r"^\s*[^|\[]{2,40}\s\|\s*\S")
 _PRICE_ROW = re.compile(r"^\s*(?:đơn\s+)?giá\b|\d\s*(?:đ|vnđ|₫)(?!\w)|\|\s*giá\b", re.IGNORECASE)
 _AMOUNT = re.compile(r"\d{1,3}(?:[.,]\d{3})+\s*(?:đ|vnđ|₫)(?!\w)", re.IGNORECASE)
 PRICE_ROWS = 24
+_MEASURE = re.compile(r"\d\s*(?:kg|gsm|mic|micron|µm|mm|cm|%|lớp)(?!\w)", re.IGNORECASE)
 
 
-def _attribute_text(attrs) -> str:
+def attribute_text(attrs) -> str:
     """"Khổ: 40x30; Lớp: 3, 5" from the dict or list shape a product may carry."""
     pairs = attrs.items() if isinstance(attrs, dict) else (
         (a.get("name", ""), a.get("values", [])) for a in attrs or [] if isinstance(a, dict))
@@ -118,7 +119,7 @@ def _attribute_text(attrs) -> str:
     return "; ".join(rendered)
 
 
-def _price_text(price) -> str:
+def price_text(price) -> str:
     try:
         amount = Decimal(str(price))
     except InvalidOperation:
@@ -157,7 +158,7 @@ def render_products_section(products: list[dict]) -> str:
     lines = [f"Sản phẩm trên website Hupuna{when}:"]
     for product in products:
         lines += [f"- Tên: {product.get('name') or ''}", f"  URL: {product.get('url') or ''}"]
-        if price := _price_text(product.get("price")):
+        if price := price_text(product.get("price")):
             lines.append(f"  Giá: {price}")
         if table := _price_table(product.get("description")):
             lines += ["  Bảng giá tham khảo theo quy cách (giá chỉ đúng cho dòng của nó):", *(f"  {row}" for row in table)]
@@ -169,7 +170,7 @@ def render_product_doc(product: dict) -> dict:
 
     Only the description is cut, at a line, so a table row is never split."""
     head = [f"Tên: {product.get('name') or ''}", f"URL: {product.get('url') or ''}"]
-    if attributes := _attribute_text(product.get("attributes")):
+    if attributes := attribute_text(product.get("attributes")):
         head.append(f"Quy cách: {attributes}")
     if short := str(product.get("shortDescription") or "").strip():
         head.append(f"Tóm tắt: {short}")
@@ -186,10 +187,13 @@ def render_product_doc(product: dict) -> dict:
     text = "\n".join(head)
     if lines:
         text += "\nMô tả:"
-        for line in lines:
-            if len(text) + len(line) + 1 > PRODUCT_LIMIT:
-                break
-            text += "\n" + line
+        # Dòng có số đo (chịu tải, độ dày, cách chọn) hay nằm cuối trang, nên giữ chỗ cho chúng trước.
+        room, kept = PRODUCT_LIMIT - len(text), set()
+        for index in sorted(range(len(lines)), key=lambda i: (not _MEASURE.search(lines[i]) or bool(_PRICE_ROW.search(lines[i])), i)):
+            if len(lines[index]) + 1 <= room:
+                kept.add(index)
+                room -= len(lines[index]) + 1
+        text += "".join("\n" + line for index, line in enumerate(lines) if index in kept)
     return {"name": f"website: {product.get('name') or ''}", "text": text}
 
 

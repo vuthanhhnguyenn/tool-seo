@@ -148,6 +148,9 @@ export const revisePrompt = (findings: FindingDto[], missing: string[] = []) =>
     ].join('\n'),
   });
 
+export const factCheckPrompt = (numbers: string[]) =>
+  fill(load('factcheck'), { numbers: numbers.join('; ') });
+
 /** The request for an article, with the same facts and catalog text kept for the rule check. */
 export function writePrompt(
   brief: ClaudeArticleBrief,
@@ -174,19 +177,20 @@ export function writePrompt(
   const chosen = named
     ? catalog.products().filter((p) => named.has(p.url))
     : [...new Set([...matching, ...group])];
-  const products = chosen
+  const listed = chosen
     .slice(0, 6)
     .map((p) =>
       [
         `- ${p.name} (${p.url})`,
         p.price ? `  Giá trên website: ${p.price} đồng` : '',
         ...p.attributes.map((a) => `  ${a.name}: ${a.values.join(', ')}`),
-        `  ${(p.shortDescription || p.description).slice(0, 600)}`,
+        [p.shortDescription, p.description].join('\n').trim().slice(0, 3000),
       ]
         .filter((line) => line.trim())
         .join('\n'),
     )
     .join('\n');
+  const products = extra.topic?.profile || listed;
   const facts = [
     `Thương hiệu: ${company.brand}`,
     company.contact && `Liên hệ: ${company.contact}`,

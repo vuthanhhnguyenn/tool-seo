@@ -17,6 +17,8 @@ const Documents = z.object({
 const Topic = z.object({
   sense: z.string(),
   productUrls: z.array(z.string()),
+  /** What Hupuna sells under this name: sizes, specs and prices, or that it sells none. Empty when the catalog could not be read. */
+  profile: z.string().default(''),
 });
 export type Topic = z.infer<typeof Topic>;
 
@@ -52,6 +54,17 @@ export class WriterKnowledge {
 
   /** What the keyword really names, decided by the Writer; null when it cannot say, so the article goes on without it. */
   async topic(keyword: string, secondary: string[]): Promise<Topic | null> {
+    // A sleeping Writer often misses the first call, and an article without product data gets facts wrong.
+    return (
+      (await this.loadTopic(keyword, secondary)) ??
+      (await this.loadTopic(keyword, secondary))
+    );
+  }
+
+  private async loadTopic(
+    keyword: string,
+    secondary: string[],
+  ): Promise<Topic | null> {
     try {
       const response = await fetch(
         `${this.env.WRITER_URL.replace(/\/$/, '')}/writing/knowledge/topic`,
@@ -65,6 +78,7 @@ export class WriterKnowledge {
           signal: AbortSignal.timeout(TIMEOUT_MS),
         },
       );
+      if (!response.ok) throw new Error(`Writer answered ${response.status}`);
       return Topic.parse(await response.json());
     } catch (error) {
       this.log.warn(`Topic not loaded: ${String(error).slice(0, 200)}`);

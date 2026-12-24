@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from writer.auth import require_internal_key
 from writer.errors import ApiError
 from writer.knowledge import KEYWORD_PREFIX, MAX_CHARS
+from writer.product_profile import product_profile
 from writer.site_products import selected_products
 from writer.term_sense import sense_doc
 
@@ -84,7 +85,8 @@ def read_topic(body: TopicQuestion, request: Request) -> dict:
     """What a keyword really names: pages that explain the thing, and the products that are that thing."""
     be = request.app.state.be
     article = {"focus_keyword": body.keyword, "secondary": body.secondary}
-    return {"sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
+    profile = product_profile(be, article)
+    return {"listed": profile["listed"], "profile": profile["text"], "sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
             "productUrls": [product["url"] for product in selected_products(be, article) if product.get("url")]}
 
 

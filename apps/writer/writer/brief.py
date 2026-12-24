@@ -15,6 +15,7 @@ from writer.be_client import BeError
 from writer.context import intents_of, render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent, product_name
 from writer.knowledge import MAX_CHARS, load_knowledge
+from writer.product_profile import STATUS_NAME, family_doc, status_text
 from writer.research_service import evidence_snapshot, fact_text_supported
 from writer.site_products import render_product_doc, selected_products
 from writer.term_sense import sense_doc
@@ -111,12 +112,23 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
         doc = {**doc, "text": doc["text"][:room]}
         docs.append(doc)
         remaining -= len(doc["name"]) + 1 + len(doc["text"])
+    try:
+        family = family_doc(be.products(), article["focus_keyword"]) if article.get("product_ids") is None else None
+    except BeError:
+        family = None
+    if family:
+        docs.insert(0, family)
     # Sản phẩm thật trên website đứng trước file tay: nguồn đọc trước là nguồn AI lấy số.
     docs += knowledge
     text = "\n".join(f"{doc['name']}\n{doc['text']}" for doc in docs)
     # Không vào `text`: tóm tắt bài cũ giúp hiểu từ khóa, không phải căn cứ cho số liệu hay cam kết.
     if sense := sense_doc(be, article["focus_keyword"]):
         docs.insert(0, sense)
+    try:
+        if status := status_text(be.products(), article["focus_keyword"]):
+            docs.insert(0, {"name": STATUS_NAME, "text": status})
+    except BeError:
+        pass
     return docs, text, render_facts(article, be.company(), products)
 
 

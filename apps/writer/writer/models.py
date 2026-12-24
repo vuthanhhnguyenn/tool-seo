@@ -1,5 +1,6 @@
 """The same JSON as packages/shared/src/writing.schema.ts and rules.schema.ts."""
 
+import re
 from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
@@ -154,6 +155,17 @@ class OutlineSection(Camel):
         return data
 
 
+# Một số model trả cả khối JSON trong một chuỗi; tên trường không được thành câu hỏi của bài.
+_FAQ_JSON = re.compile(r"[{}\[\]]|^\W*\w+\s*:\s*$|^\W*$")
+_FAQ_IN_JSON = re.compile(r"question\W+([^?{}]{8,200}\?)")
+
+
+def _faq_questions(text: str) -> list[str]:
+    if not _FAQ_JSON.search(text) or re.match(r"\s*\[CẦN BỔ SUNG", text):
+        return [text]
+    return [q.strip() for q in _FAQ_IN_JSON.findall(text)]
+
+
 class Outline(Camel):
     titles: tuple[str, str, str]
     h1: str = ""
@@ -179,7 +191,7 @@ class Outline(Camel):
                 if isinstance(q, str) and q.strip():
                     out.append(q.strip())
                     continue
-            out.append(item)
+            out += _faq_questions(item) if isinstance(item, str) else [item]
         return out
 
 

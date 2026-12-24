@@ -29,6 +29,7 @@ export type ThreadDoc = {
     keyword: string;
     facts: string;
     catalogText: string;
+    knowledge?: string;
     /** For saving to "Bài viết"; absent in threads older than that button. */
     secondary?: string[];
     briefFacts?: string;

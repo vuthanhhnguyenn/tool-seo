@@ -70,4 +70,5 @@ def test_the_topic_route_names_the_thing_and_its_products(client, be):
     be.products_data = [{"id": 1, "name": "Khay carton đựng gà quay", "url": "https://h/ga"},
                         {"id": 2, "name": "Khay carton lạnh in logo", "url": "https://h/lanh"}]
     got = client.post("/writing/knowledge/topic", json={"keyword": "khay carton lạnh"}, headers=HEADERS)
-    assert got.json() == {"sense": "", "productUrls": ["https://h/lanh"]}
+    body = got.json()
+    assert body["sense"] == "" and body["productUrls"] == ["https://h/lanh"] and body["listed"] is True

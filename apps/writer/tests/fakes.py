@@ -94,8 +94,12 @@ class FakeBe:
 class FakeLlm:
     def __init__(self):
         self.answers, self.streams, self.asked = [], [], []
+        self.factchecks, self.factchecked = [], []
 
     def json_call(self, task, prompt, cached, user, schema, max_tokens):
+        if task == "factcheck":  # Runs after every full article; most tests are not about it.
+            self.factchecked.append(user)
+            return schema.model_validate({"edits": self.factchecks.pop(0) if self.factchecks else []})
         self.asked.append((task, user, cached))
         item = self.answers.pop(0)
         if isinstance(item, Exception):

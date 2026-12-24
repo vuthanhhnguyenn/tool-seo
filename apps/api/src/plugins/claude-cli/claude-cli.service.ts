@@ -25,10 +25,12 @@ import { CatalogService } from '../../core/catalog/catalog.service';
 import { ArticleSaver } from './article-saver';
 import { checkArticle } from './check-article';
 import { WriterKnowledge } from './writer-knowledge';
+import { applyFixes, unsupported } from './fact-check';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import {
   analyzePrompt,
   analyzeRunPrompt,
+  factCheckPrompt,
   fixable,
   pageList,
   revisePrompt,
@@ -167,6 +169,7 @@ export class ClaudeCliService implements OnModuleDestroy {
         keyword: input.brief.keyword,
         facts: written.facts,
         catalogText: written.catalogText,
+        knowledge,
         secondary: input.brief.secondary,
         briefFacts: input.brief.facts,
         pageType: input.brief.pageType,
@@ -376,7 +379,13 @@ export class ClaudeCliService implements OnModuleDestroy {
       onStep: (step) => steps.push(step),
     });
 
-    const ask = (sessionId: string, resume: boolean, prompt: string) =>
+    // Quiet: the answer is for the tool, so the article on the page stays as it is.
+    const ask = (
+      sessionId: string,
+      resume: boolean,
+      prompt: string,
+      quiet = false,
+    ) =>
       this.runner.run(
         {
           prompt,
@@ -389,6 +398,7 @@ export class ClaudeCliService implements OnModuleDestroy {
           tools,
         },
         (event) => {
+          if (quiet) return;
           if (event.type === 'delta') {
             run.text += event.text;
             run.activity = null;
@@ -435,6 +445,14 @@ export class ClaudeCliService implements OnModuleDestroy {
           thread.article,
           run,
           (prompt) => ask(sessionId, true, prompt),
+          steps,
+        );
+      if (written && thread.article && !run.abort.signal.aborted)
+        written = await this.checkFacts(
+          written,
+          thread.article,
+          run,
+          (prompt) => ask(sessionId, true, prompt, true),
           steps,
         );
     } finally {
@@ -513,6 +531,43 @@ export class ClaudeCliService implements OnModuleDestroy {
       best = { text: next, findings: nextFindings };
     }
     return best;
+  }
+
+  /** Reads the finished article against the product data; only the places that are wrong change. */
+  private async checkFacts(
+    written: { text: string; findings: FindingDto[] },
+    article: Article,
+    run: Run,
+    ask: (prompt: string) => Promise<{ type: string; text?: string } | null>,
+    steps: ClaudeStep[],
+  ): Promise<{ text: string; findings: FindingDto[] }> {
+    const label = 'Đang đối chiếu bài với dữ liệu sản phẩm';
+    run.activity = label;
+    this.emit(run, { name: 'activity', data: { label, clear: false } });
+    const source = [article.catalogText, article.knowledge, article.facts].join(
+      '\n',
+    );
+    const outcome = await ask(
+      factCheckPrompt(unsupported(written.text, source)),
+    );
+    const fixed = applyFixes(written.text, outcome?.text ?? '', source);
+    const findings = fixed.count ? await check(fixed.text, article) : undefined;
+    const blocking = (list: FindingDto[]) =>
+      list.filter((f) => f.level !== 'W').length;
+    const kept =
+      findings !== undefined &&
+      blocking(findings) <= blocking(written.findings);
+    steps.push({
+      title: 'Đối chiếu với dữ liệu sản phẩm',
+      ok: outcome?.type === 'result',
+      detail:
+        outcome?.type !== 'result'
+          ? 'không đối chiếu được, giữ bản trước'
+          : kept
+            ? `đã sửa ${fixed.count} chỗ`
+            : 'không có chỗ cần sửa',
+    });
+    return kept ? { text: fixed.text, findings } : written;
   }
 
   private emit(run: Run, event: ClaudeStreamEvent): void {
