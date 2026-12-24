@@ -548,9 +548,21 @@ class OutlineAiEdit(Camel):
     section_index: int | None
 
 
+CHAT_TURN_LIMIT = 8000
+
+
 class OutlineChatTurn(Camel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=2000)
+    content: str = Field(min_length=1)
+
+    @field_validator("content")
+    @classmethod
+    def _shorten(cls, value: str) -> str:
+        """A long answer never blocks the next message: its start and its end carry the proposal and the question."""
+        if len(value) <= CHAT_TURN_LIMIT:
+            return value
+        half = CHAT_TURN_LIMIT // 2
+        return f"{value[:half]}\n[…]\n{value[-half:]}"
 
 
 class AiModelSelection(Camel):
