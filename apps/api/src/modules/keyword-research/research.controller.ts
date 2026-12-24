@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { CurrentUser } from '../../core/auth/current-user.decorator';
 import { parse } from '../../core/common/parse';
 import { DEFAULT_JOB_OPTIONS, RESEARCH_QUEUE } from '../../core/jobs/queues';
+import { runModelsForJob } from '../../core/llm/run-models';
 import type { ResearchJob } from './research.processor';
 import { MapService } from './map.service';
 import { ResearchRepo } from './research.repo';
@@ -41,10 +42,14 @@ export class ResearchController {
 
   private async enqueue(data: ResearchJob) {
     const jobId = randomUUID();
-    await this.queue.add(RESEARCH_QUEUE, data, {
-      jobId,
-      ...DEFAULT_JOB_OPTIONS,
-    });
+    await this.queue.add(
+      RESEARCH_QUEUE,
+      { ...data, ...runModelsForJob() },
+      {
+        jobId,
+        ...DEFAULT_JOB_OPTIONS,
+      },
+    );
     return { jobId, runId: data.runId };
   }
 
@@ -81,7 +86,13 @@ export class ResearchController {
     @Query('q') query?: string,
     @Query('groupIds') groupIdsText?: string,
   ) {
-    if (limitText === undefined && offsetText === undefined && status === undefined && query === undefined && groupIdsText === undefined) {
+    if (
+      limitText === undefined &&
+      offsetText === undefined &&
+      status === undefined &&
+      query === undefined &&
+      groupIdsText === undefined
+    ) {
       return this.repo.runs();
     }
     limitText ??= '20';
@@ -94,18 +105,23 @@ export class ResearchController {
     if (!Number.isInteger(offset) || offset < 0) {
       throw new BadRequestException('offset phải là số nguyên không âm');
     }
-    if (status && !['all', 'done', 'busy', 'awaiting_budget', 'failed'].includes(status)) {
+    if (
+      status &&
+      !['all', 'done', 'busy', 'awaiting_budget', 'failed'].includes(status)
+    ) {
       throw new BadRequestException('status không hợp lệ');
     }
     const groupIds = (groupIdsText ?? '')
       .split(',')
       .map(Number)
       .filter((id) => Number.isInteger(id) && id > 0);
-    return this.repo.runsPage(limit, offset, status, query, groupIds).then((result) => ({
-      ...result,
-      limit,
-      offset,
-    }));
+    return this.repo
+      .runsPage(limit, offset, status, query, groupIds)
+      .then((result) => ({
+        ...result,
+        limit,
+        offset,
+      }));
   }
 
   @Get('runs/:id')
@@ -140,7 +156,10 @@ export class ResearchController {
   /** One AI pass that gives every cluster a target page; hand edits are kept unless overwrite is asked. */
   @Post('runs/:id/map')
   map(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
-    return this.mapper.run(id, parse(MapRequestSchema, body ?? {}).overwriteEdited);
+    return this.mapper.run(
+      id,
+      parse(MapRequestSchema, body ?? {}).overwriteEdited,
+    );
   }
 
   @Patch('clusters/:id/target')
@@ -149,7 +168,11 @@ export class ResearchController {
     @Body() body: unknown,
     @CurrentUser() user: string,
   ) {
-    await this.mapper.edit(id, parse(PatchClusterTargetSchema, body).target, user);
+    await this.mapper.edit(
+      id,
+      parse(PatchClusterTargetSchema, body).target,
+      user,
+    );
     return { ok: true };
   }
 

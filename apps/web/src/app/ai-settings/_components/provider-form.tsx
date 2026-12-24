@@ -72,7 +72,7 @@ export function ProviderForm({
             Kiểu API
             <select className={field} value={kind} onChange={(e) => setKind(e.target.value as AiProviderKind)}>
               <option value="openai">Tương thích OpenAI</option>
-              <option value="anthropic">Anthropic (cần cho phần viết bài)</option>
+              <option value="anthropic">Anthropic</option>
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">

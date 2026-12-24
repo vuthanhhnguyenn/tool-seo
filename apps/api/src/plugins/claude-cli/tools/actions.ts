@@ -1218,6 +1218,9 @@ export const NOT_OFFERED: Record<string, string> = {
   'POST /jobs/demo': 'Việc chạy thử của lập trình viên',
   'ALL /ai-settings':
     'Chứa khóa API và có mật khẩu quản trị riêng; khóa không được đi qua cuộc trò chuyện',
+  'GET /ai-models':
+    'Danh sách model cho ô chọn trên web, Claude không chạy bằng model khác',
+  'GET /ai-models/internal': 'Chứa khóa API, chỉ Writer được đọc',
   'ALL /claude-cli': 'Chính trang này: Claude không tự cấp quyền cho mình',
   'ALL /article-image-jobs':
     'Hàng đợi của trang web cho cùng việc với article_images_generate',

@@ -47,6 +47,8 @@ class BeClient:
     def _call(self, method: str, path: str, **kwargs):
         try:
             headers = dict(self.headers)
+            if path == "/ai-models/internal":
+                headers["x-internal-key"] = self.headers["x-api-key"]
             if self.auth_secret:
                 headers["Authorization"] = f"Bearer {sign_jwt(self.auth_secret)}"
             response = self.http.request(method, self.base + path, headers=headers, **kwargs)
@@ -56,6 +58,11 @@ class BeClient:
             raise BeError(f"API {path} lỗi {error.response.status_code}", error.response.status_code) from None
         except (httpx.HTTPError, ValueError) as error:
             raise BeError(f"Không đọc được {path}: {type(error).__name__}") from None
+
+    def ai_providers(self) -> list[dict]:
+        """AI providers the API can use, keys included; the extra header proves the caller is not the web proxy."""
+        answer = self._call("GET", "/ai-models/internal", timeout=5.0)
+        return answer if isinstance(answer, list) else []
 
     def company(self) -> dict:
         return self._call("GET", "/settings/company")

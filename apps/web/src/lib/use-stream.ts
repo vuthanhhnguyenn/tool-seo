@@ -2,6 +2,7 @@
 
 import { ErrorResponseSchema } from "@seo/shared";
 import { useCallback, useRef, useState } from "react";
+import { aiModelHeaders } from "./ai-model";
 import { myClaudeHeaders } from "./my-claude";
 import { readSse } from "./sse";
 
@@ -39,7 +40,7 @@ export async function postStream(path: string, body: unknown, signal: AbortSigna
   try {
     const response = await fetch(`/api/be/${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", ...myClaudeHeaders(path) },
+      headers: { "content-type": "application/json", ...aiModelHeaders(path), ...myClaudeHeaders(path) },
       body: JSON.stringify(body),
       signal,
       cache: "no-store",

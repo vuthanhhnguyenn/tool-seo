@@ -1,20 +1,21 @@
 "use client";
 
 import {
-  AiModelSelectionSchema,
   WritingModelsResponseSchema,
   type AiModelSelection,
   type ClaudeModel,
 } from "@seo/shared";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { myClaude, savedPassword } from "@/lib/my-claude";
+import { readAiModels, type ModelFlow } from "@/lib/ai-model";
+import { ownerIsWriting, myClaude, savedPassword } from "@/lib/my-claude";
 import { useList } from "@/lib/use-load";
 import { button, field } from "../../_components/ui";
+import { useAiModels } from "../../_utils/use-ai-models";
 import { PasswordForm } from "../../my-assistant/_components/lock-screen";
 
-const STORAGE_KEY = "seo.writing.aiModel";
-const SYNC_EVENT = "seo:ai-model-change";
+/** The analysis flows have no default of their own to show. */
+const OptionsSchema = WritingModelsResponseSchema.partial({ defaultPlanning: true, defaultWriting: true });
 
 const KNOWN_LABELS: Record<string, { name: string; tag?: string }> = {
   "nvidia/nemotron-3-ultra-550b-a55b:free": { name: "Nemotron 3 Ultra 550B", tag: "Miễn phí" },
@@ -32,50 +33,7 @@ const KNOWN_LABELS: Record<string, { name: string; tag?: string }> = {
 
 export function readStoredAiModel(): AiModelSelection | null {
   // The owner's Claude goes in the headers and replaces the shared model.
-  if (myClaude.get() && savedPassword.get()) return null;
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = AiModelSelectionSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeStoredAiModel(next: AiModelSelection | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (next) window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else window.sessionStorage.removeItem(STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent(SYNC_EVENT));
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-export function useAiModel(): [AiModelSelection | null, (next: AiModelSelection | null) => void] {
-  const [selection, setSelectionState] = useState<AiModelSelection | null>(null);
-
-  useEffect(() => {
-    const sync = () => setSelectionState(readStoredAiModel());
-    const timer = window.setTimeout(sync, 0);
-    window.addEventListener(SYNC_EVENT, sync);
-    const stop = myClaude.subscribe(sync);
-    return () => {
-      stop();
-      window.clearTimeout(timer);
-      window.removeEventListener(SYNC_EVENT, sync);
-    };
-  }, []);
-
-  function setSelection(next: AiModelSelection | null) {
-    setSelectionState(next);
-    writeStoredAiModel(next);
-  }
-
-  return [selection, setSelection];
+  return ownerIsWriting() ? null : (readAiModels("writing")[0] ?? null);
 }
 
 function modelDisplay(model: string): { name: string; tag?: string } {
@@ -106,6 +64,8 @@ export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
 type Props = {
   /** Offers the owner's Claude next to the shared models. */
   mine?: boolean;
+  /** Which choice this picker shows and changes. */
+  flow?: Exclude<ModelFlow, "review">;
   kind?: "planning" | "writing";
   compact?: boolean;
   disabled?: boolean;
@@ -141,11 +101,13 @@ function PasswordDialog({ host, onOpen, onClose }: { host: Element; onOpen: (pas
 const GAP = 6;
 const LIST_WIDTH = 288;
 
-export function ModelPicker({ mine = false, kind = "writing", compact = false, disabled = false, label, quiet = false }: Props) {
-  const models = useList(WritingModelsResponseSchema, "writing/articles/models");
-  const [selection, setSelection] = useAiModel();
+export function ModelPicker({ mine = false, flow = "writing", kind = "writing", compact = false, disabled = false, label, quiet = false }: Props) {
+  const models = useList(OptionsSchema, flow === "writing" ? "writing/articles/models" : "ai-models");
+  const [picked, setPicked] = useAiModels(flow);
+  const ownerModel = useMyClaude();
+  const selection = flow === "writing" && ownerModel && savedPassword.get() ? null : (picked[0] ?? null);
   const [open, setOpen] = useState(false);
-  const mineModel = useMyClaude();
+  const mineModel = mine ? ownerModel : null;
   /** Chosen, but the password is still needed. */
   const [locked, setLocked] = useState<ClaudeModel | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
@@ -209,7 +171,7 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
   const defaultModel = kind === "planning" ? data?.defaultPlanning : data?.defaultWriting;
   const providers = data?.providers ?? [];
 
-  const myModel = (mine ? MY_CLAUDE.find((m) => m.id === mineModel) : undefined);
+  const myModel = MY_CLAUDE.find((m) => m.id === mineModel);
   const activeInfo = myModel ?? (selection
     ? modelDisplay(selection.model)
     : defaultModel
@@ -217,8 +179,9 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
       : { name: "Mặc định hệ thống" });
 
   function pick(next: AiModelSelection | null) {
-    setSelection(next);
-    if (mine) myClaude.set(null);
+    setPicked(next ? [next] : []);
+    // Any writing page: otherwise the owner's Claude would silently win over this choice.
+    if (flow === "writing") myClaude.set(null);
     setOpen(false);
     setCustomOpen(false);
   }
@@ -253,7 +216,7 @@ export function ModelPicker({ mine = false, kind = "writing", compact = false, d
       <span className="flex min-w-0 items-center gap-1.5">
         <span className={`h-2 w-2 shrink-0 rounded-full ${selection || myModel ? "bg-accent" : "bg-ok"}`} aria-hidden="true" />
         <span className="truncate">
-          {selection || myModel ? activeInfo.name : quiet ? "Mặc định" : `Mặc định · ${activeInfo.name}`}
+          {selection || myModel ? activeInfo.name : quiet || !defaultModel ? "Mặc định" : `Mặc định · ${activeInfo.name}`}
         </span>
       </span>
       <svg

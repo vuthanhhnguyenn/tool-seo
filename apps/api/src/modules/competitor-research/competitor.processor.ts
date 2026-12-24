@@ -6,8 +6,9 @@ import {
   WorkerHost,
 } from '@nestjs/bullmq';
 import type { Job, Queue } from 'bullmq';
-import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
+import { MAX_COMPETITOR_URLS_PER_RUN, type AiRunModels } from '@seo/shared';
 import { COMPETITOR_QUEUE, DEFAULT_JOB_OPTIONS } from '../../core/jobs/queues';
+import { runModelsForJob, withRunModels } from '../../core/llm/run-models';
 import { CandidateService } from './candidate.service';
 import { ComparisonService } from './comparison.service';
 import { CompetitorRepo } from './competitor.repo';
@@ -23,13 +24,14 @@ import {
   SitemapExplorerService,
 } from './sitemap-explorer.service';
 
-export type CompetitorJob =
+export type CompetitorJob = { aiModels?: AiRunModels } & (
   | { runId: number; step: 'serp' }
   | { runId: number; step: 'selection' }
   | { runId: number; step: 'domain' }
   | { runId: number; step: 'add_domain'; domain: string }
   | { runId: number; step: 'review'; roundId: number }
-  | { runId: number; step: 'outline' };
+  | { runId: number; step: 'outline' }
+);
 
 @Processor(COMPETITOR_QUEUE)
 export class CompetitorProcessor extends WorkerHost {
@@ -52,9 +54,11 @@ export class CompetitorProcessor extends WorkerHost {
     super();
   }
 
-  async process(
-    job: Job<CompetitorJob>,
-  ): Promise<{
+  process(job: Job<CompetitorJob>): ReturnType<CompetitorProcessor['runStep']> {
+    return withRunModels(job.data.aiModels, () => this.runStep(job));
+  }
+
+  private async runStep(job: Job<CompetitorJob>): Promise<{
     runId: number;
     nextJobId?: string;
     nextLabel?: string;
@@ -219,7 +223,7 @@ export class CompetitorProcessor extends WorkerHost {
           const nextJobId = `${job.id}-selection`;
           await this.queue.add(
             COMPETITOR_QUEUE,
-            { runId, step: 'selection' },
+            { runId, step: 'selection', ...runModelsForJob() },
             {
               jobId: nextJobId,
               ...DEFAULT_JOB_OPTIONS,
@@ -365,7 +369,12 @@ export class CompetitorProcessor extends WorkerHost {
       const nextJobId = `${parentJobId ?? `run-${runId}`}-review-${round.id}`;
       await this.queue.add(
         COMPETITOR_QUEUE,
-        { runId, step: 'review', roundId: round.id },
+        {
+          runId,
+          step: 'review',
+          roundId: round.id,
+          ...runModelsForJob(),
+        },
         {
           jobId: nextJobId,
           ...DEFAULT_JOB_OPTIONS,

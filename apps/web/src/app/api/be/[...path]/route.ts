@@ -1,3 +1,4 @@
+import { AI_MODELS_HEADER } from "@seo/shared";
 import type { NextRequest } from "next/server";
 import { currentUserEmail } from "@/lib/auth-config";
 import { forwardToBe } from "@/lib/be-proxy";
@@ -24,6 +25,7 @@ async function handle(request: NextRequest, context: RouteContext<"/api/be/[...p
       body: hasBody ? await request.arrayBuffer() : undefined,
       contentType: request.headers.get("content-type"),
       userEmail,
+      aiModels: request.headers.get(AI_MODELS_HEADER),
       adminPassword: request.headers.get("x-admin-password"),
       claudeModel: request.headers.get("x-claude-model"),
       signal: request.signal,

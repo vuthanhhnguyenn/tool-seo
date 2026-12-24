@@ -58,7 +58,7 @@ def test_to_html_inserts_images_at_top_and_bottom_and_skips_cover_and_unselected
     assert "skipped.jpg" not in html
     assert html.index("<h2>Màng PE là gì?</h2>") < html.index("mang-pe-1.jpg") < html.index("<p>Nội dung mục 1.</p>")
     assert html.index("<p>Nội dung mục 2.</p>") < html.index("mang-pe-2.jpg")
-    assert '<p align="center" style="text-align: center;"><em>Cuộn màng PE trắng và đen</em></p>' in html
+    assert '<p class="has-text-align-center text-center" align="center" style="text-align: center;"><em>Cuộn màng PE trắng và đen</em></p>' in html
 
 
 def test_safe_seo_filename_normalizes_vietnamese():

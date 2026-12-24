@@ -39,6 +39,9 @@ export const myClaude = {
   },
 };
 
+/** The owner's Claude is chosen and open in this tab, so the writing pages use it and not a shared model. */
+export const ownerIsWriting = () => typeof window !== "undefined" && Boolean(myClaude.get() && savedPassword.get());
+
 /** Sent with every call of the writing pages while the owner's Claude is chosen; the BE checks the password. */
 export function myClaudeHeaders(path: string): Record<string, string> {
   if (typeof window === "undefined" || !path.startsWith("writing/")) return {};
