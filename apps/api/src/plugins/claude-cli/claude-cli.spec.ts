@@ -827,6 +827,12 @@ class ToolPages {
       expect(args).not.toContain('--mcp-config');
       expect(args[args.indexOf('--tools') + 1]).toBe('');
       expect(env).not.toContain('SEO_TOOL_RUN_KEY');
+      expect(args).not.toContain('--allowedTools');
+      await call('post', path)
+        .send({ model: 'haiku', prompt: 'Tra web', web: true })
+        .expect(201);
+      const web = lastRun().args;
+      expect(web[web.indexOf('--allowedTools') + 1]).toBe('WebSearch,WebFetch');
       password = 'sai';
       await call('post', path)
         .send({ model: 'haiku', prompt: 'a' })
