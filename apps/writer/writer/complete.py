@@ -9,7 +9,8 @@ from pydantic import Field
 
 from writer.context import tagged
 from writer.knowledge import fold
-from writer.models import Camel
+from writer.links import Target, check_picks, deterministic_picks, strong_internal
+from writer.models import Camel, DraftLink
 from writer.parts import INTRO, Part
 from writer.refine import _NEGATION, _PLACEHOLDER, _measurements, _same_promises
 
@@ -117,3 +118,39 @@ def add_reading_line(text: str, title: str, turn: int = 0) -> str | None:
             paragraphs[index] = f"{body} {_READING[turn % len(_READING)].format(name)}"
             return "\n\n".join(paragraphs)
     return None
+
+
+def fill_internal_links(content: dict, targets: Sequence[dict], focus: str) -> dict:
+    """Bài viết xong mà thiếu link nội bộ: gắn vào chữ đã có, không có chữ hợp thì thêm một câu dẫn."""
+    links = list(content.get("links") or [])
+    sections = [dict(section) for section in content["draft"]["sections"]]
+    used = {link["url"].rstrip("/") for link in links}
+    count = sum(link["kind"] == "internal" for link in links)
+    for raw in targets:
+        if count >= MIN_INTERNAL:
+            break
+        if raw["url"].rstrip("/") in used:
+            continue
+        target = Target(id=raw["targetId"], title=raw["title"], url=raw["url"], kind=raw["kind"])
+        ranked = sorted(range(len(sections)), key=lambda i: (
+            sum(link["sectionIndex"] == i for link in links), -topic_overlap(f"{sections[i]['heading']} {sections[i]['text']}", target.title)))
+        for index in ranked:
+            text = sections[index]["text"]
+            if topic_overlap(f"{sections[index]['heading']} {text}", target.title) < 2:
+                continue
+            for candidate in (text, add_reading_line(text, target.title, count)):
+                if candidate is None:
+                    continue
+                picks = check_picks(deterministic_picks({index: candidate}, {index: [target]}), {index: candidate}, [target],
+                                    [DraftLink.model_validate(link) for link in links])
+                found = [{"kind": "internal", "anchor": pick.anchor, "title": target.title, "url": target.url} for pick, _ in picks]
+                if strong_internal(found, focus):
+                    sections[index]["text"] = candidate
+                    links.append({"sectionIndex": index, "anchor": found[0]["anchor"], "url": target.url, "kind": "internal"})
+                    used.add(target.url.rstrip("/"))
+                    count += 1
+                    break
+            else:
+                continue
+            break
+    return {**content, "draft": {**content["draft"], "sections": sections}, "links": links}

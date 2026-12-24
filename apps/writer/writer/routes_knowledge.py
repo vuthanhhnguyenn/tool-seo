@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 from writer.auth import require_internal_key
 from writer.errors import ApiError
 from writer.knowledge import KEYWORD_PREFIX, MAX_CHARS
+from writer.site_products import selected_products
+from writer.term_sense import sense_doc
 
 router = APIRouter(prefix="/writing/knowledge", dependencies=[Depends(require_internal_key)])
 
@@ -19,6 +21,11 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 class KnowledgePayload(BaseModel):
     keywords: list[str] = Field(min_length=1)
     body: str = Field(min_length=1, max_length=MAX_CHARS)
+
+
+class TopicQuestion(BaseModel):
+    keyword: str = Field(min_length=1, max_length=200)
+    secondary: list[str] = Field(default_factory=list, max_length=50)
 
 
 def _validate_slug(slug: str) -> str:
@@ -70,6 +77,15 @@ def list_knowledge(request: Request) -> dict:
         if doc is not None:
             items.append(doc)
     return {"items": items}
+
+
+@router.post("/topic")
+def read_topic(body: TopicQuestion, request: Request) -> dict:
+    """What a keyword really names: pages that explain the thing, and the products that are that thing."""
+    be = request.app.state.be
+    article = {"focus_keyword": body.keyword, "secondary": body.secondary}
+    return {"sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
+            "productUrls": [product["url"] for product in selected_products(be, article) if product.get("url")]}
 
 
 @router.put("/{slug}")

@@ -49,6 +49,11 @@ const KEY = 'k'.repeat(32);
 const PASSWORD = 'mật khẩu của chủ';
 const knowledge = {
   about: () => Promise.resolve('Màng PE co giãn tới 300%.'),
+  topic: () =>
+    Promise.resolve({
+      sense: 'Màng PE là màng nhựa mỏng.',
+      productUrls: ['https://hupuna.com/mang-pe-17'],
+    }),
 };
 const FAKE = resolve(__dirname, 'testing/fake-claude.mjs');
 const catalog = {
@@ -700,6 +705,7 @@ class ToolPages {
           'không dùng H3',
           'Màng PE co giãn tới 300%.',
           'Từ nội bộ, kể chuyện nguồn',
+          'Màng PE là màng nhựa mỏng.',
         ])
           expect(prompt).toContain(part);
         expect(prompt).not.toContain('{{');
@@ -718,7 +724,8 @@ class ToolPages {
           readFileSync(join(home, 'last-revise.json'), 'utf8'),
         ) as { prompt: string };
         expect(prompt).toContain(kept.findings?.[0].message);
-        expect(kept.steps?.at(-1)?.detail).toContain('giữ bản đầu');
+        expect(prompt).toContain('cần ít nhất 3 ảnh');
+        expect(kept.steps?.at(-1)?.detail).toContain('giữ bản trước');
       });
 
       it('saves the finished article by itself, and keeps the answer when that fails', async () => {

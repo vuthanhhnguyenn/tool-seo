@@ -14,6 +14,12 @@ const Documents = z.object({
   ),
 });
 
+const Topic = z.object({
+  sense: z.string(),
+  productUrls: z.array(z.string()),
+});
+export type Topic = z.infer<typeof Topic>;
+
 /** Lowercase, no accents, words between single spaces. */
 const plain = (text: string) =>
   ` ${text
@@ -42,6 +48,28 @@ export class WriterKnowledge {
       .map((doc) => doc.body)
       .join('\n\n')
       .slice(0, MAX_CHARS);
+  }
+
+  /** What the keyword really names, decided by the Writer; null when it cannot say, so the article goes on without it. */
+  async topic(keyword: string, secondary: string[]): Promise<Topic | null> {
+    try {
+      const response = await fetch(
+        `${this.env.WRITER_URL.replace(/\/$/, '')}/writing/knowledge/topic`,
+        {
+          method: 'POST',
+          headers: {
+            'x-internal-key': this.env.API_KEY,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ keyword, secondary }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        },
+      );
+      return Topic.parse(await response.json());
+    } catch (error) {
+      this.log.warn(`Topic not loaded: ${String(error).slice(0, 200)}`);
+      return null;
+    }
   }
 
   /** An article can be written without them, so a sleeping Writer does not stop it. */

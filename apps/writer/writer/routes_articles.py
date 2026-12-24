@@ -9,6 +9,7 @@ from writer.be_client import BeError
 from writer.backlink_store import BacklinkHistoryStore
 from writer.backlinks import validate_backlink_urls, verify_backlink
 from writer.edit_service import EditService
+from writer.complete import fill_internal_links
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
 from writer.llm import LlmError, stream_with_model, use_model
@@ -272,6 +273,9 @@ def import_article(request: Request, body: ArticleImport, user: str = User) -> d
         s.store.update_article(article_id, outline_version_id=version, outline_approval_version_id=version,
                                images=[dump(image) for image in body.images])
         service = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir)
+        if body.style.add_links:
+            targets = _outlines(request).idea_links(focus, secondary)
+            content = fill_internal_links(content, [t for t in targets if t["kind"] != "external"], focus)
         report = service.check(s.store.get_article(article_id), outline, content)
         service._save(article_id, content, report, "ai", "Bài viết ở Trợ lý riêng", user)
     except Exception as error:

@@ -150,14 +150,16 @@ export class ClaudeCliService implements OnModuleDestroy {
     }
     if (input.mode === 'write' && input.brief) {
       const { brief } = input;
-      const [skills, knowledge] = await Promise.all([
+      const [skills, knowledge, topic] = await Promise.all([
         this.skills.list(),
         this.knowledge.about([brief.keyword, ...brief.secondary]),
+        this.knowledge.topic(brief.keyword, brief.secondary),
       ]);
       const written = writePrompt(brief, this.catalog, {
         research: source?.text(brief.keyword),
         knowledge,
         guide: writingGuide(skills),
+        topic,
       });
       prompt = written.prompt;
       text = `Viết bài: ${input.brief.keyword}`;
@@ -469,7 +471,7 @@ export class ClaudeCliService implements OnModuleDestroy {
       );
   }
 
-  /** One round of fixing by the code rules. The new text is kept only when it really is better. */
+  /** Fixes by the code rules; a second round only while keyword, links or pictures are missing. Each new text is kept only when it really is better. */
   private async improve(
     text: string,
     article: Article,
@@ -479,28 +481,38 @@ export class ClaudeCliService implements OnModuleDestroy {
   ): Promise<{ text: string; findings: FindingDto[] } | null> {
     const findings = await check(text, article);
     if (!findings) return null;
-    const first = { text, findings };
-    const wrong = fixable(findings);
-    if (wrong.length === 0 || run.abort.signal.aborted) return first;
-    const label = `Đang sửa ${wrong.length} điểm theo bộ quy tắc`;
-    run.text = '';
-    run.activity = label;
-    this.emit(run, { name: 'activity', data: { label, clear: true } });
-    const outcome = await ask(revisePrompt(wrong));
-    const next = outcome?.type === 'result' ? outcome.text || run.text : '';
-    const nextFindings = next ? await check(next, article) : undefined;
-    const better =
-      nextFindings !== undefined &&
-      weight(nextFindings) < weight(findings) &&
-      words(next) > words(text) * 0.85;
-    steps.push({
-      title: 'Tự sửa theo bộ quy tắc',
-      ok: true,
-      detail: better
-        ? `còn ${nextFindings.length} trên ${findings.length} điểm`
-        : 'bản sửa không tốt hơn nên giữ bản đầu',
-    });
-    return better ? { text: next, findings: nextFindings } : first;
+    let best = { text, findings };
+    for (let round = 0; round < 2; round++) {
+      const wrong = fixable(best.findings);
+      const missing = missingPictures(best.text);
+      const thin =
+        missing.length > 0 || wrong.some((f) => MUST_FILL.has(f.ruleId));
+      const enough = round === 0 ? wrong.length === 0 && !thin : !thin;
+      if (enough || run.abort.signal.aborted) break;
+      const count = wrong.length + missing.length;
+      const label = `Đang sửa ${count} điểm theo bộ quy tắc`;
+      run.text = '';
+      run.activity = label;
+      this.emit(run, { name: 'activity', data: { label, clear: true } });
+      const outcome = await ask(revisePrompt(wrong, missing));
+      const next = outcome?.type === 'result' ? outcome.text || run.text : '';
+      const nextFindings = next ? await check(next, article) : undefined;
+      const better =
+        nextFindings !== undefined &&
+        weight(nextFindings) + missingPictures(next).length <
+          weight(best.findings) + missing.length &&
+        words(next) > words(best.text) * 0.85;
+      steps.push({
+        title: 'Tự sửa theo bộ quy tắc',
+        ok: true,
+        detail: better
+          ? `còn ${nextFindings.length} trên ${best.findings.length} điểm`
+          : 'bản sửa không tốt hơn nên giữ bản trước',
+      });
+      if (!better) break;
+      best = { text: next, findings: nextFindings };
+    }
+    return best;
   }
 
   private emit(run: Run, event: ClaudeStreamEvent): void {
@@ -510,6 +522,17 @@ export class ClaudeCliService implements OnModuleDestroy {
 
 const check = (text: string, article: Article) =>
   checkArticle(text, article.keyword, article.facts, article.catalogText);
+
+/** Keyword density and internal links: an article without them is not finished. */
+const MUST_FILL = new Set(['WR-65', 'WR-69']);
+const MIN_PICTURES = 3;
+
+function missingPictures(text: string): string[] {
+  const count = parseWrittenArticle(text)?.images.filter((i) => i.alt).length;
+  return count !== undefined && count < MIN_PICTURES
+    ? [`bài mới có ${count} ảnh, cần ít nhất ${MIN_PICTURES} ảnh có alt`]
+    : [];
+}
 
 /** One finding that blocks approval counts more than any number of hints. */
 const weight = (findings: FindingDto[]) =>

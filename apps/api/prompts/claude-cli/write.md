@@ -26,6 +26,10 @@ Câu hỏi phải trả lời trong bài hoặc trong phần hỏi đáp:
 {{facts}}
 </thong_tin_hupuna>
 
+<cach_hieu_tu_khoa>
+{{sense}}
+</cach_hieu_tu_khoa>
+
 <san_pham>
 {{products}}
 </san_pham>
@@ -47,6 +51,9 @@ Câu hỏi phải trả lời trong bài hoặc trong phần hỏi đáp:
 </nguon_ngoai>
 
 Cách viết:
+- Xác định đúng vật trong từ khóa trước khi viết: là gì, làm từ gì, dùng vào việc gì. Tên trong nghề có thể khác nghĩa mặt chữ ("carton lạnh" là bìa cứng mặt trắng láng để in, không phải bao bì giữ lạnh); có <cach_hieu_tu_khoa> thì theo đó, chỉ để hiểu vật, không lấy lời quảng cáo hay số liệu.
+- Gốc của bài là kiến thức chung về đúng vật đó. Dữ liệu Hupuna chỉ thêm vào khi nói về đúng vật ấy; không kéo bài sang sản phẩm khác vì tên gần giống. <san_pham> trống thì vẫn viết đủ bài.
+- Không đi theo khung quen "là gì, phân loại, ưu điểm, cách chọn" khi từ khóa không hỏi thế. Ít nhất hai mục trả lời câu người mua hay hỏi mà các bài cùng từ khóa bỏ qua.
 - Số liệu lấy từ <san_pham> trước. <kien_thuc> là tài liệu cũ hơn: khác <san_pham> thì theo <san_pham>, và không lấy giá, cam kết từ đó khi <thong_tin_hupuna> không có.
 - Không dùng các cụm trong <tu_bo_luat_bat_loi>. Bài sẽ được chấm tự động bằng danh sách đó.
 - Viết cho người đang cần chọn mua và biết ít về bao bì. Xưng "Hupuna", gọi người đọc là "bạn".

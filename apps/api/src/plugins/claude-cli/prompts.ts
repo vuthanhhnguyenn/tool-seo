@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { CatalogService } from '../../core/catalog/catalog.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
+import type { Topic } from './writer-knowledge';
 
 const DIR = resolve(__dirname, '../../../prompts/claude-cli');
 const load = (name: string) => readFileSync(resolve(DIR, `${name}.md`), 'utf8');
@@ -132,25 +133,31 @@ const FOR_OWNER = new Set(['WR-24', 'WR-62', 'WR-85']);
 export const fixable = (findings: FindingDto[]) =>
   findings.filter((f) => !FOR_OWNER.has(f.ruleId));
 
-export const revisePrompt = (findings: FindingDto[]) =>
+export const revisePrompt = (findings: FindingDto[], missing: string[] = []) =>
   fill(load('revise'), {
-    findings: findings
-      .map((f) =>
+    findings: [
+      ...missing.map((text) => `- Thiếu: ${text}`),
+      ...findings.map((f) =>
         [
           `- ${f.level === 'W' ? 'Gợi ý' : 'Lỗi'}: ${f.message}`,
           f.quote && `"${f.quote}"`,
         ]
           .filter(Boolean)
           .join('. Chỗ này: '),
-      )
-      .join('\n'),
+      ),
+    ].join('\n'),
   });
 
 /** The request for an article, with the same facts and catalog text kept for the rule check. */
 export function writePrompt(
   brief: ClaudeArticleBrief,
   catalog: Catalog,
-  extra: { research?: string; knowledge?: string; guide?: string } = {},
+  extra: {
+    research?: string;
+    knowledge?: string;
+    guide?: string;
+    topic?: Topic | null;
+  } = {},
 ): { prompt: string; facts: string; catalogText: string } {
   const company = catalog.company();
   const targets = catalog.linkTargets([brief.keyword, ...brief.secondary]);
@@ -162,7 +169,12 @@ export function writePrompt(
   const matching = (group.length ? group : catalog.products()).filter((p) =>
     urls.has(p.url),
   );
-  const products = [...new Set([...matching, ...group])]
+  const named = extra.topic && new Set(extra.topic.productUrls);
+  // A near namesake pulls the article towards another product, so only products the keyword names go in.
+  const chosen = named
+    ? catalog.products().filter((p) => named.has(p.url))
+    : [...new Set([...matching, ...group])];
+  const products = chosen
     .slice(0, 6)
     .map((p) =>
       [
@@ -200,6 +212,7 @@ export function writePrompt(
     guide: extra.guide ?? '',
     phrases: phrases(),
     knowledge: extra.knowledge ?? '',
+    sense: extra.topic?.sense ?? '',
     notes: brief.notes,
     facts,
     products,

@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
-from writer.complete import add_reading_line
+from fakes import HEADERS
+from writer.complete import add_reading_line, fill_internal_links
 from writer.draft_service import DraftService
 from writer.parts import Part
 from writer.site_products import is_named_by, names_place
@@ -51,3 +52,22 @@ def test_pages_the_writer_left_out_get_a_reading_line():
         named, _, added = service._name_pages({}, doc, parts, [], {"findings": []})
     assert added == 2
     assert all(title in part.text for title, part in zip(titles, named[1:]))
+
+
+def test_a_saved_article_gets_the_internal_links_it_lacks():
+    content = {"links": [], "draft": {"sections": [
+        {"heading": "Cách bóc băng dính", "text": "Lau sạch bề mặt rồi bóc băng dính thật chậm."},
+        {"heading": "Phân biệt các loại băng dính vải", "text": "Băng dính vải dai hơn băng dính giấy."}]}}
+    targets = [{"targetId": f"post:{i}", "title": title, "url": f"https://h/{i}", "kind": "post"} for i, title in enumerate(
+        ["Cách tẩy keo băng dính trên mọi bề mặt", "Phân biệt băng dính vải và băng dính giấy", "Túi giấy kraft có quai"])]
+    got = fill_internal_links(content, targets, "băng dính vải")
+    assert sorted(link["url"] for link in got["links"]) == ["https://h/0", "https://h/1"]
+    for link in got["links"]:
+        assert link["anchor"] in got["draft"]["sections"][link["sectionIndex"]]["text"]
+
+
+def test_the_topic_route_names_the_thing_and_its_products(client, be):
+    be.products_data = [{"id": 1, "name": "Khay carton đựng gà quay", "url": "https://h/ga"},
+                        {"id": 2, "name": "Khay carton lạnh in logo", "url": "https://h/lanh"}]
+    got = client.post("/writing/knowledge/topic", json={"keyword": "khay carton lạnh"}, headers=HEADERS)
+    assert got.json() == {"sense": "", "productUrls": ["https://h/lanh"]}

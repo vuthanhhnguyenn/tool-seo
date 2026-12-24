@@ -1103,6 +1103,16 @@ export const ACTION_GROUPS: ActionGroup[] = [
         route: ['GET', '/writing/knowledge'],
       },
       {
+        id: 'knowledge_topic',
+        title: 'Xem từ khóa đang nói về vật gì và sản phẩm nào đúng vật đó',
+        risk: 'read',
+        route: ['POST', '/writing/knowledge/topic'],
+        body: z.object({
+          keyword: z.string().min(1).max(200),
+          secondary: z.array(z.string()).max(50).default([]),
+        }),
+      },
+      {
         id: 'knowledge_save',
         title: 'Thêm hoặc sửa tài liệu',
         risk: 'write',
