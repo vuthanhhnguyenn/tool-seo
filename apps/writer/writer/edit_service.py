@@ -358,12 +358,17 @@ class EditService(DraftService):
                     tagged("trang_dich", pages),
                     tagged("link_da_co", chosen),
                 ])
-                got = self.llm.json_call(
-                    "links", load_prompt("writer", task="links"), self._cached(article, outline),
-                    question, LinkPicks, 1500,
-                )
+                try:
+                    picks = self.llm.json_call(
+                        "links", load_prompt("writer", task="links"), self._cached(article, outline),
+                        question, LinkPicks, 1500,
+                    ).links
+                except LlmError:
+                    if not deterministic:
+                        raise
+                    picks = []  # Link khớp tên trang không cần AI, vẫn dùng được.
                 ai_pairs = check_picks(
-                    got.links, parts, remaining_targets, base_links,
+                    picks, parts, remaining_targets, base_links,
                     targets_by_section=remaining_by_section,
                 )
 

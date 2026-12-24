@@ -533,7 +533,11 @@ class DraftService:
             packet = complete_packet(parts, headings, focus, report, pages)
             if packet is None or (total and not missing_focus(report)):
                 break
-            got = self.llm.json_call("complete", load_prompt("writer", task="complete"), cached, packet, CompleteEdits, 3000)
+            try:
+                got = self.llm.json_call("complete", load_prompt("writer", task="complete"), cached, packet, CompleteEdits, 3000)
+            except LlmError:
+                logging.getLogger(__name__).warning("Lượt bổ sung không gọi được AI", exc_info=True)
+                break
             before, applied = assemble(doc, parts, faq), 0
             # Cả lượt trước; nếu hỏng thì thử lại từng mục để giữ phần dùng được.
             groups = [got.edits, *([e for e in got.edits if e.section_index == i] for i in sorted({e.section_index for e in got.edits}))]
