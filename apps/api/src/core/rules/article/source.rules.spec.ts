@@ -118,6 +118,21 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
     ).toBeGreaterThan(0);
   });
 
+  it.each([
+    'Ví dụ với số giả định, cuộn A giá 20.000đ, dài 100m. Cuộn A là 20.000 ÷ 100 = **200đ/m**.',
+    'Giả sử mỗi thùng hết 1,5m, cuộn A tốn 300đ.',
+  ])('WR-60 lets a worked example pass: %s', async (text) => {
+    expect(await ids(text, 'WR-60')).toEqual([]);
+  });
+
+  it.each([
+    'Cuộn A là 20.000 ÷ 100 = 200đ/m.',
+    'Ví dụ với số giả định, cuộn A giá 20.000đ. Cuộn A là 20.000 ÷ 100 = 900đ/m.',
+    'Ví dụ với số giả định, cuộn A giá 20.000đ. Hupuna bán cuộn này giá 35.000đ.',
+  ])('WR-60 still blocks a price from nowhere: %s', async (text) => {
+    expect(await ids(text, 'WR-60')).not.toEqual([]);
+  });
+
   it('WR-61 blocks claims about Hupuna unless the facts say them', async () => {
     const first = await report(
       input({ text: 'Hupuna là đơn vị hàng đầu về bao bì.' }),

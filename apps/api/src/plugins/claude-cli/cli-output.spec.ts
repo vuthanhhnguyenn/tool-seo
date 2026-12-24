@@ -70,6 +70,12 @@ describe('readCliLine', () => {
     expect(
       errorEvent("You've hit your session limit · resets 3pm"),
     ).toMatchObject({ code: 'limit' });
+    expect(
+      errorEvent("You've hit your 5-hour limit · resets 7pm (UTC)").message,
+    ).toContain('dùng lại được từ 02:00 giờ Việt Nam');
+    expect(
+      errorEvent("You've hit your 5-hour limit · resets 12:30am (UTC)").message,
+    ).toContain('từ 07:30 giờ');
     expect(errorEvent('')).toMatchObject({ code: 'other' });
   });
 });

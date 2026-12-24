@@ -135,6 +135,27 @@ const BOX_THRESHOLD =
 // Accents stay: without them "phù hợp" in a title would read as "hộp" and switch WR-86 off.
 const BOX_TOPIC = /(?<!\p{L})(?:hộp|thùng|carton|box)(?!\p{L})/iu;
 
+const ASSUMED = /(?:giả định|giả sử)(?!\p{L})/iu;
+const SUM = /(\d[\d.,]*)\s*(?:đ|đồng)?\s*[÷×]\s*(\d[\d.,]*)[^=\d]{0,12}=/gu;
+const bareNumber = (raw: string) =>
+  normalizeNumbers(raw)[0]?.replace(/[^\d.]/g, '');
+
+/** Results of "20.000 ÷ 100 = 200đ" that are right and start from a price already allowed. */
+function workedResults(sentence: string, allowed: Set<string>): Set<string> {
+  const text = nfc(sentence).replaceAll('**', '');
+  const out = new Set<string>();
+  for (const m of text.matchAll(SUM)) {
+    const [a, b] = [bareNumber(m[1]), bareNumber(m[2])];
+    const result = bareNumber(text.slice(m.index + m[0].length).trimStart());
+    if (!a || !b || !result || !(allowed.has(a) || allowed.has(b))) continue;
+    const right = [Number(a) / Number(b), Number(a) * Number(b)].some(
+      (n) => Math.abs(n - Number(result)) <= Math.max(1, n * 0.01),
+    );
+    if (right) out.add(result);
+  }
+  return out;
+}
+
 /** Sales phrases that do not praise Hupuna by themselves. */
 const NOT_PRAISE = new Set([
   'đặc biệt',
@@ -169,9 +190,16 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
     const allowed = new Set(normalizeNumbers(facts));
     const out: Out[] = [];
     for (const s of sentences(fullText(draft))) {
+      const assumed = ASSUMED.test(nfc(s));
+      const worked = workedResults(s, allowed);
       for (const { value } of moneyValues(s)) {
         const bare = value.replace(/[^\d.]/g, '');
         if (allowed.has(value) || (bare && allowed.has(bare))) continue;
+        // Told to the reader as an assumption, or shown as the result of a sum on known prices.
+        if (bare && (assumed || worked.has(bare))) {
+          allowed.add(bare);
+          continue;
+        }
         out.push({
           quote: short(s),
           message: `Giá không có trong "${FACTS_LABEL}": "${value}"`,
@@ -253,8 +281,7 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
     return out;
   }),
   rule('WR-86', 'H', ({ draft }) => {
-    if (BOX_TOPIC.test(nfc(`${draft.focusKeyword} ${draft.title}`)))
-      return [];
+    if (BOX_TOPIC.test(nfc(`${draft.focusKeyword} ${draft.title}`))) return [];
     const out: Out[] = [];
     for (const s of sentences(fullText(draft))) {
       const found = BOX_THRESHOLD.exec(nfc(s));

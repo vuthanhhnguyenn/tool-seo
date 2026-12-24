@@ -83,7 +83,8 @@ const phraseRule = (
   );
 
 /** Openers of the one lead-in sentence the intro may end with ("Bài viết dưới đây, Hupuna đi qua…"). */
-const LEAD_IN = /^(?:(?:trong )?bài viết (?:này|dưới đây|sau đây)|dưới đây(?: là)?|sau đây(?: là)?)/iu;
+const LEAD_IN =
+  /^(?:(?:trong )?bài viết (?:này|dưới đây|sau đây)|dưới đây(?: là)?|sau đây(?: là)?)/iu;
 
 /**
  * The text without that opener, so rules about talking about the article skip it once.
@@ -153,8 +154,17 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
   rule('WR-06', 'W', (i, _c, text) => {
     const out: { quote?: string; message: string }[] = [];
     for (const p of paragraphs(i.draft)) {
-      if ((p.match(/\*\*[^*]+\*\*|<strong>/g) ?? []).length > 1)
-        out.push({ quote: short(p), message: 'In đậm quá 1 cụm trong đoạn' });
+      // Each item of a list is read on its own; only the crowded line is shown.
+      const crowded = p
+        .split('\n')
+        .find(
+          (line) => (line.match(/\*\*[^*]+\*\*|<strong>/g) ?? []).length > 1,
+        );
+      if (crowded)
+        out.push({
+          quote: short(crowded),
+          message: 'In đậm quá 1 cụm trong đoạn',
+        });
     }
     const labelled = text.match(/^\s*[-*]\s+\*\*[^*]+\*\*\s*:/gm) ?? [];
     if (labelled.length >= 2)
@@ -208,13 +218,21 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
   }),
   rule('WR-14', 'W', (_i, cfg, text) => {
     const idioms = cfg.superlativeIdioms.flatMap((idiom) =>
-      findPhrase(text, idiom).map((start) => ({ start, end: start + idiom.length })),
+      findPhrase(text, idiom).map((start) => ({
+        start,
+        end: start + idiom.length,
+      })),
     );
     return cfg.superlatives
       .filter((p) => !cfg.salesPhrases.includes(p))
       .flatMap((p) =>
         findPhrase(text, p)
-          .filter((idx) => !idioms.some(({ start, end }) => start <= idx && idx + p.length <= end))
+          .filter(
+            (idx) =>
+              !idioms.some(
+                ({ start, end }) => start <= idx && idx + p.length <= end,
+              ),
+          )
           .slice(0, 1)
           .map((idx) => ({
             quote: quoteAt(text, idx),
@@ -352,7 +370,10 @@ export const surfaceRules: Rule<ArticleCheckInput>[] = [
   rule('WR-65', 'W', (i, _c, text) => {
     const kw = words(i.draft.focusKeyword).length;
     if (kw < 3) return [];
-    const prose = text.split('\n').filter((line) => !line.trimStart().startsWith('|')).join('\n');
+    const prose = text
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('|'))
+      .join('\n');
     const all = words(prose);
     if (!all.length) return [];
     const occ = findPhrase(prose, i.draft.focusKeyword).length;

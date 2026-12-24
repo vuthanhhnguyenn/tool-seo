@@ -32,10 +32,10 @@ def test_near_namesake_and_place_pages_are_not_link_targets():
     assert not names_place("Cách tẩy keo băng dính trên mọi bề mặt")
 
 
-def test_reading_line_ends_the_last_paragraph_and_keeps_tables():
+def test_reading_line_follows_the_last_paragraph_and_keeps_tables():
     text = "Lau sạch bề mặt. Dán thử.\n\n| a | b |\n|---|---|"
     got = add_reading_line(text, "Cách tẩy keo băng dính trên mọi bề mặt, không làm hỏng đồ vật")
-    assert got.split("\n\n")[0].endswith("Cách tẩy keo băng dính trên mọi bề mặt.")
+    assert got.split("\n\n")[0] == "Lau sạch bề mặt. Dán thử." and got.split("\n\n")[1].endswith("Cách tẩy keo băng dính trên mọi bề mặt.")
     assert got.endswith("|---|---|")
     assert add_reading_line("- một\n- hai", "Cách tẩy keo băng dính") is None
 

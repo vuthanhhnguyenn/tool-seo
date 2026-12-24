@@ -32,8 +32,8 @@ def test_a_trusted_source_of_the_article_is_cited_where_its_fact_belongs(monkeyp
         "facts": [{"text": "Hộp gỗ rẻ.", "sourceUrl": SHOP},
                   {"text": "Rượu vang cất trong thùng gỗ để tránh ánh sáng.", "sourceUrl": WINE}]}}
     got = add_outside_link(content("Đo chai trước.", "Rượu vang kỵ ánh sáng, nên cất trong thùng gỗ."), article, [])
-    assert got["links"] == [{"sectionIndex": 1, "anchor": "Storage of wine trên Wikipedia", "url": WINE, "kind": "external"}]
-    assert got["draft"]["sections"][1]["text"].endswith("Tài liệu tham khảo: Storage of wine trên Wikipedia.")
+    assert got["links"] == [{"sectionIndex": 1, "anchor": "Storage of wine trên Wikipedia tiếng Anh", "url": WINE, "kind": "external"}]
+    assert got["draft"]["sections"][1]["text"].endswith("thùng gỗ.\n\nTài liệu tham khảo: Storage of wine trên Wikipedia tiếng Anh.")
     assert is_allowed(WINE, set(), article) and not is_allowed(SHOP, set(), article)
 
 

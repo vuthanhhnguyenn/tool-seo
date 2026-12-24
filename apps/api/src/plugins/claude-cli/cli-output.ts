@@ -97,6 +97,17 @@ export function readCliLine(line: string): CliEvent | null {
   );
 }
 
+/** "resets 7pm (UTC)" as the reader's own clock: the machine runs on UTC, the readers live in Vietnam. */
+function resetInVietnam(raw: string): string {
+  const found = /resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(UTC\)/i.exec(
+    raw,
+  );
+  if (!found) return '';
+  const utc = (Number(found[1]) % 12) + (/pm/i.test(found[3]) ? 12 : 0);
+  const hour = String((utc + 7) % 24).padStart(2, '0');
+  return `, dùng lại được từ ${hour}:${found[2] ?? '00'} giờ Việt Nam`;
+}
+
 /** Turns the CLI's own message into one the page can show. */
 export function errorEvent(
   raw: string,
@@ -119,7 +130,7 @@ export function errorEvent(
     return {
       type: 'error',
       code: 'limit',
-      message: `Gói Claude đã chạm giới hạn sử dụng. Claude báo: ${raw.slice(0, 200)}`,
+      message: `Gói Claude đã chạm giới hạn sử dụng${resetInVietnam(raw)}. Claude báo: ${raw.slice(0, 200)}`,
     };
   return {
     type: 'error',

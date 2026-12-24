@@ -109,13 +109,12 @@ _READING = ("Bài liên quan: {}.", "Bạn có thể đọc thêm bài {}.", "Xe
 
 
 def append_sentence(text: str, sentence: str) -> str | None:
-    """Thêm câu vào cuối đoạn văn cuối cùng của mục; None khi mục không có đoạn văn hợp."""
+    """Thêm câu thành một dòng riêng sau đoạn văn cuối cùng của mục, để không chen vào ý đang nói; None khi mục không có đoạn văn hợp."""
     paragraphs = text.split("\n\n")
     for index in range(len(paragraphs) - 1, -1, -1):
         body = paragraphs[index].rstrip()
         if body.endswith(".") and not re.match(r"\s*(?:\||#|[-*]\s|\d+[.)]\s)", body) and "\n" not in body.strip():
-            paragraphs[index] = f"{body} {sentence}"
-            return "\n\n".join(paragraphs)
+            return "\n\n".join([*paragraphs[:index], body, sentence, *paragraphs[index + 1:]])
     return None
 
 

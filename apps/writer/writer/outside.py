@@ -117,7 +117,9 @@ def _place(content: dict, target: Target, about: str, least: int) -> dict | None
     links = content.get("links") or []
     existing = [DraftLink.model_validate(link) for link in links]
     name = page_name(target.title)
-    label = f"{name} trên Wikipedia" if _WIKIPEDIA.search(_host(target.url)) else name
+    host = _host(target.url)
+    foreign = " tiếng Anh" if host.startswith("en.") else ""
+    label = f"{name} trên Wikipedia{foreign}" if _WIKIPEDIA.search(host) else name
     order = sorted(range(len(sections)), key=lambda i: -topic_overlap(f"{sections[i]['heading']} {sections[i]['text']}", about))
     focus = content["draft"].get("focusKeyword", "").lower()
 

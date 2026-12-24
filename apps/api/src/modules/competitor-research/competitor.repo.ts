@@ -404,15 +404,12 @@ export class CompetitorRepo {
   }
 
   async addNote(id: number, line: string): Promise<void> {
-    const run = await this.run(id);
-    if (!run) return;
+    // The same page often fails again when a step is run again: one line says it.
     await this.db.collection<CompetitorRunDoc>(COMPETITOR.runs).updateOne(
       { _id: id },
       {
-        $set: {
-          notes: [...run.notes, line],
-          updatedAt: new Date().toISOString(),
-        },
+        $addToSet: { notes: line },
+        $set: { updatedAt: new Date().toISOString() },
       },
     );
   }
