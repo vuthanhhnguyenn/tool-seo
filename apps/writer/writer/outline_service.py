@@ -760,7 +760,7 @@ class OutlineService:
                 data = ResearchService(self.store, self._settings).run(article)
                 self.store.update_article(article_id, research=data)
                 article = views.require_article(self.store, article_id)
-            yield event("status", {"message": "Đang dựng brief"})
+            yield event("status", {"message": "Đang gom dữ liệu cho bài"})
             previous = views.version_of(self.store, article["outline_version_id"])
             # Người đã lưu dàn ý thì bộ từ khóa trên thẻ là của họ; bản AI chưa ai đụng thì dựng lại.
             edited = previous["content"]["brief"]["keywordSet"] if previous and previous["author"] == "user" else None

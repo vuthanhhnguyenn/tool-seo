@@ -20,3 +20,15 @@ it("starts independent fixes immediately and ignores late events only for the ca
   await one;
   expect(first).not.toHaveBeenCalled();
 });
+
+it("reports a run that ends without done, as when the server restarts", async () => {
+  const seen = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response('event: status\ndata: {"message":"AI đang lập dàn ý"}\n\n')));
+  await postStream("outline/generate", {}, new AbortController().signal, seen);
+  expect(seen).toHaveBeenLastCalledWith("error", { message: expect.stringContaining("khởi động lại") });
+
+  seen.mockClear();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {}\n\n')));
+  await postStream("outline/generate", {}, new AbortController().signal, seen);
+  expect(seen.mock.calls).toEqual([["done", {}]]);
+});

@@ -9,6 +9,7 @@ import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { StyleFields } from "../../_components/style-fields";
 import { ModelPicker, readStoredAiModel } from "../../_components/model-picker";
+import { RunTime } from "./run-time";
 import { openBlocking } from "../_utils/draft-stream";
 import { addFaq, addSection, removeFaq, updateFaq } from "../_utils/outline-ops";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
@@ -259,7 +260,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
           </span>}
         </div>
         {stream.busy && (
-          <TaskLoading label={message || "Đang tạo dàn ý…"} />
+          <TaskLoading label={message || "Đang tạo dàn ý…"} detail={<RunTime />} />
         )}
         {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa hoặc cho qua các lỗi đó rồi mới duyệt được.</p>}
         {error && <Problem message={error} />}

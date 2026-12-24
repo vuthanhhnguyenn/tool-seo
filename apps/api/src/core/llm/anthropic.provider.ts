@@ -1,5 +1,6 @@
 import {
   LlmError,
+  refusalHint,
   type LlmProvider,
   type LlmRequest,
   type LlmResponse,
@@ -113,7 +114,7 @@ export class AnthropicProvider implements LlmProvider {
         const text = await res.text().catch(() => '');
         throw new LlmError(
           'HTTP',
-          `${this.cfg.name}: HTTP ${res.status} ${this.scrub(text)}`.trim(),
+          `${this.cfg.name}: ${refusalHint(res.status, text) ?? `HTTP ${res.status} ${this.scrub(text)}`}`.trim(),
         );
       }
 

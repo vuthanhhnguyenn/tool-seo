@@ -35,8 +35,12 @@ export function useStream() {
   return { run, busy, abort };
 }
 
+const CUT_OFF = "Máy chủ vừa khởi động lại hoặc mất mạng nên lượt này bị dừng. Đợi khoảng 1 phút rồi bấm lại.";
+
 /** One independent POST. The caller owns its lifetime. */
 export async function postStream(path: string, body: unknown, signal: AbortSignal, on: (name: string, data: unknown) => void) {
+  let started = false;
+  let ended = false;
   try {
     const response = await fetch(`/api/be/${path}`, {
       method: "POST",
@@ -59,11 +63,18 @@ export async function postStream(path: string, body: unknown, signal: AbortSigna
       return;
     }
 
+    started = true;
     await readSse(response.body, ({ name, data }) => {
+      if (name === "done" || name === "error") ended = true;
       if (!signal.aborted) on(name, data);
     });
+    // Every run ends with done or error, so silence means the server went away.
+    if (!ended && !signal.aborted) on("error", { message: CUT_OFF });
   } catch (cause) {
-    if (cause instanceof Error && cause.name === "AbortError") return;
+    if (signal.aborted || (cause instanceof Error && cause.name === "AbortError")) return;
+    if (ended) return;
+    // The browser words a lost connection in English and differently each time.
+    if (started || cause instanceof TypeError) return on("error", { message: CUT_OFF });
     on("error", { message: cause instanceof Error ? cause.message : "Lỗi kết nối luồng dữ liệu" });
   }
 }

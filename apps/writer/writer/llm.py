@@ -126,6 +126,15 @@ def _retryable(error: Exception) -> bool:
     return type(error).__module__.startswith(("httpx", "httpcore"))
 
 
+def _refusal_hint(status: int, message: str) -> str | None:
+    """Same words as refusalHint in apps/api/src/core/llm/llm.type.ts."""
+    if status in (401, 402, 403) or re.search(r"credit|billing|insufficient|quota", message, re.IGNORECASE):
+        return "khóa API đã hết tiền hoặc không còn dùng được. Hãy chọn model khác, hoặc nạp tiền hay đổi khóa ở Quản trị AI"
+    if status == 413:
+        return "nội dung dài hơn mức model này nhận. Hãy chọn model khác"
+    return None
+
+
 def _parse_answer(content) -> object:
     for block in content:
         if block.type == "tool_use" and block.name == TOOL:
@@ -146,6 +155,12 @@ class Llm:
         self.stream_calls, self.force_tool = stream_calls, force_tool
         self.chosen = chosen
         self.extra_clients = extra_clients or {}
+
+    def _failure(self, error: Exception, model: str, message: str) -> str:
+        """What the writer of the article reads; the call log keeps the provider's own words."""
+        name = "Claude của bạn" if model.startswith(f"{PROVIDER}/") else model
+        hint = None if name != model else _refusal_hint(getattr(error, "status_code", 0), message)
+        return f"Không gọi được {name}: {hint or message}"
 
     def _scrub(self, error: Exception, secret: str = "") -> str:
         text = str(error) or type(error).__name__
@@ -168,7 +183,7 @@ class Llm:
             if provider_id == "env":
                 return (self.client, model, "")
             # The admin page's key wins over the same provider's key in this service's environment.
-            chosen = self.chosen.for_provider(provider_id, model) if self.chosen else None
+            chosen = self.chosen.for_provider(provider_id, model) if self.chosen and provider_id != PROVIDER else None
             if chosen:
                 return (chosen.client, chosen.model, chosen.secret)
             if provider_id in self.extra_clients:
@@ -276,7 +291,7 @@ class Llm:
                     continue
                 message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, duration)
-                raise LlmError(f"Không gọi được Claude: {message}") from None
+                raise LlmError(self._failure(error, request["model"], message)) from None
 
     def json_call(self, task: str, prompt: Prompt, cached: list[str], user: str,
                   schema: type[BaseModel], max_tokens: int) -> BaseModel:
@@ -337,7 +352,7 @@ class Llm:
                 message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, round((time.monotonic() - began) * 1000))
                 kind = LlmIncomplete if started else LlmError
-                raise kind(f"Claude ngắt giữa chừng: {message}" if started else f"Không gọi được Claude: {message}") from None
+                raise kind(f"AI ngắt giữa chừng: {message}" if started else self._failure(error, request["model"], message)) from None
             finished = final.stop_reason == "end_turn"
             self._log(task, request["model"], prompt, final.usage, finished,
                       None if finished else f"stop: {final.stop_reason}", round((time.monotonic() - began) * 1000))

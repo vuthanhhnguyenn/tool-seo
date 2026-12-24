@@ -37,6 +37,18 @@ export class LlmError extends Error {
   }
 }
 
+/** What the user can do about a refused call, or null when only the provider's own words help. */
+export function refusalHint(status: number, text: string): string | null {
+  if (
+    [401, 402, 403].includes(status) ||
+    /credit|billing|insufficient|quota/i.test(text)
+  )
+    return 'khóa API đã hết tiền hoặc không còn dùng được. Hãy chọn model khác, hoặc nạp tiền hay đổi khóa ở Quản trị AI';
+  if (status === 413)
+    return 'nội dung dài hơn mức model này nhận. Hãy chọn model khác';
+  return null;
+}
+
 export type ProviderConfig = {
   name: string;
   /** Defaults to openai. */

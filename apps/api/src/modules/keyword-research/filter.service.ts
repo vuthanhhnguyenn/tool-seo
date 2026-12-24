@@ -4,6 +4,7 @@ import { DropReasonSchema } from '@seo/shared';
 import { z } from 'zod';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { AiCallService } from '../../core/llm/ai-call.service';
+import { LlmError } from '../../core/llm/llm.type';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runWithFixes } from '../../core/rules/engine/fix-loop';
 import {
@@ -59,6 +60,7 @@ const seedWords = (seeds: string[]) =>
   );
 
 const MAX_MATCHING = 25;
+const NOT_JUDGED = 'AI chưa chấm được';
 
 /** Names of the catalog products that hold every product word of a seed, each once. */
 export function matchingProducts(
@@ -87,6 +89,8 @@ export function seedFacts(products: Product[], seeds: string[]): string[] {
 @Injectable()
 export class FilterService {
   private readonly pending = new Map<number, Promise<void>>();
+  /** What the provider said when it answered no batch call of a run. */
+  private readonly refused = new Map<number, string>();
   constructor(
     private readonly repo: ResearchRepo,
     @Inject(CatalogService) private readonly catalog: CatalogReaderPort,
@@ -111,10 +115,23 @@ export class FilterService {
     await this.repo.setStatus(runId, 'filtering');
     await this.pending.get(runId);
     await this.filterTodo(runId);
+    await this.requireJudged(runId);
     await this.grouper?.group(runId);
     await this.repo.progress(runId, 100, 'Đã gom cụm');
     await this.repo.setStatus(runId, 'done');
     this.pending.delete(runId);
+  }
+
+  /** A run where the AI judged nothing must not end as done. */
+  private async requireJudged(runId: number): Promise<void> {
+    const why = this.refused.get(runId);
+    this.refused.delete(runId);
+    if (!why) return;
+    const open = (await this.repo.keywords(runId)).filter(
+      (k) => k.status.edited === null && k.dropReason !== 'ten_doi_thu',
+    );
+    if (open.length > 0 && open.every((k) => k.reason === NOT_JUDGED))
+      throw new Error(`AI chưa lọc được từ nào. ${why}`);
   }
 
   private async filterTodo(runId: number): Promise<void> {
@@ -168,6 +185,9 @@ export class FilterService {
         );
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
+        // The provider refused or is down, unlike an answer that broke the rules.
+        if (error instanceof LlmError && error.code !== 'SCHEMA')
+          this.refused.set(runId, why);
         await this.hold(runId, batch, why);
       }
       finished++;
@@ -191,8 +211,8 @@ export class FilterService {
   ): Promise<void> {
     for (const k of batch)
       await this.repo.updateKeyword(k.id, {
-        status: aiValue('review', 'AI chưa chấm được'),
-        reason: 'AI chưa chấm được',
+        status: aiValue('review', NOT_JUDGED),
+        reason: NOT_JUDGED,
       });
     await this.repo.note(runId, `${batch.length} từ cần xem tay: ${why}`);
   }

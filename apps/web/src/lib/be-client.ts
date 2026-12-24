@@ -70,7 +70,7 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
       }
       if (networkFailure) {
         throw new Error(
-          "Không kết nối được máy chủ dữ liệu. Hãy kiểm tra backend đang chạy rồi thử lại.",
+          "Không kết nối được máy chủ. Máy chủ có thể đang khởi động lại, đợi khoảng 1 phút rồi thử lại.",
         );
       }
       throw cause;

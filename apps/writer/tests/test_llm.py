@@ -118,6 +118,13 @@ def test_errors_never_carry_the_key(store):
     assert "secret-key" not in str(error.value) and "secret-key" not in store.calls()[-1]["error"]
 
 
+def test_a_refused_call_names_the_model_and_says_what_to_do(store):
+    client = FakeClient(created=[status_error(401)])
+    with pytest.raises(LlmError, match="khóa API đã hết tiền") as error:
+        llm(store, client).json_call("t", PROMPT, [], "u", Answer, 100)
+    assert "Claude" not in str(error.value).split(":")[0]
+
+
 def test_stream_yields_in_order_and_logs(store):
     client = FakeClient(streams=[FakeStream(["Thùng ", "carton"])])
     assert list(llm(store, client).stream_text("section", PROMPT, [], "u", 300)) == ["Thùng ", "carton"]

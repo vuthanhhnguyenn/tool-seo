@@ -118,7 +118,7 @@ class AiSettings:
             return None
         access = self._access(provider_id)
         if not access:
-            log.warning("Provider %s không dùng được cho override, quay về mặc định", provider_id)
+            log.warning("Provider %s chưa có khóa dùng được ở Quản trị AI", provider_id)
             return None
         return Choice(self._build_client(*access), clean_model, access[0])
 

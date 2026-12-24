@@ -1,5 +1,6 @@
 import {
   LlmError,
+  refusalHint,
   type LlmProvider,
   type LlmRequest,
   type LlmResponse,
@@ -158,7 +159,7 @@ export class OpenAiCompatProvider implements LlmProvider {
           );
         throw new LlmError(
           'HTTP',
-          `${this.cfg.name}: HTTP ${res.status} ${this.detail(text)}`.trim(),
+          `${this.cfg.name}: ${refusalHint(res.status, text) ?? `HTTP ${res.status} ${this.detail(text)}`}`.trim(),
         );
       }
 

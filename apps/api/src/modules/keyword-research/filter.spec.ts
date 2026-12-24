@@ -1,3 +1,4 @@
+import { LlmError } from '../../core/llm/llm.type';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import { runRules } from '../../core/rules/engine/runner';
 import { type FilterInput, filterRules } from './rules/filter.rules';
@@ -193,7 +194,9 @@ describe('FilterService', () => {
     expect(result.id).toBe(before.id);
     expect(result.relevance).toBe(4);
     expect(result.confidence).toBe(0.72);
-    expect(result.reason).toBe('Thùng carton 3 lớp đúng loại hàng và quy cách được tìm.');
+    expect(result.reason).toBe(
+      'Thùng carton 3 lớp đúng loại hàng và quy cách được tìm.',
+    );
     expect(result.volume ?? null).toBeNull();
   });
 
@@ -306,6 +309,16 @@ describe('FilterService', () => {
     expect((await m.repo.run(m.run))!.notes.join(' ')).toContain('cần xem');
   });
 
+  it('fails the run when the AI refuses every call, and keeps the words', async () => {
+    const m = await make(
+      jest.fn(() => Promise.reject(new LlmError('HTTP', 'claude: hết tiền'))),
+      ['a', 'b'],
+    );
+    await expect(m.service.filter(m.run)).rejects.toThrow('claude: hết tiền');
+    expect(await states(m)).toEqual(['review', 'review']);
+    expect((await m.repo.run(m.run))!.status).not.toBe('done');
+  });
+
   it('drops a word for a product the company does not sell', async () => {
     const call = answerAll(() => ({
       keep: false,
@@ -377,7 +390,11 @@ describe('matchingProducts', () => {
       ],
       ['giá băng dính'],
     );
-    expect(names).toEqual(['Băng dính in logo', 'Dụng Cụ Cắt Băng Dính', 'Băng keo']);
+    expect(names).toEqual([
+      'Băng dính in logo',
+      'Dụng Cụ Cắt Băng Dính',
+      'Băng keo',
+    ]);
   });
 });
 

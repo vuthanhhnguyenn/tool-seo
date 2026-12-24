@@ -3,7 +3,7 @@ export const primary = "btn btn-primary";
 export const field = "field";
 export function Spinner({ label = "Đang xử lý…" }: { label?: string }) { return <span role="status" className="inline-flex items-center gap-1"><span className="spinner" aria-hidden="true" /> <span className="sr-only">{label}</span></span>; }
 
-export function TaskLoading({ label, detail, progress }: { label: string; detail?: string; progress?: number }) {
+export function TaskLoading({ label, detail, progress }: { label: string; detail?: React.ReactNode; progress?: number }) {
   const value = progress === undefined ? undefined : Math.max(0, Math.min(100, Math.round(progress)));
   return (
     <div className="task-loading" role="status" aria-live="polite" aria-busy="true">
