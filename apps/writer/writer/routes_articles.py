@@ -31,7 +31,8 @@ from writer.models import (
 )
 from writer.outline_service import OutlineService, dump
 from writer.site_products import select_products
-from writer.sse import acquire, locked_sse
+from writer.presence import Visit
+from writer.sse import acquire, current_run, locked_sse, sse
 from writer.source_reader import SourceReader, SourceReadError
 
 router = APIRouter(prefix="/writing/articles")
@@ -148,6 +149,13 @@ class IdeaLinkRequest(Camel):
     source_url: str | None = None
 
 
+@router.post("/presence")
+def report_presence(request: Request, body: Visit, user: str = User) -> dict:
+    """An open page says where it is and hears who else is around and what the AI is writing."""
+    s = request.app.state
+    return s.presence.report(body, user, s.store)
+
+
 @router.post("/idea-links")
 def idea_links(request: Request, body: IdeaLinkRequest, user: str = User) -> list[dict]:
     return _outlines(request).idea_links(" ".join(body.focus_keyword.split()), _lines(body.secondary_keywords), body.source_url)
@@ -235,6 +243,18 @@ def import_article(request: Request, body: ArticleImport, user: str = User) -> d
 @router.get("/{article_id}")
 def read(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     return views.detail(request.app.state.store, article_id)
+
+
+@router.get("/{article_id}/run")
+def follow_run(request: Request, article_id: int, start: int = Query(default=0, ge=0), user: str = User):
+    """The article's AI job again, from event `start`, for a page that lost its connection."""
+    return sse(current_run(request.app.state.store, article_id).read(start))
+
+
+@router.post("/{article_id}/run/stop", status_code=204)
+def stop_run(request: Request, article_id: int, user: str = User) -> Response:
+    current_run(request.app.state.store, article_id).stop()
+    return Response(status_code=204)
 
 
 @router.get("/{article_id}/backlinks")

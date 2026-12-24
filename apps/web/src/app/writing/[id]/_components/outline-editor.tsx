@@ -89,7 +89,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       void callBe(ArticleDetailSchema, base)
         .then(replace)
         .catch(() => setError("Dữ liệu dàn ý từ máy chủ không hợp lệ. Hãy tải lại trang."));
-    });
+    }, base);
     if (autoApproveAfter && generated) {
       const ready: ArticleDetail = generated;
       const blockers = openBlocking(ready.outlineReport, ready.skips);

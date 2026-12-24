@@ -21,6 +21,8 @@ import { TONES } from "../../_components/style-fields";
 import { readingAnchor, restoredScrollTop, type ReadingAnchor } from "../_utils/compare";
 import { groupedSections } from "../_utils/variant-sections";
 import { VariantCompare } from "./variant-compare";
+import { PresenceBar } from "./presence-bar";
+import { usePresence } from "../../_utils/use-presence";
 import { useWritingComparison } from "./use-writing-comparison";
 import "./reading.css";
 
@@ -74,6 +76,8 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
   const loaded = article !== null;
   const latestVersion = useRef<number | null>(null);
   const pendingAnchor = useRef(incomingAnchor);
+  const presence = usePresence(articleId);
+  const heldByAi = presence.runs.some((run) => run.articleId === articleId);
   const writing = useWritingComparison(articleId, article ? article.variantGroupId ?? linkedGroupId : undefined);
   const grouped = Boolean(writing.group);
   const comparing = grouped && tab === "draft" && readingWidth >= 1280 && writing.peer !== null;
@@ -267,14 +271,20 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
         backHref={pipelineId ? `/pipeline/${encodeURIComponent(pipelineId)}` : `/writing/new?fromArticle=${articleId}`}
         backLabel={pipelineId ? "Quay lại Quy trình SEO" : "Quay lại form nhập viết bài"}
         mockDraft={group?.variants.some(({ articleId, mode }) => articleId === detail.id && mode === "mock")} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => void afterSave(() => setHistory(true))} patch={patch} />
+      <PresenceBar articleId={articleId} presence={presence} onFinished={() => {
+        void callBe(ArticleDetailSchema, `writing/articles/${articleId}`).then((next) => {
+          replace(next);
+          if (next.draft) setTab("draft");
+        }).catch((cause) => setNotice(errorMessage(cause)));
+      }} />
       {/* Kept mounted so unsaved typing survives switching tabs. */}
-      <div hidden={tab !== "outline"}>
+      <div hidden={tab !== "outline"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
         <OutlineEditor key={generation} detail={{ ...detail, skips: article!.skips.filter(s =>
           !s.target && (s.draftVersionId == null || s.draftVersionId === detail.outlineVersionId)
         ) }} replace={replace} patch={patch} saved={saved} approved={approved} />
       </div>
       {hasDraftTab(detail) && (
-        <div hidden={tab !== "draft"}>
+        <div hidden={tab !== "draft"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
           <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} onProgress={setProgress}
             comparison={group ? { sectionIds: draftSections.map(({ sectionId }) => sectionId),
               peerLabel: comparing && peer ? TONES[peer.voice] : undefined, peerSections: writing.peerSections } : undefined}

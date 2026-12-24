@@ -10,6 +10,7 @@ import { button, Card, field, Pagination, Problem } from "../../_components/ui";
 import { StatusBadge } from "../../_components/status";
 import { statusInfo } from "../../_utils/status.util";
 import { ARTICLE_TYPES, ArticleDetailSchema, WritingSummarySchema } from "../_utils/article-contract";
+import { usePresence } from "../_utils/use-presence";
 import { ArticleWait } from "./article-wait";
 
 const ArticleListSchema = z.object({
@@ -64,6 +65,7 @@ export function ArticleList() {
   const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
   const [busy, setBusy] = useState<{ id: number; step: string } | null>(null);
   const actionLock = useRef(false);
+  const presence = usePresence(null);
 
   async function mutateArticle(id: number, action: "duplicate" | "delete") {
     if (actionLock.current) return;
@@ -142,6 +144,10 @@ export function ArticleList() {
         <ul className="divide-y divide-line">
           {articles.items.map((item) => {
             const pageType = ARTICLE_TYPES.find(({ value }) => value === item.pageType)?.label;
+            const run = presence.runs.find((r) => r.articleId === item.id);
+            const here = presence.people.filter((p) => p.articleId === item.id);
+            const writer = here.find((p) => p.writing)?.name;
+            const names = [...new Set(here.map((p) => p.name))].join(", ");
             return (
               <li key={item.id} className="grid min-w-0 gap-2 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                 <div className="min-w-0 space-y-1">
@@ -153,6 +159,8 @@ export function ArticleList() {
                   )}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                     <StatusBadge {...statusInfo("article", item.status)} />
+                    {run && <StatusBadge tone="wait" running label={writer ? `AI đang chạy, ${writer} bấm` : "AI đang chạy"} />}
+                    {!run && names && <StatusBadge tone="idle" label={`${names} đang mở`} />}
                     {pageType && <span>{pageType}</span>}
                     <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString("vi-VN")}</time>
                   </div>

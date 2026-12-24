@@ -124,7 +124,7 @@ def events(response):
 
     out = []
     for block in response.text.split("\n\n"):
-        if block.strip():
+        if block.strip() and not block.startswith(":"):
             name, data = block.split("\n", 1)
             out.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
     return out

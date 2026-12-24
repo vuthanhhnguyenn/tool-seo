@@ -361,7 +361,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
         if (d.success) final = d.data;
         else failure = "Dữ liệu bài viết từ máy chủ không hợp lệ. Hãy tải lại trang.";
       }
-    });
+    }, base);
     setMessage("");
     onProgress(null);
     const done = final as ArticleDetail | null;

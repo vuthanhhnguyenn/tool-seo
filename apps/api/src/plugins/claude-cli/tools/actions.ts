@@ -1241,6 +1241,12 @@ export const NOT_OFFERED: Record<string, string> = {
     'Nhờ AI khác sửa, Claude tự làm được',
   'POST /writing/articles/{}/outline/chat':
     'Trò chuyện với AI khác, Claude tự làm được',
+  'POST /writing/articles/presence':
+    'Trang web báo ai đang mở bài, không phải chức năng',
+  'GET /writing/articles/{}/run':
+    'Trang web nối lại lượt AI đang chạy, Claude đợi luôn kết quả',
+  'POST /writing/articles/{}/run/stop':
+    'Chỉ người dùng được dừng lượt AI đang chạy',
   'POST /writing/articles/{}/outline/fix':
     'Nhờ AI khác sửa, Claude tự làm được',
   'POST /writing/articles/{}/draft/ai-edit':

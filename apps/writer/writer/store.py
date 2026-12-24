@@ -56,6 +56,7 @@ class Store:
         self.standalone_images = db["writer_standalone_images"]
         self.counters = db["writer_counters"]
         self._busy: set[int] = set()
+        self.runs: dict = {}  # the last AI job of each article, see sse.py
         self._guard = threading.Lock()
         self.versions.create_index("article_id")
         self.versions.create_index("job_output_id", unique=True, sparse=True)

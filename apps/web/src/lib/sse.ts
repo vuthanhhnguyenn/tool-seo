@@ -37,7 +37,7 @@ export function parseSse(buffer: string): { events: SseEvent[]; rest: string } {
   return { events, rest };
 }
 
-export async function readSse(body: ReadableStream<Uint8Array>, onEvent: (event: SseEvent) => void) {
+export async function readSse(body: ReadableStream<Uint8Array>, onEvent: (event: SseEvent) => void, onBytes?: () => void) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -46,6 +46,7 @@ export async function readSse(body: ReadableStream<Uint8Array>, onEvent: (event:
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      onBytes?.();
       buffer += decoder.decode(value, { stream: true });
       const parsed = parseSse(buffer);
       buffer = parsed.rest;
