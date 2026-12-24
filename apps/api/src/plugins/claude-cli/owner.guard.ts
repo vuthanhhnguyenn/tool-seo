@@ -1,9 +1,4 @@
-import {
-  ForbiddenException,
-  Inject,
-  Injectable,
-  type ExecutionContext,
-} from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { AdminGuard } from '../../core/auth/admin.guard';
 import { ENV, type Env } from '../../core/config/env';
 
@@ -22,13 +17,13 @@ export class OwnerGuard extends AdminGuard {
     'Mật khẩu trợ lý riêng không đúng';
   private readonly configured: boolean;
 
-  override canActivate(context: ExecutionContext): boolean {
+  override check(given: string | string[] | undefined): true {
     if (!this.configured)
       throw new ForbiddenException({
         code: 'CLAUDE_CLI_NOT_CONFIGURED',
         message:
           'Trợ lý riêng đang khóa. Đặt biến CLAUDE_CLI_PASSWORD (từ 12 ký tự) cho API rồi mở lại.',
       });
-    return super.canActivate(context);
+    return super.check(given);
   }
 }

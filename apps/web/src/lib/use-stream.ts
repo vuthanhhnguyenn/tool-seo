@@ -3,7 +3,7 @@
 import { ErrorResponseSchema } from "@seo/shared";
 import { useCallback, useRef, useState } from "react";
 import { aiModelHeaders } from "./ai-model";
-import { myClaudeHeaders } from "./my-claude";
+import { myClaudeHeaders, readyForAi } from "./my-claude";
 import { readSse } from "./sse";
 
 export function useStream() {
@@ -103,6 +103,9 @@ async function follow(path: string, body: unknown, signal: AbortSignal, on: OnEv
 
   let started = false;
   try {
+    const ready = readyForAi(path, "POST");
+    if (ready) await ready;
+    if (signal.aborted) return;
     const { response, connection } = await connect(path, {
       method: "POST",
       headers: { "content-type": "application/json", ...aiModelHeaders(path), ...myClaudeHeaders(path) },

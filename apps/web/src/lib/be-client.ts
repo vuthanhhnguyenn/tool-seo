@@ -1,7 +1,7 @@
 // Browser side: talks only to this app's /api/be proxy and validates what comes back.
 import { ErrorResponseSchema } from "@seo/shared";
 import { aiModelHeaders } from "./ai-model";
-import { myClaudeHeaders } from "./my-claude";
+import { myClaudeHeaders, readyForAi } from "./my-claude";
 
 export class BeHttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -14,10 +14,15 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
   const method = (init?.method ?? "GET").toUpperCase();
   const attempts = method === "GET" ? 3 : 1;
   let lastNetworkError: unknown = null;
+  await readyForAi(path, method);
+  const claude = myClaudeHeaders(path);
 
   for (let attempt = 0; attempt < attempts; attempt++) {
     const controller = new AbortController();
-    const timeoutMs = path.startsWith("writing/")
+    // Claude Code takes longer than a plain API.
+    const timeoutMs = method !== "GET" && "x-claude-model" in claude
+      ? 290000
+      : path.startsWith("writing/")
       ? 150000
       : path === "images/suggestions"
         ? 210000
@@ -31,7 +36,7 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
       const response = await fetch(`/api/be/${path}`, {
         cache: "no-store",
         ...init,
-        headers: { ...aiModelHeaders(path), ...myClaudeHeaders(path), ...Object.fromEntries(new Headers(init?.headers)) },
+        headers: { ...aiModelHeaders(path), ...claude, ...Object.fromEntries(new Headers(init?.headers)) },
         signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
       });
       const data: unknown = await response.json().catch(() => null);

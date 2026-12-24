@@ -19,7 +19,7 @@ export type BeRequest = {
   userEmail: string;
   /** Typed by the admin or the owner of the Claude account; the BE checks it. */
   adminPassword?: string | null;
-  /** The owner of the Claude account writes with it: goes to the writing pages only, with the password. */
+  /** The owner of the Claude account works with it: goes with the password, to the flows that can use it. */
   claudeModel?: string | null;
   /** Models the user picked for this run; the BE validates them. */
   aiModels?: string | null;
@@ -44,6 +44,9 @@ export const timeoutFor = (path: string[]) => {
   return 15_000;
 };
 
+/** Claude Code answers in one go, after up to a few minutes. */
+const CLAUDE_TIMEOUT_MS = 300_000;
+
 const unreachable = () => Response.json({ code: "BE_UNREACHABLE", message: "Không kết nối được BE" }, { status: 502 });
 
 // A dead or restarted tunnel answers with a Cloudflare HTML page, not with our BE.
@@ -63,7 +66,7 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
     headers.set("Authorization", `Bearer ${jwt}`);
   }
   if (input.adminPassword && ["ai-settings", "claude-cli"].includes(input.path[0])) headers.set("x-admin-password", input.adminPassword);
-  if (input.claudeModel && input.adminPassword && input.path[0] === "writing") {
+  if (input.claudeModel && input.adminPassword && ["writing", "research", "competitors"].includes(input.path[0])) {
     headers.set("x-claude-model", input.claudeModel);
     headers.set("x-admin-password", input.adminPassword);
   }
@@ -82,7 +85,7 @@ export async function forwardToBe(input: BeRequest, env: BeEnv, fetchImpl: typeo
       body: input.body,
       redirect: "manual",
       cache: "no-store",
-      signal: AbortSignal.any([AbortSignal.timeout(timeoutFor(input.path)), ...(input.signal ? [input.signal] : [])]),
+      signal: AbortSignal.any([AbortSignal.timeout(headers.has("x-claude-model") ? CLAUDE_TIMEOUT_MS : timeoutFor(input.path)), ...(input.signal ? [input.signal] : [])]),
     });
     if (isGatewayError(response)) return unreachable();
 

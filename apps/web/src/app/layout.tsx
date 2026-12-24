@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Lexend, Plus_Jakarta_Sans } from "next/font/google";
 import { Assistant } from "./_components/assistant/assistant";
+import { ClaudeGate } from "./_components/claude-gate";
 import { Sidebar } from "./_components/sidebar";
 import "./globals.css";
 
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
         <Assistant />
+        <ClaudeGate />
       </body>
     </html>
   );

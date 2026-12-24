@@ -6,9 +6,13 @@ import {
   WorkerHost,
 } from '@nestjs/bullmq';
 import type { Job, Queue } from 'bullmq';
-import { MAX_COMPETITOR_URLS_PER_RUN, type AiRunModels } from '@seo/shared';
+import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
 import { COMPETITOR_QUEUE, DEFAULT_JOB_OPTIONS } from '../../core/jobs/queues';
-import { runModelsForJob, withRunModels } from '../../core/llm/run-models';
+import {
+  runModelsForJob,
+  withRunModels,
+  type RunModels,
+} from '../../core/llm/run-models';
 import { CandidateService } from './candidate.service';
 import { ComparisonService } from './comparison.service';
 import { CompetitorRepo } from './competitor.repo';
@@ -24,7 +28,7 @@ import {
   SitemapExplorerService,
 } from './sitemap-explorer.service';
 
-export type CompetitorJob = { aiModels?: AiRunModels } & (
+export type CompetitorJob = { aiModels?: RunModels } & (
   | { runId: number; step: 'serp' }
   | { runId: number; step: 'selection' }
   | { runId: number; step: 'domain' }

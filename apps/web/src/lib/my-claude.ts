@@ -1,22 +1,26 @@
-// The owner's own Claude as the AI of the writing pages: which model is chosen, and the password that opens it.
+// The owner's own Claude as the AI of the tool: the model each flow uses, and the password that opens it.
 import { ClaudeModelSchema, type ClaudeModel } from "@seo/shared";
 
-const MODEL = "seo.writing.claude";
+export type ClaudeFlow = "writing" | "research" | "competitors";
+
+/** Used until someone picks another AI in this browser. */
+const DEFAULT_MODEL: ClaudeModel = "sonnet";
+const OFF = "off";
+const MODEL = "seo.claude.";
 const PASSWORD = "my-assistant-password";
 const CHANGED = "my-claude-changed";
 
-/** Both last until the tab closes. Storage can be disabled: then the owner chooses again after a reload. */
-function read(key: string): string {
+/** Storage can be disabled: then the choice is made again after a reload. */
+function read(store: "localStorage" | "sessionStorage", key: string): string {
   try {
-    return sessionStorage.getItem(key) ?? "";
+    return window[store].getItem(key) ?? "";
   } catch {
     return "";
   }
 }
-function write(key: string, value: string) {
+function write(store: "localStorage" | "sessionStorage", key: string, value: string) {
   try {
-    if (value) sessionStorage.setItem(key, value);
-    else sessionStorage.removeItem(key);
+    window[store].setItem(key, value);
   } catch {
     /* chosen again next time */
   }
@@ -25,12 +29,20 @@ function write(key: string, value: string) {
 // Headers carry only ASCII.
 export const ownerHeaders = (password: string) => ({ "x-admin-password": encodeURIComponent(password) });
 
-export const savedPassword = { get: () => read(PASSWORD), set: (value: string) => write(PASSWORD, value) };
+/** Forgotten when the tab closes. */
+export const savedPassword = {
+  get: () => read("sessionStorage", PASSWORD),
+  set: (value: string) => write("sessionStorage", PASSWORD, value),
+};
 
 export const myClaude = {
-  get: (): ClaudeModel | null => ClaudeModelSchema.safeParse(read(MODEL)).data ?? null,
-  set(model: ClaudeModel | null) {
-    write(MODEL, model ?? "");
+  /** Null: this flow uses a shared model. The password may still be missing. */
+  get(flow: ClaudeFlow = "writing"): ClaudeModel | null {
+    const saved = read("localStorage", MODEL + flow);
+    return saved === OFF ? null : (ClaudeModelSchema.safeParse(saved).data ?? DEFAULT_MODEL);
+  },
+  set(model: ClaudeModel | null, flow: ClaudeFlow = "writing") {
+    write("localStorage", MODEL + flow, model ?? OFF);
     window.dispatchEvent(new Event(CHANGED));
   },
   subscribe(listener: () => void) {
@@ -39,13 +51,60 @@ export const myClaude = {
   },
 };
 
-/** The owner's Claude is chosen and open in this tab, so the writing pages use it and not a shared model. */
-export const ownerIsWriting = () => typeof window !== "undefined" && Boolean(myClaude.get() && savedPassword.get());
+export const flowOf = (path: string): ClaudeFlow | undefined =>
+  (["writing", "research", "competitors"] as const).find((flow) => path.startsWith(`${flow}/`));
 
-/** Sent with every call of the writing pages while the owner's Claude is chosen; the BE checks the password. */
+/** The owner's Claude is chosen and open in this tab, so the flow uses it and not a shared model. */
+export const usesMyClaude = (flow: ClaudeFlow) => typeof window !== "undefined" && Boolean(myClaude.get(flow) && savedPassword.get());
+
+/** Sent with every call of a flow that uses the owner's Claude; the BE checks the password. */
 export function myClaudeHeaders(path: string): Record<string, string> {
-  if (typeof window === "undefined" || !path.startsWith("writing/")) return {};
-  const model = myClaude.get();
-  const password = savedPassword.get();
-  return model && password ? { "x-claude-model": model, ...ownerHeaders(password) } : {};
+  const flow = flowOf(path);
+  if (!flow || !usesMyClaude(flow)) return {};
+  return { "x-claude-model": myClaude.get(flow)!, ...ownerHeaders(savedPassword.get()) };
+}
+
+/** The calls that make the AI work. Several-AI scoring has its own list of models and never uses the owner's Claude. */
+const STARTS_AI: Record<ClaudeFlow, RegExp> = {
+  writing: /\/(series|generate|regenerate|suggest|ai-edit|chat|fix|review|ideas|images)$/,
+  research: /^research\/runs(\/\d+\/(rerun|assign|map|locations))?$/,
+  competitors: /^competitors\/runs\/\d+\/(serp|domain-keywords|domains|select|comparison|insights|rerun|candidates\/extract|reference-outline(\/ai-edit)?|semantic-keywords\/generate)$/,
+};
+export const startsAi = (path: string) => {
+  const flow = flowOf(path);
+  return Boolean(flow && STARTS_AI[flow].test(path));
+};
+
+/** "shared": use the shared model from now on. */
+export type GateAnswer = "opened" | "shared" | "cancelled";
+let askPassword: (() => Promise<GateAnswer>) | null = null;
+let asking: Promise<GateAnswer> | null = null;
+
+/** The dialog on the page registers itself here. */
+export function onPasswordNeeded(ask: () => Promise<GateAnswer>) {
+  askPassword = ask;
+  return () => {
+    if (askPassword === ask) askPassword = null;
+  };
+}
+
+/** Asks for the password once, even when several calls start together. False: the user closed the dialog. */
+export async function openMyClaude(flow: ClaudeFlow): Promise<boolean> {
+  if (typeof window === "undefined" || !myClaude.get(flow) || savedPassword.get()) return true;
+  if (!askPassword) return true;
+  asking ??= askPassword().finally(() => {
+    asking = null;
+  });
+  const answer = await asking;
+  if (answer === "shared") myClaude.set(null, flow);
+  return answer !== "cancelled";
+}
+
+/** Before a call that makes the AI work, so a chosen but locked Claude is never swapped for a shared model unnoticed. Null: go on at once. */
+export function readyForAi(path: string, method: string): Promise<void> | null {
+  const flow = flowOf(path);
+  if (method !== "POST" || !flow || !startsAi(path) || !myClaude.get(flow) || savedPassword.get()) return null;
+  return openMyClaude(flow).then((ready) => {
+    if (!ready) throw new Error("Chưa mở Claude của bạn. Nhập mật khẩu, hoặc chọn AI chung ở ô chọn model.");
+  });
 }

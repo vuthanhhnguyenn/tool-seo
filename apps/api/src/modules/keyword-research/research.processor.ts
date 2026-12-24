@@ -1,8 +1,7 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
-import type { AiRunModels } from '@seo/shared';
 import type { Job } from 'bullmq';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
-import { withRunModels } from '../../core/llm/run-models';
+import { withRunModels, type RunModels } from '../../core/llm/run-models';
 import { CollectService } from './collect.service';
 import { FilterService } from './filter.service';
 import { GroupService } from './group.service';
@@ -12,7 +11,7 @@ import { ResearchRepo } from './research.repo';
 export type ResearchJob = {
   runId: number;
   step: 'collect' | 'filter' | 'cluster' | 'assign' | 'locations';
-  aiModels?: AiRunModels;
+  aiModels?: RunModels;
 };
 
 @Processor(RESEARCH_QUEUE)

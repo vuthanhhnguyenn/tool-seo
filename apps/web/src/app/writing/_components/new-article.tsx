@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
+import { myClaude, openMyClaude } from "@/lib/my-claude";
 import { jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
@@ -350,9 +351,14 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     }
 
     if (claudeModel) {
-      saveFormDraft();
-      onClaude({ article: prepared.data, model: claudeModel });
-      return;
+      if (!(await openMyClaude("writing"))) return;
+      // The shared AI may have been chosen in the password dialog.
+      const model = myClaude.get();
+      if (model) {
+        saveFormDraft();
+        onClaude({ article: prepared.data, model });
+        return;
+      }
     }
 
     submitLock.current = true;
@@ -561,7 +567,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           kind="planning"
           disabled={busy}
           label="Model AI"
-          mine
         />
       </div>
 

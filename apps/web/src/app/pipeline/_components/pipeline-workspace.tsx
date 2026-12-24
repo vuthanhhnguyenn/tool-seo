@@ -1592,7 +1592,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   <h2 className="font-semibold">
                     Bước 3 · Tạo bài &amp; Viết SEO — &ldquo;{activeItem.focusKeyword}&rdquo;
                   </h2>
-                  <ModelPicker compact mine kind="writing" disabled={busy !== ""} label="Model AI" />
+                  <ModelPicker compact kind="writing" disabled={busy !== ""} label="Model AI" />
                 </div>
                 <div className="flex flex-col gap-4">
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -7,6 +7,7 @@ import {
   type LlmResponse,
   type ProviderConfig,
 } from './llm.type';
+import { OwnerModel } from './owner-model';
 import { ProviderChain } from './provider-chain';
 import { runModels } from './run-models';
 
@@ -16,9 +17,14 @@ export class RoutedProvider implements LlmProvider {
   private providers = new Map<string, LlmProvider>();
   private readonly chains = new Map<string, ProviderChain>();
 
-  constructor(private readonly settings: AiSettingsService) {}
+  constructor(
+    private readonly settings: AiSettingsService,
+    private readonly owner: OwnerModel,
+  ) {}
 
   async generate(req: LlmRequest): Promise<LlmResponse> {
+    const claude = runModels()?.claude;
+    if (claude) return this.owner.generate(claude, req);
     const configs = await this.settings.configsForTask(req.task);
     if (configs.length === 0)
       throw new LlmError(

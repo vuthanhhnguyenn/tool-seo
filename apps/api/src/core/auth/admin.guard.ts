@@ -25,6 +25,15 @@ export class AdminGuard implements CanActivate {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
   canActivate(context: ExecutionContext): boolean {
+    return this.check(
+      context.switchToHttp().getRequest<{
+        headers: Record<string, string | string[] | undefined>;
+      }>().headers['x-admin-password'],
+    );
+  }
+
+  /** Throws unless the header carries the right password. */
+  check(given: string | string[] | undefined): true {
     if (!this.env.ADMIN_PASSWORD)
       throw new ForbiddenException({
         code: 'ADMIN_NOT_CONFIGURED',
@@ -41,10 +50,6 @@ export class AdminGuard implements CanActivate {
         },
         429,
       );
-    const given = context
-      .switchToHttp()
-      .getRequest<{ headers: Record<string, string | string[] | undefined> }>()
-      .headers['x-admin-password'];
     let password = '';
     try {
       // Headers carry only ASCII, so the page sends the password percent-encoded.

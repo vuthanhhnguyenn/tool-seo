@@ -1,5 +1,5 @@
 import { AI_MODELS_HEADER, AiModelRefSchema, type AiModelRef, type AiRunModels } from "@seo/shared";
-import { ownerIsWriting } from "./my-claude";
+import { flowOf, usesMyClaude } from "./my-claude";
 
 /** Each flow remembers its own choice while the browser tab is open. "review" is the step where several AIs score together. */
 export type ModelFlow = "writing" | "research" | "competitors" | "review";
@@ -31,9 +31,9 @@ export function writeAiModels(flow: ModelFlow, refs: AiModelRef[]): void {
 
 /** Sends the models picked for the flow a BE path belongs to, so no caller has to pass them along. */
 export function aiModelHeaders(path: string): Record<string, string> {
-  const flow = (["writing", "research", "competitors"] as const).find((name) => path.startsWith(`${name}/`));
-  if (!flow || (flow === "writing" && ownerIsWriting())) return {};
-  const models = readAiModels(flow);
+  const flow = flowOf(path);
+  if (!flow) return {};
+  const models = usesMyClaude(flow) ? [] : readAiModels(flow);
   const reviewModels = flow === "competitors" ? readAiModels("review") : [];
   if (models.length === 0 && reviewModels.length === 0) return {};
   const picked: AiRunModels = {

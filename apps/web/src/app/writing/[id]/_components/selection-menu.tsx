@@ -217,7 +217,7 @@ export function SelectionMenu({
             </button>
           ))}
         </div>
-        {!pending && !preview && <ModelPicker mine kind="writing" compact disabled={busy} />}
+        {!pending && !preview && <ModelPicker kind="writing" compact disabled={busy} />}
         {(pending || preview && !preview.done) && (
           <p role={delta ? undefined : "status"} className="wrap-anywhere whitespace-pre-wrap">{delta || "Đang chuẩn bị đề xuất…"}</p>
         )}

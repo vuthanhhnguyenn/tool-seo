@@ -3,21 +3,25 @@ import {
   AI_MODELS_HEADER,
   AiRunModelsSchema,
   type AiRunModels,
+  type ClaudeModel,
 } from '@seo/shared';
 import type { NextFunction, Request, Response } from 'express';
 
-const store = new AsyncLocalStorage<AiRunModels | undefined>();
+/** `claude`: the owner of the Claude account runs this with it. Set only after their password was checked. */
+export type RunModels = AiRunModels & { claude?: ClaudeModel };
+
+const store = new AsyncLocalStorage<RunModels | undefined>();
 
 /** The models the user picked for the request or job being handled. */
-export const runModels = (): AiRunModels | undefined => store.getStore();
+export const runModels = (): RunModels | undefined => store.getStore();
 
 export const withRunModels = <T>(
-  models: AiRunModels | undefined,
+  models: RunModels | undefined,
   run: () => T,
 ): T => store.run(models, run);
 
 /** Job data that carries the picked models to the worker; empty when nothing was picked. */
-export const runModelsForJob = (): { aiModels?: AiRunModels } => {
+export const runModelsForJob = (): { aiModels?: RunModels } => {
   const aiModels = runModels();
   return aiModels ? { aiModels } : {};
 };
@@ -46,5 +50,5 @@ export function runModelsMiddleware(
   }
   const { models, reviewModels } = parsed;
   const picked = Boolean(models?.length || reviewModels?.length);
-  withRunModels(picked ? parsed : undefined, next);
+  withRunModels(picked ? { ...runModels(), ...parsed } : runModels(), next);
 }

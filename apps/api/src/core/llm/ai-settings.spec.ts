@@ -8,6 +8,7 @@ import { AiSettingsService } from './ai-settings.service';
 import { normalizeBaseUrl } from './base-url';
 import { LlmError, type LlmRequest, type ProviderConfig } from './llm.type';
 import { OpenAiCompatProvider } from './openai-compat.provider';
+import { OwnerModel } from './owner-model';
 import { RoutedProvider } from './routed-provider';
 import {
   runModels,
@@ -245,15 +246,17 @@ describe('RoutedProvider', () => {
             Promise.resolve(new Response('<!doctype html>')),
           )
         : { generate: () => Promise.resolve({ text: '{}', model: cfg.name }) };
-    const answer = await new RoutedProvider(service).generate(request);
+    const answer = await new RoutedProvider(service, new OwnerModel()).generate(
+      request,
+    );
     expect(answer.model).toBe(id);
   });
 
   it('says what to do when nothing is configured', async () => {
     const { service } = setup({ OPENCODE_API_KEY: '' });
-    await expect(new RoutedProvider(service).generate(request)).rejects.toThrow(
-      LlmError,
-    );
+    await expect(
+      new RoutedProvider(service, new OwnerModel()).generate(request),
+    ).rejects.toThrow(LlmError);
   });
 });
 

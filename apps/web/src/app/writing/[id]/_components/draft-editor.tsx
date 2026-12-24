@@ -928,7 +928,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
       {!doc && !stream.busy && (
         <div className="flex flex-wrap items-center gap-2 self-start">
           <button type="button" className={primary} onClick={() => write("draft/generate", {})}>Viết bài</button>
-          <ModelPicker mine kind="writing" compact />
+          <ModelPicker kind="writing" compact />
         </div>
       )}
       {slot &&

@@ -225,7 +225,7 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
             >
               {scope.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
-            <ModelPicker mine kind="writing" compact quiet disabled={busy || disabled} />
+            <ModelPicker kind="writing" compact quiet disabled={busy || disabled} />
             {/* Keys: one reused button would turn into "submit" during the click on Stop and send again. */}
             {busy ? (
               <button key="stop" type="button" aria-label="Dừng" title="Dừng" onClick={stop} className="grid size-9 shrink-0 place-items-center rounded-full bg-raised pointer-coarse:size-11">

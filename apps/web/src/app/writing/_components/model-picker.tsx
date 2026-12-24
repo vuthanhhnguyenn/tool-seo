@@ -8,11 +8,10 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { readAiModels, type ModelFlow } from "@/lib/ai-model";
-import { ownerIsWriting, myClaude, savedPassword } from "@/lib/my-claude";
+import { myClaude, openMyClaude, usesMyClaude, type ClaudeFlow } from "@/lib/my-claude";
 import { useList } from "@/lib/use-load";
 import { button, field } from "../../_components/ui";
 import { useAiModels } from "../../_utils/use-ai-models";
-import { PasswordForm } from "../../my-assistant/_components/lock-screen";
 
 /** The analysis flows have no default of their own to show. */
 const OptionsSchema = WritingModelsResponseSchema.partial({ defaultPlanning: true, defaultWriting: true });
@@ -33,7 +32,7 @@ const KNOWN_LABELS: Record<string, { name: string; tag?: string }> = {
 
 export function readStoredAiModel(): AiModelSelection | null {
   // The owner's Claude goes in the headers and replaces the shared model.
-  return ownerIsWriting() ? null : (readAiModels("writing")[0] ?? null);
+  return usesMyClaude("writing") ? null : (readAiModels("writing")[0] ?? null);
 }
 
 function modelDisplay(model: string): { name: string; tag?: string } {
@@ -51,10 +50,10 @@ function providerLabel(id: string, name: string): string {
 }
 
 const noClaude = () => null;
-/** The model of the owner's Claude chosen in this tab. */
-export const useMyClaude = () => useSyncExternalStore(myClaude.subscribe, myClaude.get, noClaude);
+/** The model of the owner's Claude this flow uses, or null for a shared model. */
+export const useMyClaude = (flow: ClaudeFlow = "writing") => useSyncExternalStore(myClaude.subscribe, () => myClaude.get(flow), noClaude);
 
-/** Models of the owner's Claude subscription: only with their password, and only for the requests of this tab. */
+/** Models of the owner's Claude subscription: only with their password. */
 export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
   { id: "sonnet", name: "Claude Sonnet", tag: "Cân bằng" },
   { id: "opus", name: "Claude Opus", tag: "Kỹ nhất" },
@@ -62,8 +61,6 @@ export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
 ];
 
 type Props = {
-  /** Offers the owner's Claude next to the shared models. */
-  mine?: boolean;
   /** Which choice this picker shows and changes. */
   flow?: Exclude<ModelFlow, "review">;
   kind?: "planning" | "writing";
@@ -74,42 +71,15 @@ type Props = {
   quiet?: boolean;
 };
 
-/** On top of the page and not inside its forms: the picker often sits in one. */
-function PasswordDialog({ host, onOpen, onClose }: { host: Element; onOpen: (password: string) => void; onClose: () => void }) {
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Mở Claude của bạn"
-      data-model-layer=""
-      className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4"
-      onSubmit={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.key === "Escape" && onClose()}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <div className="flex w-full max-w-sm flex-col gap-3 card shadow-lg">
-        <h2 className="text-lg">Mở Claude của bạn</h2>
-        <p className="text-sm text-muted">Nhập mật khẩu trang Trợ lý riêng, một lần cho tới khi đóng tab. Claude chạy bằng gói thuê bao riêng của bạn.</p>
-        <PasswordForm onOpen={onOpen} />
-        <button type="button" className={`${button} self-center`} onClick={onClose}>Để sau</button>
-      </div>
-    </div>,
-    host,
-  );
-}
-
 const GAP = 6;
 const LIST_WIDTH = 288;
 
-export function ModelPicker({ mine = false, flow = "writing", kind = "writing", compact = false, disabled = false, label, quiet = false }: Props) {
+export function ModelPicker({ flow = "writing", kind = "writing", compact = false, disabled = false, label, quiet = false }: Props) {
   const models = useList(OptionsSchema, flow === "writing" ? "writing/articles/models" : "ai-models");
   const [picked, setPicked] = useAiModels(flow);
-  const ownerModel = useMyClaude();
-  const selection = flow === "writing" && ownerModel && savedPassword.get() ? null : (picked[0] ?? null);
+  const mineModel = useMyClaude(flow);
+  const selection = mineModel ? null : (picked[0] ?? null);
   const [open, setOpen] = useState(false);
-  const mineModel = mine ? ownerModel : null;
-  /** Chosen, but the password is still needed. */
-  const [locked, setLocked] = useState<ClaudeModel | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const [customProvider, setCustomProvider] = useState("env");
   const [customModel, setCustomModel] = useState("");
@@ -180,8 +150,7 @@ export function ModelPicker({ mine = false, flow = "writing", kind = "writing", 
 
   function pick(next: AiModelSelection | null) {
     setPicked(next ? [next] : []);
-    // Any writing page: otherwise the owner's Claude would silently win over this choice.
-    if (flow === "writing") myClaude.set(null);
+    myClaude.set(null, flow);
     setOpen(false);
     setCustomOpen(false);
   }
@@ -199,7 +168,7 @@ export function ModelPicker({ mine = false, flow = "writing", kind = "writing", 
       type="button"
       aria-haspopup="listbox"
       aria-expanded={open}
-      disabled={disabled || (!data && !mine)}
+      disabled={disabled}
       onClick={(event) => {
         setHost(event.currentTarget.closest("dialog") ?? document.body);
         setOpen(!open);
@@ -234,18 +203,7 @@ export function ModelPicker({ mine = false, flow = "writing", kind = "writing", 
     </button>
   );
 
-  const dialog = locked && host && (
-    <PasswordDialog
-      host={host}
-      onClose={() => setLocked(null)}
-      onOpen={(typed) => {
-        savedPassword.set(typed);
-        myClaude.set(locked);
-        setLocked(null);
-      }}
-    />
-  );
-  const popover = open && host && (data || mine) && createPortal(
+  const popover = open && host && createPortal(
     <div
       ref={listRef}
       data-model-layer=""
@@ -274,33 +232,31 @@ export function ModelPicker({ mine = false, flow = "writing", kind = "writing", 
           {selection === null && !myModel && <span className="shrink-0 text-xs font-semibold text-accent">✓</span>}
         </button>
 
-        {mine && (
-          <div className="mt-1.5 border-t border-line/70 pt-1.5">
-            <div className="px-2.5 py-1 text-xs font-semibold text-muted">Claude của bạn (setup-token)</div>
-            {MY_CLAUDE.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="option"
-                aria-selected={m.id === mineModel}
-                onClick={() => {
-                  setOpen(false);
-                  if (savedPassword.get()) myClaude.set(m.id);
-                  else setLocked(m.id);
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
-                  m.id === mineModel ? "bg-accent/8 font-semibold text-accent " : "text-text hover:bg-raised"
-                }`}
-              >
-                <span className="truncate">{m.name}</span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="rounded-full bg-raised px-1.5 py-0.5 text-xs font-medium text-muted">{m.tag}</span>
-                  {m.id === mineModel && <span className="font-semibold text-accent">✓</span>}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="mt-1.5 border-t border-line/70 pt-1.5">
+          <div className="px-2.5 py-1 text-xs font-semibold text-muted">Claude của bạn (setup-token)</div>
+          {MY_CLAUDE.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="option"
+              aria-selected={m.id === mineModel}
+              onClick={() => {
+                setOpen(false);
+                myClaude.set(m.id, flow);
+                void openMyClaude(flow);
+              }}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                m.id === mineModel ? "bg-accent/8 font-semibold text-accent " : "text-text hover:bg-raised"
+              }`}
+            >
+              <span className="truncate">{m.name}</span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="rounded-full bg-raised px-1.5 py-0.5 text-xs font-medium text-muted">{m.tag}</span>
+                {m.id === mineModel && <span className="font-semibold text-accent">✓</span>}
+              </span>
+            </button>
+          ))}
+        </div>
 
         {/* Providers & models */}
         {providers.map((provider) => (
@@ -413,8 +369,7 @@ export function ModelPicker({ mine = false, flow = "writing", kind = "writing", 
         {!quiet && <span className="text-xs font-medium text-muted">AI:</span>}
         {trigger}
         {popover}
-        {dialog}
-      </div>
+        </div>
     );
   }
 
@@ -423,7 +378,6 @@ export function ModelPicker({ mine = false, flow = "writing", kind = "writing", 
       <span className="font-medium">{label ?? "Model AI"}</span>
       {trigger}
       {popover}
-      {dialog}
     </div>
   );
 }

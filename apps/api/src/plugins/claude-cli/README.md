@@ -80,7 +80,9 @@ Nguồn: https://code.claude.com/docs/en/legal-and-compliance và https://code.c
 - **Sửa bài trong trang Bài viết:** bôi đen một đoạn hoặc nhắn ở khung Trợ lý AI, chọn Claude ở ô AI. Claude đưa đề xuất, bấm Nhận thì mới thay vào bài. Trình duyệt gửi `x-claude-model` và `x-admin-password`, Writer dựng câu lệnh rồi gọi lại `POST /claude-cli/complete`, tối đa 2 lượt cùng lúc.
 - **Link ngoài và ảnh:** chỉ giữ link ngoài có trong `packages/shared/src/external-links.ts` (Writer đọc bản `external-links.json`, test giữ hai bản giống nhau). Dòng `![alt](anh: cảnh)` thành gợi ý ảnh của bài.
 - **Viết từ trang "Viết bài mới":** chọn Claude Sonnet, Opus hoặc Haiku ở ô Model AI. Claude nhận đủ lựa chọn trong biểu mẫu, tài liệu sản phẩm, skill viết bài và các cụm từ cấm đang dùng ở "Quản lý Rule". Viết xong nó tự sửa một lượt theo bộ luật, chỉ giữ bản sửa khi ít lỗi hơn, rồi tự lưu vào Bài viết.
-- Các nút AI chung của team vẫn dùng khóa API ở trang Quản trị AI, vì gói thuê bao chỉ dành cho chủ tài khoản. Mọi lượt gọi Claude ở đây đều do chủ tài khoản tự bấm sau khi nhập mật khẩu.
+- **Lựa chọn sẵn:** ô chọn AI ở Viết bài, Nghiên cứu từ khóa và Nghiên cứu đối thủ để sẵn Claude Sonnet. Bước AI đầu tiên trong tab sẽ hỏi mật khẩu trang này; ai không có mật khẩu bấm "Dùng AI chung", trình duyệt nhớ lựa chọn đó. Tool không tự đổi sang AI chung khi Claude lỗi.
+- **Nghiên cứu từ khóa, đối thủ:** `owner-analysis.ts` kiểm mật khẩu ngay ở request, tác vụ nền chỉ giữ tên model, không giữ mật khẩu. Riêng bước "Đánh giá bằng nhiều AI" dùng danh sách model của nó.
+- Viết theo lô, tạo ảnh và Quản lý Rule vẫn dùng khóa API ở trang Quản trị AI. Mọi lượt gọi Claude ở đây đều do chủ tài khoản tự bấm sau khi nhập mật khẩu.
 
 ## Quyền
 
