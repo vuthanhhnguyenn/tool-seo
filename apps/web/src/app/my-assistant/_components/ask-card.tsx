@@ -27,7 +27,7 @@ export function AskCard({ asks, busy, onAgree, onDecline, onAllow }: { asks: Cla
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} className="btn btn-primary rounded-full max-sm:flex-1" onClick={() => (permission ? onAllow : onAgree)(shown)}>
-          {permission ? "Bật quyền và làm tiếp" : "Đồng ý và làm"}
+          {permission ? "Bật và làm tiếp" : "Đồng ý và làm"}
         </button>
         <button type="button" disabled={busy} className="btn rounded-full max-sm:flex-1" onClick={onDecline}>{permission ? "Không bật" : "Không làm"}</button>
       </div>
