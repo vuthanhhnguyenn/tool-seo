@@ -19,6 +19,8 @@ const Topic = z.object({
   productUrls: z.array(z.string()),
   /** What Hupuna sells under this name: sizes, specs and prices, or that it sells none. Empty when the catalog could not be read. */
   profile: z.string().default(''),
+  /** The prices an article may quote. */
+  prices: z.string().default(''),
 });
 export type Topic = z.infer<typeof Topic>;
 

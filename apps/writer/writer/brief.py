@@ -15,7 +15,7 @@ from writer.be_client import BeError
 from writer.context import intents_of, render_facts, used_keywords
 from writer.keywords import build_keyword_set, deaccent, product_name
 from writer.knowledge import MAX_CHARS, load_knowledge
-from writer.product_profile import STATUS_NAME, family_doc, status_text
+from writer.product_profile import STATUS_NAME, family_doc, priced_products, status_text
 from writer.research_service import evidence_snapshot, fact_text_supported
 from writer.site_products import render_product_doc, selected_products
 from writer.term_sense import sense_doc
@@ -129,7 +129,7 @@ def reference(be, article: dict, knowledge_dir: str) -> tuple[list[dict], str, s
             docs.insert(0, {"name": STATUS_NAME, "text": status})
     except BeError:
         pass
-    return docs, text, render_facts(article, be.company(), products)
+    return docs, text, render_facts(article, be.company(), priced_products(be, article))
 
 
 def _required_ideas(handoff: CompetitorOutlineHandoff | None) -> list[dict]:

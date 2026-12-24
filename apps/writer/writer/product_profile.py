@@ -58,23 +58,41 @@ def status_text(products: list[dict], keyword: str) -> str:
     return "\n".join(lines)
 
 
+def shown_products(products: list[dict], article: dict) -> list[dict]:
+    """Sản phẩm được chọn, rồi các loại khác của đúng vật đó: tên gần nhau thì điểm chọn như nhau,
+    nên phải lấy thêm cho đủ dải cỡ và bảng giá."""
+    keyword = article["focus_keyword"]
+    chosen = select_products(products, [keyword, *article["secondary"]], article.get("product_ids"), MAIN_PRODUCTS)
+    if article.get("product_ids") is not None:
+        return chosen
+    return [*chosen, *(p for p in products if is_named_by(p, [keyword]) and not any(p is c for c in chosen))]
+
+
+def priced_products(be, article: dict) -> list[dict]:
+    """Sản phẩm mà bài được nêu giá."""
+    if article.get("research_mode"):
+        return []
+    try:
+        return shown_products(be.products(), article)[:PRICE_TABLES]
+    except BeError:
+        return []
+
+
 def product_profile(be, article: dict) -> dict:
-    """{listed, text}; listed là None khi không đọc được danh mục, để không ai kết luận là Hupuna không bán."""
+    """{listed, text, prices}; listed là None khi không đọc được danh mục, để không ai kết luận là Hupuna không bán."""
     try:
         products = be.products()
     except BeError:
-        return {"listed": None, "text": ""}
+        products = []
     if not products:
-        return {"listed": None, "text": ""}
+        return {"listed": None, "text": "", "prices": ""}
     keyword = article["focus_keyword"]
-    chosen = select_products(products, [keyword, *article["secondary"]], article.get("product_ids"), MAIN_PRODUCTS)
     blocks = [f"{STATUS_NAME}? {status_text(products, keyword)}"]
     if family := family_doc(products, keyword, with_price=True):
         blocks.append(f"{family['name']}:\n{family['text']}")
-    # Tên gần nhau thì điểm chọn như nhau, nên lấy thêm vài loại nữa cho đủ dải cỡ và bảng giá.
-    family_products = [] if article.get("product_ids") is not None else [
-        p for p in products if is_named_by(p, [keyword]) and not any(p is c for c in chosen)]
-    if shown := [*chosen, *family_products]:
-        blocks.append(render_products_section(shown[:PRICE_TABLES]))
+    shown = shown_products(products, article)
+    prices = render_products_section(shown[:PRICE_TABLES])
+    if shown:
+        blocks.append(prices)
         blocks += [render_product_doc(p)["text"] for p in shown[:DETAILED]]
-    return {"listed": any(is_named_by(p, [keyword]) for p in products), "text": "\n\n".join(blocks)}
+    return {"listed": any(is_named_by(p, [keyword]) for p in products), "text": "\n\n".join(blocks), "prices": prices}

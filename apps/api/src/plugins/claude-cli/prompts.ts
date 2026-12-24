@@ -227,5 +227,7 @@ export function writePrompt(
       .map((t) => `- ${t.title}: ${t.url}`)
       .join('\n'),
   });
-  return { prompt, facts, catalogText: products };
+  // The rule check blocks a price that is not among the facts.
+  const checked = [facts, extra.topic?.prices].filter(Boolean).join('\n');
+  return { prompt, facts: checked, catalogText: products };
 }

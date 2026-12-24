@@ -33,6 +33,7 @@ def test_every_size_and_the_last_measured_line_reach_the_writer():
     assert got["listed"] is True
     assert all(f"Màng PE khổ {n}cm" in got["text"] for n in range(5, 95, 10))
     assert "Độ giãn 150–300%." in got["text"] and "giá từ 85.000đ" in got["text"]
+    assert "Giá: 85.000đ" in got["prices"]  # The rule check blocks any price it cannot find here.
 
 
 def test_an_unreadable_or_empty_catalog_never_means_not_sold():
@@ -40,7 +41,7 @@ def test_an_unreadable_or_empty_catalog_never_means_not_sold():
     article = {"focus_keyword": "băng dính vải", "secondary": []}
     assert product_profile(be, article)["listed"] is None
     be.products_error = BeError("down")
-    assert product_profile(be, article) == {"listed": None, "text": ""}
+    assert product_profile(be, article) == {"listed": None, "text": "", "prices": ""}
 
 
 def test_numbers_are_matched_however_they_are_written():

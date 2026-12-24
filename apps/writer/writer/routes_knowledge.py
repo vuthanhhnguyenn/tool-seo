@@ -86,7 +86,7 @@ def read_topic(body: TopicQuestion, request: Request) -> dict:
     be = request.app.state.be
     article = {"focus_keyword": body.keyword, "secondary": body.secondary}
     profile = product_profile(be, article)
-    return {"listed": profile["listed"], "profile": profile["text"], "sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
+    return {"listed": profile["listed"], "profile": profile["text"], "prices": profile["prices"], "sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
             "productUrls": [product["url"] for product in selected_products(be, article) if product.get("url")]}
 
 

@@ -55,6 +55,7 @@ const knowledge = {
     Promise.resolve({
       sense: 'Màng PE là màng nhựa mỏng.',
       productUrls: ['https://hupuna.com/mang-pe-17'],
+      prices: withProfile ? 'Giá: 25.640đ' : '',
       profile: withProfile
         ? 'CÓ. Hupuna có bán "màng PE". Khổ 5cm đến 90cm.'
         : '',
@@ -742,14 +743,15 @@ class ToolPages {
         writeFileSync(
           join(home, 'fixes.json'),
           JSON.stringify([
-            { cu: first, moi: 'Khổ 90 cm quấn được kiện cao.' },
+            { cu: first, moi: 'Khổ 90 cm có giá tham khảo từ 25.640đ.' },
             { cu: 'Cuộn nhỏ, một người cầm được.', moi: 'Cuộn nặng 77 kg.' },
           ]),
         );
         withProfile = true;
         try {
           const last = await send();
-          expect(last.text).toContain('Khổ 90 cm quấn được kiện cao.');
+          expect(last.text).toContain('giá tham khảo từ 25.640đ');
+          expect(last.findings?.map((f) => f.ruleId)).not.toContain('WR-60');
           expect(last.text).not.toContain(first);
           expect(last.text).not.toContain('77 kg');
           expect(last.steps?.at(-1)?.detail).toBe('đã sửa 1 chỗ');
