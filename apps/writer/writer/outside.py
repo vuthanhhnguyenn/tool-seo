@@ -149,7 +149,8 @@ def add_outside_link(content: dict, article: dict, allowed: list[Target]) -> dic
         return None
     try:
         for target, fact in _sources(article):
-            if _get(target.url) and (done := _place(content, target, fact, 2)):
+            # Wikipedia chặn máy chủ (403) dù trang vẫn có; nguồn này đã được đọc lúc tra cứu.
+            if (_WIKIPEDIA.search(_host(target.url)) or _get(target.url)) and (done := _place(content, target, fact, 2)):
                 return done
         terms = [article["focus_keyword"], *(article.get("secondary") or [])[:5]]
         topic = " ".join(terms)

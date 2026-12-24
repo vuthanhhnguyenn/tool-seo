@@ -39,7 +39,7 @@ def test_a_trusted_source_of_the_article_is_cited_where_its_fact_belongs(monkeyp
 
 def test_a_page_that_does_not_open_is_not_cited():
     article = {"focus_keyword": "hộp quà", "research": {
-        "sources": [{"url": WINE, "title": "Storage of wine"}], "facts": [{"text": "Rượu vang tránh ánh sáng", "sourceUrl": WINE}]}}
+        "sources": [{"url": "https://wine.org/light", "title": "Storage of wine"}], "facts": [{"text": "Rượu vang tránh ánh sáng", "sourceUrl": "https://wine.org/light"}]}}
     assert add_outside_link(content("Rượu vang tránh ánh sáng."), article, []) is None
 
 

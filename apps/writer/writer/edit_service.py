@@ -179,7 +179,10 @@ class EditService(DraftService):
             if raw.get("versionId") is not None and raw["versionId"] != draft_version["id"]:
                 raise ApiError(409, "LINKS_STALE", "Bài đã đổi sau khi tạo gợi ý. Hãy tìm gợi ý mới.")
 
-            if planned is not None:
+            # Đích đã gắn ở mục này thì đổi chữ được; Wikipedia và nguồn đã tra của bài không cần dàn ý gán trước.
+            kept_target = any(same_section(old, raw) and all(old.get(key) == raw[key] for key in ("url", "kind")) for old in old_links)
+            cited = raw["kind"] == "external" and raw["url"] not in allowed_external
+            if planned is not None and not kept_target and not cited:
                 index = raw["sectionIndex"]
                 section_id = section_ids.get(index)
                 if raw.get("sectionId") and section_id and raw["sectionId"] != section_id:
