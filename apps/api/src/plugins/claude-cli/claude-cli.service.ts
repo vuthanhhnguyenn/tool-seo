@@ -15,6 +15,7 @@ import {
   type ClaudeSourceItem,
   type ClaudeSourceTopic,
   type ClaudeStatus,
+  type ClaudeAsk,
   type ClaudeStep,
   type ClaudeStreamEvent,
   type ClaudeThread,
@@ -370,6 +371,7 @@ export class ClaudeCliService implements OnModuleDestroy {
     if (!question?.request) return;
     const { request } = question;
     const steps: ClaudeStep[] = [];
+    const asks = new Map<string, ClaudeAsk>();
     const system = systemPrompt(
       await this.skills.list(),
       this.env,
@@ -388,6 +390,7 @@ export class ClaudeCliService implements OnModuleDestroy {
         });
       },
       onStep: (step) => steps.push(step),
+      onAsk: (ask) => asks.set([ask.kind, ask.id, ask.detail].join(' '), ask),
     });
 
     // Quiet: the answer is for the tool, so the article on the page stays as it is.
@@ -490,6 +493,7 @@ export class ClaudeCliService implements OnModuleDestroy {
         ...(failed ? { error: failed } : {}),
         ...(findings ? { findings, keyword: article?.keyword } : {}),
         ...(steps.length > 0 ? { steps } : {}),
+        ...(asks.size > 0 ? { asks: [...asks.values()] } : {}),
       },
       failed ? {} : { sessionId },
     );

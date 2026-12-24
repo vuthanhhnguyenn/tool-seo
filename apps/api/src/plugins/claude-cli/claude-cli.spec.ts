@@ -460,6 +460,14 @@ class ToolPages {
         ).map((t) => t.name);
       const { last } = await use(undefined, 'GỌI competitors_delete {"id":5}');
       expect(last.text).toContain('chưa cấp quyền');
+      expect(last.asks).toMatchObject([
+        { kind: 'permission', id: 'competitors_delete', risk: 'danger' },
+      ]);
+      const { last: asked } = await use(
+        undefined,
+        'GỌI permissions_request {"ids":["research_list","articles_delete"]}',
+      );
+      expect(asked.asks?.map((a) => a.id)).toEqual(['articles_delete']);
       expect(names()).toContain('research_list');
       expect(names()).not.toContain('competitors_delete');
       expect(names()).not.toContain('articles_save_written');
@@ -480,6 +488,9 @@ class ToolPages {
       const text = 'GỌI competitors_delete {"id":55}';
       const first = await use(undefined, text);
       expect(first.last.text).toContain('CHƯA LÀM');
+      expect(first.last.asks).toMatchObject([
+        { kind: 'confirm', id: 'competitors_delete', detail: 'số 55' },
+      ]);
       // Asking the same question again is not a yes, and neither is one in another conversation.
       await call('post', `threads/${first.thread.id}/retry`).expect(201);
       expect((await answer(first.thread.id)).last.text).toContain('CHƯA LÀM');

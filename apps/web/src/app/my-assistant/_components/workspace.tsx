@@ -6,6 +6,7 @@ import {
   ClaudeSourceItemSchema,
   ClaudeSourceTopicSchema,
   ClaudeThreadSummarySchema,
+  type ClaudeAsk,
   type ClaudeMessage,
   type ClaudeMode,
   type ClaudeSend,
@@ -19,6 +20,7 @@ import { confirmProduct } from "@/lib/confirm-product";
 import { anything } from "@/lib/use-load";
 import type { OwnerCall } from "../_utils/owner-call";
 import { useConversation } from "../_utils/use-conversation";
+import { agreeText, allowText, DECLINE_TEXT } from "./ask-card";
 import { Composer } from "./composer";
 import { Icon, type IconName } from "./icon";
 import { LiveView, MessageView } from "./message-view";
@@ -141,6 +143,11 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
       following.current = true;
       refresh();
     });
+  const say = (text: string) => send({ mode: "ask", web: false, model: "sonnet", text });
+  const allow = (asks: ClaudeAsk[]) =>
+    act(async () => {
+      await call(anything, "permissions", "PUT", { grants: Object.fromEntries(asks.map((a) => [a.id, true])) });
+    }).then((saved) => saved && say(allowText(asks)));
   const save = (message: ClaudeMessage) =>
     act(async () => {
       await call(SavedSchema, `threads/${selected}/messages/${message.id}/article`, "POST");
@@ -250,6 +257,7 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
                 onRetry={retry}
                 onSave={save}
                 saving={sending}
+                answers={{ onAgree: (asks) => say(agreeText(asks)), onDecline: () => say(DECLINE_TEXT), onAllow: allow }}
                 onFix={(m) => send({ mode: "ask", web: false, model: "sonnet", text: fixRequest(m) })}
               />
             ))}

@@ -88,6 +88,21 @@ export type ClaudeSend = z.input<typeof ClaudeSendSchema>;
 export const ClaudeStepSchema = z.object({ title: z.string(), ok: z.boolean(), detail: z.string().optional() });
 export type ClaudeStep = z.infer<typeof ClaudeStepSchema>;
 
+export const ClaudeRiskSchema = z.enum(["read", "write", "paid", "danger"]);
+export type ClaudeRisk = z.infer<typeof ClaudeRiskSchema>;
+
+/** What Claude needs from the owner before it can go on; the page shows it as buttons. */
+export const ClaudeAskSchema = z.object({
+  /** `confirm`: something that cannot be undone. `permission`: a function that is switched off. */
+  kind: z.enum(["confirm", "permission"]),
+  id: z.string(),
+  title: z.string(),
+  risk: ClaudeRiskSchema,
+  /** What it would be done to, when that is known. */
+  detail: z.string().optional(),
+});
+export type ClaudeAsk = z.infer<typeof ClaudeAskSchema>;
+
 export const ClaudeMessageSchema = z.object({
   id: z.string(),
   role: z.enum(["user", "assistant"]),
@@ -104,6 +119,7 @@ export const ClaudeMessageSchema = z.object({
   articleId: z.number().int().positive().optional(),
   /** What Claude did in the tool to answer. */
   steps: z.array(ClaudeStepSchema).optional(),
+  asks: z.array(ClaudeAskSchema).optional(),
 });
 export type ClaudeMessage = z.infer<typeof ClaudeMessageSchema>;
 
@@ -135,9 +151,6 @@ export type ClaudeStreamEvent = z.infer<typeof ClaudeStreamEventSchema>;
  * What a function of the tool does when Claude uses it. `paid` calls an AI provider or a data source
  * billed by API key; `danger` cannot be undone, so Claude has to ask in the conversation first.
  */
-export const ClaudeRiskSchema = z.enum(["read", "write", "paid", "danger"]);
-export type ClaudeRisk = z.infer<typeof ClaudeRiskSchema>;
-
 export const ClaudeActionSchema = z.object({ id: z.string(), title: z.string(), risk: ClaudeRiskSchema, granted: z.boolean() });
 export type ClaudeAction = z.infer<typeof ClaudeActionSchema>;
 

@@ -3,6 +3,7 @@
 import { memo, useDeferredValue, useMemo } from "react";
 import { parseWrittenArticle, type ClaudeMessage, type ClaudeStep } from "@seo/shared";
 import type { LiveAnswer } from "../_utils/live-answer";
+import { AskCard, type AskAnswers } from "./ask-card";
 import { ArticleView } from "./article-view";
 import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
@@ -53,13 +54,15 @@ function Steps({ steps }: { steps: ClaudeStep[] }) {
   );
 }
 
-export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving }: {
+export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving, answers }: {
   message: ClaudeMessage;
   last: boolean;
   onRetry: () => void;
   onFix?: (message: ClaudeMessage) => void;
   onSave: (message: ClaudeMessage) => void;
   saving: boolean;
+  /** Where the owner can reply; without it Claude's requests are not shown. */
+  answers?: AskAnswers;
 }) {
   const article = useMemo(() => (message.role === "assistant" ? parseWrittenArticle(message.text) : null), [message]);
   if (message.role === "user") return <Question text={message.text} />;
@@ -76,6 +79,7 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
         message.text && <MarkdownView text={message.text} />
       )}
       {message.steps && <Steps steps={message.steps} />}
+      {last && answers && message.asks && <AskCard asks={message.asks} busy={saving} {...answers} />}
       {message.stopped && <p className="text-sm text-muted">Bạn đã dừng câu trả lời này.</p>}
       {message.error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-[15px] text-danger">{message.error}</p>}
       <div className="-ml-2 flex items-center gap-1">
