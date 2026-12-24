@@ -11,6 +11,7 @@ import {
   CompetitorWorkspaceSchema,
   CreateJobResponseSchema,
   JobStatusSchema,
+  MAX_INTENTS,
   ProductGroupSchema,
   RunDetailSchema,
   SeoPipelineSchema,
@@ -32,6 +33,7 @@ import { anything, jsonBody, useList, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
 import { ReviewModelPicker } from "../../_components/review-model-picker";
 import { ModelPicker } from "../../writing/_components/model-picker";
+import { INTENT } from "../../research/_components/labels";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
 import { nextQueued, orphanItems, unfinishedJob, type PipelineJob } from "../_utils/jobs";
@@ -319,18 +321,20 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
 
   const resolvedIntents: Intent[] = useMemo(() => {
     if (intentsOverride && intentsOverride.length > 0) return intentsOverride;
-    if (selectedOption?.contentType === "blog") return ["informational"];
-    if (selectedOption?.contentType === "product_page") return ["transactional"];
-    if (selectedOption?.contentType === "category_page") return ["commercial"];
-    return ["commercial"];
-  }, [intentsOverride, selectedOption]);
+    if (resolvedPageType === "product") return ["commercial", "transactional"];
+    if (resolvedPageType === "blog") return ["informational"];
+    if (selectedOption?.contentType === "product_page" || selectedOption?.contentType === "category_page") {
+      return ["commercial", "transactional"];
+    }
+    return ["informational"];
+  }, [intentsOverride, resolvedPageType, selectedOption]);
 
   function toggleIntent(target: Intent) {
     const current = resolvedIntents;
     if (current.includes(target)) {
       if (current.length <= 1) return; // keep at least 1 intent
       setIntentsOverride(current.filter((item) => item !== target));
-    } else if (current.length < 3) {
+    } else if (current.length < MAX_INTENTS) {
       setIntentsOverride([...current, target]);
     }
   }
@@ -1304,44 +1308,71 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
 
               {/* BƯỚC 2: ĐỐI THỦ */}
               {activeTab === 2 && (
-              <Card title={`Bước 2 · Phân tích đối thủ — "${activeItem.focusKeyword}"`}>
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STAGE_LABEL[activeItem.stage].tone}`}>
-                        {STAGE_LABEL[activeItem.stage].text}
+              <section className="card flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-semibold">
+                      Bước 2 · Phân tích đối thủ — &ldquo;{activeItem.focusKeyword}&rdquo;
+                    </h2>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STAGE_LABEL[activeItem.stage].tone}`}>
+                      {STAGE_LABEL[activeItem.stage].text}
+                    </span>
+                    {activeItem.targetKind === "existing" && activeItem.sourceUrl && (
+                      <span className="rounded-full bg-warn/8 px-2.5 py-0.5 text-xs font-medium text-warn">
+                        Cập nhật bài cũ
                       </span>
-                      {activeItem.targetKind === "existing" && activeItem.sourceUrl && (
-                        <span className="rounded-full bg-warn/8 px-2.5 py-0.5 text-xs font-medium text-warn">
-                          Cập nhật bài cũ
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {activeItem.competitorRunId && (
-                        <Link
-                          href={`/competitors?runId=${activeItem.competitorRunId}`}
-                          className={button}
-                        >
-                          Mở chi tiết đối thủ #{activeItem.competitorRunId} ↗
-                        </Link>
-                      )}
-                      <button
-                        type="button"
-                        className={activeItem.competitorRunId ? button : primary}
-                        disabled={busy !== "" || jobState !== null || compRunning}
-                        onClick={() => void runCompetitorAnalysis(activeItem)}
-                      >
-                        {activeItem.competitorRunId ? "Quét lại đối thủ" : "Phân tích đối thủ ngay"}
-                      </button>
-                    </div>
+                    )}
                   </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeItem.competitorRunId && (
+                      <Link
+                        href={`/competitors?runId=${activeItem.competitorRunId}`}
+                        className="btn btn-sm"
+                      >
+                        Mở chi tiết #{activeItem.competitorRunId} ↗
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      className={activeItem.competitorRunId ? "btn btn-sm" : "btn btn-primary btn-sm"}
+                      disabled={busy !== "" || jobState !== null || compRunning}
+                      onClick={() => void runCompetitorAnalysis(activeItem)}
+                    >
+                      {activeItem.competitorRunId ? "Quét lại đối thủ" : "Phân tích đối thủ ngay"}
+                    </button>
+                  </div>
+                </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-2 border-y border-line py-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                    {activeItem.competitorRunId && workspaceData ? (
+                      <>
+                        <span>
+                          Đã quét <strong className="text-text">{workspaceData.pages.length}</strong> trang đối thủ ·{" "}
+                          <strong className="text-text">{candidatesData?.items.length ?? 0}</strong> từ khóa đối thủ
+                        </span>
+                        {outlineOptions.length === 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={busy !== "" || jobState !== null}
+                            onClick={() => void generateOutlineOptions(activeItem)}
+                          >
+                            + Tạo 3 phương án dàn ý
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <span>Chọn model AI trước khi quét đối thủ</span>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <ModelPicker flow="competitors" compact disabled={busy !== "" || jobState !== null} />
                     <ReviewModelPicker disabled={busy !== "" || jobState !== null} />
                   </div>
+                </div>
 
+                <div className="flex flex-col gap-3">
                   {!activeItem.competitorRunId && matchingPastRun && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/25 bg-accent/8 px-3 py-2 text-xs text-accent">
                       <span>
@@ -1349,7 +1380,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       </span>
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className="btn btn-primary btn-sm"
                         disabled={busy !== ""}
                         onClick={() => void attachExistingCompetitor(activeItem, matchingPastRun.id)}
                       >
@@ -1360,23 +1391,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
 
                   {compLoading && !workspace.error && !candidates.error && <Spinner />}
                   {activeItem.competitorRunId && workspaceData && (
-                    <div className="flex flex-col gap-3 border-t border-line pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                        <span>
-                          Đã quét <strong>{workspaceData.pages.length}</strong> trang đối thủ ·{" "}
-                          <strong>{candidatesData?.items.length ?? 0}</strong> từ khóa đối thủ
-                        </span>
-                        {outlineOptions.length === 0 && (
-                          <button
-                            type="button"
-                            className={button}
-                            disabled={busy !== "" || jobState !== null}
-                            onClick={() => void generateOutlineOptions(activeItem)}
-                          >
-                            + Tạo 3 phương án dàn ý đối thủ
-                          </button>
-                        )}
-                      </div>
+                    <div className="flex flex-col gap-3">
 
                       {candidatesData && (
                         <details className="rounded-lg border border-line bg-raised p-2.5 text-xs">
@@ -1567,16 +1582,34 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </button>
                   </div>
                 </div>
-              </Card>
+              </section>
               )}
 
               {/* BƯỚC 3: TẠO BÀI & MỞ TRÌNH VIẾT (CÁCH A) */}
               {activeTab === 3 && (
-              <Card title={`Bước 3 · Tạo bài & Viết SEO — "${activeItem.focusKeyword}"`}>
+              <section className="card flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-semibold">
+                    Bước 3 · Tạo bài &amp; Viết SEO — &ldquo;{activeItem.focusKeyword}&rdquo;
+                  </h2>
+                  <ModelPicker compact mine kind="writing" disabled={busy !== ""} label="Model AI" />
+                </div>
                 <div className="flex flex-col gap-4">
-                  <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="flex flex-col gap-1 text-sm">
-                      <span className="font-medium">Nhóm sản phẩm Hupuna</span>
+                      <span className="font-medium">Kiểu bài</span>
+                      <select
+                        className={field}
+                        value={resolvedPageType}
+                        onChange={(e) => setPageTypeOverride(e.target.value as ArticleCreate["pageType"])}
+                      >
+                        <option value="blog">Bài blog / Hướng dẫn</option>
+                        <option value="product">Trang sản phẩm / Danh mục</option>
+                        {activeItem.sourceUrl && <option value="rewrite">Viết lại bài cũ</option>}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm">
+                      <span className="font-medium">Nhóm sản phẩm <span className="text-danger">*</span></span>
                       <select
                         className={field}
                         value={resolvedGroupId}
@@ -1587,25 +1620,6 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                             {g.name}
                           </option>
                         ))}
-                      </select>
-                      {groupIdOverride === null && (
-                        <span className={`text-xs ${autoGroupMatch.matched ? "text-ok" : "text-warn"}`}>
-                          {autoGroupMatch.matched
-                            ? `✓ Tự khớp theo từ khóa: ${autoGroupMatch.groupName}`
-                            : "Sản phẩm mới / chưa khớp nhóm cụ thể — dùng nhóm chung để không gắn nhầm quy cách"}
-                        </span>
-                      )}
-                    </label>
-                    <label className="flex flex-col gap-1 text-sm">
-                      <span className="font-medium">Loại trang</span>
-                      <select
-                        className={field}
-                        value={resolvedPageType}
-                        onChange={(e) => setPageTypeOverride(e.target.value as ArticleCreate["pageType"])}
-                      >
-                        <option value="blog">Bài blog / Hướng dẫn</option>
-                        <option value="product">Trang sản phẩm / Danh mục</option>
-                        {activeItem.sourceUrl && <option value="rewrite">Viết lại bài cũ</option>}
                       </select>
                     </label>
                     <label className="flex flex-col gap-1 text-sm">
@@ -1636,7 +1650,13 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </label>
                   </div>
 
-                  <ModelPicker mine kind="writing" disabled={busy !== ""} label="Model AI (lập dàn ý & viết bài)" />
+                  {groupIdOverride === null && (
+                    <span className={`-mt-2 text-xs ${autoGroupMatch.matched ? "text-ok" : "text-warn"}`}>
+                      {autoGroupMatch.matched
+                        ? `✓ Tự khớp nhóm sản phẩm theo từ khóa: ${autoGroupMatch.groupName}`
+                        : "Sản phẩm mới / chưa khớp nhóm cụ thể — dùng nhóm chung để không gắn nhầm quy cách"}
+                    </span>
+                  )}
 
                   {resolvedPageType === "product" && (
                     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/40 px-3.5 py-2.5 text-xs">
@@ -1667,79 +1687,78 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   )}
 
                   <div className="flex flex-col gap-2 text-sm">
-                    <span className="font-medium">
-                      Ý định tìm kiếm (chọn 1–3, mục chọn đầu là ý định chính)
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">
+                        Mục đích tìm kiếm{" "}
+                        <span className="text-xs font-normal text-muted">
+                          (chọn 1–{MAX_INTENTS}, mục đầu là chính)
+                        </span>
+                      </span>
+                      {resolvedIntents.length > 1 && (
+                        <div className="flex items-center gap-3 text-xs text-muted">
+                          <label className="flex cursor-pointer items-center gap-1">
+                            <input
+                              type="radio"
+                              name="pipeline-intent-layout"
+                              checked={intentLayout === "blocks"}
+                              onChange={() => setIntentLayout("blocks")}
+                            />
+                            Chia khối
+                          </label>
+                          <label className="flex cursor-pointer items-center gap-1">
+                            <input
+                              type="radio"
+                              name="pipeline-intent-layout"
+                              checked={intentLayout === "mixed"}
+                              onChange={() => setIntentLayout("mixed")}
+                            />
+                            Trộn đều
+                          </label>
+                        </div>
+                      )}
+                    </div>
                     <div className="flex flex-wrap gap-2">
-                      {(
-                        [
-                          ["commercial", "Thương mại / So sánh"],
-                          ["informational", "Tìm hiểu / Hướng dẫn"],
-                          ["transactional", "Mua hàng / Báo giá"],
-                        ] as [Intent, string][]
-                      ).map(([code, label]) => {
+                      {(Object.keys(INTENT) as Intent[]).map((code) => {
                         const idx = resolvedIntents.indexOf(code);
                         const active = idx >= 0;
                         return (
                           <button
                             key={code}
                             type="button"
+                            disabled={!active && resolvedIntents.length >= MAX_INTENTS}
                             onClick={() => toggleIntent(code)}
-                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                               active
                                 ? "border-accent bg-accent/8 text-accent"
                                 : "border-line bg-surface text-muted hover:border-accent/50 hover:text-text"
                             }`}
                           >
-                            {active ? (idx === 0 ? "✓ " : "✓ ") : "+ "}
-                            {label}
+                            {active ? "✓ " : "+ "}
+                            {INTENT[code]}
                             {idx === 0 ? " (chính)" : ""}
                           </button>
                         );
                       })}
                     </div>
-                    {resolvedIntents.length > 1 && (
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-                        <span className="font-medium text-text">Bố cục nhiều ý định:</span>
-                        <label className="flex cursor-pointer items-center gap-1">
-                          <input
-                            type="radio"
-                            name="pipeline-intent-layout"
-                            checked={intentLayout === "blocks"}
-                            onChange={() => setIntentLayout("blocks")}
-                          />
-                          Chia khối theo ý định
-                        </label>
-                        <label className="flex cursor-pointer items-center gap-1">
-                          <input
-                            type="radio"
-                            name="pipeline-intent-layout"
-                            checked={intentLayout === "mixed"}
-                            onChange={() => setIntentLayout("mixed")}
-                          />
-                          Trộn đều theo mạch đọc
-                        </label>
-                      </div>
-                    )}
                   </div>
 
                   <div className="grid gap-3.5 md:grid-cols-2">
                     <label className="flex flex-col gap-1 text-sm">
                       <span className="font-medium">
-                        Thông tin riêng Hupuna cho bài này{" "}
-                        <span className="text-xs font-normal text-muted">(tùy chọn)</span>
+                        Từ khóa phụ bổ sung{" "}
+                        <span className="text-xs font-normal text-muted">(mỗi dòng 1 từ)</span>
                       </span>
                       <textarea
                         rows={3}
                         className={field}
-                        value={factsByCluster[activeItem.clusterId] ?? ""}
+                        value={extraSecondaryByCluster[activeItem.clusterId] ?? ""}
                         onChange={(e) =>
-                          setFactsByCluster((prev) => ({
+                          setExtraSecondaryByCluster((prev) => ({
                             ...prev,
                             [activeItem.clusterId]: e.target.value,
                           }))
                         }
-                        placeholder="Giá tham khảo, chính sách giao hàng, quy cách riêng của Hupuna (bỏ trống thì AI ghi [CẦN BỔ SUNG])"
+                        placeholder="thùng carton 5 lớp xuất khẩu&#10;xưởng sản xuất thùng carton 5 lớp"
                       />
                     </label>
                     <label className="flex flex-col gap-1 text-sm">
@@ -1764,7 +1783,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
 
                   <details className="rounded-xl border border-line bg-raised/30 px-3.5 py-2.5">
                     <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted hover:text-text">
-                      <span>Thêm câu hỏi thường gặp (PAA) hoặc từ khóa phụ bổ sung (không bắt buộc)</span>
+                      <span>Thêm câu hỏi PAA hoặc thông tin riêng Hupuna (không bắt buộc)</span>
                       <span>
                         {[
                           (questionsByCluster[activeItem.clusterId] ?? "")
@@ -1772,10 +1791,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                             .filter((s) => s.trim()).length > 0
                             ? `${(questionsByCluster[activeItem.clusterId] ?? "").split(/\r?\n/).filter((s) => s.trim()).length} câu hỏi`
                             : "",
-                          (extraSecondaryByCluster[activeItem.clusterId] ?? "")
-                            .split(/\r?\n/)
-                            .filter((s) => s.trim()).length > 0
-                            ? `+${(extraSecondaryByCluster[activeItem.clusterId] ?? "").split(/\r?\n/).filter((s) => s.trim()).length} từ khóa phụ`
+                          (factsByCluster[activeItem.clusterId] ?? "").trim()
+                            ? "Có dữ kiện Hupuna"
                             : "",
                         ]
                           .filter(Boolean)
@@ -1799,18 +1816,18 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         />
                       </label>
                       <label className="flex flex-col gap-1 text-sm">
-                        <span className="font-medium">Từ khóa phụ bổ sung (mỗi dòng 1 từ)</span>
+                        <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>
                         <textarea
                           rows={3}
                           className={field}
-                          value={extraSecondaryByCluster[activeItem.clusterId] ?? ""}
+                          value={factsByCluster[activeItem.clusterId] ?? ""}
                           onChange={(e) =>
-                            setExtraSecondaryByCluster((prev) => ({
+                            setFactsByCluster((prev) => ({
                               ...prev,
                               [activeItem.clusterId]: e.target.value,
                             }))
                           }
-                          placeholder="thùng carton 5 lớp xuất khẩu&#10;xưởng sản xuất thùng carton 5 lớp"
+                          placeholder="Giá, chính sách, ưu điểm riêng (bỏ trống thì AI ghi [CẦN BỔ SUNG])"
                         />
                       </label>
                     </div>
@@ -1907,7 +1924,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                     </button>
                   </div>
                 </div>
-              </Card>
+              </section>
               )}
             </>
           )}
