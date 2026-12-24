@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ENV, type Env } from '../../core/config/env';
 import { cliEnv, findCli, tokenIsBroken, usesToken } from './cli-env';
+import { messageLine, type CliImage } from './cli-image';
 import { errorEvent, readCliLine, type CliEvent } from './cli-output';
 
 const STATUS_TTL_MS = 30_000;
@@ -28,6 +29,7 @@ const withLocal = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
 
 export type RunInput = {
   prompt: string;
+  images?: CliImage[];
   systemPrompt: string;
   model: ClaudeModel;
   web: boolean;
@@ -161,8 +163,10 @@ export class ClaudeCliRunner {
       },
     };
     const allowed = [...builtin, ...(servers ? ['mcp__seo'] : [])];
+    const images = input.images ?? [];
     const args = [
       '-p',
+      ...(images.length > 0 ? ['--input-format', 'stream-json'] : []),
       ...['--output-format', 'stream-json'],
       '--verbose',
       '--include-partial-messages',
@@ -240,7 +244,9 @@ export class ClaudeCliRunner {
       });
       // The prompt goes through stdin: no length limit and it never shows in the process list.
       child.stdin.on('error', () => undefined);
-      child.stdin.end(input.prompt);
+      child.stdin.end(
+        images.length > 0 ? messageLine(input.prompt, images) : input.prompt,
+      );
     });
   }
 }

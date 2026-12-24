@@ -291,6 +291,7 @@ class ToolPages {
       JSON.parse(readFileSync(join(home, 'last-run.json'), 'utf8')) as {
         args: string[];
         prompt: string;
+        images: { media_type: string; data: string }[];
         env: string[];
       };
     const ask = (body: object) =>
@@ -915,6 +916,74 @@ class ToolPages {
       expect(run.args).toContain('--session-id');
       expect(run.prompt).toContain('Người dùng: Câu đầu tiên');
       expect(run.prompt.endsWith('Câu thứ hai')).toBe(true);
+    });
+
+    describe('pictures', () => {
+      const PNG = 'iVBORw0KGgoAAAANSUhEUg==';
+      const JPG = '/9j/4AAQSkZJRg==';
+
+      it('shows Claude the pictures of a question and keeps them for the page', async () => {
+        const id = idOf(
+          await ask({ text: 'Ảnh này sai gì?', images: [PNG, JPG] }).expect(
+            201,
+          ),
+        );
+        const { thread } = await answer(id);
+        const run = lastRun();
+        expect(run.prompt).toBe('Ảnh này sai gì?');
+        expect(run.images).toEqual([
+          { type: 'base64', media_type: 'image/png', data: PNG },
+          { type: 'base64', media_type: 'image/jpeg', data: JPG },
+        ]);
+        const [first] = thread.messages[0].images!;
+        const file = await call('get', `images/${first}`).expect(200);
+        expect(file.headers['content-type']).toBe('image/png');
+        expect((file.body as Buffer).toString('base64')).toBe(PNG);
+
+        // The session still knows them, so the next question goes as plain text.
+        await ask({ threadId: id, text: 'Còn gì nữa?' }).expect(201);
+        await answer(id);
+        expect(lastRun().args).not.toContain('--input-format');
+
+        password = 'sai';
+        await call('get', `images/${first}`).expect(403);
+        password = PASSWORD;
+        await call('delete', `threads/${id}`).expect(200);
+        await call('get', `images/${first}`).expect(404);
+      });
+
+      it('sends earlier pictures again when the session is gone', async () => {
+        const id = idOf(await ask({ text: 'Xem ảnh', images: [PNG] }));
+        await answer(id);
+        const { args } = lastRun();
+        rmSync(join(home, `session-${args[args.indexOf('--session-id') + 1]}`));
+        await ask({ threadId: id, text: 'Và ảnh này', images: [JPG] });
+        await answer(id);
+        expect(lastRun().images.map((i) => i.data)).toEqual([PNG, JPG]);
+        expect(lastRun().prompt).toContain('Người dùng [kèm 1 ảnh]: Xem ảnh');
+      });
+
+      it('takes pictures when analysing, writing and for the Writer', async () => {
+        const analyze = { mode: 'analyze', text: 'Bài này', images: [PNG] };
+        await answer(idOf(await ask(analyze).expect(201)));
+        expect(lastRun().images).toHaveLength(1);
+        expect(lastRun().prompt).toContain('gửi kèm 1 ảnh');
+        const write = { mode: 'write', brief: { keyword: 'màng PE' } };
+        await answer(idOf(await ask({ ...write, images: [PNG] }).expect(201)));
+        expect(lastRun().images).toHaveLength(1);
+        await call('post', 'complete')
+          .send({ model: 'haiku', prompt: 'Xem', images: [JPG] })
+          .expect(201);
+        expect(lastRun().images).toHaveLength(1);
+      });
+
+      it('refuses other files and too many pictures', async () => {
+        const pdf = Buffer.from('%PDF-1.7 ...').toString('base64');
+        const bad = await ask({ text: 'a', images: [pdf] }).expect(400);
+        expect(bad.body).toMatchObject({ code: 'BAD_IMAGE' });
+        await ask({ text: 'a', images: Array(6).fill(PNG) }).expect(400);
+        await ask({ text: 'a', images: ['không phải base64'] }).expect(400);
+      });
     });
 
     it('writes an article from the catalog and checks it with the code rules', async () => {

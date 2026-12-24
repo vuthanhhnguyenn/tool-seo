@@ -9,15 +9,20 @@ import type {
 } from '@seo/shared';
 import type { Collection, Db } from 'mongodb';
 import { CORE, type SettingDoc } from '../../core/db/collections';
+import type { CliImage } from './cli-image';
 import { MONGO } from '../../core/db/mongo.module';
 
 const THREADS = 'claude_cli_threads';
+/** Apart from the threads: one document holds at most 16 MB. */
+const IMAGES = 'claude_cli_images';
 const SETTING_ID = 'claude-cli';
 
 /** The user's side keeps what was really sent, so a failed answer can be asked again. */
 export type StoredMessage = ClaudeMessage & {
   request?: { prompt: string; model: ClaudeModel; web: boolean };
 };
+
+export type StoredImage = CliImage & { _id: string; threadId: string };
 
 export type ThreadDoc = {
   _id: string;
@@ -55,6 +60,21 @@ export class ThreadStore {
 
   private get threads(): Collection<ThreadDoc> {
     return this.db.collection<ThreadDoc>(THREADS);
+  }
+
+  private get images(): Collection<StoredImage> {
+    return this.db.collection<StoredImage>(IMAGES);
+  }
+
+  async addImages(images: StoredImage[]): Promise<void> {
+    if (images.length > 0) await this.images.insertMany(images);
+  }
+
+  /** In the order of the ids. */
+  async getImages(ids: string[]): Promise<StoredImage[]> {
+    if (ids.length === 0) return [];
+    const found = await this.images.find({ _id: { $in: ids } }).toArray();
+    return ids.flatMap((id) => found.find((image) => image._id === id) ?? []);
   }
 
   async isActive(): Promise<boolean> {
@@ -130,5 +150,6 @@ export class ThreadStore {
 
   async delete(id: string): Promise<void> {
     await this.threads.deleteOne({ _id: id });
+    await this.images.deleteMany({ threadId: id });
   }
 }

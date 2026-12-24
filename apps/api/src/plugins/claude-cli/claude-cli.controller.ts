@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import {
   ClaudeGrantsSchema,
+  ClaudeImagesSchema,
   ClaudeModelSchema,
   ClaudeSendSchema,
   ClaudeSkillSaveSchema,
@@ -22,6 +23,7 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { parse } from '../../core/common/parse';
+import { readImages } from './cli-image';
 import { ClaudeCliService } from './claude-cli.service';
 import { Completions } from './completions';
 import { OwnerGuard } from './owner.guard';
@@ -138,6 +140,13 @@ export class ClaudeCliController {
     return this.service.send(parse(ClaudeSendSchema, body), user);
   }
 
+  @Get('images/:id')
+  async image(@Param('id') imageId: string, @Res() res: Response) {
+    const { type, data } = await this.service.image(id(imageId));
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.type(type).send(Buffer.from(data, 'base64'));
+  }
+
   @Post('threads/:id/retry')
   retry(
     @Param('id') threadId: string,
@@ -160,13 +169,15 @@ export class ClaudeCliController {
         model: ClaudeModelSchema,
         prompt: z.string().min(1),
         web: z.boolean().default(false),
+        images: ClaudeImagesSchema.default([]),
       }),
       body,
     );
+    const images = readImages(input.images);
     const gone = new AbortController();
     const send = openStream(res, () => gone.abort());
     const outcome = await this.completions.complete(
-      { ...input, signal: gone.signal },
+      { ...input, images, signal: gone.signal },
       (text) => send('delta', { text }),
     );
     if (outcome?.type === 'result') send('result', { text: outcome.text });

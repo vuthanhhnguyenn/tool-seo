@@ -263,6 +263,7 @@ export function Workspace({ password, call, onSettings, onLock }: { password: st
               <MessageView
                 key={message.id}
                 message={message}
+                password={password}
                 last={!busy && i === messages.length - 1}
                 onRetry={retry}
                 onSave={save}

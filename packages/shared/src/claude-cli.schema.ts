@@ -26,6 +26,14 @@ export const ClaudeStatusSchema = z.object({
 });
 export type ClaudeStatus = z.infer<typeof ClaudeStatusSchema>;
 
+export const CLAUDE_MAX_IMAGES = 5;
+/** Five of these as base64 still fit in one request to Vercel, which stops at 4.5 MB. */
+export const CLAUDE_IMAGE_BYTES = 600 * 1024;
+export const CLAUDE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+export type ClaudeImageType = (typeof CLAUDE_IMAGE_TYPES)[number];
+/** Pictures in base64, without the "data:" part. */
+export const ClaudeImagesSchema = z.array(z.base64().min(1).max(Math.ceil(CLAUDE_IMAGE_BYTES / 3) * 4)).max(CLAUDE_MAX_IMAGES);
+
 /** A finished run of the tool whose data Claude reads. */
 export const ClaudeSourceSchema = z.object({
   type: z.enum(["keywords", "competitors"]),
@@ -73,6 +81,7 @@ export const ClaudeSendSchema = z
     text: z.string().trim().max(60_000).default(""),
     brief: ClaudeArticleBriefSchema.optional(),
     source: ClaudeSourceSchema.optional(),
+    images: ClaudeImagesSchema.default([]),
     /** Puts a finished article into "Bài viết" without waiting for the browser. */
     save: z.boolean().default(false),
   })
@@ -142,6 +151,8 @@ export const ClaudeMessageSchema = z.object({
   /** How long the answer took. */
   ms: z.number().optional(),
   asks: z.array(ClaudeAskSchema).optional(),
+  /** Ids of the pictures sent with a question; GET claude-cli/images/:id gives the file. */
+  images: z.array(z.string()).optional(),
 });
 export type ClaudeMessage = z.infer<typeof ClaudeMessageSchema>;
 

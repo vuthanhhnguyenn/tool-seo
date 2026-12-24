@@ -8,7 +8,8 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
-from writer.claude_cli import PASSWORD, ClaudeCliClient, OwnerModelMiddleware
+from writer.claude_cli import IMAGES, PASSWORD, ClaudeCliClient, OwnerModelMiddleware, with_images
+from writer.errors import ApiError
 from writer.llm import MODEL_OVERRIDE
 from writer.openai_compat import OpenAiCompatError
 
@@ -68,3 +69,18 @@ def test_the_choice_lasts_one_request_and_reaches_the_stream():
         got = http.get("/", headers={"x-claude-model": "haiku", "x-admin-password": "mk"}).text
         assert got == "('claude-cli', 'claude-cli/haiku') mk"
         assert http.get("/", headers={"x-admin-password": "mk"}).text == "None "
+
+
+def test_pictures_go_only_to_the_owners_claude():
+    seen: list = []
+    with pytest.raises(ApiError) as error, with_images(["aGk="]):
+        pass
+    assert error.value.status == 400
+    chosen = MODEL_OVERRIDE.set(("claude-cli", "claude-cli/opus"))
+    try:
+        with with_images(["aGk="]):
+            client([("result", {"text": "ok"})], seen).messages.create(**REQUEST)
+    finally:
+        MODEL_OVERRIDE.reset(chosen)
+    assert json.loads(seen[0].content)["images"] == ["aGk="]
+    assert IMAGES.get() == ()

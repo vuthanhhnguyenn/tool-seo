@@ -63,6 +63,9 @@ export const systemPrompt = (
       .join('\n'),
   });
 
+export const imagesNote = (count: number) =>
+  `\n\nNgười dùng gửi kèm ${count} ảnh ở đầu tin nhắn này. Đọc kỹ từng ảnh và dùng những gì thấy được cho việc trên. Chỗ nào mờ hoặc không đọc được thì nói rõ, đừng đoán.`;
+
 export const analyzePrompt = (text: string) => fill(load('analyze'), { text });
 
 export const analyzeRunPrompt = (

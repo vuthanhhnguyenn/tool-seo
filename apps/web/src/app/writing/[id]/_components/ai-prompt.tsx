@@ -149,11 +149,11 @@ function OutlineChatPanel({ articleId, doc, target, setTarget, before, accept }:
           ...doc.outline.sections.map((s, i) => ({ value: String(i), label: `Mục ${i + 1}: ${s.heading}` })),
         ],
       }}
-      ask={async (message, history, signal) => {
+      ask={async (message, history, signal, images) => {
         if (!(await before())) throw new Error("Chưa lưu được dàn ý, hãy thử lại");
         const asked = current.current;
         const { reply, proposal } = await callBe(OutlineChatResponseSchema, `writing/articles/${articleId}/outline/chat`, {
-          ...jsonBody("POST", { message, history, sectionIndex: target, aiModel: readStoredAiModel() }),
+          ...jsonBody("POST", { message, history, sectionIndex: target, aiModel: readStoredAiModel(), images }),
           signal,
         });
         return {

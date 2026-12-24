@@ -6,6 +6,7 @@ from writer import views
 from writer.errors import ApiError
 from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
+from writer.claude_cli import with_images
 from writer.export_service import ExportService
 from writer.llm import LlmError, stream_with_model, use_model
 from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, GenerateOptions, VersionSummary
@@ -133,7 +134,7 @@ def chat_draft(request: Request, article_id: int, body: DraftChatRequest, user: 
         try:
             history = [{"role": t.role, "content": t.content} for t in body.history]
             ai_model = body.ai_model
-            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
+            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None), with_images(body.images):
                 return _edits(request).chat(article_id, body.message, history, body.target)
         except LlmError as error:
             raise ApiError(502, "AI_ERROR", str(error)) from None

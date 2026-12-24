@@ -9,6 +9,7 @@ from writer.be_client import BeError
 from writer.backlink_store import BacklinkHistoryStore
 from writer.backlinks import validate_backlink_urls, verify_backlink
 from writer.edit_service import EditService
+from writer.claude_cli import with_images
 from writer.complete import fill_internal_links
 from writer.errors import ApiError
 from writer.ideas_service import IdeasService
@@ -516,7 +517,7 @@ def chat_outline(request: Request, article_id: int, body: OutlineChatRequest, us
         try:
             history = [{"role": t.role, "content": t.content} for t in body.history]
             ai_model = body.ai_model
-            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None):
+            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None), with_images(body.images):
                 return _outlines(request).chat(article_id, body.message, history, body.section_index)
         except LlmError as error:
             raise ApiError(502, "AI_ERROR", str(error)) from None

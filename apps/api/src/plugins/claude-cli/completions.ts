@@ -3,6 +3,7 @@ import type { ClaudeModel } from '@seo/shared';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ClaudeCliRunner } from './claude-cli.runner';
+import type { CliImage } from './cli-image';
 import type { CliEvent } from './cli-output';
 import { ThreadStore } from './thread.store';
 
@@ -30,6 +31,7 @@ export class Completions {
     input: {
       model: ClaudeModel;
       prompt: string;
+      images?: CliImage[];
       signal: AbortSignal;
       /** Lets this one answer look things up on the web. */
       web?: boolean;

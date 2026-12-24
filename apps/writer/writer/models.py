@@ -610,11 +610,16 @@ class GenerateOptions(Camel):
     ai_model: AiModelSelection | None = None
 
 
+# Base64, checked again by the API; same limit as CLAUDE_IMAGE_BYTES in packages/shared.
+ChatImages = list[Annotated[str, Field(min_length=1, max_length=819_200)]]
+
+
 class OutlineChatRequest(Camel):
     message: str = Field(min_length=1, max_length=1500)
     history: list[OutlineChatTurn] = Field(default_factory=list, max_length=20)
     section_index: int | None = None
     ai_model: AiModelSelection | None = None
+    images: ChatImages = Field(default_factory=list, max_length=5)
 
 
 class SectionPatch(Camel):
@@ -684,6 +689,7 @@ class DraftChatRequest(Camel):
     history: list[OutlineChatTurn] = Field(default_factory=list, max_length=20)
     target: str | None = None
     ai_model: AiModelSelection | None = None
+    images: ChatImages = Field(default_factory=list, max_length=5)
 
 
 class DraftChatModelOutput(Camel):

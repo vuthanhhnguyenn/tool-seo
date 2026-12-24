@@ -1,10 +1,26 @@
-import type { StoredMessage, ThreadDoc, ThreadStore } from '../thread.store';
+import type {
+  StoredImage,
+  StoredMessage,
+  ThreadDoc,
+  ThreadStore,
+} from '../thread.store';
 
 /** ThreadStore without MongoDB, for tests. Copies on the way in and out, like a database. */
 export class MemoryThreadStore implements Pick<ThreadStore, keyof ThreadStore> {
   private active = false;
   private readonly docs = new Map<string, ThreadDoc>();
 
+  private images: StoredImage[] = [];
+
+  addImages(images: StoredImage[]) {
+    this.images.push(...images);
+    return Promise.resolve();
+  }
+  getImages(ids: string[]) {
+    return Promise.resolve(
+      ids.flatMap((id) => this.images.find((image) => image._id === id) ?? []),
+    );
+  }
   isActive() {
     return Promise.resolve(this.active);
   }
@@ -51,6 +67,7 @@ export class MemoryThreadStore implements Pick<ThreadStore, keyof ThreadStore> {
   }
   delete(id: string) {
     this.docs.delete(id);
+    this.images = this.images.filter((image) => image.threadId !== id);
     return Promise.resolve();
   }
 }

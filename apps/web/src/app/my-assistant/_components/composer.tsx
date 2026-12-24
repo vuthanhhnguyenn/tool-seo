@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ClaudeMode, ClaudeModel, ClaudeSend, ClaudeSource, ClaudeSourceItem, ClaudeSourceTopic } from "@seo/shared";
+import { IMAGE_ONLY, imageData, pastedImages, useChatImages } from "../_utils/chat-images";
+import { AddImages, ImageTray } from "./chat-images";
 import { Icon } from "./icon";
 import { SourcePicker } from "./source-picker";
 
@@ -51,11 +53,13 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
   const [web, setWeb] = useState(true);
   const [brief, setBrief] = useState({ keyword: "", secondary: "", pageType: "blog" as "blog" | "product", words: 1200, facts: "", notes: "" });
   const box = useRef<HTMLTextAreaElement>(null);
+  const chat = useChatImages();
+  const [dropping, setDropping] = useState(false);
   const busySince = useRef(0);
   const writing = mode === "write";
   const picked = mode === "ask" ? null : source;
-  const filled = writing ? brief.keyword.trim() !== "" : draft.trim() !== "" || picked !== null;
-  const ready = filled && !busy && !sending;
+  const filled = writing ? brief.keyword.trim() !== "" : draft.trim() !== "" || picked !== null || chat.images.length > 0;
+  const ready = filled && !busy && !sending && !chat.reading;
 
   useEffect(() => {
     const area = box.current;
@@ -63,6 +67,22 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
     area.style.height = "auto";
     area.style.height = `${Math.min(area.scrollHeight, 220)}px`;
   }, [draft, mode]);
+
+  const addImages = useRef(chat.add);
+  useEffect(() => {
+    addImages.current = chat.add;
+  });
+  useEffect(() => {
+    // Anywhere on the page: there is only one box a picture can go to.
+    function paste(event: ClipboardEvent) {
+      const files = pastedImages(event.clipboardData);
+      if (files.length === 0) return;
+      event.preventDefault();
+      void addImages.current(files);
+    }
+    document.addEventListener("paste", paste);
+    return () => document.removeEventListener("paste", paste);
+  }, []);
 
   useEffect(() => {
     if (busy) busySince.current = Date.now();
@@ -75,15 +95,17 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
 
   async function submit() {
     if (!ready) return;
+    const images = imageData(chat.images);
     const sent = await onSend(
       writing
         ? {
-            mode, model, web, ...(picked && { source: picked }),
+            mode, model, web, images, ...(picked && { source: picked }),
             brief: { ...brief, secondary: brief.secondary.split(/[,\n]/).map((k) => k.trim()).filter(Boolean) },
           }
-        : { mode, model, web, text: draft, ...(picked && { source: picked }) },
+        : { mode, model, web, images, text: draft.trim() || images.length === 0 ? draft : IMAGE_ONLY, ...(picked && { source: picked }) },
     );
     if (!sent) return;
+    chat.reset();
     if (writing) {
       setBrief((b) => ({ ...b, keyword: "", secondary: "", notes: "" }));
       onMode("ask");
@@ -99,7 +121,19 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
         event.preventDefault();
         void submit();
       }}
-      className="rounded-3xl border border-line bg-surface p-2.5 transition-shadow focus-within:shadow-(--glow)"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropping(false)}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDropping(false);
+        void chat.add([...event.dataTransfer.files]);
+      }}
+      className={`rounded-3xl border bg-surface p-2.5 transition-shadow focus-within:shadow-(--glow) ${dropping ? "border-accent" : "border-line"}`}
     >
       <div role="radiogroup" aria-label="Việc cần làm" className="relative mb-2 grid w-full grid-cols-3 rounded-full bg-raised p-1 sm:w-80">
         <span
@@ -196,13 +230,15 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
         />
       )}
 
+      <ImageTray chat={chat} />
       <div className="flex items-center gap-1.5 pt-1.5">
+        <AddImages chat={chat} className="grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-text" />
         <button
           type="button"
           aria-pressed={web}
           onClick={() => setWeb(!web)}
           title="Cho phép tìm trên web và đọc trang công khai"
-          className={`inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${web ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-raised"}`}
+          className={`inline-flex min-h-9 pointer-coarse:min-h-11 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${web ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-raised"}`}
         >
           <Icon name="globe" size={16} />
           Tra web
@@ -216,11 +252,11 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
           {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
         {busy ? (
-          <button type="button" onClick={stop} aria-label="Dừng trả lời" title="Dừng trả lời" className="ml-auto grid size-10 pointer-coarse:size-11 place-items-center rounded-full bg-text text-surface transition-transform active:scale-95">
+          <button type="button" onClick={stop} aria-label="Dừng trả lời" title="Dừng trả lời" className="ml-auto grid size-10 shrink-0 pointer-coarse:size-11 place-items-center rounded-full bg-text text-surface transition-transform active:scale-95">
             <span aria-hidden="true" className="size-3.5 rounded-[3px] bg-current" />
           </button>
         ) : (
-          <button type="submit" disabled={!ready} aria-label={writing ? "Viết bài" : "Gửi"} className="ml-auto grid size-10 pointer-coarse:size-11 place-items-center rounded-full bg-accent text-on-accent transition-[transform,opacity] active:scale-95 disabled:opacity-35">
+          <button type="submit" disabled={!ready} aria-label={writing ? "Viết bài" : "Gửi"} className="ml-auto grid size-10 shrink-0 pointer-coarse:size-11 place-items-center rounded-full bg-accent text-on-accent transition-[transform,opacity] active:scale-95 disabled:opacity-35">
             <Icon name="send" size={19} />
           </button>
         )}

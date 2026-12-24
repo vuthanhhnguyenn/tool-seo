@@ -106,6 +106,7 @@ Trang `/my-assistant?muc=skill` để đọc, sửa, thêm, tắt skill và tài
 
 - `claude-cli.runner.ts` là nơi duy nhất gọi `claude -p`. Câu hỏi đi qua stdin. Claude có công cụ tìm web, đọc trang web và các chức năng của tool theo quyền, không có lệnh máy hay quyền đọc file.
 - `tools/tool-server.ts` mở một cổng MCP chỉ nghe ở 127.0.0.1, mỗi câu hỏi một khóa riêng, hết câu là hỏng. `tools/tool-runner.ts` làm việc bằng cách gọi lại chính API của tool, nên mọi kiểm tra dữ liệu vẫn áp dụng.
+- **Ảnh đính kèm:** dán, kéo thả hoặc chọn tối đa 5 ảnh mỗi tin. Trình duyệt thu nhỏ ảnh trước khi gửi (Vercel chặn yêu cầu quá 4,5 MB), `cli-image.ts` nhận dạng loại ảnh rồi đưa cho Claude qua `--input-format stream-json`. Ảnh lưu trong `claude_cli_images`, xóa cuộc trò chuyện thì ảnh cũng bị xóa. Khung chat trong bài viết và dàn ý cũng nhận ảnh khi chọn Claude ở ô AI, nhưng không lưu lại ảnh.
 - `cli-env.ts` chỉ truyền vài biến môi trường cần thiết. `ANTHROPIC_API_KEY` bị chặn vì `claude -p` sẽ dùng key đó thay cho gói thuê bao. Bí mật của API (MongoDB, key AI) cũng không lọt vào.
 - Câu trả lời chạy tiếp khi đóng trình duyệt, mở lại trang thì xem tiếp. Tối đa 2 câu cùng lúc, mỗi câu tối đa 15 phút.
 - Cuộc trò chuyện lưu trong collection `claude_cli_threads`, công tắc trong `settings`. Ai đọc được database thì đọc được cuộc trò chuyện.

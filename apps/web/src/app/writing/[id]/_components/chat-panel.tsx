@@ -1,10 +1,13 @@
 "use client"; // The assistant beside an outline or a draft: questions, and changes the writer accepts one by one
 
 import { useEffect, useRef, useState } from "react";
+import { CLAUDE_MAX_IMAGES } from "@seo/shared";
 import { errorMessage } from "@/lib/be-client";
+import { AddImages, ImageRow, ImageTray } from "../../../my-assistant/_components/chat-images";
 import { CopyButton } from "../../../my-assistant/_components/copy-button";
 import { Icon } from "../../../my-assistant/_components/icon";
 import { MarkdownView } from "../../../my-assistant/_components/markdown-view";
+import { IMAGE_ONLY, imageData, pastedImages, useChatImages, type ChatImage } from "../../../my-assistant/_utils/chat-images";
 import { button, primary, Problem } from "../../../_components/ui";
 import { ModelPicker, useMyClaude } from "../../_components/model-picker";
 import { loadChat, saveChat } from "../_utils/chat-store";
@@ -16,7 +19,7 @@ export type ChatProposal = {
   /** Puts the change into the text; false when the writer backed out. */
   apply: () => boolean;
 };
-type Message = ChatTurn & { id: number; proposal?: ChatProposal; status?: "pending" | "applied" | "dismissed" };
+type Message = ChatTurn & { id: number; images?: ChatImage[]; proposal?: ChatProposal; status?: "pending" | "applied" | "dismissed" };
 
 type Props = {
   /** One conversation for each text, kept while the tab is open. */
@@ -27,7 +30,7 @@ type Props = {
   placeholder: string;
   scope: { value: string; options: { value: string; label: string }[]; onChange: (value: string) => void };
   disabled?: boolean;
-  ask: (message: string, history: ChatTurn[], signal: AbortSignal) => Promise<{ reply: string; proposal?: ChatProposal }>;
+  ask: (message: string, history: ChatTurn[], signal: AbortSignal, images: string[]) => Promise<{ reply: string; proposal?: ChatProposal }>;
 };
 
 function Waiting({ who, subject }: { who: string; subject: string }) {
@@ -90,6 +93,7 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mine = useMyClaude();
+  const chat = useChatImages();
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -113,17 +117,22 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
   }, [text]);
 
   async function send(raw: string) {
-    const content = raw.trim();
-    if (!content || busy || disabled) return;
+    // Only the owner's Claude can see pictures.
+    const images = mine ? chat.images : [];
+    const content = raw.trim() || (images.length > 0 ? IMAGE_ONLY : "");
+    if (!content || busy || disabled || chat.reading) return;
+    // Each question starts from nothing, so pictures sent a moment ago go along again.
+    const seen = mine ? [...messages.slice(-10).flatMap((m) => m.images ?? []), ...images].slice(-CLAUDE_MAX_IMAGES) : [];
     const history = messages.slice(-10).map(({ role, content: said }) => ({ role, content: said }));
     const control = new AbortController();
     request.current = control;
     setBusy(true);
     setError(null);
     setText("");
-    setMessages((all) => [...all, { id: all.length, role: "user", content }]);
+    if (images.length > 0) chat.reset();
+    setMessages((all) => [...all, { id: all.length, role: "user", content, images }]);
     try {
-      const got = await ask(content, history, control.signal);
+      const got = await ask(content, history, control.signal, imageData(seen));
       if (control.signal.aborted) return;
       setMessages((all) => [...all, { id: all.length, role: "assistant", content: got.reply, proposal: got.proposal, status: got.proposal && "pending" }]);
     } catch (cause) {
@@ -132,6 +141,7 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
       // The question goes back into the box so it can be sent again.
       setMessages((all) => all.slice(0, -1));
       setText((now) => now || content);
+      if (images.length > 0) chat.reset(images);
     } finally {
       if (request.current === control) {
         request.current = null;
@@ -150,6 +160,7 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
     if (question?.role !== "user") return;
     setMessages((all) => all.slice(0, -1));
     setText((now) => now || question.content);
+    if (question.images?.length) chat.reset(question.images);
   }
 
   const mark = (id: number, status: Message["status"]) => setMessages((all) => all.map((m) => (m.id === id ? { ...m, status } : m)));
@@ -172,7 +183,10 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
         )}
         {messages.map((message, i) =>
           message.role === "user" ? (
-            <p key={message.id} data-last-question={i === lastQuestion ? "" : undefined} className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-[18px] bg-raised px-3.5 py-2 text-[15px] [overflow-wrap:anywhere]">{message.content}</p>
+            <div key={message.id} data-last-question={i === lastQuestion ? "" : undefined} className="flex flex-col gap-2">
+              {message.images && message.images.length > 0 && <ImageRow urls={message.images.map((image) => image.url)} />}
+              <p className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-[18px] bg-raised px-3.5 py-2 text-[15px] [overflow-wrap:anywhere]">{message.content}</p>
+            </div>
           ) : (
             <div key={message.id} className="flex min-w-0 flex-col gap-2 [&_.markdown]:text-[15px] [&_.markdown]:leading-[1.6]">
               <Proposal
@@ -195,9 +209,23 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
           event.preventDefault();
           void send(text);
         }}
+        onPaste={(event) => {
+          const files = pastedImages(event.clipboardData);
+          if (files.length === 0) return;
+          event.preventDefault();
+          if (mine) void chat.add(files);
+          else setError("Chỉ Claude của bạn đọc được ảnh. Chọn Claude ở ô AI rồi dán lại.");
+        }}
+        onDragOver={(event) => mine && event.dataTransfer.types.includes("Files") && event.preventDefault()}
+        onDrop={(event) => {
+          if (!mine || !event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          void chat.add([...event.dataTransfer.files]);
+        }}
       >
         {error && <Problem message={error} />}
         <div className="flex flex-col gap-1 rounded-[20px] border border-line p-2 transition-colors focus-within:border-accent">
+          {mine && <ImageTray chat={chat} />}
           <textarea
             ref={box}
             rows={1}
@@ -215,6 +243,7 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
             }}
           />
           <div className="flex min-w-0 items-center gap-1">
+            {mine && <AddImages chat={chat} disabled={disabled} className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-text pointer-coarse:size-11" />}
             <select
               aria-label="Phần cần sửa"
               title="Phần cần sửa"
@@ -232,7 +261,7 @@ export function ChatPanel({ storeKey, subject, quick, placeholder, scope, disabl
                 <span aria-hidden="true" className="size-3 rounded-[3px] bg-text" />
               </button>
             ) : (
-              <button key="send" type="submit" aria-label="Gửi" title="Gửi" disabled={disabled || !text.trim()} className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition-opacity disabled:opacity-35 pointer-coarse:size-11">
+              <button key="send" type="submit" aria-label="Gửi" title="Gửi" disabled={disabled || chat.reading || (!text.trim() && !(mine && chat.images.length > 0))} className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition-opacity disabled:opacity-35 pointer-coarse:size-11">
                 <Icon name="send" size={18} />
               </button>
             )}

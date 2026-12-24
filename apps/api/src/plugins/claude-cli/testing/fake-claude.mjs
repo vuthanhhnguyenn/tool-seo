@@ -39,6 +39,13 @@ if (args[0] === 'auth') {
 
 let prompt = '';
 for await (const part of process.stdin) prompt += part;
+// Pictures arrive as one JSON message instead of plain text.
+let images = [];
+if (has('--input-format')) {
+  const { content } = JSON.parse(prompt).message;
+  images = content.filter((c) => c.type === 'image').map((c) => c.source);
+  prompt = content.find((c) => c.type === 'text').text;
+}
 const session = has('--resume') ? flag('--resume') : flag('--session-id');
 const file = join(home, `session-${session}`);
 if (has('--resume') && !existsSync(file)) {
@@ -65,7 +72,7 @@ writeFileSync(
         ? 'last-revise.json'
         : 'last-run.json',
   ),
-  JSON.stringify({ args, prompt, env: Object.keys(process.env) }),
+  JSON.stringify({ args, prompt, images, env: Object.keys(process.env) }),
 );
 
 const stream = (event) =>

@@ -13,13 +13,31 @@ from typing import Any
 import httpx
 
 from writer.be_client import sign_jwt
+from writer.errors import ApiError
 from writer.openai_compat import OpenAiCompatError, _Block, _flatten_system, _Message, _Usage
 from writer.prompts import load_prompt
 
 PROVIDER = "claude-cli"
 PASSWORD: ContextVar[str] = ContextVar("claude_cli_password", default="")
+# Pictures (base64) the owner pasted into the chat beside an article.
+IMAGES: ContextVar[tuple[str, ...]] = ContextVar("claude_cli_images", default=())
 # The API sends a ping every 15 seconds, also while the call waits for its turn.
 TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+
+
+@contextmanager
+def with_images(images: list[str]) -> Iterator[None]:
+    """Only the owner's Claude gets the pictures; a shared model would answer without having seen them."""
+    from writer.llm import MODEL_OVERRIDE
+
+    chosen = MODEL_OVERRIDE.get()
+    if images and not (chosen and chosen[0] == PROVIDER):
+        raise ApiError(400, "IMAGES_NEED_CLAUDE", "Chỉ Claude của bạn đọc được ảnh. Chọn Claude ở ô AI rồi gửi lại.")
+    token = IMAGES.set(tuple(images))
+    try:
+        yield
+    finally:
+        IMAGES.reset(token)
 
 
 class OwnerModelMiddleware:
@@ -109,6 +127,8 @@ class _Messages:
         if self._auth_secret:
             headers["Authorization"] = f"Bearer {sign_jwt(self._auth_secret)}"
         body = {"model": request["model"].removeprefix(f"{PROVIDER}/"), "prompt": _prompt(request)}
+        if images := IMAGES.get():
+            body["images"] = list(images)
         if request.get("web"):
             body["web"] = True
         with self._http.stream("POST", self._url, headers=headers, json=body) as response:

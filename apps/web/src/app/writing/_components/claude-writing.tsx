@@ -90,6 +90,7 @@ function Writing({ job, password, onBack, onLocked }: { job: ClaudeJob; password
       {!live && answer && !articleId && (
         <MessageView
           message={answer}
+          password={password}
           last
           saving={saving}
           onRetry={() => act(async () => {

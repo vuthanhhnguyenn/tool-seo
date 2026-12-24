@@ -27,12 +27,14 @@ import { CatalogService } from '../../core/catalog/catalog.service';
 import { ArticleSaver } from './article-saver';
 import { checkArticle } from './check-article';
 import { WriterKnowledge } from '../../core/writer/writer-knowledge';
+import { readImages, type CliImage } from './cli-image';
 import { applyFixes, unsupported } from './fact-check';
 import { ClaudeCliRunner } from './claude-cli.runner';
 import {
   analyzePrompt,
   analyzeRunPrompt,
   factCheckPrompt,
+  imagesNote,
   fixable,
   pageList,
   revisePrompt,
@@ -53,6 +55,8 @@ import { ToolServer } from './tools/tool-server';
 /** Each run is a program of a few hundred MB, and there is one user. */
 const MAX_RUNS = 2;
 const HISTORY_CHARS = 100_000;
+/** Pictures sent again when the CLI has lost the session. */
+const HISTORY_IMAGES = 10;
 
 type Listener = (event: ClaudeStreamEvent) => void;
 type Run = {
@@ -137,6 +141,10 @@ export class ClaudeCliService implements OnModuleDestroy {
 
   async send(input: Send, user: string): Promise<{ threadId: string }> {
     await this.requireReady();
+    const images = readImages(input.images).map((image) => ({
+      ...image,
+      _id: randomUUID(),
+    }));
     const now = new Date().toISOString();
     let prompt = input.text;
     let text = input.text;
@@ -197,18 +205,23 @@ export class ClaudeCliService implements OnModuleDestroy {
           input.source?.type === 'competitors' ? input.source.id : null,
       };
     }
+    // A plain question already says what the pictures are for.
+    if (images.length > 0 && input.mode !== 'ask')
+      prompt += imagesNote(images.length);
     const message: StoredMessage = {
       id: randomUUID(),
       role: 'user',
       mode: input.mode,
       text,
       createdAt: now,
+      ...(images.length > 0 && { images: images.map((i) => i._id) }),
       request: { prompt, model: input.model, web },
     };
 
     const existing = input.threadId ? await this.require(input.threadId) : null;
     const threadId = existing?._id ?? randomUUID();
     await this.launch(threadId, user, async () => {
+      await this.store.addImages(images.map((i) => ({ ...i, threadId })));
       if (existing)
         await this.store.append(threadId, message, article ? { article } : {});
       else
@@ -223,6 +236,16 @@ export class ClaudeCliService implements OnModuleDestroy {
         });
     });
     return { threadId };
+  }
+
+  async image(id: string): Promise<CliImage> {
+    const [image] = await this.store.getImages([id]);
+    if (!image)
+      throw new NotFoundException({
+        code: 'IMAGE_NOT_FOUND',
+        message: 'Không tìm thấy ảnh',
+      });
+    return image;
   }
 
   listSources(): Promise<ClaudeSourceItem[]> {
@@ -408,10 +431,12 @@ export class ClaudeCliService implements OnModuleDestroy {
       resume: boolean,
       prompt: string,
       quiet = false,
+      images: CliImage[] = [],
     ) =>
       this.runner.run(
         {
           prompt,
+          images,
           systemPrompt: system,
           model: request.model,
           web: request.web,
@@ -457,7 +482,13 @@ export class ClaudeCliService implements OnModuleDestroy {
     let written: { text: string; findings: FindingDto[] } | null = null;
     try {
       if (thread.sessionId)
-        outcome = await ask(sessionId, true, request.prompt);
+        outcome = await ask(
+          sessionId,
+          true,
+          request.prompt,
+          false,
+          await this.store.getImages(question.images ?? []),
+        );
       // The CLI keeps sessions on its own disk: after a move or a new login the history is sent as text.
       const lost =
         outcome?.type === 'error' &&
@@ -470,6 +501,12 @@ export class ClaudeCliService implements OnModuleDestroy {
           sessionId,
           false,
           withHistory(earlier, request.prompt),
+          false,
+          await this.store.getImages(
+            [...earlier, question]
+              .flatMap((m) => m.images ?? [])
+              .slice(-HISTORY_IMAGES),
+          ),
         );
       }
       if (
@@ -637,7 +674,10 @@ function withHistory(earlier: StoredMessage[], prompt: string): string {
   if (earlier.length === 0) return prompt;
   const history = earlier
     .filter((m) => m.text)
-    .map((m) => `${m.role === 'user' ? 'Người dùng' : 'Trợ lý'}: ${m.text}`)
+    .map((m) => {
+      const pictures = m.images ? ` [kèm ${m.images.length} ảnh]` : '';
+      return `${m.role === 'user' ? 'Người dùng' : 'Trợ lý'}${pictures}: ${m.text}`;
+    })
     .join('\n\n')
     .slice(-HISTORY_CHARS);
   return `<cuoc_tro_chuyen_truoc>\n${history}\n</cuoc_tro_chuyen_truoc>\n\n${prompt}`;

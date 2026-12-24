@@ -7,6 +7,7 @@ import type { LiveAnswer } from "../_utils/live-answer";
 import { AskCard, type AskAnswers } from "./ask-card";
 import { startedRuns } from "../_utils/steps";
 import { ArticleView } from "./article-view";
+import { SentImages } from "./chat-images";
 import { CopyButton } from "./copy-button";
 import { MarkdownView } from "./markdown-view";
 import { RunCard } from "./run-card";
@@ -27,7 +28,7 @@ const Question = memo(function Question({ text }: { text: string }) {
   );
 });
 
-export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving, onRead, answers }: {
+export const MessageView = memo(function MessageView({ message, last, onRetry, onFix, onSave, saving, onRead, answers, password }: {
   message: ClaudeMessage;
   last: boolean;
   onRetry: () => void;
@@ -38,9 +39,17 @@ export const MessageView = memo(function MessageView({ message, last, onRetry, o
   onRead?: (run: ClaudeRunRef) => void;
   /** Where the owner can reply; without it Claude's requests are not shown. */
   answers?: AskAnswers;
+  /** Opens the pictures sent with a question. */
+  password: string;
 }) {
   const article = useMemo(() => (message.role === "assistant" ? parseWrittenArticle(message.text) : null), [message]);
-  if (message.role === "user") return <Question text={message.text} />;
+  if (message.role === "user")
+    return (
+      <div className="flex flex-col gap-2">
+        {message.images && <SentImages ids={message.images} password={password} />}
+        <Question text={message.text} />
+      </div>
+    );
   return (
     <div className="group/answer flex flex-col gap-3">
       {message.steps && <DoneSteps steps={message.steps} ms={message.ms} />}

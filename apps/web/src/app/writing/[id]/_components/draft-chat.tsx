@@ -102,11 +102,11 @@ export function DraftChat({ articleId, doc, disabled, before, accept }: Props) {
           { value: "Câu hỏi thường gặp (FAQ)", label: "Câu hỏi thường gặp" },
         ],
       }}
-      ask={async (message, history, signal) => {
+      ask={async (message, history, signal, images) => {
         if (!(await before())) throw new Error("Chưa lưu được bài viết, hãy thử lại");
         const asked = current.current;
         const got = await callBe(DraftChatResponseSchema, `writing/articles/${articleId}/draft/chat`, {
-          ...jsonBody("POST", { message, history, target: target || null, aiModel: readStoredAiModel() }),
+          ...jsonBody("POST", { message, history, target: target || null, aiModel: readStoredAiModel(), images }),
           signal,
         });
         const { proposal, report } = got;
