@@ -1,5 +1,11 @@
-import { BullModule } from '@nestjs/bullmq';
-import { Inject, Module, type OnModuleInit } from '@nestjs/common';
+import { BullModule, InjectQueue } from '@nestjs/bullmq';
+import {
+  Inject,
+  Module,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import type { Db } from 'mongodb';
 import { WriterModule } from '../../core/writer/writer.module';
 import { CatalogModule } from '../../core/catalog/catalog.module';
@@ -24,9 +30,10 @@ import { LocationService } from './location.service';
 import { SuggestClient } from '../../core/search/suggest.client';
 import { KeywordToolClient } from '../../core/search/keywordtool.client';
 import { ResearchController } from './research.controller';
-import { ResearchProcessor } from './research.processor';
+import { ResearchProcessor, type ResearchJob } from './research.processor';
 import { ResearchRepo } from './research.repo';
 import { ResearchService } from './research.service';
+import { watchResearch } from './research.watch';
 
 @Module({
   imports: [
@@ -77,10 +84,23 @@ import { ResearchService } from './research.service';
   ],
   exports: [ResearchService],
 })
-export class ResearchModule implements OnModuleInit {
-  constructor(@Inject(MONGO) private readonly db: Db) {}
+export class ResearchModule implements OnModuleInit, OnModuleDestroy {
+  private readonly watch: ReturnType<typeof watchResearch>;
+
+  constructor(
+    @Inject(MONGO) private readonly db: Db,
+    @InjectQueue(RESEARCH_QUEUE) queue: Queue<ResearchJob>,
+    repo: ResearchRepo,
+  ) {
+    this.watch = watchResearch(queue, repo);
+  }
 
   async onModuleInit(): Promise<void> {
     await ensureIndexes(this.db, KEYWORD_INDEXES);
+    this.watch.start();
+  }
+
+  onModuleDestroy(): void {
+    this.watch.stop();
   }
 }

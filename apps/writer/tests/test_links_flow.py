@@ -275,3 +275,15 @@ def test_accepting_one_suggestion_keeps_the_others_for_the_new_version(client, l
     assert carried["versionId"] == new_id
     assert [s["url"] for s in carried["suggestions"]] == ["https://x.vn/khac/"]
     assert carried["suggestions"][0]["versionId"] == new_id
+
+
+def test_a_wikipedia_page_and_a_new_anchor_for_a_linked_page_need_no_plan(client, llm, store, be):
+    article = written(client, llm, store, be)
+    target = {"targetId": "post:0", "title": "Hộp carton 5 lớp", "url": "https://x.vn/5-lop/", "kind": "post"}
+    update_outline_targets(store, article, [[target], []])
+    link = {"sectionIndex": 0, "anchor": "Hộp dày 3 lớp", "url": target["url"], "kind": "internal"}
+    path = f"/writing/articles/{article}/draft/links"
+    assert client.put(path, json={"links": [link]}, headers=HEADERS).status_code == 200
+    wiki = {"sectionIndex": 0, "anchor": "đóng gói", "url": "https://vi.wikipedia.org/wiki/Gi%E1%BA%A5y", "kind": "external"}
+    assert client.put(path, json={"links": [{**link, "anchor": "dày 3 lớp"}, wiki]}, headers=HEADERS).status_code == 200
+    assert [saved["anchor"] for saved in read(client, article)["draft"]["links"]] == ["dày 3 lớp", "đóng gói"]

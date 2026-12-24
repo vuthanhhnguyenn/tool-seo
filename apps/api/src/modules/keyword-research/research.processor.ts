@@ -2,6 +2,7 @@ import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Optional } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { RESEARCH_QUEUE } from '../../core/jobs/queues';
+import { RESTARTED, runRestartSafe } from '../../core/jobs/restart-safe';
 import { withRunModels, type RunModels } from '../../core/llm/run-models';
 import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { CollectService } from './collect.service';
@@ -16,7 +17,8 @@ export type ResearchJob = {
   aiModels?: RunModels;
 };
 
-@Processor(RESEARCH_QUEUE)
+/** Two at once, so a short run does not wait behind a long one. */
+@Processor(RESEARCH_QUEUE, { concurrency: 2, maxStalledCount: 3 })
 export class ResearchProcessor extends WorkerHost {
   constructor(
     private readonly repo: ResearchRepo,
@@ -29,37 +31,47 @@ export class ResearchProcessor extends WorkerHost {
     super();
   }
 
-  process(job: Job<ResearchJob>): Promise<{ runId: number }> {
-    return withRunModels(job.data.aiModels, () => this.runStep(job));
+  process(job: Job<ResearchJob>, token?: string): Promise<{ runId: number }> {
+    const { runId, step, aiModels } = job.data;
+    // Gom địa điểm tự giữ lỗi trong ghi chú của run, run không đổi trạng thái.
+    const ownsRun = step !== 'locations';
+    return withRunModels(aiModels, () =>
+      runRestartSafe(job, token, {
+        work: () => this.runStep(job),
+        beat: async () => {
+          if (ownsRun) await this.repo.beat(runId);
+        },
+        fail: async (message) => {
+          if (ownsRun) await this.repo.setStatus(runId, 'failed', message);
+        },
+        paused: async () => {
+          if (ownsRun) await this.repo.progress(runId, 0, RESTARTED);
+        },
+      }),
+    );
   }
 
   private async runStep(job: Job<ResearchJob>): Promise<{ runId: number }> {
     const data = job.data;
-    try {
-      if (data.step === 'collect') {
+    if (data.step === 'collect') {
+      // A run cut off after collecting goes on from there.
+      if ((await this.repo.run(data.runId))?.status !== 'filtering') {
         await this.lookForNewProduct(data.runId);
         await this.collector.collect(data.runId, () =>
           this.filterer.filterNew(data.runId),
         );
-        await job.updateProgress(50);
-        await this.filterer.filter(data.runId);
-      } else if (data.step === 'filter') {
-        await this.filterer.filter(data.runId);
-      } else if (data.step === 'locations') {
-        await this.locator.gather(data.runId, (p) => job.updateProgress(p));
-      } else {
-        if (data.step === 'assign') await this.grouper.assign(data.runId);
-        else await this.grouper.group(data.runId);
-        await this.repo.progress(data.runId, 100, 'Đã gom cụm');
-        await this.repo.setStatus(data.runId, 'done');
       }
-    } catch (error) {
-      // Gom địa điểm tự giữ lỗi trong ghi chú của run, run không đổi trạng thái.
-      if (data.step !== 'locations') {
-        const message = error instanceof Error ? error.message : String(error);
-        await this.repo.setStatus(data.runId, 'failed', message);
-      }
-      throw error;
+      await job.updateProgress(50);
+      await this.filterer.filter(data.runId);
+    } else if (data.step === 'filter') {
+      await this.filterer.filter(data.runId);
+    } else if (data.step === 'locations') {
+      await this.locator.gather(data.runId, (p) => job.updateProgress(p));
+    } else {
+      if (data.step === 'assign') await this.grouper.assign(data.runId);
+      else await this.grouper.group(data.runId);
+      await this.repo.progress(data.runId, 100, 'Đã gom cụm');
+      await this.repo.setStatus(data.runId, 'done');
     }
     await job.updateProgress(100);
     return { runId: data.runId };

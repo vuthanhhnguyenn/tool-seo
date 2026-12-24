@@ -12,6 +12,8 @@ import {
 } from './db/collections';
 
 export const DEFAULT_BUDGET = 30;
+/** Shown until a worker takes the run up. */
+const WAITING = 'Đang chờ tới lượt';
 
 export type { ClusterRow, KeywordRow, RunRow };
 
@@ -41,6 +43,23 @@ const seedKey = (seeds: string[]) =>
     .join('\u0000');
 
 const MAX_LOG = 60;
+
+/** Reason on words the AI could not answer for; a resumed run asks about them again. */
+export const NOT_JUDGED = 'AI chưa chấm được';
+
+export const BUSY_RUN: RunStatus[] = [
+  'collecting',
+  'filtering',
+  'searching',
+  'clustering',
+];
+
+/** Older runs have no sign of life; their creation time stands in for it. */
+const silentSince = (before: string) => ({
+  status: { $in: BUSY_RUN },
+  createdAt: { $lt: before },
+  $or: [{ aliveAt: { $exists: false } }, { aliveAt: { $lt: before } }],
+});
 
 @Injectable()
 export class ResearchRepo {
@@ -77,7 +96,7 @@ export class ResearchRepo {
         error: null,
         createdAt: new Date().toISOString(),
         progress: 0,
-        progressLabel: null,
+        progressLabel: WAITING,
       }),
     );
     return id;
@@ -121,10 +140,7 @@ export class ResearchRepo {
   ): Promise<{ items: RunRow[]; total: number }> {
     const filter: Record<string, unknown> = {};
     if (status === 'done') filter.status = 'done';
-    else if (status === 'busy')
-      filter.status = {
-        $in: ['collecting', 'filtering', 'searching', 'clustering'],
-      };
+    else if (status === 'busy') filter.status = { $in: BUSY_RUN };
     else if (status && status !== 'all') filter.status = status;
 
     const search = query?.trim();
@@ -165,7 +181,31 @@ export class ResearchRepo {
     status: RunStatus,
     error: string | null = null,
   ): Promise<void> {
-    await this.runCol.updateOne({ _id: id }, { $set: { status, error } });
+    await this.runCol.updateOne(
+      { _id: id },
+      { $set: { status, error, aliveAt: new Date().toISOString() } },
+    );
+  }
+
+  async beat(id: number): Promise<void> {
+    await this.runCol.updateOne(
+      { _id: id },
+      { $set: { aliveAt: new Date().toISOString() } },
+    );
+  }
+
+  async silentRuns(before: string): Promise<number[]> {
+    const docs = await this.runCol
+      .find(silentSince(before), { projection: { _id: 1 } })
+      .toArray();
+    return docs.map((doc) => doc._id);
+  }
+
+  async closeSilent(id: number, before: string, error: string): Promise<void> {
+    await this.runCol.updateOne(
+      { _id: id, ...silentSince(before) },
+      { $set: { status: 'failed', error } },
+    );
   }
 
   /** Percent of the current phase and one line saying what is happening. */
@@ -196,7 +236,7 @@ export class ResearchRepo {
     this.progressValues.delete(id);
     await this.runCol.updateOne(
       { _id: id },
-      { $set: { progress: 0, progressLabel: null, log: [] } },
+      { $set: { progress: 0, progressLabel: WAITING, log: [] } },
     );
   }
 

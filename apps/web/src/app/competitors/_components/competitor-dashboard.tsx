@@ -109,24 +109,23 @@ function JobProgressBar({
 
   // Tự kết nối lại khi BE vừa restart / quá tải nhẹ trong lúc crawl 20 trang
   useEffect(() => {
-    if (!job.error || retries >= 4) return;
+    if (!job.error) return;
+    // Hàng đợi không còn tác vụ này: trạng thái của chính lượt chạy cho biết kết quả.
+    if (retries >= 4) return onFinished(true);
     const timer = globalThis.setTimeout(() => {
       setRetries((r) => r + 1);
       job.reload();
     }, 2500);
     return () => globalThis.clearTimeout(timer);
-  }, [job.error, retries, job]);
+  }, [job.error, retries, job, onFinished]);
 
   if (job.error) {
-    if (retries < 4) {
-      return (
-        <TaskLoading
-          label={`Đang kết nối lại để theo dõi ${label}…`}
-          detail={`Tự thử kết nối lại (${retries + 1}/4).`}
-        />
-      );
-    }
-    return <ErrorBanner message={job.error} retry={job.reload} />;
+    return (
+      <TaskLoading
+        label={`Đang kết nối lại để theo dõi ${label}…`}
+        detail={`Tự thử kết nối lại (${Math.min(retries + 1, 4)}/4).`}
+      />
+    );
   }
   if (current?.state === "failed") return null;
   // Same place for every job of the run, so the steps already done stay listed.
@@ -141,10 +140,12 @@ function JobProgressBar({
 function ErrorBanner({
   message,
   retry,
+  retryLabel = "Thử lại",
   onClose,
 }: {
   message: string;
   retry?: () => void;
+  retryLabel?: string;
   onClose?: () => void;
 }) {
   return (
@@ -160,7 +161,7 @@ function ErrorBanner({
             className="font-medium underline"
             onClick={retry}
           >
-            Thử lại
+            {retryLabel}
           </button>
         )}
         {onClose && (
@@ -335,6 +336,29 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
           label: "Lấy SERP & đọc sitemap đối thủ",
         });
       }
+      refresh();
+    } catch (cause) {
+      setProblem(errorMessage(cause));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function rerunActive() {
+    if (!wsData || isSubmitting || jobState) return;
+    const domain = wsData.run.researchMode === "domain";
+    setIsSubmitting(true);
+    setProblem(null);
+    try {
+      const job = await callBe(
+        CreateJobResponseSchema,
+        `competitors/runs/${wsData.run.id}/${domain ? "domain-keywords" : "serp"}`,
+        jsonBody("POST", {}),
+      );
+      setJobState({
+        id: job.jobId,
+        label: domain ? "Đọc sitemap & phân tích domain đối thủ" : "Lấy SERP & đọc sitemap đối thủ",
+      });
       refresh();
     } catch (cause) {
       setProblem(errorMessage(cause));
@@ -827,6 +851,7 @@ export function CompetitorDashboard({ initialRunId = null, initialJobId = null }
               onEnrichVolume={() => void enrichFreeVolume()}
               onGoTab={setActiveTab}
               onSendToWriting={openSendToWritingFromCurrent}
+              onRerun={isSubmitting || jobState ? undefined : () => void rerunActive()}
             />
           ) : activeTab === "competitors" ? (
             <CompetitorsTab
@@ -939,10 +964,12 @@ function OverviewTab({
   onEnrichVolume,
   onGoTab,
   onSendToWriting,
+  onRerun,
 }: {
   workspace: CompetitorWorkspace;
   candidates: KeywordCandidateDto[];
   enrichingVolume: boolean;
+  onRerun?: () => void;
   onEnrichVolume: () => void;
   onGoTab: (tab: TabId) => void;
   onSendToWriting: () => void;
@@ -953,7 +980,7 @@ function OverviewTab({
   return (
     <div className="flex flex-col gap-5">
       {run.status === "failed" && run.error && (
-        <ErrorBanner message={`Lượt chạy thất bại: ${run.error}`} />
+        <ErrorBanner message={`Lượt chạy thất bại: ${run.error}`} retry={onRerun} retryLabel="Chạy lại" />
       )}
       {run.status === "partial" && (
         <div className="rounded-lg border border-warn/25 bg-warn/8 px-4 py-3 text-sm text-warn">

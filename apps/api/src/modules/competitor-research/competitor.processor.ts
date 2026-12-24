@@ -9,6 +9,7 @@ import type { Job, Queue } from 'bullmq';
 import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
 import type { JobProgress } from '../../core/jobs/jobs.service';
 import { COMPETITOR_QUEUE, DEFAULT_JOB_OPTIONS } from '../../core/jobs/queues';
+import { RESTARTED, runRestartSafe } from '../../core/jobs/restart-safe';
 import {
   runModelsForJob,
   withRunModels,
@@ -38,7 +39,8 @@ export type CompetitorJob = { aiModels?: RunModels } & (
   | { runId: number; step: 'outline' }
 );
 
-@Processor(COMPETITOR_QUEUE)
+/** Two at once, so a short run does not wait behind a long one. */
+@Processor(COMPETITOR_QUEUE, { concurrency: 2, maxStalledCount: 3 })
 export class CompetitorProcessor extends WorkerHost {
   constructor(
     @InjectQueue(COMPETITOR_QUEUE)
@@ -59,8 +61,38 @@ export class CompetitorProcessor extends WorkerHost {
     super();
   }
 
-  process(job: Job<CompetitorJob>): ReturnType<CompetitorProcessor['runStep']> {
-    return withRunModels(job.data.aiModels, () => this.runStep(job));
+  process(
+    job: Job<CompetitorJob>,
+    token?: string,
+  ): ReturnType<CompetitorProcessor['runStep']> {
+    const { data } = job;
+    const roundId = data.step === 'review' ? data.roundId : undefined;
+    return withRunModels(data.aiModels, () =>
+      runRestartSafe(job, token, {
+        work: () => this.runStep(job),
+        beat: () => this.repo.beat(data.runId, roundId),
+        fail: (message) => this.failed(data, message),
+        paused: async () => {
+          const at = job.progress as Partial<JobProgress> | number;
+          const percent = typeof at === 'number' ? at : (at?.percent ?? 0);
+          await job.updateProgress({
+            percent,
+            label: RESTARTED,
+          } satisfies JobProgress);
+        },
+      }),
+    );
+  }
+
+  private async failed(data: CompetitorJob, message: string): Promise<void> {
+    if (data.step === 'review')
+      await this.repo.finishReviewRound(data.roundId, 'failed', message);
+    else if (data.step === 'outline')
+      await this.repo.addNote(
+        data.runId,
+        `Tạo dàn ý tham khảo lỗi: ${message}`,
+      );
+    else await this.repo.setStatus(data.runId, 'failed', message);
   }
 
   private async runStep(job: Job<CompetitorJob>): Promise<{
@@ -72,242 +104,224 @@ export class CompetitorProcessor extends WorkerHost {
     const { runId, step } = job.data;
     const at = (percent: number, label: string) =>
       job.updateProgress({ percent, label } satisfies JobProgress);
-    try {
-      if (step === 'outline') {
-        await at(15, 'AI đang tổng hợp dàn ý tham khảo');
-        await this.referenceOutline.generate(runId);
-        await job.updateProgress(100);
-        return { runId };
-      }
+    if (step === 'outline') {
+      await at(15, 'AI đang tổng hợp dàn ý tham khảo');
+      await this.referenceOutline.generate(runId);
+      await job.updateProgress(100);
+      return { runId };
+    }
 
-      if (step === 'review') {
-        const { roundId } = job.data;
-        await at(5, 'AI đang đánh giá từ khóa');
-        const round = await this.multiAiReview.runRound(
+    if (step === 'review') {
+      const { roundId } = job.data;
+      await at(5, 'AI đang đánh giá từ khóa');
+      const round = await this.multiAiReview.runRound(
+        runId,
+        roundId,
+        async (pct) => {
+          await at(Math.min(90, pct), `AI đang đánh giá từ khóa, xong ${pct}%`);
+        },
+      );
+      if (round.status === 'done' || round.status === 'partial') {
+        try {
+          await at(92, 'AI đang tổng hợp dàn ý tham khảo');
+          await this.referenceOutline.generate(runId, roundId);
+        } catch (error) {
+          const msg =
+            error instanceof Error ? error.message : 'Lỗi tổng hợp dàn ý';
+          await this.repo.addNote(
+            runId,
+            `Không tự tổng hợp được dàn ý tham khảo (kết quả chấm từ khóa vẫn giữ nguyên): ${msg}`,
+          );
+        }
+      }
+      await job.updateProgress(100);
+      return { runId, roundId };
+    }
+
+    if (step === 'add_domain') {
+      if (!this.sitemapExplorer) {
+        throw new Error('SitemapExplorerService chưa sẵn sàng');
+      }
+      const run = await this.repo.run(runId);
+      if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
+      const filterKw =
+        run.researchMode === 'domain'
+          ? (run.secondaryKeywords[0] ?? '')
+          : run.focusKeyword;
+      await at(15, `Đang tìm trang của ${job.data.domain}`);
+      const { urlsToCrawl } = await this.sitemapExplorer.exploreSingleDomain(
+        runId,
+        job.data.domain,
+        filterKw,
+        MAX_CRAWL_SUBPAGES_PER_DOMAIN + 1,
+      );
+      await at(40, `Tìm thấy ${urlsToCrawl.length} trang để đọc`);
+      if (urlsToCrawl.length > 0) {
+        await this.fetcher.crawlUrls(
           runId,
-          roundId,
-          async (pct) => {
+          urlsToCrawl,
+          async (completed, total) => {
             await at(
-              Math.min(90, pct),
-              `AI đang đánh giá từ khóa, xong ${pct}%`,
+              40 + Math.floor((completed / total) * 40),
+              `Đang đọc trang đối thủ, xong ${completed}/${total}`,
             );
           },
         );
-        if (round.status === 'done' || round.status === 'partial') {
-          try {
-            await at(92, 'AI đang tổng hợp dàn ý tham khảo');
-            await this.referenceOutline.generate(runId, roundId);
-          } catch (error) {
-            const msg =
-              error instanceof Error ? error.message : 'Lỗi tổng hợp dàn ý';
-            await this.repo.addNote(
-              runId,
-              `Không tự tổng hợp được dàn ý tham khảo (kết quả chấm từ khóa vẫn giữ nguyên): ${msg}`,
-            );
-          }
-        }
-        await job.updateProgress(100);
-        return { runId, roundId };
       }
+      await this.repo.refreshDomainCrawlCounts?.(runId);
+      await at(85, 'Đang phân loại và lọc trang lệch chủ đề');
+      await this.pageClassifier.classifyRun(runId);
+      await this.pruneOffTopicDiscoveredPages(runId);
+      await at(92, 'Đang rút từ khóa và so sánh với Hupuna');
+      await this.candidateService.extractForRun(runId);
+      await this.comparison.compare(runId);
+      await this.repo.setStatus(runId, 'done');
+      await job.updateProgress(100);
+      return { runId };
+    }
 
-      if (step === 'add_domain') {
-        if (!this.sitemapExplorer) {
-          throw new Error('SitemapExplorerService chưa sẵn sàng');
-        }
+    if (step === 'domain') {
+      if (this.sitemapExplorer) {
         const run = await this.repo.run(runId);
         if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
-        const filterKw =
-          run.researchMode === 'domain'
-            ? (run.secondaryKeywords[0] ?? '')
-            : run.focusKeyword;
-        await at(15, `Đang tìm trang của ${job.data.domain}`);
+        await this.repo.setStatus(runId, 'sitemap_loading');
+        await at(10, `Đang đọc sitemap của ${run.focusKeyword}`);
+        const filterKw = run.secondaryKeywords[0] ?? '';
         const { urlsToCrawl } = await this.sitemapExplorer.exploreSingleDomain(
           runId,
-          job.data.domain,
+          run.focusKeyword,
           filterKw,
-          MAX_CRAWL_SUBPAGES_PER_DOMAIN + 1,
+          20,
         );
-        await at(40, `Tìm thấy ${urlsToCrawl.length} trang để đọc`);
+        await at(35, `Tìm thấy ${urlsToCrawl.length} trang để đọc`);
         if (urlsToCrawl.length > 0) {
+          await this.repo.setSelectedUrls(runId, urlsToCrawl);
+          await this.repo.setStatus(runId, 'crawling');
           await this.fetcher.crawlUrls(
             runId,
             urlsToCrawl,
             async (completed, total) => {
               await at(
-                40 + Math.floor((completed / total) * 40),
+                35 + Math.floor((completed / total) * 45),
                 `Đang đọc trang đối thủ, xong ${completed}/${total}`,
               );
             },
           );
         }
         await this.repo.refreshDomainCrawlCounts?.(runId);
-        await at(85, 'Đang phân loại và lọc trang lệch chủ đề');
-        await this.pageClassifier.classifyRun(runId);
-        await this.pruneOffTopicDiscoveredPages(runId);
-        await at(92, 'Đang rút từ khóa và so sánh với Hupuna');
-        await this.candidateService.extractForRun(runId);
-        await this.comparison.compare(runId);
-        await this.repo.setStatus(runId, 'done');
-        await job.updateProgress(100);
-        return { runId };
-      }
-
-      if (step === 'domain') {
-        if (this.sitemapExplorer) {
-          const run = await this.repo.run(runId);
-          if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
-          await this.repo.setStatus(runId, 'sitemap_loading');
-          await at(10, `Đang đọc sitemap của ${run.focusKeyword}`);
-          const filterKw = run.secondaryKeywords[0] ?? '';
-          const { urlsToCrawl } =
-            await this.sitemapExplorer.exploreSingleDomain(
-              runId,
-              run.focusKeyword,
-              filterKw,
-              20,
-            );
-          await at(35, `Tìm thấy ${urlsToCrawl.length} trang để đọc`);
-          if (urlsToCrawl.length > 0) {
-            await this.repo.setSelectedUrls(runId, urlsToCrawl);
-            await this.repo.setStatus(runId, 'crawling');
-            await this.fetcher.crawlUrls(
-              runId,
-              urlsToCrawl,
-              async (completed, total) => {
-                await at(
-                  35 + Math.floor((completed / total) * 45),
-                  `Đang đọc trang đối thủ, xong ${completed}/${total}`,
-                );
-              },
-            );
-          }
-          await this.repo.refreshDomainCrawlCounts?.(runId);
-          await this.repo.setStatus(runId, 'analyzing');
-          await at(84, 'Đang phân loại và lọc trang lệch chủ đề');
-          await this.pageClassifier.classifyRun(runId);
-          await this.pruneOffTopicDiscoveredPages(runId);
-          await at(90, 'Đang rút từ khóa và so sánh với Hupuna');
-          await this.candidateService.extractForRun(runId);
-          await this.comparison.compare(runId);
-          await this.repo.setStatus(
-            runId,
-            urlsToCrawl.length > 0 ? 'done' : 'partial',
-          );
-          await job.updateProgress(100);
-          const autoReview = await this.enqueueAutoReview(runId, job.id);
-          if (autoReview) return autoReview;
-        } else {
-          await at(10, 'Đang đọc tên miền đối thủ');
-          await this.domainKeywords.analyzeRun(runId);
-          await at(85, 'Đang rút từ khóa từ các trang');
-          await this.candidateService.extractForRun(runId);
-          await job.updateProgress(100);
-          const autoReview = await this.enqueueAutoReview(runId, job.id);
-          if (autoReview) return autoReview;
-        }
-      } else if (step === 'serp') {
-        await at(10, 'Đang lấy kết quả tìm kiếm Google');
-        await this.discovery.discover(runId);
-        const run = await this.repo.run(runId);
-        if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
-
-        let urls: string[];
-        if (this.sitemapExplorer) {
-          await at(35, 'Đang đọc sitemap của các website đối thủ');
-          const explored = await this.sitemapExplorer.exploreRunFromSerp(
-            runId,
-            async (pct) => {
-              await at(
-                35 + Math.floor((pct / 100) * 55),
-                `Đang đọc sitemap của các website đối thủ, xong ${pct}%`,
-              );
-            },
-          );
-          urls = explored.urlsToCrawl;
-        } else {
-          urls = (await this.repo.pages(runId))
-            .sort(
-              (left, right) =>
-                (left.position ?? Infinity) - (right.position ?? Infinity),
-            )
-            .slice(0, MAX_COMPETITOR_URLS_PER_RUN)
-            .map((page) => page.url);
-        }
-
-        if (urls.length > 0) {
-          await this.repo.setSelectedUrls(runId, urls);
-          const nextJobId = `${job.id}-selection`;
-          await this.queue.add(
-            COMPETITOR_QUEUE,
-            { runId, step: 'selection', ...runModelsForJob() },
-            {
-              jobId: nextJobId,
-              ...DEFAULT_JOB_OPTIONS,
-              attempts: 3,
-              backoff: { type: 'fixed', delay: 1000 },
-            },
-          );
-          await job.updateProgress(100);
-          return this.sitemapExplorer
-            ? {
-                runId,
-                nextJobId,
-                nextLabel: 'Crawl trang con & trích xuất từ khóa',
-              }
-            : { runId, nextJobId };
-        }
-
-        if (this.sitemapExplorer) {
-          await this.repo.setStatus(runId, 'partial');
-        }
-        await job.updateProgress(100);
-      } else {
-        const run = await this.repo.run(runId);
-        if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
-        if (
-          run.selectedUrls.length < 1 ||
-          run.selectedUrls.length > MAX_COMPETITOR_URLS_PER_RUN
-        )
-          throw new Error(
-            `Cần chọn từ 1 đến ${MAX_COMPETITOR_URLS_PER_RUN} URL`,
-          );
-        await this.repo.setStatus(runId, 'crawling');
-        await at(20, `Đang đọc ${run.selectedUrls.length} trang đối thủ`);
-        await this.fetcher.crawlRun(runId, async (completed, total) => {
-          await at(
-            20 + Math.floor((completed / total) * 60),
-            `Đang đọc trang đối thủ, xong ${completed}/${total}`,
-          );
-        });
-        await this.repo.refreshDomainCrawlCounts?.(runId);
-        const afterCrawlStatus = (await this.repo.run(runId))?.status ?? 'done';
         await this.repo.setStatus(runId, 'analyzing');
-        await at(85, 'Đang phân loại và lọc trang lệch chủ đề');
+        await at(84, 'Đang phân loại và lọc trang lệch chủ đề');
         await this.pageClassifier.classifyRun(runId);
         await this.pruneOffTopicDiscoveredPages(runId);
-        await at(92, 'Đang rút từ khóa và so sánh với Hupuna');
+        await at(90, 'Đang rút từ khóa và so sánh với Hupuna');
         await this.candidateService.extractForRun(runId);
         await this.comparison.compare(runId);
         await this.repo.setStatus(
           runId,
-          afterCrawlStatus === 'partial' ? 'partial' : 'done',
+          urlsToCrawl.length > 0 ? 'done' : 'partial',
         );
         await job.updateProgress(100);
         const autoReview = await this.enqueueAutoReview(runId, job.id);
         if (autoReview) return autoReview;
-      }
-      return { runId };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (step === 'review') {
-        await this.repo.finishReviewRound(job.data.roundId, 'failed', message);
-      } else if (step === 'outline') {
-        await this.repo.addNote(runId, `Tạo dàn ý tham khảo lỗi: ${message}`);
       } else {
-        await this.repo.setStatus(runId, 'failed', message);
+        await at(10, 'Đang đọc tên miền đối thủ');
+        await this.domainKeywords.analyzeRun(runId);
+        await at(85, 'Đang rút từ khóa từ các trang');
+        await this.candidateService.extractForRun(runId);
+        await job.updateProgress(100);
+        const autoReview = await this.enqueueAutoReview(runId, job.id);
+        if (autoReview) return autoReview;
       }
-      throw error;
+    } else if (step === 'serp') {
+      await at(10, 'Đang lấy kết quả tìm kiếm Google');
+      await this.discovery.discover(runId);
+      const run = await this.repo.run(runId);
+      if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
+
+      let urls: string[];
+      if (this.sitemapExplorer) {
+        await at(35, 'Đang đọc sitemap của các website đối thủ');
+        const explored = await this.sitemapExplorer.exploreRunFromSerp(
+          runId,
+          async (pct) => {
+            await at(
+              35 + Math.floor((pct / 100) * 55),
+              `Đang đọc sitemap của các website đối thủ, xong ${pct}%`,
+            );
+          },
+        );
+        urls = explored.urlsToCrawl;
+      } else {
+        urls = (await this.repo.pages(runId))
+          .sort(
+            (left, right) =>
+              (left.position ?? Infinity) - (right.position ?? Infinity),
+          )
+          .slice(0, MAX_COMPETITOR_URLS_PER_RUN)
+          .map((page) => page.url);
+      }
+
+      if (urls.length > 0) {
+        await this.repo.setSelectedUrls(runId, urls);
+        const nextJobId = `${job.id}-selection`;
+        await this.queue.add(
+          COMPETITOR_QUEUE,
+          { runId, step: 'selection', ...runModelsForJob() },
+          {
+            jobId: nextJobId,
+            ...DEFAULT_JOB_OPTIONS,
+            attempts: 3,
+            backoff: { type: 'fixed', delay: 1000 },
+          },
+        );
+        await job.updateProgress(100);
+        return this.sitemapExplorer
+          ? {
+              runId,
+              nextJobId,
+              nextLabel: 'Crawl trang con & trích xuất từ khóa',
+            }
+          : { runId, nextJobId };
+      }
+
+      if (this.sitemapExplorer) {
+        await this.repo.setStatus(runId, 'partial');
+      }
+      await job.updateProgress(100);
+    } else {
+      const run = await this.repo.run(runId);
+      if (!run) throw new Error(`Không có lượt đối thủ ${runId}`);
+      if (
+        run.selectedUrls.length < 1 ||
+        run.selectedUrls.length > MAX_COMPETITOR_URLS_PER_RUN
+      )
+        throw new Error(`Cần chọn từ 1 đến ${MAX_COMPETITOR_URLS_PER_RUN} URL`);
+      await this.repo.setStatus(runId, 'crawling');
+      await at(20, `Đang đọc ${run.selectedUrls.length} trang đối thủ`);
+      await this.fetcher.crawlRun(runId, async (completed, total) => {
+        await at(
+          20 + Math.floor((completed / total) * 60),
+          `Đang đọc trang đối thủ, xong ${completed}/${total}`,
+        );
+      });
+      await this.repo.refreshDomainCrawlCounts?.(runId);
+      const afterCrawlStatus = (await this.repo.run(runId))?.status ?? 'done';
+      await this.repo.setStatus(runId, 'analyzing');
+      await at(85, 'Đang phân loại và lọc trang lệch chủ đề');
+      await this.pageClassifier.classifyRun(runId);
+      await this.pruneOffTopicDiscoveredPages(runId);
+      await at(92, 'Đang rút từ khóa và so sánh với Hupuna');
+      await this.candidateService.extractForRun(runId);
+      await this.comparison.compare(runId);
+      await this.repo.setStatus(
+        runId,
+        afterCrawlStatus === 'partial' ? 'partial' : 'done',
+      );
+      await job.updateProgress(100);
+      const autoReview = await this.enqueueAutoReview(runId, job.id);
+      if (autoReview) return autoReview;
     }
+    return { runId };
   }
 
   /** Loại bỏ các trang con từ sitemap/internal_link mà sau khi crawl đọc title/H1 có dấu xác nhận hoàn toàn lệch chủ đề. */

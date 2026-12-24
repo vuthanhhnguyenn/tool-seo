@@ -19,7 +19,7 @@ describe("statusInfo", () => {
     expect(statusInfo("article", "outline_review")).toEqual({ tone: "wait", label: "Chờ duyệt dàn ý" });
     expect(statusInfo("article", "draft")).toEqual({ tone: "wait", label: "Đang soạn bài" });
     expect(statusInfo("article", "approved")).toEqual({ tone: "done", label: "Đã duyệt" });
-    expect(statusInfo("article", "writing")).toMatchObject({ tone: "wait", running: true });
+    expect(statusInfo("article", "writing")).toEqual({ tone: "wait", label: "Chờ viết bài" });
     expect(statusInfo("run", "awaiting_budget").running).toBeUndefined();
     expect(statusInfo("run", "done").tone).toBe("done");
     expect(statusInfo("run", "failed").tone).toBe("error");

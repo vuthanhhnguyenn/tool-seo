@@ -119,13 +119,13 @@ export function Card({ title, children }: { title: string; children: React.React
   );
 }
 
-export function Problem({ message, retry }: { message: string; retry?: () => void }) {
+export function Problem({ message, retry, retryLabel = "Thử lại" }: { message: string; retry?: () => void; retryLabel?: string }) {
   return (
     <p role="alert" className="text-sm text-danger">
       {message}{" "}
       {retry && (
         <button type="button" onClick={retry} className={button}>
-          Thử lại
+          {retryLabel}
         </button>
       )}
     </p>

@@ -39,7 +39,7 @@ def test_a_trusted_source_of_the_article_is_cited_where_its_fact_belongs(monkeyp
 
 def test_a_page_that_does_not_open_is_not_cited():
     article = {"focus_keyword": "hộp quà", "research": {
-        "sources": [{"url": WINE, "title": "Storage of wine"}], "facts": [{"text": "Rượu vang tránh ánh sáng", "sourceUrl": WINE}]}}
+        "sources": [{"url": "https://wine.org/light", "title": "Storage of wine"}], "facts": [{"text": "Rượu vang tránh ánh sáng", "sourceUrl": "https://wine.org/light"}]}}
     assert add_outside_link(content("Rượu vang tránh ánh sáng."), article, []) is None
 
 
@@ -69,3 +69,8 @@ def test_a_long_page_name_is_linked_whole():
     target = {"targetId": "post:1", "title": title, "url": "https://h/1", "kind": "post"}
     got = fill_internal_links(content("So hộp giấy đựng rượu với hộp gỗ cho doanh nghiệp."), [target], "hộp gỗ đựng rượu")
     assert got["links"][0]["anchor"] == title[:-1]
+
+
+def test_a_known_page_is_used_when_the_encyclopedia_does_not_answer():
+    got = add_outside_link(content("Trà khô cần hộp kín.", focus="hộp đựng trà"), {"focus_keyword": "hộp đựng trà"}, [])
+    assert got["links"][0]["url"] == "https://vi.wikipedia.org/wiki/Tr%C3%A0"

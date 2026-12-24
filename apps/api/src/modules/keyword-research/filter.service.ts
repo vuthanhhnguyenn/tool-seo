@@ -21,6 +21,7 @@ import { newProductFlag, normKey, spellingFix } from './keyword';
 import {
   aiValue,
   type KeywordRow,
+  NOT_JUDGED,
   ResearchRepo,
   type RunRow,
 } from './research.repo';
@@ -60,7 +61,6 @@ const seedWords = (seeds: string[]) =>
   );
 
 const MAX_MATCHING = 25;
-const NOT_JUDGED = 'AI chưa chấm được';
 
 /** Names of the catalog products that hold every product word of a seed, each once. */
 export function matchingProducts(

@@ -1,10 +1,12 @@
 import contextvars
 import json
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable, Iterator
 
+import httpx
 from fastapi.responses import StreamingResponse
 
 from writer.errors import ApiError
@@ -13,6 +15,10 @@ from writer.store import Store
 log = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 5
+# How often a running job says it is alive, see Store.cut_off_runs.
+ALIVE_SECONDS = 20
+# Render puts a free server to sleep after 15 minutes without a request, also while it writes a batch.
+AWAKE_SECONDS = 300
 # Finished jobs kept so that a page that lost its connection still gets the ending.
 KEPT_RUNS = 20
 # Safari holds back the first bytes of a small answer.
@@ -102,6 +108,18 @@ class Run:
                 yield ": ping\n\n"
 
 
+def _keep_alive(run: Run, sign: Callable[[], None], over: threading.Event) -> None:
+    url, asked = os.environ.get("RENDER_EXTERNAL_URL"), 0
+    while not over.wait(ALIVE_SECONDS):
+        try:
+            sign()
+            if url and run.seconds - asked >= AWAKE_SECONDS:
+                asked = run.seconds
+                httpx.get(f"{url}/writing/health", timeout=20)
+        except Exception:
+            log.warning("Chưa ghi được dấu hiệu lượt AI còn chạy", exc_info=True)
+
+
 def locked_sse(store: Store, article_id: int, events: Callable[[], Iterator[str]]) -> StreamingResponse:
     """Streams a job that holds the article, so two writers never interleave."""
     return sse(_start(store, article_id, events).read())
@@ -114,7 +132,30 @@ def start_run(store: Store, article_id: int, events: Iterator[str]) -> None:
 
 def _start(store: Store, article_id: int, events: Callable[[], Iterator[str]]) -> Run:
     acquire(store, article_id)
-    run = Run(events(), lambda: store.unlock(article_id))
+    over, guard = threading.Event(), threading.Lock()
+
+    def sign() -> None:
+        with guard:  # never after the job took its sign away
+            if not over.is_set():
+                store.mark_run(article_id, True)
+
+    def release() -> None:
+        try:
+            with guard:
+                over.set()
+                store.mark_run(article_id, False)
+        except Exception:
+            log.exception("Chưa xóa được dấu hiệu lượt AI của bài %s", article_id)
+        finally:
+            store.unlock(article_id)
+
+    try:
+        sign()
+        run = Run(events(), release)
+    except Exception:
+        release()
+        raise
+    threading.Thread(target=_keep_alive, args=(run, sign, over), daemon=True).start()
     store.runs.pop(article_id, None)
     store.runs[article_id] = run
     for old in [key for key, value in list(store.runs.items()) if value.finished][:-KEPT_RUNS]:

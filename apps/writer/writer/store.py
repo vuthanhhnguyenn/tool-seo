@@ -4,6 +4,9 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo import DESCENDING, MongoClient, ReturnDocument
 
+# An AI job signs every 20 seconds; this long without a sign means that its server is gone.
+RUN_SILENT = timedelta(seconds=90)
+
 # A new article holds these until something sets them.
 ARTICLE_DEFAULTS = {
     "focus_keyword": None, "secondary": [], "questions": [], "group_id": None, "intent": "commercial",
@@ -38,6 +41,7 @@ def _row(doc: dict) -> dict:
 
 def _article(doc: dict) -> dict:
     data = ARTICLE_DEFAULTS | _row(doc)
+    data.pop("run_alive_at", None)
     data = _plain(data)
     data["research_mode"] = bool(data["research_mode"])
     data["source"] = json.loads(data["source_json"]) if data["source_json"] else None
@@ -63,6 +67,7 @@ class Store:
         self.versions.create_index("article_id")
         self.versions.create_index("job_output_id", unique=True, sparse=True)
         self.articles.create_index([("updated_at", DESCENDING)])
+        self.articles.create_index("run_alive_at", sparse=True)
         self.standalone_images.create_index([("created_at", DESCENDING)])
 
     def add_standalone_image(self, image_id: str, prompt: str, mime: str, model: str | None) -> dict:
@@ -217,6 +222,19 @@ class Store:
         result = self.articles.update_one(
             {"_id": article_id, "images": before}, {"$set": {"images": _plain(after), "updated_at": now()}})
         return result.matched_count == 1
+
+    def mark_run(self, article_id: int, alive: bool) -> None:
+        """Sign of life of the article's AI job. Left behind when the server dies under the job."""
+        change = {"$set": {"run_alive_at": now()}} if alive else {"$unset": {"run_alive_at": ""}}
+        self.articles.update_one({"_id": article_id}, change)
+
+    def cut_off_runs(self) -> list[int]:
+        """Articles whose AI job died with its server and that nobody has changed since."""
+        silent = (datetime.now(timezone.utc) - RUN_SILENT).isoformat()
+        docs = self.articles.find({"run_alive_at": {"$lt": silent}}, {"run_alive_at": 1, "updated_at": 1})
+        # The job itself may have saved a step just after its last sign.
+        return [doc["_id"] for doc in docs
+                if datetime.fromisoformat(doc["updated_at"]) <= datetime.fromisoformat(doc["run_alive_at"]) + RUN_SILENT]
 
     def delete_article(self, article_id: int) -> None:
         self.articles.delete_one({"_id": article_id})

@@ -32,6 +32,8 @@ export type RunRow = {
   progressLabel: string | null;
   /** Missing on runs made before it was kept. */
   log?: { at: string; label: string }[];
+  /** Last sign of life of the job working on the run. */
+  aliveAt?: string;
 };
 
 export type KeywordRow = {

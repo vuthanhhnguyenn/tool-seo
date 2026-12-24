@@ -104,7 +104,8 @@ def topic_overlap(text: str, title: str) -> int:
     return len(words[0] & words[1])
 
 
-_READING = ("Hupuna có bài riêng về phần này: {}.", "Bạn đọc kỹ hơn ở bài {}.", "Phần liên quan nằm trong bài {}.")
+# Câu dẫn chỉ nói "liên quan": trang đích thường cùng chủ đề chứ không nói đúng phần đang đọc.
+_READING = ("Bài liên quan: {}.", "Bạn có thể đọc thêm bài {}.", "Xem thêm: {}.")
 
 
 def append_sentence(text: str, sentence: str) -> str | None:
