@@ -712,5 +712,5 @@ def test_a_section_is_told_which_page_it_can_link_to():
     section = {"heading": "Cấu tạo", "level": 2, "targetWords": 200, "mustCover": ["Sóng B"], "linkTargets": [
         {"targetId": "post:1", "title": "Hộp carton sóng là gì? Đặc điểm", "url": "https://h/1", "kind": "post"},
         {"targetId": "ext:0", "title": "Giấy trên Wikipedia", "url": "https://w/1", "kind": "external"}]}
-    packet = section_packet({"brief": {"intents": []}, "outline": {"focusKeyword": "hộp giày", "sections": [section]}}, 0)
+    packet = section_packet({"outline": {"focusKeyword": "hộp giày", "sections": [section]}}, 0)
     assert '"Hộp carton sóng là gì"' in packet and "Wikipedia" not in packet
