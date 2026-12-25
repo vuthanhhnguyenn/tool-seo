@@ -15,6 +15,7 @@ import { z } from "zod";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Pagination, primary, Problem, Spinner } from "../../_components/ui";
+import { ModelPicker } from "../../writing/_components/model-picker";
 
 const PipelinePageSchema = z.object({
   items: SeoPipelineSchema.array(),
@@ -278,6 +279,10 @@ export function PipelineList() {
                     <option value="product">Trang sản phẩm, danh mục</option>
                   </select>
                 </label>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top và nguồn nước ngoài" />
+                <ModelPicker disabled={busy} label="AI lập dàn ý và viết bài" />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="segmented segmented-scroll max-w-full" role="group" aria-label="Chạy tới đâu">
