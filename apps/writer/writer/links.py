@@ -11,7 +11,7 @@ from .parts import INTRO
 
 __all__ = [
     "DraftLink", "FORBIDDEN_ANCHORS", "LinkPick", "LinkPicks", "Target", "apply_links",
-    "check_picks", "deterministic_picks", "live_links", "page_name", "position_for_anchor", "strong_internal",
+    "check_picks", "deterministic_picks", "live_links", "page_name", "position_for_anchor", "same_topic", "strong_internal",
 ]
 
 FORBIDDEN_ANCHORS = ("tại đây", "xem thêm", "click", "bấm vào đây", "link", "ở đây")
@@ -60,8 +60,25 @@ _EMPTY_WORDS = {_bare(w) for w in (
     "đúng ưu điểm nhược đặc lợi ích quan trọng cần thiết hiện nay uy tín tại khi để"
 ).split()}
 # Cụm dừng ở các chữ này là bị cắt giữa chừng ("xốp nổ đúng" của "đúng cách").
-_DANGLING = {_bare(w) for w in "đúng và của trong cho theo với được các những có để khi là hay nên không cách tối bán mua".split()}
+# So cả dấu: "khí" của "bóng khí" không phải chữ "khi".
+_DANGLING = set("đúng và của trong cho theo với được các những có để khi là hay nên không cách tối bán mua".split())
 STRONG_WORDS = 3
+_TOPIC_EMPTY = _EMPTY_WORDS | {_bare(w) for w in "tiêu chuẩn sản phẩm kích thước quy trình bảng thông số".split()}
+
+
+def _content(text: str) -> set[str]:
+    return set(re.findall(r"\w+", _bare(text))) - _TOPIC_EMPTY
+
+
+def same_topic(title: str, keywords: list[str]) -> bool:
+    """Trang đích chung ít nhất hai chữ có nghĩa với một từ khóa của bài, hoặc đủ mọi chữ của từ khóa ngắn.
+    Chung một chữ thì chưa đủ: "chích bông" không dẫn sang trang "bóng đèn"."""
+    words = _content(title)
+    return any(own and len(own & words) >= min(2, len(own)) for own in map(_content, keywords))
+
+
+def _dangling(phrase: str) -> bool:
+    return phrase.lower().split()[-1] in _DANGLING
 
 
 def _topic_words(anchor: str) -> int:
@@ -210,7 +227,7 @@ def check_picks(
             continue
         named = _is_name(pick.anchor, target.title)
         if (not MIN_WORDS <= len(pick.anchor.split()) <= (MAX_NAME_WORDS if named else MAX_WORDS) or _bare(pick.anchor) in _FORBIDDEN
-                or _topic_words(pick.anchor) == 0 or (not named and _bare(pick.anchor).split()[-1] in _DANGLING)):
+                or _topic_words(pick.anchor) == 0 or (not named and _dangling(pick.anchor))):
             continue
         if pick.section_index == INTRO and start < _first_sentence_end(text):
             continue
@@ -237,7 +254,7 @@ def deterministic_picks(parts: dict[int, str], targets_by_section: dict[int, lis
         text = parts.get(index, "")
         for target in targets:
             name = page_name(target.title)
-            whole = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) if len(name.split()) > MAX_WORDS else None
+            whole = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) if len(name.split()) >= STRONG_WORDS else None
             if whole and _is_name(whole.group(), target.title) and len(_occurrences(text, whole.group())) == 1 and not _blocked(text, *whole.span()):
                 picks.append(LinkPick(section_index=index, anchor=whole.group(), target_id=target.id,
                                       reason="Tên trang đích xuất hiện trọn vẹn trong mục này."))
@@ -248,7 +265,7 @@ def deterministic_picks(parts: dict[int, str], targets_by_section: dict[int, lis
                 for offset in range(len(words) - size + 1):
                     phrase = " ".join(words[offset:offset + size])
                     match = re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text, re.IGNORECASE)
-                    if (match and _topic_words(phrase) and _bare(phrase).split()[-1] not in _DANGLING
+                    if (match and _topic_words(phrase) and not _dangling(phrase)
                             and len(_occurrences(text, match.group())) == 1 and not _blocked(text, *match.span())):
                         anchor = match.group()
                         break

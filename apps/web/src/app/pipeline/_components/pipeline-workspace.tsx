@@ -40,6 +40,7 @@ import { ResearchProgress } from "../../research/_components/research-progress";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
 import { ReadingPanel } from "./reading-panel";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
+import { mergeUniqueKeywords, normalizeText, topCandidates } from "../_utils/keywords";
 import { autoStep, nextQueued, orphanItems, suggestedWords, unfinishedJob, type PipelineJob } from "../_utils/jobs";
 
 const GroupsSchema = ProductGroupSchema.array();
@@ -101,32 +102,6 @@ const STAGE_LABEL: Record<PipelineItem["stage"], { text: string; tone: string }>
   writing: { text: "3. Đang viết bài", tone: "bg-ok/8 text-ok" },
   done: { text: "Hoàn thành", tone: "bg-ok/8 text-ok" },
 };
-
-function normalizeText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "d")
-    .toLowerCase()
-    .trim();
-}
-
-function mergeUniqueKeywords(focus: string, lists: string[][], max = 30): string[] {
-  const seen = new Set<string>([normalizeText(focus)]);
-  const out: string[] = [];
-  for (const list of lists) {
-    for (const raw of list) {
-      const kw = raw.trim();
-      const key = normalizeText(kw);
-      if (!kw || seen.has(key)) continue;
-      seen.add(key);
-      out.push(kw);
-      if (out.length >= max) return out;
-    }
-  }
-  return out;
-}
 
 function buildCompetitorNotes(option: ReferenceOutlineOption | null, readablePages: number): string {
   const lines: string[] = [];
@@ -282,41 +257,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           ?? null)
       : null;
 
-  const topCompetitorCandidates = useMemo(() => {
-    if (!activeItem) return [];
-    const focusKey = normalizeText(activeItem.focusKeyword);
-    const all = (candidatesData?.items ?? []).filter((c) => {
-      const dec = effective(c.decision);
-      if (dec === "rejected") return false;
-      if (normalizeText(effective(c.keyword)) === focusKey) return false;
-      if (dec !== "approved" && c.consensus?.label === "loai") return false;
-      return true;
-    });
-
-    const rankOf = (c: (typeof all)[number]) => {
-      const isApproved = effective(c.decision) === "approved" ? 1 : 0;
-      const labelRank =
-        c.consensus?.label === "nen_viet" ? 2 : c.consensus?.label === "can_nhac" ? 1 : 0;
-      const domains = new Set(c.evidence.map((e) => e.domain)).size;
-      const evidenceCount = c.evidence.length;
-      return { isApproved, labelRank, domains, evidenceCount };
-    };
-
-    const sorted = [...all].sort((a, b) => {
-      const ra = rankOf(a);
-      const rb = rankOf(b);
-      return (
-        rb.isApproved - ra.isApproved ||
-        rb.labelRank - ra.labelRank ||
-        rb.domains - ra.domains ||
-        rb.evidenceCount - ra.evidenceCount
-      );
-    });
-
-    const approved = sorted.filter((c) => effective(c.decision) === "approved");
-    const rest = sorted.filter((c) => effective(c.decision) !== "approved");
-    return [...approved, ...rest.slice(0, Math.max(0, 15 - approved.length))];
-  }, [activeItem, candidatesData]);
+  const topCompetitorCandidates = useMemo(
+    () => (activeItem ? topCandidates(activeItem.focusKeyword, candidatesData?.items ?? []) : []),
+    [activeItem, candidatesData],
+  );
 
   const mergedSecondary = useMemo(() => {
     if (!activeItem) return [];

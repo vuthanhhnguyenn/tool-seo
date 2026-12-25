@@ -75,6 +75,19 @@ def test_the_finished_article_is_corrected_and_saved(client, llm, store, be):
     assert any(v["note"] == "AI đối chiếu sản phẩm: 1 chỗ" for v in versions)
 
 
+def test_general_knowledge_is_corrected_from_the_pages_that_were_read(client, llm, store, be):
+    article = ready(client, llm, store)
+    store.update_article(article, competitor_run_id=7)
+    be.competitor_reading = lambda run_id: {
+        "thinVietnamese": False, "sources": [{"origin": "foreign", "authoritative": True, "facts": [{"text": "Thùng 0201 có 4 lớp nắp", "quote": "q"}]}],
+        "synthesis": {"searchNeed": "", "mustHave": [], "opportunities": [], "questions": [], "terms": [], "conclusion": []}}
+    llm.streams = [["Mã 0201 có 9 lớp nắp."], ["Mục hai."], ["Mở bài."]]
+    llm.answers = [{"edits": []}, {"images": []}]
+    llm.factchecks = [[{"sectionIndex": 0, "quote": "Mã 0201 có 9 lớp nắp.", "replacement": "Mã 0201 có 4 lớp nắp."}]]
+    got, _ = run_refine(llm, store, be, article)
+    assert got[-1][1]["detail"]["draft"]["draft"]["sections"][0]["text"].startswith("Mã 0201 có 4 lớp nắp")
+
+
 def test_json_never_becomes_a_faq_question():
     leaked = '{\n \\"question\\": \\"Băng dính vải chống nước không?\\",\n \\"answer\\": \\"Có.\\"}'
     outline = {"titles": ["a", "b", "c"], "h1": "h", "meta": "m", "slug": "s",

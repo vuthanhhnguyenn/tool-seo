@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from writer.context import tagged
 from writer.keywords import deaccent
 from writer.models import Outline, OutlineSection
+from writer.style import CUT_OFF
 
 TAG = "bai_top_da_doc"
 MAX_FACTS = 40
@@ -46,6 +47,11 @@ def reading_packet(reading: dict | None) -> list[str]:
     return [tagged(TAG, "\n".join(lines))]
 
 
+def reading_facts(reading: dict | None) -> str:
+    """Các thông số đọc được, để lượt đối chiếu biết số nào trong bài có nguồn."""
+    return "\n".join(fact["text"] for source in (reading or {}).get("sources", []) for fact in source["facts"])
+
+
 def is_conclusion(heading: str) -> bool:
     return " ".join(deaccent(heading).split()).startswith(CONCLUSION_HEADINGS)
 
@@ -73,6 +79,24 @@ def ensure_conclusion(outline: Outline, article: dict, reading: dict | None = No
         "angle": f"Đọc xong thì nên quyết định và làm gì với {focus}?",
         "mustCover": points[:4], "secondary": [], "targetWords": CONCLUSION_WORDS, **extra,
     }))
+
+
+def fit_lengths(outline: Outline, wanted: int) -> None:
+    """AI hay chia tổng số từ lệch với độ dài đã chọn: kéo các mục chính về đúng tổng, giữ tỷ lệ giữa chúng.
+    Dàn ý dừng giữa chừng thì để nguyên, vì chỗ thiếu là mục chứ không phải số từ."""
+    sections = outline.sections
+    total = sum(s.target_words for s in sections)
+    if total < wanted * CUT_OFF or abs(total - wanted) <= wanted * 0.05:
+        return
+    # Đoạn dẫn của H2 có H3 và mục kết luận vốn ngắn, không kéo dài ra.
+    flexible = [s for i, s in enumerate(sections) if not is_conclusion(s.heading)
+                and not (s.level == 2 and i + 1 < len(sections) and sections[i + 1].level == 3)]
+    current = sum(s.target_words for s in flexible)
+    room = wanted - (total - current)
+    if not current or room <= 0:
+        return
+    for s in flexible:
+        s.target_words = max(60, round(s.target_words * room / current / 10) * 10)
 
 
 def cited_sources(reading: dict | None) -> list[dict]:

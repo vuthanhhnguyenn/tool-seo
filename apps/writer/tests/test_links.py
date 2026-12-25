@@ -1,4 +1,6 @@
-from writer.links import FORBIDDEN_ANCHORS, LinkPick, Target, apply_links, check_picks, live_links
+from writer.links import (
+    FORBIDDEN_ANCHORS, LinkPick, Target, apply_links, check_picks, deterministic_picks, live_links, same_topic,
+)
 from writer.models import DraftLink
 
 INTRO = -1
@@ -198,3 +200,18 @@ def test_apply_links_puts_two_links_in_one_section_and_skips_a_missing_anchor():
     ]
     out = apply_links(PARTS[0], links)
     assert "[Sóng B](https://x.vn/1/)" in out and "[hộp 3 lớp](https://x.vn/2/)" in out and "x.vn/3" not in out
+
+
+def test_a_page_sharing_one_word_with_the_keyword_is_off_topic():
+    assert not same_topic("In hộp giấy đựng bóng đèn giá rẻ", ["chich bong commision"])
+    assert not same_topic("Quy cách đóng gói sầu riêng đạt tiêu chuẩn", ["tiêu chuẩn FEFCO"])
+    assert same_topic("Các tiêu chuẩn thùng carton xuất khẩu", ["tiêu chuẩn FEFCO", "tiêu chuẩn thùng carton"])
+    assert same_topic("Màng PE là gì?", ["màng PE quấn pallet"])
+
+
+def test_the_whole_page_name_is_the_anchor():
+    pages = [Target(id="1", title="Giấy tổ ong và bóng khí – Nên chọn loại nào?", url="https://h/1", kind="post"),
+             Target(id="2", title="In hộp giấy đựng bóng đèn giá rẻ, thiết kế theo yêu cầu", url="https://h/2", kind="post")]
+    picks = deterministic_picks({0: "Đọc bài Giấy tổ ong và bóng khí.", 1: "Bài liên quan: In hộp giấy đựng bóng đèn giá rẻ."},
+                                {0: [pages[0]], 1: [pages[1]]})
+    assert {p.anchor for p in picks} == {"Giấy tổ ong và bóng khí", "In hộp giấy đựng bóng đèn giá rẻ"}

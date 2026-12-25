@@ -38,11 +38,15 @@ describe("article creation", () => {
       competitorRunId: null,
       style: WritingStyleSchema.parse({}),
     };
-    expect(prepareArticle(form, [])).toMatchObject({ ok: false, field: "groupId" });
+    expect(prepareArticle({ ...form, focusKeyword: "" }, [7])).toMatchObject({ ok: false, field: "focusKeyword" });
     expect(prepareArticle(form, [7])).toMatchObject({
       ok: true,
-      data: { focusKeyword: form.focusKeyword, secondaryKeywords: form.secondaryKeywords, notes: form.notes },
+      data: { focusKeyword: form.focusKeyword, secondaryKeywords: form.secondaryKeywords, notes: form.notes, groupId: 7 },
     });
+    // The group is optional, and one that is gone is dropped.
+    expect(prepareArticle({ ...form, groupId: null }, [7])).toMatchObject({ ok: true, data: { groupId: 0 } });
+    expect(prepareArticle(form, [])).toMatchObject({ ok: true, data: { groupId: 0 } });
+    expect(prepareArticle(form)).toMatchObject({ ok: true, data: { groupId: 7 } });
   });
 
   it("ignores late previews when the user changes source or page type", () => {

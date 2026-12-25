@@ -114,8 +114,8 @@ def test_outline_omits_sample_tag_without_hupuna_outlines(client, be, llm, sampl
 
 def test_idea_links_are_selected_before_outline_and_bound_by_id(client, be, llm):
     be.targets = [
-        {"id": "post:1", "title": "Đo kích thước", "url": "https://hupuna.com/do", "kind": "post"},
-        {"id": "post:2", "title": "Trang đã bỏ", "url": "https://hupuna.com/bo", "kind": "post"},
+        {"id": "post:1", "title": "Đo kích thước thùng carton", "url": "https://hupuna.com/do", "kind": "post"},
+        {"id": "post:2", "title": "Trang đã bỏ về thùng carton", "url": "https://hupuna.com/bo", "kind": "post"},
     ]
     preview = client.post("/writing/articles/idea-links", json={"focusKeyword": "thùng carton"}, headers=HEADERS)
     assert [t["targetId"] for t in preview.json()] == ["post:1", "post:2"]

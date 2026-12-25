@@ -52,6 +52,8 @@ const CUT_OFF = "Máy chủ vừa khởi động lại nên lượt này bị d�
 const NO_NETWORK = "Mất kết nối quá lâu. Lượt AI có thể vẫn đang chạy, hãy tải lại trang để xem.";
 /** The server sends a sign of life every 5 seconds, so a longer silence means the connection is dead. */
 const SILENCE_MS = 15_000;
+/** Signs of life but no news for this long: ask again from where we are, in case the end was lost on the way. */
+const NO_NEWS_MS = 45_000;
 const RETRY_MS = 3_000;
 const GIVE_UP_MS = 120_000;
 
@@ -80,6 +82,7 @@ async function follow(path: string, body: unknown, signal: AbortSignal, on: OnEv
   const read = async (response: Response, connection: AbortController) => {
     if (!response.body) throw new TypeError("Không nhận được luồng dữ liệu từ máy chủ");
     let silence = setTimeout(() => connection.abort(), SILENCE_MS);
+    let noNews = article ? setTimeout(() => connection.abort(), NO_NEWS_MS) : undefined;
     const heard = () => {
       clearTimeout(silence);
       silence = setTimeout(() => connection.abort(), SILENCE_MS);
@@ -87,11 +90,14 @@ async function follow(path: string, body: unknown, signal: AbortSignal, on: OnEv
     try {
       await readSse(response.body, ({ name, data }) => {
         received++;
+        clearTimeout(noNews);
+        if (article) noNews = setTimeout(() => connection.abort(), NO_NEWS_MS);
         if (name === "done" || name === "error") ended = true;
         if (!signal.aborted) on(name, data);
       }, article ? heard : undefined);
     } finally {
       clearTimeout(silence);
+      clearTimeout(noNews);
     }
   };
   const connect = (url: string, init?: RequestInit) => {

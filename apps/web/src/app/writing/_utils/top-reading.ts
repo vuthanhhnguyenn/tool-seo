@@ -1,7 +1,11 @@
-import { CompetitorRunSchema, CreateJobResponseSchema, JobStatusSchema } from "@seo/shared";
+import {
+  CandidateListSchema, CompetitorReadingSchema, CompetitorRunSchema, CompetitorRunsResponseSchema, CreateJobResponseSchema, effective, JobStatusSchema,
+} from "@seo/shared";
 import { z } from "zod";
 import { BeHttpError, callBe } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
+import { mergeUniqueKeywords, topCandidates } from "../../pipeline/_utils/keywords";
+import { suggestedWords } from "../../pipeline/_utils/jobs";
 
 const WorkspaceSchema = z.object({ run: CompetitorRunSchema });
 const EVERY_MS = 3000;
@@ -39,6 +43,42 @@ export async function readTopPages(keyword: string, onStep: (label: string) => v
     else if (gone) throw new ReadingFailed(null);
   }
   return null;
+}
+
+/** Rankings move slowly: a reading this recent still tells what the top pages say. */
+const REUSE_DAYS = 30;
+const ReadingSchema = CompetitorReadingSchema.nullable();
+const sameKeyword = (a: string, b: string) => {
+  const plain = (text: string) => text.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  return plain(a) === plain(b);
+};
+
+export type PastReading = { runId: number; readAt: string };
+
+/** The newest finished reading of exactly this keyword; null when there is none, or it cannot be looked up. */
+export async function findPastReading(keyword: string, now = Date.now()): Promise<PastReading | null> {
+  try {
+    const { items } = await callBe(CompetitorRunsResponseSchema, `competitors/runs?limit=20&offset=0&q=${encodeURIComponent(keyword.trim())}`);
+    const usable = items.filter((run) => run.researchMode === "keyword" && (run.status === "done" || run.status === "partial")
+      && sameKeyword(run.focusKeyword, keyword) && now - Date.parse(run.createdAt) < REUSE_DAYS * 86_400_000);
+    for (const run of usable.slice(0, 3)) {
+      const reading = await callBe(ReadingSchema, `competitors/runs/${run.id}/reading`);
+      if (reading?.synthesis) return { runId: run.id, readAt: run.createdAt };
+    }
+  } catch {
+    // Without the answer the pages are simply read again.
+  }
+  return null;
+}
+
+/** What the top pages say about the article itself: how long it should be and which other keywords it should answer. */
+export async function planFromReading(runId: number, keyword: string, ownSecondary: string[]): Promise<{ words: number; secondary: string[] }> {
+  const [reading, candidates] = await Promise.all([
+    callBe(ReadingSchema, `competitors/runs/${runId}/reading`).catch(() => null),
+    callBe(CandidateListSchema, `competitors/runs/${runId}/candidates?limit=200&offset=0`).catch(() => null),
+  ]);
+  const found = topCandidates(keyword, candidates?.items ?? []).map((item) => effective(item.keyword));
+  return { words: suggestedWords(reading), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
 }
 
 class ReadingFailed extends Error {

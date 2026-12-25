@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { onPasswordNeeded, savedPassword, type GateAnswer } from "@/lib/my-claude";
+import { FLOW_WORK, onPasswordNeeded, savedPassword, type ClaudeFlow, type GateAnswer } from "@/lib/my-claude";
 import { PasswordForm } from "../my-assistant/_components/lock-screen";
 import { button } from "./ui";
 
-type Asking = { host: Element; answer: (answer: GateAnswer) => void };
+type Asking = { flow: ClaudeFlow; host: Element; answer: (answer: GateAnswer) => void };
 
 /** Asks for the password of the owner's Claude when an AI step needs it. Inside an open modal dialog, or it would be covered. */
 export function ClaudeGate() {
@@ -15,10 +15,11 @@ export function ClaudeGate() {
   useEffect(
     () =>
       onPasswordNeeded(
-        () =>
+        (flow) =>
           new Promise((resolve) => {
             const dialogs = document.querySelectorAll("dialog:modal");
             setAsking({
+              flow,
               host: dialogs[dialogs.length - 1] ?? document.body,
               answer: (answer) => {
                 setAsking(null);
@@ -31,7 +32,7 @@ export function ClaudeGate() {
   );
 
   if (!asking) return null;
-  const { host, answer } = asking;
+  const { flow, host, answer } = asking;
   return createPortal(
     <div
       role="dialog"
@@ -50,7 +51,7 @@ export function ClaudeGate() {
     >
       <div className="flex w-full max-w-sm flex-col gap-3 card shadow-lg">
         <h2 className="text-lg">Mở Claude của bạn</h2>
-        <p className="text-sm text-muted">Nhập mật khẩu trang Trợ lý riêng, một lần cho tới khi đóng tab. Claude chạy bằng gói thuê bao riêng của bạn.</p>
+        <p className="text-sm text-muted">Phần {FLOW_WORK[flow]} đang chọn Claude chạy bằng gói thuê bao riêng của bạn. Nhập mật khẩu trang Trợ lý riêng, một lần cho tới khi đóng tab.</p>
         <PasswordForm
           onOpen={(password) => {
             savedPassword.set(password);
@@ -58,7 +59,7 @@ export function ClaudeGate() {
           }}
         />
         <div className="flex flex-wrap justify-center gap-2">
-          <button type="button" className={button} onClick={() => answer("shared")}>Dùng AI chung</button>
+          <button type="button" className={button} onClick={() => answer("shared")}>Dùng AI chung, không cần mật khẩu</button>
           <button type="button" className={button} onClick={() => answer("cancelled")}>Để sau</button>
         </div>
       </div>

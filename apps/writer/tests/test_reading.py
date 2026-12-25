@@ -2,8 +2,9 @@
 
 from fakes import HEADERS, outline, section
 
+from writer.factcheck import unsupported
 from writer.models import Outline
-from writer.reading import cited_sources, ensure_conclusion, reading_packet
+from writer.reading import cited_sources, ensure_conclusion, fit_lengths, reading_facts, reading_packet
 
 
 def source(**more):
@@ -101,3 +102,22 @@ def test_reading_reaches_the_outline_the_draft_and_the_export(client, llm, be):
 
 def test_an_old_run_without_a_reading_changes_nothing(client, be):
     assert section("x")["level"] == 2 and be.competitor_reading(99) is None
+
+
+def test_section_lengths_add_up_to_the_chosen_length():
+    plan = Outline.model_validate(outline() | {"sections": [
+        *[section(f"Mục {i}", targetWords=150) for i in range(5)], section("Kết luận: nhớ gì", targetWords=110)]})
+    fit_lengths(plan, 1500)
+    assert abs(sum(s.target_words for s in plan.sections) - 1500) <= 75
+    assert plan.sections[-1].target_words == 110
+
+
+def test_an_outline_cut_short_keeps_its_lengths():
+    plan = Outline.model_validate(outline() | {"sections": [section("Mục", targetWords=200)]})
+    fit_lengths(plan, 1500)
+    assert plan.sections[0].target_words == 200
+
+
+def test_figures_read_in_other_articles_count_as_known():
+    assert unsupported("Thùng có 4 lớp.", reading_facts(reading())) == []
+    assert unsupported("Thùng có 9 lớp.", reading_facts(reading())) == ["9 lớp"]

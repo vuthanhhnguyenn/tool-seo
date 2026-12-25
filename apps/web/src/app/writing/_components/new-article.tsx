@@ -19,7 +19,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { confirmProduct } from "@/lib/confirm-product";
-import { myClaude, openMyClaude } from "@/lib/my-claude";
+import { lockedMessage, myClaude, openMyClaude } from "@/lib/my-claude";
 import { jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
@@ -28,7 +28,7 @@ import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type 
 import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { SlidingTabs } from "../../_components/sliding-tabs";
-import { readTopPages } from "../_utils/top-reading";
+import { findPastReading, planFromReading, readTopPages, type PastReading } from "../_utils/top-reading";
 import { ArticleWait } from "./article-wait";
 import { SeriesStarted } from "./series-started";
 import { ToneField, TONES } from "./style-fields";
@@ -176,11 +176,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
 
   const [groupId, setGroupId] = useState<number | null>(prefill.groupId);
   const groupStillExists = groupId !== null && (groups.data?.some((g) => g.id === groupId) ?? true);
-  const currentGroup = groupId !== null
-    ? (groupStillExists ? groupId : null)
-    : prefill.groupId === null && clusterId === null
-      ? groups.data?.[0]?.id ?? null
-      : null;
+  const currentGroup = groupStillExists ? groupId : null;
   const [intentLayout, setIntentLayout] = useState<IntentLayout>("blocks");
   const [pageType, setPageType] = useState<PageType>("blog");
   const [productMode, setProductMode] = useState<"in_stock" | "custom">("in_stock");
@@ -194,10 +190,29 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [readTop, setReadTop] = useState(true);
+  const readsTop = readTop && pageType !== "rewrite";
+  /** The article gets the usual length of the pages that rank, known once they are read. */
+  const [topLength, setTopLength] = useState(true);
+  const followsTop = readsTop && topLength;
   /** What the reading of the top pages is doing now; null when it is not running. */
   const [reading, setReading] = useState<string | null>(null);
-  /** A finished reading is paid for: pressing the button again uses it. */
-  const lastReading = useRef<{ keyword: string; runId: number } | null>(null);
+  /** The top pages were already read for this keyword, here or on the pipeline page: that reading is paid for. */
+  const [pastReading, setPastReading] = useState<{ keyword: string; found: PastReading | null } | null>(null);
+  const [readAgain, setReadAgain] = useState(false);
+  const keywordNow = focusKeyword.trim();
+  const past = pastReading?.keyword === keywordNow ? pastReading.found : null;
+  useEffect(() => {
+    if (!readsTop || !keywordNow) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void findPastReading(keywordNow).then((found) => {
+        if (!active) return;
+        setPastReading({ keyword: keywordNow, found });
+        setReadAgain(false);
+      });
+    }, 600);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [readsTop, keywordNow]);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<ArticleDetail | null>(null);
   /** More than one: the AI writes that many whole articles, each from its own angle. */
@@ -323,9 +338,8 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     secondaryText.trim() && `${parseLines(secondaryText).length} từ khóa phụ`,
     questionsText.trim() && `${parseLines(questionsText).length} câu hỏi`,
     notes.trim() && "có ghi chú",
-    facts.trim() && "có thông tin Hupuna",
   ].filter(Boolean).join(" · ");
-  const prepared = prepareArticle(form, groups.data?.map((group) => group.id) ?? []);
+  const prepared = prepareArticle(form, groups.data?.map((group) => group.id));
 
   function saveFormDraft() {
     const draftToSave: SavedFormDraft = {
@@ -353,7 +367,12 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       return;
     }
 
-    if (claudeModel && !(await openMyClaude("writing"))) return;
+    // Asked before any work starts, or the reading would stop halfway for a password.
+    for (const flow of readsTop ? (["writing", "competitors"] as const) : (["writing"] as const)) {
+      if (await openMyClaude(flow)) continue;
+      setError(lockedMessage(flow));
+      return;
+    }
     submitLock.current = true;
     setBusy(true);
     setChecking(true);
@@ -373,16 +392,26 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     if (!mounted.current) return;
 
     let competitorRunId: number | null = null;
-    if (readTop && pageType !== "rewrite") {
+    let { secondaryKeywords } = prepared.data;
+    let { targetWords } = prepared.data.style;
+    if (readsTop) {
       const keyword = prepared.data.focusKeyword;
       submitLock.current = true;
       setBusy(true);
       setReading("Đang tìm các bài đứng top Google");
       try {
-        competitorRunId = lastReading.current?.keyword === keyword
-          ? lastReading.current.runId
-          : await readTopPages(keyword, setReading, () => mounted.current);
-        if (competitorRunId) lastReading.current = { keyword, runId: competitorRunId };
+        const known = readAgain ? null
+          : pastReading?.keyword === keyword ? pastReading.found : await findPastReading(keyword);
+        competitorRunId = known?.runId ?? await readTopPages(keyword, setReading, () => mounted.current);
+        if (competitorRunId) {
+          // Pressing the button again uses this reading.
+          if (!known) setPastReading({ keyword, found: { runId: competitorRunId, readAt: new Date().toISOString() } });
+          setReadAgain(false);
+          setReading("Đang lấy từ khóa phụ và độ dài từ bài top");
+          const plan = await planFromReading(competitorRunId, keyword, prepared.data.secondaryKeywords);
+          secondaryKeywords = plan.secondary;
+          if (followsTop) targetWords = plan.words;
+        }
       } catch (cause) {
         if (mounted.current) setError(errorMessage(cause));
         return;
@@ -395,7 +424,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       }
       if (!mounted.current) return;
     }
-    const article = { ...prepared.data, competitorRunId };
+    const article = { ...prepared.data, competitorRunId, secondaryKeywords, style: { ...prepared.data.style, targetWords } };
 
     if (many) {
       submitLock.current = true;
@@ -518,7 +547,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   }
 
   const visiblePreview = sourcePreview?.url === sourceUrl.trim() ? sourcePreview.data : null;
-  const selectedGroupMissing = groupId !== null && groups.data && !groups.data.some((group) => group.id === groupId);
 
   return (
     <form onSubmit={submit} onKeyDown={(event) => {
@@ -570,25 +598,19 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         setClusterAttempt((attempt) => attempt + 1);
       }} />}
 
-      {/* 2. Ba ô luôn cần xem, phần còn lại có sẵn giá trị trong Nâng cao */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {pageType !== "rewrite" && (
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Nhóm sản phẩm <span className="text-danger">*</span></span>
-            <select value={currentGroup ?? ""} onChange={(e) => setGroupId(e.target.value ? Number(e.target.value) : null)} className={field} required>
-              {currentGroup === null && <option value="">Chọn nhóm sản phẩm…</option>}
-              {groups.data?.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-            </select>
-          </label>
-        )}
-
+      {/* 2. Các ô luôn cần xem, phần còn lại có sẵn giá trị trong Nâng cao */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Độ dài bài</span>
           <select
             className={field}
-            value={style.targetWords}
-            onChange={(e) => onStyleChange({ ...style, targetWords: Number(e.target.value) })}
+            value={followsTop ? "top" : style.targetWords}
+            onChange={(e) => {
+              setTopLength(e.target.value === "top");
+              if (e.target.value !== "top") onStyleChange({ ...style, targetWords: Number(e.target.value) });
+            }}
           >
+            {readsTop && <option value="top">Theo bài top</option>}
             <option value={800}>Khoảng 800 từ</option>
             <option value={1200}>Khoảng 1.200 từ</option>
             <option value={1500}>Khoảng 1.500 từ</option>
@@ -599,10 +621,10 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         <ModelPicker
           kind="planning"
           disabled={busy}
-          label={readTop && pageType !== "rewrite" ? "AI viết bài" : "Model AI"}
+          label={readsTop ? "AI viết bài" : "Model AI"}
         />
 
-        {readTop && pageType !== "rewrite" && <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top" />}
+        {readsTop && <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top" />}
       </div>
 
       {pageType !== "rewrite" && (
@@ -610,7 +632,16 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           <input type="checkbox" className="mt-0.5 size-4" checked={readTop} disabled={busy} onChange={(e) => setReadTop(e.target.checked)} />
           <span>
             <span className="font-medium">Đọc bài top và nguồn nước ngoài trước khi lập dàn ý</span>
-            <span className="block text-xs text-muted">Thêm khoảng 2 đến 5 phút và 3 đến 5 lượt tra Google cho mỗi từ khóa. Giữ trang này mở tới khi xong.</span>
+            <span className="block text-xs text-muted">Thêm khoảng 2 đến 8 phút tùy AI, và 3 đến 5 lượt tra Google cho mỗi từ khóa. Giữ trang này mở tới khi xong.</span>
+          </span>
+        </label>
+      )}
+      {readsTop && past && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={!readAgain} disabled={busy} onChange={(e) => setReadAgain(!e.target.checked)} />
+          <span>
+            <span className="font-medium">Dùng lại kết quả đã đọc ngày {new Date(past.readAt).toLocaleDateString("vi-VN")}</span>
+            <span className="block text-xs text-muted">Không phải chờ và không tốn lượt tra Google. Bỏ chọn nếu muốn đọc lại từ đầu.</span>
           </span>
         </label>
       )}
@@ -618,15 +649,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       {pageType === "product" && (
         <SlidingTabs as="links" className="w-full sm:max-w-md" label="Hàng của trang sản phẩm" value={productMode} onChange={setProductMode}
           tabs={[{ id: "in_stock", label: "Hàng có sẵn" }, { id: "custom", label: "Sản xuất theo yêu cầu" }]} />
-      )}
-
-      {pageType !== "rewrite" && (
-        <>
-          {selectedGroupMissing && <span role="alert" className="text-xs text-danger">Nhóm sản phẩm đã chọn không còn tồn tại. Hãy chọn lại nhóm.</span>}
-          {!groups.data && !groups.error && <span role="status" className="text-xs text-muted">Đang tải nhóm sản phẩm…</span>}
-          {groups.error && <Problem message={groups.error} retry={groups.reload} />}
-          {groups.data?.length === 0 && <span className="text-xs text-muted">Chưa có nhóm sản phẩm. Hãy đồng bộ tại <Link href="/data" className="link">Website</Link>.</span>}
-        </>
       )}
 
       {pageType === "rewrite" && (
@@ -654,6 +676,20 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         </section>
       )}
 
+      {!researchMode && (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>
+          <textarea
+            rows={3}
+            value={facts}
+            onChange={(e) => setFacts(e.target.value)}
+            placeholder="Giá, quy cách, thời gian giao, chính sách, đơn hàng thực tế…"
+            className={field}
+          />
+          <span className="text-xs text-muted">Nên điền, vì đây là phần bài của đối thủ không có. Để trống thì bài chỉ có kiến thức chung.</span>
+        </label>
+      )}
+
       <details className="review-more border-t border-line pt-2">
         <summary>Nâng cao<span>{advanced}</span></summary>
         <div className="flex flex-col gap-5 pt-3">
@@ -674,6 +710,17 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
                 <option value={4}>4 bài khác góc</option>
               </select>
             </label>
+
+            {pageType !== "rewrite" && (
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium">Nhóm sản phẩm</span>
+                <select value={currentGroup ?? ""} onChange={(e) => setGroupId(e.target.value ? Number(e.target.value) : null)} className={field}>
+                  <option value="">Không chọn</option>
+                  {groups.data?.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                </select>
+                {groups.error && <Problem message={groups.error} retry={groups.reload} />}
+              </label>
+            )}
           </div>
           {/* 3. Mục đích tìm kiếm */}
           <div className="flex flex-col gap-2 text-sm">
@@ -723,7 +770,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           <div className="grid gap-3.5 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium">
-                Từ khóa phụ <span className="text-xs font-normal text-muted">(mỗi dòng 1 từ)</span>
+                Từ khóa phụ <span className="text-xs font-normal text-muted">(mỗi dòng 1 từ{readsTop ? ", tool tự thêm từ bài top" : ""})</span>
               </span>
               <textarea
                 rows={3}
@@ -755,17 +802,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
                   className={field}
                 />
               </label>
-
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>
-                <textarea
-                  rows={3}
-                  value={facts}
-                  onChange={(e) => setFacts(e.target.value)}
-                  placeholder="Giá, chính sách, ưu điểm riêng (bỏ trống thì AI ghi [CẦN BỔ SUNG])"
-                  className={field}
-                />
-              </label>
           </div>
         </div>
       </details>
@@ -780,7 +816,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         {/* Not a submit button: pressing Enter in a field uses the first one of the form. */}
         {!many && (
-          <button type="button" className="text-link disabled:opacity-50" disabled={busy || (pageType !== "rewrite" && !groups.data?.length)}
+          <button type="button" className="text-link disabled:opacity-50" disabled={busy}
             onClick={(event) => {
               askedDirect.current = true;
               event.currentTarget.form?.requestSubmit();
@@ -791,7 +827,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         <button
           type="submit"
           aria-keyshortcuts="Control+Enter Meta+Enter"
-          disabled={busy || (pageType !== "rewrite" && !groups.data?.length)}
+          disabled={busy}
           className={`${primary} btn-lg`}
         >
           {busy && <Spinner />}

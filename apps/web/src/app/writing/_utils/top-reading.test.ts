@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BeHttpError, callBe } from "@/lib/be-client";
-import { readTopPages } from "./top-reading";
+import { findPastReading, planFromReading, readTopPages } from "./top-reading";
 
 vi.mock("@/lib/be-client", async (original) => ({ ...(await original<typeof import("@/lib/be-client")>()), callBe: vi.fn() }));
 
@@ -49,4 +49,25 @@ it("ends when the queue forgot the job", async () => {
 it("stops waiting when the page is left", async () => {
   be({ a: [{ state: "active" }] }, ["analyzing"]);
   expect(await read(() => false)).toMatchObject({ runId: null });
+});
+
+const NOW = Date.parse("2026-12-25T00:00:00Z");
+const run = (id: number, more = {}) => ({ id, researchMode: "keyword", status: "done", focusKeyword: "Mã FEFCO", createdAt: "2026-12-20T00:00:00Z", ...more });
+const past = (items: unknown[], readings: Record<number, unknown>) =>
+  vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) =>
+    path.startsWith("competitors/runs?") ? { items } : readings[Number(path.split("/")[2])] ?? null) as never);
+
+it("reuses the newest recent reading of exactly this keyword", async () => {
+  past([run(9, { status: "failed" }), run(8), run(7)], { 7: { synthesis: {} } });
+  expect(await findPastReading("mã fefco ", NOW)).toEqual({ runId: 7, readAt: "2026-12-20T00:00:00Z" });
+  past([run(6, { focusKeyword: "mã fefco 0201" }), run(5, { createdAt: "2026-10-01T00:00:00Z" })], { 5: { synthesis: {} }, 6: { synthesis: {} } });
+  expect(await findPastReading("mã fefco", NOW)).toBeNull();
+});
+
+it("takes keywords and length from the pages that were read, after the user's own", async () => {
+  const keyword = (text: string, label = "nen_viet") => ({ keyword: { ai: text, edited: null }, decision: { ai: "pending", edited: null }, consensus: { label }, evidence: [] });
+  vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) => path.includes("candidates")
+    ? { items: [keyword("thùng 0201"), keyword("mã fefco"), keyword("bài lạc đề", "loai")] }
+    : { sources: [{ origin: "vn", points: ["a"], wordCount: 1830 }] }) as never);
+  expect(await planFromReading(7, "mã fefco", ["của tôi"])).toEqual({ words: 1800, secondary: ["của tôi", "thùng 0201"] });
 });

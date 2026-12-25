@@ -17,11 +17,12 @@ from writer.keywords import SEMANTIC_LIMIT, deaccent
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import Outline, OutlineChatModelOutput, OutlineDoc, OutlineSection
 from writer.knowledge import fold
+from writer.links import same_topic
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
 from writer.product_profile import priced_products, product_profile
-from writer.reading import ensure_conclusion, reading_of, reading_packet
+from writer.reading import ensure_conclusion, fit_lengths, reading_of, reading_packet
 from writer.site_products import is_named_by, match_products, names_place
 from writer.research_service import (
     ResearchError,
@@ -426,6 +427,8 @@ class OutlineService:
             external = target["kind"] == "external"
             if external and topic_overlap(topic, target["title"]) < 2:
                 continue
+            if target["kind"] in ("post", "page") and not same_topic(target["title"], [focus, *secondary]):
+                continue
             # "Khay đựng gà quay" không phải trang nên dẫn từ bài "khay carton lạnh".
             if target["kind"] == "product" and not is_named_by({"name": target["title"]}, [focus, *secondary]):
                 continue
@@ -713,6 +716,7 @@ class OutlineService:
                 )
                 drop_faq_sections(answer)
                 ensure_conclusion(answer, article, reading_of(self.be, article))
+                fit_lengths(answer, style_of(article["style"])["targetWords"])
                 fill_semantic(brief, answer)
                 problem = self._outline_evidence_problem(answer, evidence)
                 if problem:
@@ -732,6 +736,7 @@ class OutlineService:
                     )
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading_of(self.be, article))
+                    fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     fill_semantic(brief, fixed)
                     problem = self._outline_evidence_problem(fixed, evidence)
                     if problem:
@@ -838,6 +843,7 @@ class OutlineService:
             drop_faq_sections(answer)
             reading = reading_of(self.be, article)
             ensure_conclusion(answer, article, reading)
+            fit_lengths(answer, style_of(article["style"])["targetWords"])
             fill_semantic(brief, answer)
             doc = self._doc(article, answer, brief, evidence=evidence)
             self._plan_outline_links(article, doc, previous["content"]["outline"] if previous else None)
@@ -856,6 +862,7 @@ class OutlineService:
                                                cached, repair_question, Outline, MAX_TOKENS)
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading)
+                    fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     revised = self._doc(article, fixed, brief, evidence=evidence, previous_outline=doc["outline"])
                     self._plan_outline_links(article, revised, doc["outline"])
                     checked = self._check(article, revised, facts, catalog_text)

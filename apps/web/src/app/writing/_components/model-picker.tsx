@@ -8,7 +8,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { readAiModels, type ModelFlow } from "@/lib/ai-model";
-import { myClaude, openMyClaude, usesMyClaude, type ClaudeFlow } from "@/lib/my-claude";
+import { isLocked, myClaude, openMyClaude, usesMyClaude, type ClaudeFlow } from "@/lib/my-claude";
 import { useList } from "@/lib/use-load";
 import { button, field } from "../../_components/ui";
 import { useAiModels } from "../../_utils/use-ai-models";
@@ -53,6 +53,8 @@ const noClaude = () => null;
 /** The model of the owner's Claude this flow uses, or null for a shared model. */
 export const useMyClaude = (flow: ClaudeFlow = "writing") => useSyncExternalStore(myClaude.subscribe, () => myClaude.get(flow), noClaude);
 
+const useLocked = (flow: ClaudeFlow) => useSyncExternalStore(myClaude.subscribe, () => isLocked(flow), () => false);
+
 /** Models of the owner's Claude subscription: only with their password. */
 export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
   { id: "opus", name: "Claude Opus 5.5", tag: "Mặc định" },
@@ -78,6 +80,7 @@ export function ModelPicker({ flow = "writing", kind = "writing", compact = fals
   const models = useList(OptionsSchema, flow === "writing" ? "writing/articles/models" : "ai-models");
   const [picked, setPicked] = useAiModels(flow);
   const mineModel = useMyClaude(flow);
+  const locked = useLocked(flow);
   const selection = mineModel ? null : (picked[0] ?? null);
   const [open, setOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
@@ -233,7 +236,7 @@ export function ModelPicker({ flow = "writing", kind = "writing", compact = fals
         </button>
 
         <div className="mt-1.5 border-t border-line/70 pt-1.5">
-          <div className="px-2.5 py-1 text-xs font-semibold text-muted">Claude của bạn (setup-token)</div>
+          <div className="px-2.5 py-1 text-xs font-semibold text-muted">Claude của bạn, cần mật khẩu</div>
           {MY_CLAUDE.map((m) => (
             <button
               key={m.id}
@@ -262,7 +265,7 @@ export function ModelPicker({ flow = "writing", kind = "writing", compact = fals
         {providers.map((provider) => (
           <div key={provider.id} className="mt-1.5 border-t border-line/70 pt-1.5">
             <div className="px-2.5 py-1 text-xs font-semibold text-muted">
-              {providerLabel(provider.id, provider.name)}
+              {providerLabel(provider.id, provider.name)} · AI chung
             </div>
             <div className="flex flex-col gap-0.5">
               {provider.models.map((m) => {
@@ -377,6 +380,9 @@ export function ModelPicker({ flow = "writing", kind = "writing", compact = fals
     <div ref={containerRef} className="relative flex flex-col gap-1 text-sm">
       <span className="font-medium">{label ?? "Model AI"}</span>
       {trigger}
+      {locked && !disabled && (
+        <button type="button" className="link self-start text-xs" onClick={() => void openMyClaude(flow)}>Cần mật khẩu, bấm để nhập</button>
+      )}
       {popover}
     </div>
   );

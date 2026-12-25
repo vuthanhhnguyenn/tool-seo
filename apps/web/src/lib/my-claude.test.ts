@@ -59,7 +59,7 @@ it("asks for the password once before the AI starts, and not for reading or savi
 
 it("stops the call when the dialog is closed, and goes on with the shared AI when that is chosen", async () => {
   answerWith("cancelled");
-  await expect(readyForAi("writing/articles/1/outline/generate", "POST")).rejects.toThrow("Chưa mở Claude");
+  await expect(readyForAi("writing/articles/1/outline/generate", "POST")).rejects.toThrow("Phần viết bài đang chọn Claude của bạn");
   forget();
   answerWith("shared");
   await readyForAi("writing/articles/1/outline/generate", "POST");

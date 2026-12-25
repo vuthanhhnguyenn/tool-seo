@@ -39,15 +39,14 @@ function failure(field: keyof ArticleForm, message: string): PreparedArticle {
   return { ok: false, field, message };
 }
 
-export function prepareArticle(form: ArticleForm, groupIds: readonly number[]): PreparedArticle {
+/** The product group is optional. `groupIds` is missing while the groups are still loading: the chosen one is then trusted. */
+export function prepareArticle(form: ArticleForm, groupIds?: readonly number[]): PreparedArticle {
   if (form.intents.length < 1 || form.intents.length > MAX_INTENTS || new Set(form.intents).size !== form.intents.length) {
     return failure("intents", `Hãy chọn từ 1 đến ${MAX_INTENTS} ý định khác nhau.`);
   }
 
-  const needsGroup = !form.researchMode && form.pageType !== "rewrite";
-  if (needsGroup && (form.groupId === null || !groupIds.includes(form.groupId))) {
-    return failure("groupId", "Hãy chọn một nhóm sản phẩm còn tồn tại.");
-  }
+  const usesGroup = !form.researchMode && form.pageType !== "rewrite" && form.groupId !== null
+    && (groupIds?.includes(form.groupId) ?? true);
   if (form.pageType === "rewrite" && !isHttpUrl(form.sourceUrl ?? "")) {
     return failure("sourceUrl", "Cần nhập link http/https hợp lệ của bài cần viết lại.");
   }
@@ -55,7 +54,7 @@ export function prepareArticle(form: ArticleForm, groupIds: readonly number[]): 
   const parsed = parseArticleCreate(
     {
       ...form,
-      groupId: needsGroup ? form.groupId : 0,
+      groupId: usesGroup ? form.groupId : 0,
       intent: form.intents[0],
       intents: form.intents,
       sourceUrl: form.pageType === "rewrite" ? form.sourceUrl?.trim() ?? null : null,

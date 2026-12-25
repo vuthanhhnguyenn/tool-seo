@@ -30,7 +30,10 @@ export const ownerHeaders = (password: string) => ({ "x-admin-password": encodeU
 /** Forgotten when the tab closes. */
 export const savedPassword = {
   get: () => read("sessionStorage", PASSWORD),
-  set: (value: string) => write("sessionStorage", PASSWORD, value),
+  set: (value: string) => {
+    write("sessionStorage", PASSWORD, value);
+    window.dispatchEvent(new Event(CHANGED));
+  },
 };
 
 export const myClaude = {
@@ -78,22 +81,31 @@ export const startsAi = (path: string) => {
 
 /** "shared": use the shared model from now on. */
 export type GateAnswer = "opened" | "shared" | "cancelled";
-let askPassword: (() => Promise<GateAnswer>) | null = null;
+let askPassword: ((flow: ClaudeFlow) => Promise<GateAnswer>) | null = null;
 let asking: Promise<GateAnswer> | null = null;
 
 /** The dialog on the page registers itself here. */
-export function onPasswordNeeded(ask: () => Promise<GateAnswer>) {
+export function onPasswordNeeded(ask: (flow: ClaudeFlow) => Promise<GateAnswer>) {
   askPassword = ask;
   return () => {
     if (askPassword === ask) askPassword = null;
   };
 }
 
+/** The work each flow gives the AI, as the user knows it. */
+export const FLOW_WORK: Record<ClaudeFlow, string> = { writing: "viết bài", research: "nghiên cứu từ khóa", competitors: "đọc bài top" };
+
+/** The owner's Claude is chosen for this flow but its password was not typed in this tab. */
+export const isLocked = (flow: ClaudeFlow) => Boolean(myClaude.get(flow)) && !savedPassword.get();
+
+export const lockedMessage = (flow: ClaudeFlow) =>
+  `Phần ${FLOW_WORK[flow]} đang chọn Claude của bạn nên cần mật khẩu trang Trợ lý riêng. Bấm lại để nhập, hoặc đổi sang AI chung như Gemini, loại không cần mật khẩu.`;
+
 /** Asks for the password once, even when several calls start together. False: the user closed the dialog. */
 export async function openMyClaude(flow: ClaudeFlow): Promise<boolean> {
   if (typeof window === "undefined" || !myClaude.get(flow) || savedPassword.get()) return true;
   if (!askPassword) return true;
-  asking ??= askPassword().finally(() => {
+  asking ??= askPassword(flow).finally(() => {
     asking = null;
   });
   const answer = await asking;
@@ -106,6 +118,6 @@ export function readyForAi(path: string, method: string): Promise<void> | null {
   const flow = flowOf(path);
   if (method !== "POST" || !flow || !startsAi(path) || !myClaude.get(flow) || savedPassword.get()) return null;
   return openMyClaude(flow).then((ready) => {
-    if (!ready) throw new Error("Chưa mở Claude của bạn. Nhập mật khẩu, hoặc chọn AI chung ở ô chọn model.");
+    if (!ready) throw new Error(lockedMessage(flow));
   });
 }

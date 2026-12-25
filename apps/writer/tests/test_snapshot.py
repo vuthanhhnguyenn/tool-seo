@@ -249,7 +249,7 @@ def test_prepare_topic_runs_at_most_one_safe_outline_fix(store, be, llm, setting
 def test_targets_are_kept_on_the_matching_sections(store, be, llm, settings):
     be.targets = [
         {"id": "product:7", "title": "Thùng carton 5 lớp", "url": "https://hupuna.com/5-lop/", "kind": "product"},
-        {"id": "post:21", "title": "Băng keo in logo", "url": "https://hupuna.com/bang-keo-in-logo/", "kind": "post"},
+        {"id": "post:21", "title": "Băng keo in logo dán thùng carton", "url": "https://hupuna.com/bang-keo-in-logo/", "kind": "post"},
     ]
     answer = outline("Thùng carton 5 lớp", "Băng keo in logo")
     answer["sections"] = [section("Thùng carton 5 lớp"), section("Băng keo in logo")]

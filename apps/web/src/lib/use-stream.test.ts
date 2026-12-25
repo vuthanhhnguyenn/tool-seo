@@ -63,3 +63,24 @@ it("drops a connection that went silent", async () => {
   expect(seen.mock.calls).toEqual([["done", {}]]);
   vi.useRealTimers();
 });
+
+it("asks again when the connection only shows signs of life, so a lost end still arrives", async () => {
+  vi.useFakeTimers();
+  let ping: ReturnType<typeof setInterval>;
+  const onlyPings = (signal: AbortSignal) => new Response(new ReadableStream({
+    start(controller) {
+      ping = setInterval(() => controller.enqueue(new TextEncoder().encode(": ping\n\n")), 5_000);
+      signal.addEventListener("abort", () => { clearInterval(ping); controller.error(new DOMException("cut", "AbortError")); });
+    },
+  }));
+  let calls = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => (calls++ === 0 ? onlyPings(init.signal!) : sse("done"))));
+  const seen = vi.fn();
+  const run = postStream("a/3/outline/generate", {}, new AbortController().signal, seen, "a/3");
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(calls).toBe(1);
+  await vi.advanceTimersByTimeAsync(30_000);
+  await run;
+  expect(seen).toHaveBeenCalledWith("done", {});
+  vi.useRealTimers();
+});

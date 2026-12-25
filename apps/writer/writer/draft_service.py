@@ -29,7 +29,7 @@ from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.images.ideas import suggest_ideas
 from writer.links import Target, deterministic_picks, strong_internal
 from writer.models import DraftLink, ReviewEdit, ReviewEdits
-from writer.reading import reading_of, reading_packet
+from writer.reading import reading_facts, reading_of, reading_packet
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.outside import add_outside_link, external_targets
@@ -219,7 +219,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
         *[f"Chứng cứ cho mục [{e['id']}]: {e['excerpt']}" for e in evidence if e["id"] in sources],
-        f"Độ dài: khoảng {s['targetWords']} từ",
+        f"Độ dài: khoảng {s['targetWords']} từ, nhiều nhất {round(s['targetWords'] * 1.2)} từ",
         f"Thông tin còn thiếu (bỏ qua, không nhắc; chỉ ghi [CẦN BỔ SUNG: <gì>] khi thiếu nó thì không trả lời được heading): {'; '.join(s.get('needsData') or []) or '(không có)'}",
         *seen,
         "Các mục khác đã lo, không viết lại:",
@@ -573,22 +573,26 @@ class DraftService:
 
     def _factcheck(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict,
                    cached: list[str]) -> tuple[list[Part], list[dict], dict, int]:
-        """Sửa chỗ bài nói sai về sản phẩm; bản sửa sinh lỗi chặn mới thì bỏ."""
+        """Sửa chỗ bài nói sai về sản phẩm hoặc trái với nguồn đã đọc; bản sửa sinh lỗi chặn mới thì bỏ."""
         if article.get("research_mode"):
             return parts, faq, report, 0
         _, catalog_text, facts = self._references(article, doc)
-        source = f"{catalog_text}\n{facts}"
+        product = f"{catalog_text}\n{facts}"
+        source = f"{product}\n{reading_facts(reading_of(self.be, article))}"
         headings = {i: s["heading"] for i, s in enumerate(doc["outline"]["sections"])}
         got = self.llm.json_call("factcheck", load_prompt("writer", task="factcheck"), cached,
                                  factcheck_packet(parts, headings, faq, source), CompleteEdits, 3000)
-        revised, revised_faq, count = apply_factcheck(parts, faq, got.edits, source)
-        if not count:
-            return parts, faq, report, 0
-        before, after = assemble(doc, parts, faq), assemble(doc, revised, revised_faq)
-        checked = self.check(article, doc, after)
-        if _new_blockers(report, checked) or new_snapshot_blockers(doc.get("snapshot"), before, after, report, checked):
-            return parts, faq, report, 0
-        return revised, revised_faq, checked, count
+        before = assemble(doc, parts, faq)
+        # Số lấy từ nguồn đã đọc có thể bị rule chặn vì không phải dữ liệu Hupuna: khi đó giữ các sửa còn lại.
+        for allowed in dict.fromkeys((source, product)):
+            revised, revised_faq, count = apply_factcheck(parts, faq, got.edits, allowed)
+            if not count:
+                break
+            after = assemble(doc, revised, revised_faq)
+            checked = self.check(article, doc, after)
+            if not (_new_blockers(report, checked) or new_snapshot_blockers(doc.get("snapshot"), before, after, report, checked)):
+                return revised, revised_faq, checked, count
+        return parts, faq, report, 0
 
     def _name_pages(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict) -> tuple[list[Part], dict, int]:
         """AI không nhắc được trang nào thì thêm một câu dẫn, để bài đủ link nội bộ."""
