@@ -478,6 +478,11 @@ class ArticleFacts(Camel):
     competitor_run_id: int | None = None
 
 
+class ArticleKeyword(Camel):
+    """The body of PUT /writing/articles/{id}/keyword."""
+    focus_keyword: str = Field(min_length=1, max_length=500)
+
+
 class ArticleProducts(Camel):
     """The body of PUT /writing/articles/{id}/products: null = the tool chooses, a list = exactly these."""
     product_ids: list[Annotated[int, Field(gt=0, strict=True)]] | None = Field(max_length=20)
@@ -758,6 +763,8 @@ class ReviewEdits(Camel):
 class ClosingLink(Camel):
     title: str
     url: str
+    # Pages of standards bodies, governments and universities pass link value; other sources are nofollow.
+    official: bool = False
 
 
 class ArticleClosing(Camel):
@@ -765,6 +772,20 @@ class ArticleClosing(Camel):
 
     related: list[ClosingLink]
     sources: list[ClosingLink]
+
+
+class InboundLink(Camel):
+    """Một bài cũ trên website nên trỏ về bài mới, và chữ gợi ý để gắn link."""
+
+    title: str
+    url: str
+    anchor: str
+
+
+class ClusterArticle(Camel):
+    id: int
+    keyword: str
+    approved: bool
 
 
 class ExportPackage(Camel):
@@ -781,3 +802,5 @@ class ExportPackage(Camel):
     related_html: str = ""
     sources_html: str = ""
     images: list[ImageIdea]
+    inbound: list[InboundLink] = []
+    cluster: list[ClusterArticle] = []

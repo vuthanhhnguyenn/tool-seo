@@ -698,6 +698,11 @@ const RULE_META: Record<string, { title: string; description: string }> = {
     description:
       'Ngưỡng đoạn ngắn của Rank Math; bảng và danh sách không tính.',
   },
+  'WR-92': {
+    title: 'Tiêu chuẩn, quy định cần người duyệt kiểm',
+    description:
+      'Mỗi mã như QCVN, TCVN, ISO, Nghị định được nêu một lần để người duyệt xem còn hiệu lực và đúng loại hàng không, kèm ghi chú mã đó có trong nguồn đã đọc hay chưa.',
+  },
   // Edit & Export
   'EX-05': {
     title: 'HTML xuất bản sạch & hợp lệ',

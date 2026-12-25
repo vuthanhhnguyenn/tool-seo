@@ -31,7 +31,11 @@ def render_facts(article: dict, company: dict, products: list[dict] = ()) -> str
         company_lines = [f"Thương hiệu: {company['brand']}"]
         if company.get("contact"):
             company_lines.append(f"Liên hệ: {company['contact']}")
+        if company.get("deliveryAreas"):
+            company_lines.append(f"Khu vực giao hàng: {', '.join(company['deliveryAreas'])}")
         lines.append("Thông tin công ty:\n" + "\n".join(company_lines))
+    if (shared := (company.get("facts") or "").strip()):
+        lines.append(f"Bảng giá, quy cách và chính sách của Hupuna, dùng cho mọi bài. Chỉ nêu phần đúng loại hàng của bài:\n{shared}")
     if section := render_products_section(list(products)):
         lines.append(section)
     return "\n\n".join(lines)

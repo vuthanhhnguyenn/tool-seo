@@ -31,6 +31,14 @@ export function mergeUniqueKeywords(focus: string, lists: string[][], max = 30):
   return out;
 }
 
+const MAX_KEYWORD_WORDS = 7;
+
+/** Một cụm người ta gõ vào Google, không phải cả câu tiêu đề chép từ bài đối thủ ("Cách 2: Dùng…", "Lưu ý quan trọng: …"). */
+export function looksLikeKeyword(text: string): boolean {
+  const value = text.trim();
+  return value.split(/\s+/).length <= MAX_KEYWORD_WORDS && !/[:;.!?()|–—]/.test(value) && !/^(?:phần|bước|cách|mục|chương) (?:này|\d+)/i.test(value);
+}
+
 /** Từ khóa của bài top đáng đưa vào bài: đã duyệt trước, rồi tới từ khóa nhiều đối thủ cùng nhắm. */
 export function topCandidates(focus: string, candidates: Candidate[], max = 15): Candidate[] {
   const focusKey = normalizeText(focus);
@@ -38,7 +46,7 @@ export function topCandidates(focus: string, candidates: Candidate[], max = 15):
     const dec = effective(c.decision);
     if (dec === "rejected") return false;
     if (normalizeText(effective(c.keyword)) === focusKey) return false;
-    if (dec !== "approved" && c.consensus?.label === "loai") return false;
+    if (dec !== "approved" && (c.consensus?.label === "loai" || !looksLikeKeyword(effective(c.keyword)))) return false;
     return true;
   });
 

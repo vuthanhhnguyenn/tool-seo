@@ -30,6 +30,7 @@ export type ArticleCheckInput = {
   /** The article's long-tail keywords (WR-50). */
   longTail: string[];
   competitorTexts: string[];
+  readingText?: string;
   /** Links picked for the article, kept beside the text (WR-69 to WR-71). */
   links?: DraftLink[];
   faq?: { question: string; answer: string }[];

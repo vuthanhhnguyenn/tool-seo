@@ -50,6 +50,7 @@ export const fakeCatalog = () => ({
     brand: 'Hupuna',
     contact: '',
     deliveryAreas: [] as string[],
+    facts: '',
     competitors: [] as string[],
   }),
 });

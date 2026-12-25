@@ -16,6 +16,7 @@ import {
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { loadRuleConfig } from '../../core/rules/config/rule-config';
 import type { KeywordToolClient } from '../../core/search/keywordtool.client';
+import { mapLimit } from '../../core/search/pool';
 import { KEYWORD_TOOL, VOLUME_STORE } from '../../core/search/search.module';
 import { SuggestClient } from '../../core/search/suggest.client';
 import type { VolumeStore } from '../../core/search/volume';
@@ -28,6 +29,9 @@ import {
 import { CompetitorRepo } from './competitor.repo';
 import { matchHupunaContent } from './content-gap-matcher';
 import { resolveRunTopicKeyword } from './run-topic';
+
+/** Reads and writes of one keyword each: a few at once, not one after another over the network. */
+const DB_CONCURRENT = 8;
 
 function aiField<T>(ai: T, aiReason?: string): Editable<T> {
   return {
@@ -365,12 +369,13 @@ export class CandidateService {
 
     const freeVolumes = new Map(suggestVolumes);
     if (this.volumeStore) {
-      for (const item of extracted) {
-        if (freeVolumes.has(item.normalizedKey)) continue;
+      const store = this.volumeStore;
+      await mapLimit(extracted, DB_CONCURRENT, async (item) => {
+        if (freeVolumes.has(item.normalizedKey)) return;
         try {
           const cached =
-            (await this.volumeStore.read(item.keyword.toLowerCase())) ??
-            (await this.volumeStore.read(item.normalizedKey));
+            (await store.read(item.keyword.toLowerCase())) ??
+            (await store.read(item.normalizedKey));
           if (
             cached &&
             typeof cached.volume === 'number' &&
@@ -384,10 +389,10 @@ export class CandidateService {
         } catch {
           // Bỏ qua lỗi đọc lẻ
         }
-      }
+      });
     }
 
-    for (const item of extracted) {
+    await mapLimit(extracted, DB_CONCURRENT, async (item) => {
       const prev = existingByKey.get(item.normalizedKey);
       const hasVol = item.metrics.some(
         (m) => m.name === 'search_volume' && m.value > 0,
@@ -423,7 +428,7 @@ export class CandidateService {
         decision: prev ? prev.decision : aiField('pending'),
         hupunaCoverage: this.computeHupunaCoverage(item.keyword),
       });
-    }
+    });
 
     await this.repo.deleteStaleUneditedCandidates(
       runId,

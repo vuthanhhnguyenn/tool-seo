@@ -1,4 +1,11 @@
-import { BadRequestException, Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ArticleCheckRequestSchema,
   OutlineCheckRequestSchema,
@@ -71,12 +78,17 @@ export class RulesController {
     if (phase !== 'article' && phase !== 'outline') {
       throw new BadRequestException('phase phải là article hoặc outline');
     }
-    const config = phase === 'outline'
-      ? effectiveRuleSet(outlineStepRules, cfg)
-      : effectiveRuleSet(articleRules, cfg);
+    const config =
+      phase === 'outline'
+        ? effectiveRuleSet(outlineStepRules, cfg)
+        : effectiveRuleSet(articleRules, cfg);
     return {
       ruleSetVersion: config.version,
-      rules: config.entries.map(({ rule, level, enabled }) => ({ id: rule.id, level, enabled })),
+      rules: config.entries.map(({ rule, level, enabled }) => ({
+        id: rule.id,
+        level,
+        enabled,
+      })),
     };
   }
 
@@ -91,6 +103,7 @@ export class RulesController {
       terms: req.terms,
       longTail: req.longTail,
       competitorTexts: req.competitorTexts,
+      readingText: req.readingText,
       links: req.links,
       faq: req.faq,
     };

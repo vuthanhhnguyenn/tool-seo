@@ -4,6 +4,7 @@ import {
   AddPipelineItemSchema,
   ArticleCreateSchema,
   ArticleFactsSchema,
+  ArticleKeywordSchema,
   ArticleProductsSchema,
   ArticleStatusSchema,
   ArticleTypeBodySchema,
@@ -709,6 +710,13 @@ export const ACTION_GROUPS: ActionGroup[] = [
         risk: 'write',
         route: ['PUT', '/writing/articles/{id}/facts'],
         body: ArticleFactsSchema,
+      },
+      {
+        id: 'articles_keyword',
+        title: 'Đổi từ khóa chính, kể cả trong dàn ý và bài đã viết',
+        risk: 'write',
+        route: ['PUT', '/writing/articles/{id}/keyword'],
+        body: ArticleKeywordSchema,
       },
       {
         id: 'articles_style',

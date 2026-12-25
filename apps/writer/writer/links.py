@@ -63,7 +63,8 @@ _EMPTY_WORDS = {_bare(w) for w in (
 # So cả dấu: "khí" của "bóng khí" không phải chữ "khi".
 _DANGLING = set("đúng và của trong cho theo với được các những có để khi là hay nên không cách tối bán mua".split())
 STRONG_WORDS = 3
-_TOPIC_EMPTY = _EMPTY_WORDS | {_bare(w) for w in "tiêu chuẩn sản phẩm kích thước quy trình bảng thông số".split()}
+_TOPIC_EMPTY = _EMPTY_WORDS | {_bare(w) for w in "tiêu chuẩn sản phẩm kích thước quy trình bảng thông số "
+    "phổ biến thường gặp nhất gợi ý bài viết so sánh tổng hợp chi tiết sử dụng dùng nhiều mới các bước vì sao tại nào".split()}
 
 
 def _content(text: str) -> set[str]:

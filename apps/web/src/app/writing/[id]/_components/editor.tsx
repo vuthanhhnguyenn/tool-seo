@@ -22,6 +22,7 @@ import { groupedSections } from "../_utils/variant-sections";
 import { VariantCompare } from "./variant-compare";
 import { WriteScreen } from "./write-screen";
 import { PAGE_PARTS } from "./page-tabs";
+import { KeywordSpelling } from "./keyword-spelling";
 import { PresenceBar } from "./presence-bar";
 import { usePresence } from "../../_utils/use-presence";
 import { useWritingComparison } from "./use-writing-comparison";
@@ -313,6 +314,9 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
           else written(next);
         }).catch((cause) => setNotice(errorMessage(cause)));
       }} />
+      {!aiWriting && !heldByAi && !grouped && (
+        <KeywordSpelling detail={detail} typed={query.get("typed")} settle={flushPendingAutosaves} renamed={replace} />
+      )}
       {outlineOpened && (
         <div hidden={view !== "outline"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
           <OutlineEditor key={generation} detail={outlineDetail!} replace={replace} patch={patch} saved={saved} approved={approved} visible={view === "outline" && !heldByAi} generateNow={outlineNow} />

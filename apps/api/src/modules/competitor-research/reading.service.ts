@@ -7,7 +7,7 @@ import {
 } from '@seo/shared';
 import { z } from 'zod';
 import { AiCallService } from '../../core/llm/ai-call.service';
-import { mapLimit } from '../../core/search/pool';
+import { mapLimit, sharedLimit } from '../../core/search/pool';
 import { SerpService } from '../../core/search/serp.service';
 import { normalizeUrl } from '../../core/search/url';
 import { WriterKnowledge } from '../../core/writer/writer-knowledge';
@@ -33,7 +33,9 @@ const MAX_FOREIGN_PAGES = 8;
 const THIN_VN_PAGES = 4;
 const MIN_ARTICLE_WORDS = 300;
 const PAGES_PER_CALL = 2;
-const AI_CONCURRENT = 4;
+/** The bar is measured against this until more pages are known, so it never runs ahead and back. */
+const EXPECTED_PAGES = 16;
+const AI_CONCURRENT = 6;
 const FETCH_CONCURRENT = 6;
 const AI_TIMEOUT_MS = 120_000;
 /** The summary reads every note at once, so slow models need longer. */
@@ -129,74 +131,91 @@ export class ReadingService {
             .slice(0, MAX_VN_PAGES)
             .map((p) => p.url);
 
-    await onProgress(5, 'Đang chọn từ khóa liên quan và cách tìm ở nước ngoài');
-    const [queries, vnTop] = await Promise.all([
-      this.queries(runId, keyword, productNote, serpPages),
-      mapLimit(topUrls, FETCH_CONCURRENT, (url) => {
-        const page = byUrl.get(url)!;
-        return this.page(
-          {
-            url,
-            title: page.title,
-            query: run.focusKeyword,
-            position: page.position,
-            origin: 'vn',
-          },
-          page.contentText
-            ? {
-                text: page.contentText,
-                wordCount: page.wordCount,
-                publishedAt: page.publishedAt ?? null,
-              }
-            : null,
-        );
-      }),
-    ]);
-
-    const thinVietnamese =
-      vnTop.filter((p) => (p.wordCount ?? 0) >= MIN_ARTICLE_WORDS).length <
-      THIN_VN_PAGES;
-    const seen = new Set(saved.map((p) => normalizeUrl(p.url)));
-
-    await onProgress(20, 'Đang tìm và đọc nguồn nước ngoài');
-    const [foreignFound, relatedFound] = await Promise.all([
-      this.find(
-        runId,
-        queries.foreign.slice(0, FOREIGN_SEARCHES),
-        'foreign',
-        seen,
-      ),
-      thinVietnamese
-        ? this.find(
-            runId,
-            queries.related.slice(0, RELATED_SEARCHES),
-            'vn',
-            seen,
-          )
-        : [],
-    ]);
-    const extra = await mapLimit(
-      [
-        ...pickForeign(foreignFound, MAX_FOREIGN_PAGES),
-        ...relatedFound.slice(0, Math.max(0, MAX_VN_PAGES - vnTop.length)),
-      ],
-      FETCH_CONCURRENT,
-      (found) => this.page(found, null),
-    );
-
-    const pages = [...vnTop, ...extra];
-    const readable = pages.filter((p) => p.read);
+    await onProgress(5, 'Đang đọc bài top và tìm nguồn nước ngoài');
+    // The AI starts on the Vietnamese pages while the foreign ones are still being found.
+    const limit = sharedLimit(AI_CONCURRENT);
+    let total = 0;
     let done = 0;
-    const batches = chunk(readable, PAGES_PER_CALL);
-    await onProgress(35, `AI đang đọc hết ${readable.length} bài`);
-    await mapLimit(batches, AI_CONCURRENT, async (batch) => {
-      await this.note(keyword, productNote, batch);
-      done += batch.length;
-      await onProgress(
-        35 + Math.floor((done / readable.length) * 45),
-        `AI đang đọc hết nội dung bài top, xong ${done}/${readable.length}`,
+    const noteAll = async (pages: Page[]) => {
+      const readable = pages.filter((p) => p.read);
+      total += readable.length;
+      await Promise.all(
+        chunk(readable, PAGES_PER_CALL).map((batch) =>
+          limit(async () => {
+            await this.note(keyword, productNote, batch);
+            done += batch.length;
+            await onProgress(
+              5 + Math.floor((done / Math.max(total, EXPECTED_PAGES)) * 75),
+              `AI đang đọc hết nội dung bài top và nguồn nước ngoài, xong ${done} trang`,
+            );
+          }),
+        ),
+      );
+    };
+
+    const fetchingTop = mapLimit(topUrls, FETCH_CONCURRENT, (url) => {
+      const page = byUrl.get(url)!;
+      return this.page(
+        {
+          url,
+          title: page.title,
+          query: run.focusKeyword,
+          position: page.position,
+          origin: 'vn',
+        },
+        page.contentText
+          ? {
+              text: page.contentText,
+              wordCount: page.wordCount,
+              publishedAt: page.publishedAt ?? null,
+            }
+          : null,
       );
     });
+    const seen = new Set(saved.map((p) => normalizeUrl(p.url)));
+    const findMore = async () => {
+      const [queries, vnTop] = await Promise.all([
+        this.queries(runId, keyword, productNote, serpPages),
+        fetchingTop,
+      ]);
+      const thinVietnamese =
+        vnTop.filter((p) => (p.wordCount ?? 0) >= MIN_ARTICLE_WORDS).length <
+        THIN_VN_PAGES;
+      const [foreignFound, relatedFound] = await Promise.all([
+        this.find(
+          runId,
+          queries.foreign.slice(0, FOREIGN_SEARCHES),
+          'foreign',
+          seen,
+        ),
+        thinVietnamese
+          ? this.find(
+              runId,
+              queries.related.slice(0, RELATED_SEARCHES),
+              'vn',
+              seen,
+            )
+          : [],
+      ]);
+      const extra = await mapLimit(
+        [
+          ...pickForeign(foreignFound, MAX_FOREIGN_PAGES),
+          ...relatedFound.slice(0, Math.max(0, MAX_VN_PAGES - vnTop.length)),
+        ],
+        FETCH_CONCURRENT,
+        (found) => this.page(found, null),
+      );
+      await noteAll(extra);
+      return { queries, thinVietnamese, extra };
+    };
+    const [vnTop, { queries, thinVietnamese, extra }] = await Promise.all([
+      fetchingTop.then(async (pages) => {
+        await noteAll(pages);
+        return pages;
+      }),
+      findMore(),
+    ]);
+    const pages = [...vnTop, ...extra];
 
     const useful = pages.filter((p) => p.points.length > 0);
     await onProgress(85, 'AI đang tổng hợp những ý bài viết cần có');

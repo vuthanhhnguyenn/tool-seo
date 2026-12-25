@@ -255,6 +255,8 @@ export const ArticleCheckRequestSchema = z.object({
   sources: z.array(SourceSchema).default([]),
   facts: z.string().default(""),
   catalogText: z.string().default(""),
+  /** What the tool read on ranking and foreign pages: only tells the reviewer whether a figure has a source, never allows it. */
+  readingText: z.string().default(""),
   /** The terms assigned to each draft section, for coverage rules. */
   terms: z.array(z.array(z.string())).default([]),
   longTail: z.array(z.string()).default([]),

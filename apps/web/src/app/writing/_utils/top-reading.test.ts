@@ -69,5 +69,14 @@ it("takes keywords and length from the pages that were read, after the user's ow
   vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) => path.includes("candidates")
     ? { items: [keyword("thùng 0201"), keyword("mã fefco"), keyword("bài lạc đề", "loai")] }
     : { sources: [{ origin: "vn", points: ["a"], wordCount: 1830 }] }) as never);
-  expect(await planFromReading(7, "mã fefco", ["của tôi"])).toEqual({ words: 1800, secondary: ["của tôi", "thùng 0201"] });
+  expect(await planFromReading(7, "mã fefco", ["của tôi"])).toEqual({ keyword: "mã fefco", words: 1800, secondary: ["của tôi", "thùng 0201"] });
+});
+
+it("spells the keyword the way the Vietnamese top pages do", async () => {
+  const page = (origin: string) => ({ origin, title: "Phần mềm gộp Zalo", points: ["Phần mềm quản lý nhiều Zalo", "Chọn phần mềm theo quy mô"], wordCount: 1500 });
+  vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) => path.includes("candidates")
+    ? { items: [] } : { sources: [page("vn"), page("vn")] }) as never);
+  expect((await planFromReading(7, "Phần mền gộp zalo", [])).keyword).toBe("Phần mềm gộp zalo");
+  vi.mocked(callBe).mockImplementation((async () => ({ items: [], sources: [page("foreign"), page("foreign")] })) as never);
+  expect((await planFromReading(7, "Phần mền gộp zalo", [])).keyword).toBe("Phần mền gộp zalo");
 });

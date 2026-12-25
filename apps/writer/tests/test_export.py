@@ -82,6 +82,8 @@ def test_export_has_faq_schema():
     script = faq_schema([{"question": "Có bền?", "answer": "Bền </script>."}, {"question": "Trống?", "answer": " "}])
     assert script.startswith('<script type="application/ld+json">') and script.count("</script>") == 1
     data = json.loads(script.split(">", 1)[1].rsplit("<", 1)[0])
+    marked = json.loads(faq_schema([{"question": "Dày?", "answer": "**3 lớp** hoặc:\n\n- 5 lớp"}]).split(">", 1)[1].rsplit("<", 1)[0])
+    assert marked["mainEntity"][0]["acceptedAnswer"]["text"] == "3 lớp hoặc: 5 lớp"
     assert data["@type"] == "FAQPage" and [q["name"] for q in data["mainEntity"]] == ["Có bền?"]
     assert faq_schema([]) == ""
 
@@ -192,3 +194,24 @@ def test_urls_with_brackets_and_spaces_stay_one_link():
 def test_without_links_the_html_is_what_it_was():
     assert to_html(DRAFT, []) == to_html(DRAFT, [], [])
     assert "<a" not in to_html(DRAFT, [])[0]
+
+
+def test_cluster_lists_one_article_per_related_keyword(client, llm, store, be):
+    from writer.export_service import ExportService
+
+    article = store.get_article(written(client, llm, store, be, final=report()))
+    for keyword, status in (("thùng carton nắp gài", "draft"), ("Thùng carton nắp gài", "approved"), ("thùng carton 5 lớp", "draft"),
+                            ("thùng carton 7 lớp", "outline_review"), ("túi niêm phong", "approved"), (article["focus_keyword"], "approved")):
+        store.create_article({"focus_keyword": keyword, "status": status}, "u")
+    found = ExportService(store, be, llm).cluster_articles(article)
+    assert [(a["keyword"], a["approved"]) for a in found] == [("Thùng carton nắp gài", True), ("thùng carton 5 lớp", False)]
+
+
+def test_inbound_links_use_a_different_anchor_for_each_old_page(client, llm, store, be):
+    from writer.export_service import ExportService
+
+    article = {**store.get_article(written(client, llm, store, be, final=report())), "secondary": ["hộp carton đóng hàng", "giá"]}
+    be.targets = [{"id": i, "kind": "post", "title": f"Thùng carton loại {i}", "url": f"https://hupuna.com/{slug}/"}
+                  for i, slug in enumerate(("mot", "hai", "bai-nay"))]
+    got = ExportService(store, be, llm).inbound(article, "bai-nay")
+    assert [(g["url"], g["anchor"]) for g in got] == [("https://hupuna.com/mot/", "thùng carton"), ("https://hupuna.com/hai/", "hộp carton đóng hàng")]

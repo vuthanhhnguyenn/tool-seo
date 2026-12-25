@@ -84,6 +84,9 @@ export const ArticleFactsSchema = z.object({
 });
 export type ArticleFacts = z.infer<typeof ArticleFactsSchema>;
 
+/** The body of PUT /writing/articles/{id}/keyword: the main keyword, also replaced in the outline, the text and the image alts. */
+export const ArticleKeywordSchema = z.object({ focusKeyword: z.string().trim().min(1).max(500) });
+
 /** The body of PUT /writing/articles/{id}/products: null = the tool chooses, a list = exactly these. */
 export const ArticleProductsSchema = z.object({
   productIds: z
@@ -476,10 +479,14 @@ export const ExportPackageSchema = z.object({
   relatedHtml: z.string().default(""),
   sourcesHtml: z.string().default(""),
   images: z.array(ImageIdeaSchema),
+  /** Older pages of the website on the same topic that should link to this article once it is published. */
+  inbound: z.array(z.object({ title: z.string(), url: z.string(), anchor: z.string() })).default([]),
+  /** Articles of the same topic written in this tool: they link to each other when published. */
+  cluster: z.array(z.object({ id: z.number(), keyword: z.string(), approved: z.boolean() })).default([]),
 });
 export type ExportPackage = z.infer<typeof ExportPackageSchema>;
 
-const ClosingLinkSchema = z.object({ title: z.string(), url: z.string() });
+const ClosingLinkSchema = z.object({ title: z.string(), url: z.string(), official: z.boolean().default(false) });
 /** What stands under the FAQ: same-topic pages of the website and the sources read for the article. */
 export const ArticleClosingSchema = z.object({
   related: z.array(ClosingLinkSchema),

@@ -355,14 +355,6 @@
   outline-offset: 2px;
 }
 
-.reading-editor .reading-export-rows { display: grid; min-width: 0; gap: 0.875rem; }
-.reading-editor .reading-export-rows textarea { min-height: 2.5rem; }
-
-@container reading-editor (min-width: 60rem) {
-  .reading-editor .reading-export-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .reading-editor .reading-export-rows > [data-wide] { grid-column: 1 / -1; }
-}
-
 /* --- Two steps: write, then read and approve --- */
 
 /* Narrow: the tabs take their own row under the title, inside the same sticky bar. */

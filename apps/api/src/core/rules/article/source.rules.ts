@@ -91,6 +91,7 @@ const OWNED = [
 const SPEC_UNIT =
   /(\d+(?:[.,]\d+)*)\s*(m2|micron|micromet|micrômet|mic|µm|μm|um|mm|cm|dm|km|kg|gram|gr|mg|gsm|g|lớp|cuộn|tấn|lít|m)(?![\p{L}])/giu;
 const UNIT_ALIAS: Record<string, string> = {
+  mic: 'µm',
   micron: 'µm',
   micromet: 'µm',
   micrômet: 'µm',
@@ -155,6 +156,37 @@ function workedResults(sentence: string, allowed: Set<string>): Set<string> {
   }
   return out;
 }
+
+/** Names of standards and legal documents, whole ("QCVN 12-1:2011/BYT", "Nghị định 08/2022/NĐ-CP"). */
+const CODE_PATTERNS = [
+  /(?<![\p{L}\p{N}])(?:QCVN|TCVN|TCCS|ISO|ASTM|EN|DIN|JIS|TAPPI|FEFCO|ISTA|BRCGS|FSSC)(?:[\s/-]+(?:ISO|IEC|EN|TS|TR))?[\s-]*[A-Z]?\d[\p{L}\d.:/-]*/gu,
+  /(?<!\p{L})(?:Nghị định|Thông tư|Quyết định|Luật|Nghị quyết|Chỉ thị)(?:\s+số)?\s+\d+\/\d{4}[\p{L}\d/-]*/giu,
+  /(?<!\p{L})(?:Regulation|Quy định|Chỉ thị|Directive)\s*\((?:EU|EC)\)\s*(?:No\.?\s*)?\d+\/\d+/giu,
+  /(?<!\p{L})(?:21\s*)?CFR\s*(?:Part\s*)?\d+(?:\.\d+)*/gu,
+];
+/** FEFCO box codes are names of box styles, explained by the article itself. */
+const BOX_CODE = /^FEFCO/;
+
+const codesIn = (text: string): string[] =>
+  CODE_PATTERNS.flatMap((re) =>
+    [...nfc(text).matchAll(re)].map((m) => m[0].replace(/[.,:/-]+$/, '')),
+  ).filter((code) => !BOX_CODE.test(code));
+/** "QCVN 12-1:2011/BYT" and "qcvn 12-1" name the same document: the body and number before the year. */
+const codeKey = (code: string) =>
+  code
+    .toLowerCase()
+    .replace(/\s+số\s+/, ' ')
+    .replace(/:\d{4}.*$/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+const squash = (text: string) =>
+  nfc(text)
+    .toLowerCase()
+    .replace(/\s+số\s+(?=\d)/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+
+const SOURCED = 'có trong nguồn đã đọc, nên mở nguồn so lại';
+const UNSOURCED = 'chưa thấy trong nguồn nào đã đọc';
+const origin = (known: boolean) => (known ? SOURCED : UNSOURCED);
 
 /** Sales phrases that do not praise Hupuna by themselves. */
 const NOT_PRAISE = new Set([
@@ -233,7 +265,8 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
     }
     return out;
   }),
-  rule('WR-62', 'W', ({ draft, facts, catalogText }) => {
+  rule('WR-62', 'W', ({ draft, facts, catalogText, readingText }) => {
+    const read = new Set(specTokens(readingText ?? ''));
     const allowed = new Set([
       ...normalizeNumbers(facts),
       ...specTokens(facts),
@@ -253,14 +286,15 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
       if (tokens.length === 0) continue;
       out.push({
         quote: short(s),
-        message: `Thông số cần người duyệt kiểm (không có trong catalog tham khảo): ${tokens
+        message: `Thông số cần người duyệt kiểm (không có trong catalog tham khảo${readingText ? `, ${origin(tokens.every((t) => read.has(t)))}` : ''}): ${tokens
           .map((t) => `"${t}"`)
           .join(', ')}`,
       });
     }
     return out;
   }),
-  rule('WR-85', 'W', ({ draft, facts, catalogText }) => {
+  rule('WR-85', 'W', ({ draft, facts, catalogText, readingText }) => {
+    const read = new Set(percentTokens(readingText ?? ''));
     const allowed = new Set([
       ...percentTokens(facts),
       ...percentTokens(catalogText),
@@ -271,11 +305,32 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
       if (tokens.length === 0) continue;
       out.push({
         quote: short(s),
-        message: `Tỷ lệ phần trăm cần người duyệt kiểm (không có trong catalog tham khảo hay thông tin): ${[
+        message: `Tỷ lệ phần trăm cần người duyệt kiểm (không có trong catalog tham khảo hay thông tin${readingText ? `, ${origin(tokens.every((t) => read.has(t)))}` : ''}): ${[
           ...new Set(tokens),
         ]
           .map((t) => `"${t}"`)
           .join(', ')}`,
+      });
+    }
+    return out;
+  }),
+  rule('WR-92', 'W', ({ draft, faq, facts, catalogText, readingText }) => {
+    const given = squash(`${facts}\n${catalogText}`);
+    const read = squash(readingText ?? '');
+    const out: Out[] = [];
+    const seen = new Set<string>();
+    const text = [fullText(draft), ...(faq ?? []).map((f) => f.answer)];
+    for (const s of text.flatMap(sentences)) {
+      const codes = codesIn(s).filter((code) => {
+        const key = codeKey(code);
+        if (seen.has(key) || given.includes(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      if (codes.length === 0) continue;
+      out.push({
+        quote: short(s),
+        message: `Tiêu chuẩn, quy định cần người duyệt kiểm (${origin(codes.every((code) => read.includes(codeKey(code))))}; xem còn hiệu lực và đúng loại hàng không): ${codes.map((code) => `"${code}"`).join(', ')}`,
       });
     }
     return out;

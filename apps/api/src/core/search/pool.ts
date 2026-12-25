@@ -17,3 +17,22 @@ export async function mapLimit<T, R>(
   );
   return out;
 }
+
+/** Shares one limit between several lists of work: at most `limit` calls run at a time, the rest wait their turn. */
+export function sharedLimit(limit: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <R>(fn: () => Promise<R>): Promise<R> => {
+    if (running >= limit)
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    else running++;
+    try {
+      return await fn();
+    } finally {
+      // The place goes straight to the next in line, so nobody can slip in between.
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}

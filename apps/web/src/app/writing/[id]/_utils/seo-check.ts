@@ -2,13 +2,21 @@
 import type { DraftDoc } from "@seo/shared";
 
 export type SeoMissing = { label: string; items: string[] };
-export type SeoItem = { id: string; label: string; ok: boolean; detail: string; missing?: SeoMissing[] };
+export type SeoItem = {
+  id: string; label: string; ok: boolean; detail: string; missing?: SeoMissing[];
+  /** Search engines and Rank Math weigh this most; the others only need to be reasonable. */
+  key: boolean;
+};
+
+const KEY_ITEMS = new Set(["title-start", "h1-keyword", "meta-keyword", "slug-seo", "intro-keyword", "one-h1"]);
 
 /** The article's keyword set and images used for on-page checks (spec §6.2 + Rank Math checklist). */
 export type SeoExtra = {
   terms?: string[][];
   longTail?: string[];
   images?: Array<{ alt: string; selected?: boolean }>;
+  /** Links under "Nguồn tham khảo" that pass value; they are added when the article is copied. */
+  sourceLinks?: number;
 };
 
 /** Lower case, accents removed, split into words. */
@@ -39,16 +47,17 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
   const body = [intro, ...sections.map((s) => s.text)];
   const all = body.flatMap(tokens);
   const count = body.reduce((n, text) => n + occurrences(tokens(text), key), 0);
-  const density = all.length ? (count / all.length) * 100 : 0;
+  // Judged as it is shown: 0,46% reads as 0,5%.
+  const density = all.length ? Math.round((count / all.length) * 1000) / 10 : 0;
   const extraH1 = body.some((text) => /^#\s/m.test(text));
   const slugLen = length(slug.trim());
   const subHits = sections.filter((s) => has(s.heading)).length;
   const internalCount = (doc.links ?? []).filter((l) => l.kind === "internal").length;
-  const externalCount = (doc.links ?? []).filter((l) => l.kind === "external").length;
+  const externalCount = (doc.links ?? []).filter((l) => l.kind === "external").length + (extra.sourceLinks ?? 0);
   const activeImages = (extra.images ?? []).filter((img) => img.selected !== false);
   const imageAltHits = activeImages.filter((img) => has(img.alt)).length;
 
-  // Terms coverage per section, the same half rule as WR-64.
+  // Terms are counted per section; half of them in the whole article is enough.
   const perSection = sections.map((s, i) => {
     const own = (extra.terms?.[i] ?? []).filter((t) => t.trim());
     const missing = own.filter((t) => occurrences(tokens(s.text), tokens(t)) === 0);
@@ -56,7 +65,8 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
   });
   const termsTotal = perSection.reduce((n, p) => n + p.own.length, 0);
   const termsMissing = perSection.reduce((n, p) => n + p.missing.length, 0);
-  const termsOk = perSection.every((p) => p.missing.length * 2 <= p.own.length);
+  // One section without its only term does not spoil an article that uses the others.
+  const termsOk = termsMissing * 2 <= termsTotal;
   const termsGroups = perSection.filter((p) => p.missing.length > 0).map((p) => ({ label: p.heading, items: p.missing }));
 
   const longTail = (extra.longTail ?? []).filter((k) => k.trim());
@@ -68,7 +78,7 @@ export function seoCheck(doc: DraftDoc, focus: string, extra: SeoExtra = {}): Se
     .flatMap((text) => text.split(/\n\s*\n/))
     .filter((p) => !/^\s*(?:\||[-*]\s|\d+[.)]\s)/.test(p) && tokens(p).length > 120).length;
 
-  const item = (id: string, label: string, ok: boolean, detail = "", missing?: SeoMissing[]): SeoItem => ({ id, label, ok, detail, ...(missing?.length ? { missing } : {}) });
+  const item = (id: string, label: string, ok: boolean, detail = "", missing?: SeoMissing[]): SeoItem => ({ id, label, ok, detail, key: KEY_ITEMS.has(id), ...(missing?.length ? { missing } : {}) });
   return [
     item("title-length", "Title SEO 50–60 ký tự", between(length(title), 50, 60), `${length(title)} ký tự`),
     item("title-start", "Từ khóa chính đứng đầu Title SEO", key.length > 0 && tokens(title).slice(0, key.length).join(" ") === key.join(" ")),

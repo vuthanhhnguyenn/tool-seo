@@ -73,8 +73,8 @@ export function ReviewPoints({ articleId, points, active, navigate, actions, cho
         </section>
       )}
       {checks.length > 0 && (
-        <section className="flex flex-col gap-2" aria-label="Số liệu nên kiểm lại">
-          <h3 className="review-heading">Số liệu nên kiểm lại<span>{left > 0 ? `còn ${left}` : "đã kiểm hết"}</span></h3>
+        <section className="flex flex-col gap-2" aria-label="Cần xác nhận trước khi đăng">
+          <h3 className="review-heading">Cần xác nhận trước khi đăng<span>{left > 0 ? `còn ${left}` : "đã kiểm hết"}</span></h3>
           <ul className="review-list">
             {checks.map((point) => {
               const quote = point.quote ?? "";

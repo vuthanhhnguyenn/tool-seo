@@ -153,7 +153,7 @@ const shapeText = (style?: WritingStyle) =>
     .join(', ');
 
 /** Only what Claude can fix by itself: missing facts and numbers to confirm wait for the owner. */
-const FOR_OWNER = new Set(['WR-24', 'WR-62', 'WR-85']);
+const FOR_OWNER = new Set(['WR-24', 'WR-62', 'WR-85', 'WR-92']);
 export const fixable = (findings: FindingDto[]) =>
   findings.filter((f) => !FOR_OWNER.has(f.ruleId));
 
@@ -220,6 +220,7 @@ export function writePrompt(
     company.contact && `Liên hệ: ${company.contact}`,
     company.deliveryAreas.length &&
       `Khu vực giao hàng: ${company.deliveryAreas.join(', ')}`,
+    company.facts,
     brief.facts,
   ]
     .filter(Boolean)

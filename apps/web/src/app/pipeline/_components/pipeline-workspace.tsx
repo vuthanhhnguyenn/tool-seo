@@ -41,6 +41,7 @@ import { normalizeOutlineOptions } from "../../competitors/_components/workspace
 import { ReadingPanel } from "./reading-panel";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
 import { mergeUniqueKeywords, normalizeText, topCandidates } from "../_utils/keywords";
+import { spelledLikeTopPages } from "../../writing/_utils/top-reading";
 import { autoStep, nextQueued, orphanItems, suggestedWords, unfinishedJob, type PipelineJob } from "../_utils/jobs";
 
 const GroupsSchema = ProductGroupSchema.array();
@@ -767,7 +768,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     }
   }
 
-  async function attachArticle(clusterId: number, articleId: number) {
+  /** `typed` is the keyword of the item when the article got a corrected spelling. */
+  async function attachArticle(clusterId: number, articleId: number, typed?: string) {
     try {
       await patchItem(clusterId, { articleId, stage: "writing" });
     } catch (cause) {
@@ -775,7 +777,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     }
     unattached.current.delete(clusterId);
     router.push(
-      `/writing/${articleId}?autostart=${autoWriteFull ? "draft" : "outline"}&pipelineId=${encodeURIComponent(pipelineId)}`,
+      `/writing/${articleId}?autostart=${autoWriteFull ? "draft" : "outline"}&pipelineId=${encodeURIComponent(pipelineId)}${typed ? `&typed=${encodeURIComponent(typed)}` : ""}`,
     );
   }
 
@@ -819,12 +821,12 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       const compNotes = effectiveUseCompetitor ? buildCompetitorNotes(selectedOption, readablePages) : "";
       const combinedNotes = [productModeNote, userNotes, compNotes].filter(Boolean).join("\n\n");
 
-      const targetWordsNow =
-        targetWords ??
-        suggestedWords(readingPath ? await callBe(ReadingSchema, readingPath).catch(() => readingData) : null);
+      const reading = readingPath ? await callBe(ReadingSchema, readingPath).catch(() => readingData) : null;
+      const targetWordsNow = targetWords ?? suggestedWords(reading);
+      const focusKeyword = spelledLikeTopPages(item.focusKeyword, reading ?? null);
 
       const payload = ArticleCreateSchema.parse({
-        focusKeyword: item.focusKeyword,
+        focusKeyword,
         secondaryKeywords: finalSecondary,
         questions,
         groupId: resolvedGroupId,
@@ -845,7 +847,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         jsonBody("POST", payload),
       );
       unattached.current.set(item.clusterId, created.id);
-      await attachArticle(item.clusterId, created.id);
+      await attachArticle(item.clusterId, created.id, focusKeyword === item.focusKeyword ? undefined : item.focusKeyword);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {

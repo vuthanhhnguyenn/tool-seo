@@ -1,11 +1,9 @@
-"use client"; // loads the blocks that stand under the FAQ
+"use client"; // the blocks that stand under the FAQ
 
-import { ArticleClosingSchema } from "@seo/shared";
-import { useLoad } from "@/lib/use-load";
+import type { ArticleClosing } from "@seo/shared";
 
 /** Same-topic pages and sources, added under the article when it is copied; nothing to edit here. */
-export function ArticleClosingBlocks({ base, version }: { base: string; version: number | null }) {
-  const { data } = useLoad(ArticleClosingSchema, `${base}/closing?version=${version ?? 0}`);
+export function ArticleClosingBlocks({ data }: { data: ArticleClosing | null }) {
   if (!data) return null;
   return [
     { title: "Bài viết liên quan", links: data.related },

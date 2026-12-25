@@ -436,6 +436,44 @@ def test_article_49_thin_section_kept_when_rewrite_is_not_longer(client, llm, st
     assert any(task == "section-fix" for task, *_ in llm.asked)
 
 
+def test_a_section_far_over_its_plan_is_trimmed_and_a_lossy_trim_is_dropped(client, llm, store, be):
+    article = ready(client, llm, store, "Một", "Hai")
+    target = store.get_version(store.get_article(article)["outline_version_id"])["content"]["outline"]["sections"][0]["targetWords"]
+    long_one, long_two = "Thùng carton dày 5 mm. " + "chữ " * target * 2 + "hết.", "Hộp giấy. " + "từ " * target * 2 + "hết."
+    kept = "Thùng carton dày 5 mm. " + "gọn " * target + "hết."
+    llm.streams = [[long_one], [long_two], ["Mở bài."], [kept], ["Dày 9 mm. " + "gọn " * target + "hết."]]
+    llm.answers = [{"edits": []}, {"edits": []}, {"edits": []}, {"images": []}]
+    _, versions = run_refine(llm, store, be, article)
+    asked = [q for task, q, _ in llm.asked if task == "section-fix"]
+    assert len(asked) == 2 and f"cần còn khoảng {target} từ" in asked[0]
+    trimmed = next(v for v in versions if v["note"] == "AI rút gọn mục dài: 1 mục")
+    texts = sorted(len(s["text"].split()) for s in store.get_version(trimmed["id"])["content"]["draft"]["sections"])
+    assert texts[0] <= target * 1.1 < target * 1.9 < texts[1]
+
+
+def test_an_intro_without_the_keyword_is_rewritten_once(client, llm, store, be):
+    article = ready(client, llm, store)
+    intro = "Chọn sai kích thước làm hàng xô lệch khi giao, tốn thêm phí chèn lót và mất công đóng lại từ đầu cho mỗi đơn hàng."
+    llm.streams = [["Mục một."], ["Mục hai."], [intro], ["Chọn sai thùng carton làm hàng xô lệch khi giao, tốn thêm phí chèn lót và mất công đóng lại từ đầu mỗi đơn."]]
+    llm.answers = [{"edits": []}, {"images": []}]
+    got, versions = run_refine(llm, store, be, article)
+    assert "Chọn sai thùng carton" in got[-1][1]["detail"]["draft"]["draft"]["intro"]
+    assert any(v["note"] == "AI đưa từ khóa chính vào mở bài" for v in versions)
+
+
+def test_a_trim_must_be_shorter_and_keep_tables_keywords_and_most_figures():
+    from writer.draft_service import shorter_and_whole
+
+    old = "thùng carton dày 3 mm, chịu 20 kg. " + "chữ " * 90
+    good = "thùng carton dày 3 mm, chịu 20 kg. " + "chữ " * 50
+    assert shorter_and_whole(old, good, 60, ["thùng carton"])
+    assert not shorter_and_whole(old, "chữ " * 57, 60, ["thùng carton"])  # keyword gone
+    assert not shorter_and_whole(old, good.replace("20 kg", "25 kg"), 60, [])  # a new figure
+    assert not shorter_and_whole(old, "chữ " * 57, 60, [])  # every figure gone
+    assert not shorter_and_whole(old, "thùng carton 3 mm 20 kg", 60, [])  # cut to nothing
+    assert not shorter_and_whole("| a | b |\n" + old, good, 60, [])  # the table gone
+
+
 def test_refine_faq_keeps_questions_that_appear_twice():
     from writer.draft_service import FAQ_DUPLICATE_ANSWER, refine_faq
 

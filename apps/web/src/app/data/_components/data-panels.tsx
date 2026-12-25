@@ -380,6 +380,7 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
   const [brand, setBrand] = useState(initial.brand);
   const [contact, setContact] = useState(initial.contact);
   const [areas, setAreas] = useState(initial.deliveryAreas.join("\n"));
+  const [facts, setFacts] = useState(initial.facts);
   const [rivals, setRivals] = useState(initial.competitors.join("\n"));
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -391,7 +392,7 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
       await callBe(
         CompanyInfoSchema,
         "settings/company",
-        jsonBody("PUT", { brand, contact, deliveryAreas: areas.split("\n"), competitors: rivals.split("\n") }),
+        jsonBody("PUT", { brand, contact, facts, deliveryAreas: areas.split("\n"), competitors: rivals.split("\n") }),
       );
       setMessage({ text: "Đã lưu", ok: true });
     } catch (cause) {
@@ -419,6 +420,18 @@ function CompanyFields({ initial }: { initial: CompanyInfo }) {
       <label className={label}>
         Đối thủ cần loại (tùy chọn)
         <textarea className={field} rows={3} value={rivals} onChange={(e) => setRivals(e.target.value)} />
+      </label>
+      <label className={`${label} sm:col-span-2`}>
+        Bảng giá, quy cách, chính sách (dùng cho mọi bài)
+        <textarea
+          className={field}
+          rows={8}
+          maxLength={6000}
+          value={facts}
+          placeholder={"Thùng carton 3 lớp 20x15x10 cm: … đ/thùng, từ … thùng\nThời gian giao nội thành: … giờ\nĐổi trả trong … ngày"}
+          onChange={(e) => setFacts(e.target.value)}
+        />
+        <span className="text-muted">Mỗi dòng một ý. AI chỉ viết giá và chính sách có ở đây, nên hãy sửa ngay khi thay đổi.</span>
       </label>
       <button type="submit" className={`${primary} justify-self-start`} disabled={busy}>
         {busy && <Spinner />}

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
+import { mapLimit } from '../../core/search/pool';
 import { CompetitorRepo } from './competitor.repo';
 
 export const MAX_CRAWL_BYTES = 5 * 1024 * 1024;
@@ -411,19 +412,13 @@ export class PageFetcherService {
   ): Promise<CrawlResult[]> {
     const list = urls.slice(0, MAX_SELECTED_URLS);
     if (list.length === 0) return [];
-    const results: CrawlResult[] = [];
-    for (let start = 0; start < list.length; start += CRAWL_CONCURRENT) {
-      const batch = list.slice(start, start + CRAWL_CONCURRENT);
-      const batchResults = await Promise.all(
-        batch.map((url) => this.crawlOne(runId, url)),
-      );
-      results.push(...batchResults);
-      await onProgress?.(
-        Math.min(start + batch.length, list.length),
-        list.length,
-      );
-    }
-    return results;
+    let done = 0;
+    return mapLimit(list, CRAWL_CONCURRENT, async (url) => {
+      const result = await this.crawlOne(runId, url);
+      done++;
+      await onProgress?.(done, list.length);
+      return result;
+    });
   }
 
   async crawlRun(

@@ -345,16 +345,27 @@ export class CompetitorProcessor extends WorkerHost {
       await this.repo.refreshDomainCrawlCounts?.(runId);
       const afterCrawlStatus = (await this.repo.run(runId))?.status ?? 'done';
       await this.repo.setStatus(runId, 'analyzing');
-      await at(36, 'Đang phân loại và lọc trang lệch chủ đề');
-      await this.pageClassifier.classifyRun(runId);
-      await this.pruneOffTopicDiscoveredPages(runId);
-      await at(38, 'Đang rút từ khóa và so sánh với Hupuna');
-      await this.candidateService.extractForRun(runId);
-      await this.comparison.compare(runId);
-      if (run.researchMode !== 'domain')
-        await this.readTopPages(runId, (percent, label) =>
-          at(40 + Math.floor(percent * 0.58), label),
-        );
+      const withReading = run.researchMode !== 'domain' && this.reading;
+      const compareAll = async () => {
+        if (!withReading)
+          await at(36, 'Đang phân loại và lọc trang lệch chủ đề');
+        await this.pageClassifier.classifyRun(runId);
+        await this.pruneOffTopicDiscoveredPages(runId);
+        if (!withReading)
+          await at(38, 'Đang rút từ khóa và so sánh với Hupuna');
+        await this.candidateService.extractForRun(runId);
+        await this.comparison.compare(runId);
+      };
+      // Reading only needs the ranking pages, which are never pruned, so both go on at once.
+      const [compared] = await Promise.allSettled([
+        compareAll(),
+        withReading
+          ? this.readTopPages(runId, (percent, label) =>
+              at(36 + Math.floor(percent * 0.62), label),
+            )
+          : undefined,
+      ]);
+      if (compared.status === 'rejected') throw compared.reason;
       await this.repo.setStatus(
         runId,
         afterCrawlStatus === 'partial' ? 'partial' : 'done',

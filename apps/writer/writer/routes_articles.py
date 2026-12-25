@@ -22,6 +22,7 @@ from writer.models import (
     ArticleMany, ArticleSeries,
     ArticleDetail,
     ArticleFacts,
+    ArticleKeyword,
     ArticleProductList,
     ArticleProducts,
     ArticleSummary,
@@ -35,6 +36,7 @@ from writer.models import (
 from writer.outside import add_outside_link, external_targets
 from writer.outline_service import OutlineService, dump
 from writer.series_service import angle_note, plan_angles, write_whole
+from writer.rename_keyword import rename_keyword
 from writer.site_products import select_products
 from writer.presence import Visit
 from writer.sse import acquire, current_run, locked_sse, sse, start_run
@@ -403,6 +405,18 @@ def save_facts(request: Request, article_id: int, body: ArticleFacts, user: str 
         article_id, facts=body.facts.strip(), competitor_run_id=body.competitor_run_id,
     ))
     return views.detail(store, article_id)
+
+
+@router.put("/{article_id}/keyword")
+def save_keyword(request: Request, article_id: int, body: ArticleKeyword, user: str = User) -> ArticleDetail:
+    """Đổi từ khóa chính, và đổi luôn cụm đó trong dàn ý, bài và alt ảnh."""
+    keyword = " ".join(body.focus_keyword.split())
+    if not keyword:
+        raise ApiError(422, "BAD_REQUEST", "Hãy nhập từ khóa chính")
+    s = request.app.state
+    edits = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency)
+    _held(request, article_id, lambda: rename_keyword(_outlines(request), edits, article_id, keyword, user))
+    return views.detail(s.store, article_id)
 
 
 @router.put("/{article_id}/products")

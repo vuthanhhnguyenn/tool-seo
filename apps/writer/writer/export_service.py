@@ -3,6 +3,7 @@
 import json
 import re
 from html import escape, unescape
+from urllib.parse import urlsplit
 
 import nh3
 from markdown_it import MarkdownIt
@@ -13,7 +14,7 @@ from writer.evaluation import assess
 from writer.edit_service import EditService
 from writer.errors import ApiError
 from writer.group_repository import GroupRepository, content_hash
-from writer.links import apply_links, live_links
+from writer.links import apply_links, live_links, same_topic
 from writer.models import ArticleClosing, ExportPackage
 from writer.outline_service import OutlineService, blocking, current_outline
 from writer.outside import external_targets, is_allowed
@@ -28,6 +29,7 @@ TAGS = {"a", "h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr",
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
 
 
+MAX_CLUSTER = 8
 _ANCHOR = re.compile(r'<a href="([^"]*)">')
 
 
@@ -125,6 +127,11 @@ def to_html(draft: dict, faq: list[dict], links: list[dict] | None = None, image
             strip_invisible(_clean(faq_html, links=False)))
 
 
+def _plain(markdown: str) -> str:
+    """Chữ của câu trả lời, bỏ dấu ** và gạch đầu dòng: Google hiện nguyên những gì nằm trong schema."""
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", _MARKDOWN.render(markdown))).split())
+
+
 def faq_schema(faq: list[dict]) -> str:
     """JSON-LD FAQPage để dán vào WordPress khi muốn (đặc tả §6.7)."""
     answered = [f for f in faq if f["answer"].strip()]
@@ -133,7 +140,7 @@ def faq_schema(faq: list[dict]) -> str:
     data = {
         "@context": "https://schema.org", "@type": "FAQPage",
         "mainEntity": [
-            {"@type": "Question", "name": f["question"], "acceptedAnswer": {"@type": "Answer", "text": f["answer"]}}
+            {"@type": "Question", "name": f["question"], "acceptedAnswer": {"@type": "Answer", "text": _plain(f["answer"])}}
             for f in answered
         ],
     }
@@ -216,11 +223,33 @@ class ExportService(EditService):
         links = version["content"].get("links") or [] if version else []
         related = []
         if style_of(article["style"]).get("addLinks", True):
-            found = OutlineService(self.store, self.be, self.llm, self.knowledge_dir).idea_links(
-                article["focus_keyword"], article["secondary"], article.get("source_url"),
-                frozenset(link["url"].rstrip("/") for link in links))
-            related = [t for t in found if t["kind"] in ("post", "page")]
+            related = self._same_topic_pages(article, frozenset(link["url"].rstrip("/") for link in links))
         return ArticleClosing(related=related, sources=cited_sources(reading_of(self.be, article)))
+
+    def _same_topic_pages(self, article: dict, skip: frozenset[str] = frozenset()) -> list[dict]:
+        found = OutlineService(self.store, self.be, self.llm, self.knowledge_dir).idea_links(
+            article["focus_keyword"], article["secondary"], article.get("source_url"), skip)
+        return [t for t in found if t["kind"] in ("post", "page")]
+
+    def inbound(self, article: dict, slug: str) -> list[dict]:
+        """Bài cũ nên trỏ về bài mới. Mỗi bài một chữ gắn link khác nhau, vì Google không thích mọi link cùng một chữ."""
+        anchors = list(dict.fromkeys([article["focus_keyword"], *(k for k in article["secondary"] if 2 <= len(k.split()) <= 7)]))
+        pages = [t for t in self._same_topic_pages(article) if urlsplit(t["url"]).path.strip("/").split("/")[-1] != slug]
+        return [{"title": t["title"], "url": t["url"], "anchor": anchors[i % len(anchors)]} for i, t in enumerate(pages)]
+
+    def cluster_articles(self, article: dict) -> list[dict]:
+        """Bài cùng chủ đề đã viết trong tool; mỗi từ khóa một bài, ưu tiên bài đã duyệt."""
+        focus = article["focus_keyword"].casefold().strip()
+        found: dict[str, dict] = {}
+        for other in self.store.list_articles(None, None):
+            keyword = other["focus_keyword"].strip()
+            key = keyword.casefold()
+            if other["id"] == article["id"] or key == focus or other["status"] not in ("draft", "approved") or not same_topic(keyword, [focus]):
+                continue
+            approved = other["status"] == "approved"
+            if key not in found or (approved and not found[key]["approved"]):
+                found[key] = {"id": other["id"], "keyword": keyword, "approved": approved}
+        return sorted(found.values(), key=lambda a: not a["approved"])[:MAX_CLUSTER]
 
     def export(self, article_id: int, external_links: str = "[]") -> ExportPackage:
         article = views.require_article(self.store, article_id)
@@ -253,4 +282,5 @@ class ExportService(EditService):
             "relatedHtml": list_html("Bài viết liên quan", closing["related"]),
             "sourcesHtml": list_html("Nguồn tham khảo", closing["sources"], outside=True),
             "images": selected_images,
+            "inbound": self.inbound(article, draft["slug"]), "cluster": self.cluster_articles(article),
         })

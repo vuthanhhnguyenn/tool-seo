@@ -10,7 +10,7 @@ function Row({ i, go, sections }: { i: SeoItem } & Go) {
   const target = go ? seoItemTarget(i.id, sections) : null;
   return (
     <li className="flex items-start gap-2">
-      <StatusBadge {...statusInfo("rule", i.ok ? "pass" : "H")} />
+      <StatusBadge {...statusInfo("rule", i.ok ? "pass" : i.key ? "H" : "W")} />
       {i.missing?.length ? (
         <details className="flex-1">
           <summary className="cursor-pointer">
@@ -42,20 +42,26 @@ function Row({ i, go, sections }: { i: SeoItem } & Go) {
 
 /** Onpage checks: what still fails stays in view, what passes folds away. */
 export function SeoPanel({ items, go, sections = 0 }: { items: SeoItem[] } & Partial<Go>) {
-  const failed = items.filter((i) => !i.ok);
+  const failed = [
+    { title: "Quan trọng, nên sửa hết", items: items.filter((i) => !i.ok && i.key) },
+    { title: "Nên có, vừa đủ là được", items: items.filter((i) => !i.ok && !i.key) },
+  ].filter((group) => group.items.length > 0);
   const passed = items.filter((i) => i.ok);
   return (
     <section className="card flex flex-col gap-2">
       <h2 className="font-semibold">
         SEO onpage ({passed.length}/{items.length})
       </h2>
-      {failed.length > 0 && (
-        <ul className="flex flex-col gap-1 text-sm">
-          {failed.map((i) => (
-            <Row key={i.id} i={i} go={go} sections={sections} />
-          ))}
-        </ul>
-      )}
+      {failed.map((group) => (
+        <div key={group.title} className="flex flex-col gap-1 text-sm">
+          <h3 className="font-medium text-muted">{group.title}</h3>
+          <ul className="flex flex-col gap-1">
+            {group.items.map((i) => (
+              <Row key={i.id} i={i} go={go} sections={sections} />
+            ))}
+          </ul>
+        </div>
+      ))}
       {passed.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-muted"><StatusBadge tone="done" label={`Đã đạt (${passed.length})`} /></summary>

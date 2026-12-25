@@ -1,6 +1,5 @@
 import { MAX_COMPETITOR_URLS_PER_RUN } from '@seo/shared';
 import {
-  CRAWL_CONCURRENT,
   extractMetaDescription,
   extractPage,
   inferPageType,
@@ -137,7 +136,7 @@ describe('PageFetcherService crawl outcomes', () => {
     expect(result.sections).toHaveLength(2);
   });
 
-  it('crawls up to MAX_COMPETITOR_URLS_PER_RUN URLs in bounded batches and reports progress', async () => {
+  it('crawls up to MAX_COMPETITOR_URLS_PER_RUN URLs a few at a time and reports progress', async () => {
     const repo = new CompetitorRepo(mongo.db, mongo.client);
     const urls = Array.from(
       { length: MAX_COMPETITOR_URLS_PER_RUN + 1 },
@@ -166,9 +165,7 @@ describe('PageFetcherService crawl outcomes', () => {
       MAX_COMPETITOR_URLS_PER_RUN,
       MAX_COMPETITOR_URLS_PER_RUN,
     );
-    expect(onProgress).toHaveBeenCalledTimes(
-      Math.ceil(MAX_COMPETITOR_URLS_PER_RUN / CRAWL_CONCURRENT),
-    );
+    expect(onProgress).toHaveBeenCalledTimes(MAX_COMPETITOR_URLS_PER_RUN);
   });
 
   it('marks HTTP and timeout/redirect-like errors on the page only', async () => {

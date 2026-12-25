@@ -180,6 +180,7 @@ describe("CompanyInfoSchema", () => {
         contact: "",
         deliveryAreas: [],
         competitors: ["A"],
+        facts: "",
       },
     );
   });

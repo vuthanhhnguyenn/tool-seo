@@ -1,4 +1,4 @@
-Đề xuất 3–6 ảnh trong `images`, mỗi ảnh gồm:
+Đề xuất 4–6 ảnh trong `images`, mỗi ảnh gồm:
 - `shot`: cảnh có thể tự chụp, địa điểm và góc chụp, một câu.
 - `alt`: mô tả đúng nội dung ảnh cho SEO, tối đa 125 ký tự; ưu tiên đặt từ khóa chính tự nhiên ở `alt` của ảnh đại diện (`sectionIndex: -1`) và tối đa 1 ảnh mục chính nếu hợp ngữ cảnh (không nhồi ở mọi ảnh).
 - `caption`: chú thích ngắn 1 câu hiển thị dưới ảnh giúp người đọc hiểu ngữ cảnh/chi tiết trong ảnh, diễn đạt tự nhiên và khác `alt`.

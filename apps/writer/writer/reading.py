@@ -55,6 +55,14 @@ def reading_facts(reading: dict | None) -> str:
                       *(t["detail"] for t in updates)])
 
 
+def reading_text(reading: dict | None) -> str:
+    """Mọi điều ghi lại từ các trang, kể cả câu nguyên văn: để biết một số hay một mã có xuất hiện ở nguồn nào không."""
+    rows = [reading_facts(reading)]
+    for source in (reading or {}).get("sources", []):
+        rows += [*(source.get("points") or []), *(fact.get("quote") or "" for fact in source["facts"])]
+    return "\n".join(row for row in rows if row)
+
+
 def is_conclusion(heading: str) -> bool:
     return " ".join(deaccent(heading).split()).startswith(CONCLUSION_HEADINGS)
 
@@ -111,7 +119,7 @@ def cited_sources(reading: dict | None) -> list[dict]:
             and (s["authoritative"] or (s["origin"] == "foreign" and s["kind"] in CITABLE))]
     behind_news = {url for t in (reading.get("synthesis") or {}).get("updates") or [] for url in t["sourceUrls"]}
     good.sort(key=lambda s: (not s["authoritative"], s["url"] not in behind_news))
-    return [{"title": (s["title"] or s["domain"]).strip(), "url": s["url"]} for s in good[:MAX_SOURCES]
+    return [{"title": (s["title"] or s["domain"]).strip(), "url": s["url"], "official": bool(s["authoritative"])} for s in good[:MAX_SOURCES]
             if urlsplit(s["url"]).scheme in ("http", "https")]
 
 
@@ -119,6 +127,10 @@ def list_html(heading: str, rows: list[dict], outside: bool = False) -> str:
     """Một mục cuối bài: tiêu đề và danh sách link."""
     if not rows:
         return ""
-    more = ' target="_blank" rel="nofollow noopener"' if outside else ""
-    items = "\n".join(f'<li><a href="{escape(r["url"], quote=True)}"{more}>{escape(r["title"])}</a></li>' for r in rows)
+    def more(row: dict) -> str:
+        if not outside:
+            return ""
+        return f' target="_blank" rel="{"noopener" if row.get("official") else "nofollow noopener"}"'
+
+    items = "\n".join(f'<li><a href="{escape(r["url"], quote=True)}"{more(r)}>{escape(r["title"])}</a></li>' for r in rows)
     return f"<h2>{heading}</h2>\n<ul>\n{items}\n</ul>"

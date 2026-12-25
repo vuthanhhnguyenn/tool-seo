@@ -23,7 +23,7 @@ import { jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Problem, primary, Spinner } from "../../_components/ui";
 import { INTENT } from "../../research/_components/labels";
 import { parseWritingQuery, MAX_SECONDARY } from "../../research/[id]/_utils/pick-plan";
-import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type ArticleForm } from "../_utils/article-form";
+import { articlePath, canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type ArticleForm } from "../_utils/article-form";
 import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { SlidingTabs } from "../../_components/sliding-tabs";
@@ -342,6 +342,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     if (!mounted.current) return;
 
     let competitorRunId: number | null = null;
+    let { focusKeyword: finalKeyword } = prepared.data;
     let { secondaryKeywords } = prepared.data;
     let { targetWords } = prepared.data.style;
     if (readsTop) {
@@ -357,6 +358,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           setReading("Đang lấy từ khóa phụ và độ dài từ bài top");
           const plan = await planFromReading(competitorRunId, keyword, prepared.data.secondaryKeywords);
           secondaryKeywords = plan.secondary;
+          finalKeyword = plan.keyword;
           if (followsTop) targetWords = plan.words;
         }
       } catch (cause) {
@@ -371,7 +373,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       }
       if (!mounted.current) return;
     }
-    const article = { ...prepared.data, competitorRunId, secondaryKeywords, style: { ...prepared.data.style, targetWords } };
+    const article = { ...prepared.data, focusKeyword: finalKeyword, competitorRunId, secondaryKeywords, style: { ...prepared.data.style, targetWords } };
 
     if (many) {
       submitLock.current = true;
@@ -414,7 +416,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         setCreated(detail);
         return;
       }
-      router.push(`/writing/${detail.id}?from=new&autostart=${writeDirectly.current ? "draft" : "outline"}`);
+      router.push(articlePath(detail.id, writeDirectly.current, focusKeyword, finalKeyword));
     } catch (cause) {
       if (mounted.current) setError(errorMessage(cause));
       submitLock.current = false;
@@ -479,7 +481,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           ))}
         </ul>
         <div className="flex gap-2">
-          <button type="button" onClick={() => router.push(`/writing/${created.id}?from=new&autostart=${writeDirectly.current ? "draft" : "outline"}`)} className={primary}>
+          <button type="button" onClick={() => router.push(articlePath(created.id, writeDirectly.current, focusKeyword, created.focusKeyword))} className={primary}>
             Tiếp tục mở bài viết
           </button>
           <Link href="/writing" className={button}>
@@ -559,6 +561,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
             <option value={1200}>Khoảng 1.200 từ</option>
             <option value={1500}>Khoảng 1.500 từ</option>
             <option value={2000}>Khoảng 2.000 từ</option>
+            <option value={2500}>Khoảng 2.500 từ (đủ điểm độ dài Rank Math)</option>
           </select>
         </label>
 

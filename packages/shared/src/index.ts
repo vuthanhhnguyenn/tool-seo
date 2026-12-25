@@ -16,3 +16,4 @@ export * from "./external-links";
 export * from "./claude-cli.schema";
 export * from "./claude-skill.schema";
 export * from "./jwt";
+export * from "./spelling";

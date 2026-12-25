@@ -106,6 +106,8 @@ def test_reading_reaches_the_outline_the_draft_and_the_export(client, llm, be):
                        json={"draftVersionId": draft["draftVersionId"]}).status_code == 200
     pack = client.get(f"/writing/articles/{article}/export", headers=HEADERS).json()
     assert '<h2>Bài viết liên quan</h2>' in pack["relatedHtml"]
+    assert pack["inbound"] == [{"title": "Mã FEFCO cho thùng carton", "url": "https://hupuna.com/ma-fefco/", "anchor": "mã fefco"}]
+    assert be.article_calls[-1]["readingText"].count("Mã 0201 có 4 nắp") >= 1
     assert 'FEFCO &lt;Code&gt;' in pack["sourcesHtml"] and 'rel="nofollow noopener"' in pack["sourcesHtml"]
 
 

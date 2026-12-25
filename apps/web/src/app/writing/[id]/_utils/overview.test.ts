@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countByPart, onpageScore, overviewMetrics } from "./overview";
 
-const item = (ok: boolean) => ({ id: "x", label: "x", ok, detail: "" });
+const item = (ok: boolean) => ({ id: "x", label: "x", ok, detail: "", key: false });
 const report = (levels: ("H" | "W")[]) => ({ ruleSetVersion: "v", passed: false, findings: levels.map((level, i) => ({ ruleId: `R${i}`, level, message: "m" })) });
 
 describe("overviewMetrics", () => {

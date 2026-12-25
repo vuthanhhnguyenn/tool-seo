@@ -24,12 +24,12 @@ from writer.brief import reference
 from writer.complete import MIN_INTERNAL, CompleteEdits, add_reading_line, apply_complete, complete_packet, focus_uses, missing_focus
 from writer.context import intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
-from writer.factcheck import apply_factcheck, factcheck_packet
+from writer.factcheck import apply_factcheck, factcheck_packet, measures
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.images.ideas import suggest_ideas
-from writer.links import Target, deterministic_picks, strong_internal
+from writer.links import Target, _bare, deterministic_picks, strong_internal
 from writer.models import DraftLink, ReviewEdit, ReviewEdits
-from writer.reading import reading_facts, reading_of, reading_packet
+from writer.reading import reading_facts, reading_of, reading_packet, reading_text
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.outside import add_outside_link, external_targets
@@ -45,6 +45,9 @@ INTRO_WORDS = 90
 # Chờ trước khi thử lại một phần gọi AI không được.
 RETRY_WAIT = 2.0
 THIN_SECTION = re.compile(r"Mục dài (\d+) từ, dự kiến (\d+)")
+# Mục dài hơn dự kiến từng này thì đáng gọi AI rút lại; dưới mức đó người đọc không thấy khác.
+MIN_INTRO_WORDS = 20
+LONG_SECTION, LONG_EXTRA_WORDS, LONG_ARTICLE, MAX_TRIMS = 1.3, 40, 1.15, 5
 MISSING_FACT = re.compile(r"\[CẦN BỔ SUNG[^\]]*\]", re.IGNORECASE)
 FAQ_DUPLICATE_ANSWER = "Câu trả lời FAQ lặp lại nội dung thân bài"
 THIN_SECTION_INSTRUCTION = (
@@ -235,6 +238,26 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
     return tagged("du_lieu", "\n".join(lines))
 
 
+def keyword_opens(intro: str, keyword: str) -> bool:
+    """Đoạn đầu của mở bài có từ khóa chính, không kể dấu và chữ hoa."""
+    flat = lambda text: f" {' '.join(re.findall(r'\w+', _bare(text)))} "
+    return flat(keyword) in flat(intro.strip().split("\n\n")[0])
+
+
+def shorter_and_whole(old: str, new: str, target: int, phrases: Sequence[str]) -> bool:
+    """Bản rút gọn dùng được: ngắn hơn hẳn, chưa cụt, còn bảng và từ khóa, không có số đo lạ và không bỏ nửa số đo."""
+    before, after = len(old.split()), len(new.split())
+    if not target * 0.6 <= after <= before * 0.9:
+        return False
+    if ("\n|" in f"\n{old}") != ("\n|" in f"\n{new}"):
+        return False
+    low_old, low_new = old.casefold(), new.casefold()
+    if any(p.strip() and p.casefold() in low_old and p.casefold() not in low_new for p in phrases):
+        return False
+    had, has = measures(old), measures(new)
+    return has.keys() <= had.keys() and len(has) * 2 >= len(had)
+
+
 AUTO_FIX_DRAFT = {"WR-08", "WR-10", "WR-14", "WR-23", "WR-34", "WR-35", "WR-41", "WR-44", "WR-45", "WR-48",
                   "WR-73", "WR-74", "WR-75", "WR-76", "WR-77", "WR-78", "WR-80", "WR-81", "WR-83", "WR-84",
                   "WR-88", "WR-90"}
@@ -305,6 +328,7 @@ class DraftService:
         self.concurrency = max(1, concurrency)
         self.cluster = max(1, cluster)
         self.refine = refine
+        self._reading_texts: dict[int, tuple[float, str]] = {}
 
     def approve_outline(self, article_id: int) -> None:
         article = views.require_article(self.store, article_id)
@@ -353,6 +377,18 @@ class DraftService:
         doc = current_outline(self.store, article)["content"]
         return article, doc, self._cached(article, doc)
 
+    def _reading_text(self, article: dict) -> str:
+        """Chữ của các nguồn đã đọc, chỉ để ghi chú số nào có nguồn. Một lượt viết chấm nhiều lần nên nhớ lại 10 phút."""
+        run_id = article.get("competitor_run_id")
+        if not run_id:
+            return ""
+        known = self._reading_texts.get(run_id)
+        if not known or time.monotonic() - known[0] > 600:
+            if len(self._reading_texts) >= 50:
+                self._reading_texts.clear()
+            known = self._reading_texts[run_id] = (time.monotonic(), reading_text(reading_of(self.be, article)))
+        return known[1]
+
     def check(self, article: dict, doc: dict, draft_doc: dict, judge: bool = False) -> dict:
         _, catalog_text, facts = self._references(article, doc)
         keywords = doc["brief"].get("keywordSet") or {}
@@ -360,7 +396,7 @@ class DraftService:
         report = self.be.check_article({
             "draft": draft_doc["draft"], "outline": doc["outline"],
             "faq": draft_doc.get("faq", []),
-            "facts": facts, "catalogText": catalog_text,
+            "facts": facts, "catalogText": catalog_text, "readingText": self._reading_text(article),
             "terms": [s.get("terms") or [] for s in doc["outline"]["sections"]],
             "longTail": [k["keyword"] for k in keywords.get("longTail", [])],
             "links": draft_doc.get("links", []),
@@ -441,6 +477,75 @@ class DraftService:
                 continue
             ordered, report = candidate, checked
         return ordered, report
+
+    def _keyword_in_intro(self, article: dict, doc: dict, ordered: list[Part], faq: list[dict],
+                          report: dict, cached: list[str]) -> tuple[list[Part], dict]:
+        """Đoạn đầu chưa nhắc từ khóa chính thì viết lại mở bài một lần; bản mới dài lệch hẳn hoặc sinh lỗi thì bỏ."""
+        position = next((i for i, part in enumerate(ordered) if part.index == INTRO), None)
+        keyword = article["focus_keyword"]
+        if position is None or len(ordered[position].text.split()) < MIN_INTRO_WORDS or keyword_opens(ordered[position].text, keyword):
+            return ordered, report
+        old = ordered[position]
+        question = self._fix_question(doc, old, [{
+            "ruleId": "WR-89", "quote": old.text.split("\n")[0],
+            "message": f'Đoạn đầu của mở bài chưa có từ khóa chính. Đưa nguyên văn "{keyword}" vào một trong hai câu đầu, giữ nguyên các ý khác'}])
+        revised = self._rewrite(doc, INTRO, cached, question)
+        length = len(revised.text.split()) if revised else 0
+        if not revised or not revised.complete or not keyword_opens(revised.text, keyword) or not 0.6 <= length / len(old.text.split()) <= 1.4:
+            return ordered, report
+        candidate = ordered.copy()
+        candidate[position] = revised
+        before, after = assemble(doc, ordered, faq), assemble(doc, candidate, faq)
+        checked = self.check(article, doc, after)
+        if _new_blockers(report, checked) or new_snapshot_blockers(doc.get("snapshot"), before, after, report, checked):
+            return ordered, report
+        return candidate, checked
+
+    def _long_sections(self, doc: dict, ordered: list[Part]) -> list[int]:
+        """Vị trí các mục vượt độ dài đã duyệt, thừa nhiều nhất trước; cả bài vẫn đúng tầm thì để yên."""
+        sections = doc["outline"]["sections"]
+        words = {i: len(p.text.split()) for i, p in enumerate(ordered) if p.index != INTRO}
+        target = {i: sections[ordered[i].index]["targetWords"] for i in words}
+        if sum(words.values()) <= sum(target.values()) * LONG_ARTICLE:
+            return []
+        extra = {i: words[i] - target[i] for i in words
+                 if words[i] > target[i] * LONG_SECTION and words[i] - target[i] >= LONG_EXTRA_WORDS}
+        return sorted(extra, key=lambda i: -extra[i])[:MAX_TRIMS]
+
+    def _trim_long_sections(self, article: dict, doc: dict, ordered: list[Part], faq: list[dict],
+                            report: dict, cached: list[str]) -> tuple[list[Part], dict, int]:
+        """Rút mục quá dài về độ dài đã duyệt; bản rút mất số, bảng hay từ khóa thì giữ bản cũ."""
+        positions = self._long_sections(doc, ordered)
+        if not positions:
+            return ordered, report, 0
+        phrases = [article["focus_keyword"], *article.get("secondary", []),
+                   *(k for s in doc["outline"]["sections"] for k in s.get("secondary") or [])]
+
+        def trim(position: int) -> Part | None:
+            part = ordered[position]
+            target = doc["outline"]["sections"][part.index]["targetWords"]
+            question = self._fix_question(doc, part, [{
+                "ruleId": "WR-03", "quote": heading_of(doc, part.index),
+                "message": f"Mục dài {len(part.text.split())} từ, cần còn khoảng {target} từ, nhiều nhất {round(target * 1.2)} từ"}])
+            return self._rewrite(doc, part.index, cached, question, prompt_task="section-trim")
+
+        with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
+            jobs = [(position, pool.submit(copy_context().run, trim, position)) for position in positions]
+            answers = [(position, job.result()) for position, job in jobs]
+        trimmed = 0
+        for position, revised in answers:
+            old = ordered[position]
+            target = doc["outline"]["sections"][old.index]["targetWords"]
+            if not revised or not revised.complete or not shorter_and_whole(old.text, revised.text, target, phrases):
+                continue
+            candidate = ordered.copy()
+            candidate[position] = revised
+            before, after = assemble(doc, ordered, faq), assemble(doc, candidate, faq)
+            checked = self.check(article, doc, after)
+            if _new_blockers(report, checked) or new_snapshot_blockers(doc.get("snapshot"), before, after, report, checked):
+                continue
+            ordered, report, trimmed = candidate, checked, trimmed + 1
+        return ordered, report, trimmed
 
     def _stream(self, doc: dict, index: int, cached: list[str], written: Sequence[tuple[str, str]] = (), note: str = "") -> Iterator[str]:
         task, limit = self._request(doc, index)
@@ -790,6 +895,23 @@ class DraftService:
                     ordered, report = revised, checked
                     self._save(article_id, assemble(doc, ordered, faq), report, "ai",
                                f"AI viết thêm mục mỏng: {filled} mục", user)
+                if self.refine:
+                    try:
+                        opened, checked = self._keyword_in_intro(article, doc, ordered, faq, report, cached)
+                        if opened is not ordered:
+                            ordered, report = opened, checked
+                            self._save(article_id, assemble(doc, ordered, faq), report, "ai", "AI đưa từ khóa chính vào mở bài", user)
+                    except (LlmError, BeError) as error:
+                        yield event("status", {"message": f"Không sửa được mở bài, giữ bản trước: {error}"})
+                if self.refine and self._long_sections(doc, ordered):
+                    yield event("status", {"message": "AI đang rút gọn các mục dài hơn dàn ý"})
+                    try:
+                        ordered, report, trimmed = self._trim_long_sections(article, doc, ordered, faq, report, cached)
+                        if trimmed:
+                            self._save(article_id, assemble(doc, ordered, faq), report, "ai",
+                                       f"AI rút gọn mục dài: {trimmed} mục", user)
+                    except (LlmError, BeError) as error:
+                        yield event("status", {"message": f"Không rút gọn được, giữ bản trước: {error}"})
             if self.refine and not check_failed and complete:
                 yield event("status", {"message": "AI đang biên tập cả bài"})
                 edit_count = 0

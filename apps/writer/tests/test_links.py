@@ -215,3 +215,9 @@ def test_the_whole_page_name_is_the_anchor():
     picks = deterministic_picks({0: "Đọc bài Giấy tổ ong và bóng khí.", 1: "Bài liên quan: In hộp giấy đựng bóng đèn giá rẻ."},
                                 {0: [pages[0]], 1: [pages[1]]})
     assert {p.anchor for p in picks} == {"Giấy tổ ong và bóng khí", "In hộp giấy đựng bóng đèn giá rẻ"}
+
+
+def test_words_of_every_title_do_not_make_a_shared_topic():
+    keywords = ["phần mềm gộp zalo", "IV. Bảng so sánh các phần mềm quản lý Zalo phổ biến hiện nay", "Các bước nối Zalo cá nhân"]
+    for title in ("Các loại máy in phổ biến hiện nay", "Gợi ý các loại giấy trong in ấn được sử dụng phổ biến", "Các loại tem nhãn phổ biến"):
+        assert not same_topic(title, keywords)

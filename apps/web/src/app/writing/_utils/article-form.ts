@@ -111,3 +111,10 @@ export function trackWait(startedAt: number, report: (seconds: number) => void):
   const timer = setInterval(update, 1000);
   return () => clearInterval(timer);
 }
+
+/** Where a new article opens; `typed` tells it that the keyword was put right, so the page can say so. */
+export function articlePath(id: number, writeNow: boolean, typed: string, keyword: string): string {
+  const clean = typed.trim().replace(/\s+/g, " ");
+  const query = new URLSearchParams({ from: "new", autostart: writeNow ? "draft" : "outline", ...(clean !== keyword ? { typed: clean } : {}) });
+  return `/writing/${id}?${query}`;
+}

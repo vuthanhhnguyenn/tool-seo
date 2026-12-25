@@ -28,3 +28,15 @@ it("shows a quote without its Markdown marks", () => {
   expect(plainQuote("- Băng có **bản rộng 4,7cm**, dày **60 mic**")).toBe("Băng có bản rộng 4,7cm, dày 60 mic");
   expect(plainQuote("18.200 ÷ 72,8 = 250đ")).toBe("18.200 ÷ 72,8 = 250đ");
 });
+
+it("puts claims without a source first and joins what one sentence holds", () => {
+  const points = reviewPoints(report(
+    { ruleId: "WR-62", message: 'Thông số cần người duyệt kiểm (…, có trong nguồn đã đọc, nên mở nguồn so lại): "5mm"', quote: "dày 5mm" },
+    { ruleId: "WR-62", message: 'Thông số cần người duyệt kiểm (…, chưa thấy trong nguồn nào đã đọc): "20kg"', quote: "chịu 20kg theo QCVN 12-1" },
+    { ruleId: "WR-92", message: 'Tiêu chuẩn cần người duyệt kiểm (có trong nguồn đã đọc): "QCVN 12-1"', quote: "chịu 20kg theo QCVN 12-1" },
+    { ruleId: "WR-85", level: "H", message: '"30%"', quote: "giảm 30%" },
+  ), []);
+  expect(points.filter((p) => p.kind === "check").map((p) => p.title)).toEqual([
+    "Chưa thấy nguồn cho số liệu và quy chuẩn 20kg, QCVN 12-1", "Kiểm lại số liệu 5mm",
+  ]);
+});

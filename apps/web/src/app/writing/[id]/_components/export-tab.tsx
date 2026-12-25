@@ -15,8 +15,8 @@ import { myClaude } from "@/lib/my-claude";
 import { ImageCandidates } from "./image-candidates";
 import { WebReferences } from "./web-references";
 import { SiteImageSync } from "./site-image-sync";
+import { PublishPackage, richHtml } from "./publish-package";
 import { openBlocking } from "../_utils/draft-stream";
-import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
 import { packContents } from "../_utils/pack-contents";
 import { shrinkImage } from "../_utils/shrink-image";
 import { occurrences, tokens } from "../_utils/seo-check";
@@ -759,7 +759,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
               : "Bấm Duyệt và copy ở thanh trên cùng, rồi dán vào WordPress. Tiêu đề, meta và slug cho Rank Math sẽ hiện ở đây."}
           </p>
         )}
-        {approved && pack && <Package articleId={detail.id} pack={pack} sections={detail.draft?.draft.sections ?? []} copy={() => void approveAndCopy()} busy={busy !== ""} />}
+        {approved && pack && <PublishPackage articleId={detail.id} pack={pack} sections={detail.draft?.draft.sections ?? []} copy={() => void approveAndCopy()} busy={busy !== ""} />}
         {approved && !pack && !error && <div role="status" aria-label="Đang tải bản xuất" className="skeleton h-24 w-full" />}
         {overview && (
           <details className="review-more">
@@ -773,13 +773,6 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
 }
 
 type Toast = { ok: boolean; text: string };
-
-/** The article body with its pictures inside, ready for the visual editor of WordPress. */
-async function richHtml(articleId: number, pack: ExportPackage, sections: { heading: string }[]) {
-  const { dataUrls, missing } = await fetchImageDataUrls(articleId, pack.images);
-  const closing = [pack.faqHtml, pack.relatedHtml, pack.sourcesHtml].filter((part) => part.trim()).map((part) => `\n${part.trim()}`).join("");
-  return { html: `${insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls, sections)}${closing}`, missing };
-}
 
 /** Takes a promise: the browser only allows the clipboard at the moment of the click. */
 async function copyRich(html: Promise<string>) {
@@ -812,101 +805,4 @@ function ToastView({ toast, close }: { toast: Toast; close: () => void }) {
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>, document.body);
-}
-
-type PackageProps = { articleId: number; pack: ExportPackage; sections: { heading: string }[]; copy: () => void; busy: boolean };
-
-function Package({ articleId, pack, sections, copy, busy }: PackageProps) {
-  const [richBusy, setRichBusy] = useState(false);
-  const [richStatus, setRichStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const contents = packContents(pack);
-  const h1 = (pack.h1 ?? "").trim() || pack.title;
-  const rows: [string, string, number][] = [
-    ["Title SEO (dán vào Rank Math)", pack.title, 1],
-    ["Tiêu đề bài viết H1 (dán vào ô Title WordPress)", h1, 1],
-    ["Meta description", pack.meta, 3],
-    ["Focus keyword", [pack.focusKeyword, ...pack.secondaryKeywords].join(", "), 2],
-    ["Slug", pack.slug, 1],
-    ["Nội dung HTML (dán vào tab Văn bản)", pack.html, 12],
-    ...(pack.faqHtml ? ([["FAQ (HTML)", pack.faqHtml, 8]] as [string, string, number][]) : []),
-    ...(pack.relatedHtml ? ([["Bài viết liên quan (HTML)", pack.relatedHtml, 5]] as [string, string, number][]) : []),
-    ...(pack.sourcesHtml ? ([["Nguồn tham khảo (HTML)", pack.sourcesHtml, 5]] as [string, string, number][]) : []),
-    ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
-  ];
-
-  async function download() {
-    setRichBusy(true);
-    setRichStatus(null);
-    try {
-      const esc = (s: string) =>
-        s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      const { html: body, missing } = await richHtml(articleId, pack, sections);
-      const metaTag = pack.meta.trim()
-        ? `\n<meta name="description" content="${esc(pack.meta.trim())}">`
-        : "";
-      const schemaBlock = pack.faqSchema.trim() ? `\n${pack.faqSchema.trim()}` : "";
-      const html = `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>${metaTag}${schemaBlock}\n</head>\n<body>\n<h1>${esc(h1)}</h1>\n${body}\n</body>\n</html>\n`;
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-      const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (missing) setRichStatus({ ok: false, text: `File đã tải thiếu ${missing} ảnh không đọc được. Hãy thử tải lại.` });
-    } catch (cause) {
-      setRichStatus({ ok: false, text: `Không tạo được file: ${errorMessage(cause)}` });
-    } finally {
-      setRichBusy(false);
-    }
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={button} disabled={busy || richBusy} onClick={copy}>Copy bài có ảnh</button>
-        <button type="button" className={button} disabled={richBusy} onClick={() => void download()}>{richBusy ? "Đang chuẩn bị…" : "Tải file .html"}</button>
-      </div>
-      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Bản copy này có">
-        {[
-          { ok: contents.internal > 0, label: `${contents.internal} link nội bộ` },
-          { ok: contents.external > 0, label: `${contents.external} link ngoài` },
-          { ok: contents.focusAlt, label: contents.images === 0 ? "Chưa có ảnh nào" : contents.focusAlt ? `${contents.images} ảnh, alt có từ khóa chính` : `${contents.images} ảnh, alt chưa có từ khóa chính` },
-        ].map((item) => (
-          <li key={item.label} className={item.ok ? "text-ok" : "text-warn"}>{item.label}</li>
-        ))}
-      </ul>
-      {richStatus && <p role="status" className={`text-xs font-medium ${richStatus.ok ? "text-ok" : "text-warn"}`}>{richStatus.text}</p>}
-      <div className="reading-export-rows">
-        {rows.map(([label, value, height]) => (
-          <div key={label} className="flex min-w-0 flex-col gap-1 text-sm" data-wide={height > 3 || undefined}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium">{label}</span>
-              <Copy text={value} label="Copy" context={label} />
-            </div>
-            <textarea readOnly aria-label={label} rows={height} className={field} value={value} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Copy({ text, label, context }: { text: string; label: string; context?: string }) {
-  const [done, setDone] = useState("");
-  return (
-    <button
-      type="button"
-      className={`${button} shrink-0`}
-      aria-label={context ? `${done || label} · ${context}` : undefined}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setDone("Đã copy");
-        } catch {
-          setDone("Không copy được");
-        }
-        setTimeout(() => setDone(""), 2000);
-      }}
-    >
-      {done || label}
-    </button>
-  );
 }

@@ -255,6 +255,7 @@ describe('CatalogService', () => {
       brand: 'Hupuna',
       contact: '0987654321',
       deliveryAreas: ['Hà Nội'],
+      facts: 'Thùng 20x15x10: 3.000đ',
       competitors: ['Đối thủ A'],
     };
     const svc = makeService(mongo.db, mongo.client);

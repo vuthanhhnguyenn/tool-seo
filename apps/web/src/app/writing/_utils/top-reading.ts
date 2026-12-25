@@ -1,5 +1,5 @@
 import {
-  CandidateListSchema, CompetitorReadingSchema, CompetitorRunSchema, CompetitorRunsResponseSchema, CreateJobResponseSchema, effective, JobStatusSchema,
+  type CompetitorReading, suggestSpelling, CandidateListSchema, CompetitorReadingSchema, CompetitorRunSchema, CompetitorRunsResponseSchema, CreateJobResponseSchema, effective, JobStatusSchema,
 } from "@seo/shared";
 import { z } from "zod";
 import { BeHttpError, callBe } from "@/lib/be-client";
@@ -72,14 +72,21 @@ export async function findPastReading(keyword: string, now = Date.now()): Promis
   return null;
 }
 
-/** What the top pages say about the article itself: how long it should be and which other keywords it should answer. */
-export async function planFromReading(runId: number, keyword: string, ownSecondary: string[]): Promise<{ words: number; secondary: string[] }> {
+/** The keyword without its typing errors, judged by how the Vietnamese top pages write it; the same keyword when nothing is wrong. */
+export function spelledLikeTopPages(keyword: string, reading: CompetitorReading | null): string {
+  const pages = (reading?.sources ?? []).filter((source) => source.origin === "vn" && source.points.length > 0);
+  return suggestSpelling(keyword, pages.map((page) => [page.title, ...page.points].join(" . "))) ?? keyword;
+}
+
+/** What the top pages say about the article itself: how its keyword is spelled, how long it should be and which other keywords it should answer. */
+export async function planFromReading(runId: number, typed: string, ownSecondary: string[]): Promise<{ keyword: string; words: number; secondary: string[] }> {
   const [reading, candidates] = await Promise.all([
     callBe(ReadingSchema, `competitors/runs/${runId}/reading`).catch(() => null),
     callBe(CandidateListSchema, `competitors/runs/${runId}/candidates?limit=200&offset=0`).catch(() => null),
   ]);
+  const keyword = spelledLikeTopPages(typed, reading);
   const found = topCandidates(keyword, candidates?.items ?? []).map((item) => effective(item.keyword));
-  return { words: suggestedWords(reading), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
+  return { keyword, words: suggestedWords(reading), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
 }
 
 class ReadingFailed extends Error {

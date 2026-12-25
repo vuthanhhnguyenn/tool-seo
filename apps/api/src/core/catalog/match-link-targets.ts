@@ -1,3 +1,5 @@
+import { memoByText } from '../rules/text/memo';
+
 export type LinkTarget = {
   id: string;
   title: string;
@@ -9,14 +11,15 @@ export type LinkTarget = {
 };
 
 /** Lower case without accents, split into words. */
-const tokens = (s: string): string[] =>
+const tokens = memoByText((s) =>
   s
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .replace(/đ/g, 'd')
     .split(/[^a-z0-9]+/)
-    .filter(Boolean);
+    .filter(Boolean),
+);
 
 /** Home, contact, policy and about pages are never worth an anchor. */
 function skip(url: string): boolean {

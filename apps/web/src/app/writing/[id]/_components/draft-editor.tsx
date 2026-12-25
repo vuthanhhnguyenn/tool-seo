@@ -1,6 +1,7 @@
 "use client"; // the article tab: watch all parts being written in parallel, edit finished ones, ask the AI, fix rule findings
 
 import {
+  ArticleClosingSchema,
   OutlineSavedSchema,
   RuleReportSchema,
   type DraftDoc,
@@ -13,7 +14,7 @@ import { trackWait } from "../../_utils/article-form";
 import { Fragment, memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
-import { jsonBody } from "@/lib/use-load";
+import { jsonBody, useLoad } from "@/lib/use-load";
 import { postStream, useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { ModelPicker, readStoredAiModel } from "../../_components/model-picker";
@@ -686,11 +687,13 @@ export const DraftEditor = memo(function DraftEditor({ detail, comparison, autoS
 
   // Once the draft is written the page becomes a workspace: the list, the whole article, the score column.
   const workspace = Boolean(doc) && !drafting;
+  const closing = useLoad(ArticleClosingSchema, `${base}/closing?version=${detail.draftVersionId ?? 0}`);
   const seoItems = () => doc
     ? seoCheck(doc, doc.draft.focusKeyword, {
         terms: detail.outline?.outline.sections.map((s) => s.terms),
         longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
         images: detail.images,
+        sourceLinks: closing.data?.sources.filter((source) => source.official).length,
       })
     : [];
   const keywords = () => doc
@@ -1178,7 +1181,7 @@ export const DraftEditor = memo(function DraftEditor({ detail, comparison, autoS
               </button>
             </section>
           )}
-          {doc && !drafting && <ArticleClosingBlocks base={base} version={detail.draftVersionId} />}
+          {doc && !drafting && <ArticleClosingBlocks data={closing.data} />}
           </article>
           {doc && !drafting && <LinkPanel base={base} doc={doc} draftVersionId={detail.draftVersionId} flush={autosave.flush} busy={stream.busy || anyFix} saveLinks={saveLinks} />}
         </div>

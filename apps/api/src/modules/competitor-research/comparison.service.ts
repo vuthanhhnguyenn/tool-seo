@@ -11,6 +11,7 @@ import {
   type SitePostDoc,
 } from '../../core/db/collections';
 import { MONGO } from '../../core/db/mongo.module';
+import { memoByText } from '../../core/rules/text/memo';
 import { CompetitorRepo } from './competitor.repo';
 import { matchHupunaContent } from './content-gap-matcher';
 
@@ -44,8 +45,8 @@ const STOPWORDS = new Set([
   'best',
 ]);
 
-export function normalizeTopic(text: string): string {
-  return text
+export const normalizeTopic = memoByText((text) =>
+  text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
@@ -56,8 +57,8 @@ export function normalizeTopic(text: string): string {
     .filter((word) => word && !STOPWORDS.has(word) && word.length > 1)
     .slice(0, 12)
     .join(' ')
-    .trim();
-}
+    .trim(),
+);
 
 export function extractTopicsFromHeadings(headings: string[]): string[] {
   return [

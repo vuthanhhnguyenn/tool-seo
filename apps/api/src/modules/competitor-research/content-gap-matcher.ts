@@ -2,6 +2,7 @@
 // Uses Vietnamese deaccented core-token overlap, packaging synonym families, and head-noun guarding.
 import type { CoverageStatus } from '@seo/shared';
 import { deaccent } from '../../core/rules/text/deaccent';
+import { memoByText } from '../../core/rules/text/memo';
 
 export type CompanyContentEntry = {
   title: string;
@@ -95,11 +96,12 @@ function tokenize(text: string): string[] {
     .filter((t) => t.length >= 2);
 }
 
-function coreTokens(text: string): string[] {
+const wordsOf = memoByText((text) => {
   const all = tokenize(text);
   const core = all.filter((t) => !MATCH_STOPWORDS.has(t));
-  return core.length > 0 ? core : all;
-}
+  const tokens = core.length > 0 ? core : all;
+  return { tokens, norm: all.join(' '), set: new Set(tokens) };
+});
 
 function expandSynonyms(token: string): readonly string[] {
   for (const fam of PACKAGING_SYNONYMS) {
@@ -124,8 +126,7 @@ export function matchHupunaContent(
   query: string,
   entries: CompanyContentEntry[],
 ): ContentMatchResult {
-  const qTokens = coreTokens(query);
-  const qNorm = tokenize(query).join(' ');
+  const { tokens: qTokens, norm: qNorm, set: qSet } = wordsOf(query);
   if (qTokens.length === 0 || entries.length === 0) {
     return {
       covered: false,
@@ -150,10 +151,8 @@ export function matchHupunaContent(
   const scored: { entry: CompanyContentEntry; score: number; headHit: boolean }[] = [];
 
   for (const entry of entries) {
-    const tTokens = coreTokens(entry.title);
+    const { tokens: tTokens, norm: tNorm, set: tSet } = wordsOf(entry.title);
     if (tTokens.length === 0) continue;
-    const tNorm = tokenize(entry.title).join(' ');
-    const tSet = new Set(tTokens);
 
     // 1. Exact phrase containment (strongest signal, guarding against tiny 1-token titles)
     if (
@@ -184,7 +183,6 @@ export function matchHupunaContent(
     // Require head noun match on 2+ token queries so unrelated topics sharing only a modifier don't collide
     if (qTokens.length >= 2 && !headCheck.hit) continue;
 
-    const qSet = new Set(qTokens);
     let tMatched = 0;
     for (const tt of tTokens) {
       if (tokenInSet(tt, qSet).hit) tMatched += 1;

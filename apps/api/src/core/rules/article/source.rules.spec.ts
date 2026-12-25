@@ -228,6 +228,39 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
     expect(none.findings.filter((f) => f.ruleId === 'WR-85')).toEqual([]);
   });
 
+  it('WR-92 lists each standard or legal code once and says whether a read page has it', async () => {
+    const text =
+      'Hộp giấy theo QCVN 12-1:2011/BYT và Nghị định 08/2022/NĐ-CP. QCVN 12-1 dành cho bao bì nhựa. Mã FEFCO 0201 là thùng thường.';
+    const found = async (more: object) =>
+      (await report({ ...input({ text }), ...more })).findings.filter(
+        (f) => f.ruleId === 'WR-92',
+      );
+    const [only, ...rest] = await found({});
+    expect(rest).toEqual([]);
+    expect(only.level).toBe('W');
+    expect(only.message).toContain('chưa thấy trong nguồn');
+    expect(only.message).toContain(
+      '"QCVN 12-1:2011/BYT", "Nghị định 08/2022/NĐ-CP"',
+    );
+    const [read] = await found({
+      readingText:
+        'QCVN 12-1:2011/BYT áp dụng cho nhựa. Nghị định số 08/2022/NĐ-CP',
+    });
+    expect(read.message).toContain('có trong nguồn đã đọc');
+    expect(
+      await found({ facts: 'Đạt QCVN 12-1:2011/BYT, Nghị định 08/2022/NĐ-CP' }),
+    ).toEqual([]);
+  });
+
+  it('WR-62 says whether a read page has the figure, without allowing it', async () => {
+    const at = async (readingText: string) =>
+      (
+        await report({ ...input({ text: 'Màng dày 23 micron.' }), readingText })
+      ).findings.find((f) => f.ruleId === 'WR-62')?.message;
+    expect(await at('Film 23 mic')).toContain('có trong nguồn đã đọc');
+    expect(await at('Film 17 mic')).toContain('chưa thấy trong nguồn');
+  });
+
   it('WR-86 blocks a per-box order threshold in an article about another product', async () => {
     const text =
       'Hupuna áp dụng cho đơn hàng từ trên 300 hộp hoặc khi cần độ dày khác biệt.';

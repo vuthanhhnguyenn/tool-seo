@@ -8,6 +8,8 @@ export const CompanyInfoSchema = z.object({
   brand: z.string().trim().min(1).default("Hupuna"),
   contact: z.string().trim().default(""),
   deliveryAreas: list.default([]),
+  /** Price list, sizes and policies that every article may state; the only place besides the article's own facts. */
+  facts: z.string().trim().max(6000).default(""),
   competitors: list.default([]),
 });
 export type CompanyInfo = z.infer<typeof CompanyInfoSchema>;
