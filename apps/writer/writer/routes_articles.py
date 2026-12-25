@@ -89,6 +89,18 @@ def _held(request: Request, article_id: int, job):
         store.unlock(article_id)
 
 
+def _advice(request: Request, article_id: int, job):
+    """An AI answer that saves nothing. It can take a minute, so it does not hold the article:
+    held, it refused "Viết nốt phần thiếu" and the autosave until the answer came."""
+    views.require_article(request.app.state.store, article_id)
+    try:
+        return job()
+    except LlmError as error:
+        raise ApiError(502, "AI_ERROR", str(error)) from None
+    except BeError as error:
+        raise ApiError(502, "BE_ERROR", str(error)) from None
+
+
 @router.get("/models")
 def list_writing_models(request: Request, user: str = User) -> dict:
     """Available AI providers & models for the writing UI picker (never exposes API keys)."""
@@ -520,15 +532,12 @@ def edit_outline(request: Request, article_id: int, body: OutlineAiEdit, user: s
 @router.post("/{article_id}/outline/chat")
 def chat_outline(request: Request, article_id: int, body: OutlineChatRequest, user: str = User) -> dict:
     def job():
-        try:
-            history = [{"role": t.role, "content": t.content} for t in body.history]
-            ai_model = body.ai_model
-            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None), with_images(body.images):
-                return _outlines(request).chat(article_id, body.message, history, body.section_index)
-        except LlmError as error:
-            raise ApiError(502, "AI_ERROR", str(error)) from None
+        history = [{"role": t.role, "content": t.content} for t in body.history]
+        ai_model = body.ai_model
+        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None), with_images(body.images):
+            return _outlines(request).chat(article_id, body.message, history, body.section_index)
 
-    return _held(request, article_id, job)
+    return _advice(request, article_id, job)
 
 
 @router.post("/{article_id}/outline/fix")
@@ -545,14 +554,8 @@ class IdeaRequest(BaseModel):
 
 @router.post("/{article_id}/ideas")
 def ideas(request: Request, article_id: int, body: IdeaRequest, user: str = User) -> dict:
-    def job():
-        try:
-            s = request.app.state
-            return IdeasService(s.store, s.be, s.llm).ideas(article_id, body.field)
-        except LlmError as error:
-            raise ApiError(502, "AI_ERROR", str(error)) from None
-
-    return _held(request, article_id, job)
+    s = request.app.state
+    return _advice(request, article_id, lambda: IdeasService(s.store, s.be, s.llm).ideas(article_id, body.field))
 
 
 @router.post("/{article_id}/outline/check")

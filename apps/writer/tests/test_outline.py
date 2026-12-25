@@ -1,4 +1,5 @@
 import json
+import threading
 
 import pytest
 from fakes import HEADERS, FakeLlm, events, outline, report, section
@@ -7,6 +8,7 @@ from fakes import HEADERS, FakeLlm, events, outline, report, section
 def section_with_format(heading, fmt):
     return section(heading) | ({"format": fmt} if fmt else {})
 
+from writer import sse
 from writer.be_client import BeError
 from writer.brief import UNREADABLE
 from writer.llm import LlmError, LlmIncomplete
@@ -334,7 +336,8 @@ def test_ai_failure_is_an_error_event_and_frees_the_article(client, llm, store):
     assert store.try_lock(a["id"])
 
 
-def test_a_second_job_on_the_same_article_gets_409(client, store):
+def test_a_second_job_on_the_same_article_gets_409(client, store, monkeypatch):
+    monkeypatch.setattr(sse, "SAVE_WAIT", 0)
     a = create(client)
     store.try_lock(a["id"])
     response = client.post(f"/writing/articles/{a['id']}/outline/generate", headers=HEADERS)
@@ -639,3 +642,21 @@ def test_an_outline_cut_after_its_first_section_is_planned_again(client, llm):
     detail = generate(client, create(client)["id"])[-1][1]["detail"]
     assert "dừng giữa chừng" in llm.asked[1][1]
     assert len(detail["outline"]["outline"]["sections"]) == 2
+
+
+def test_a_job_waits_for_a_save_to_end(client, llm, store):
+    a = create(client)
+    store.try_lock(a["id"])
+    threading.Timer(0.3, store.unlock, [a["id"]]).start()
+    llm.answers = [outline()]
+    assert generate(client, a["id"])[-1][0] == "done"
+
+
+def test_asking_the_assistant_does_not_need_the_article(client, llm, store):
+    a = create(client)
+    llm.answers = [outline()]
+    generate(client, a["id"])
+    store.try_lock(a["id"])
+    llm.answers = [LlmError("đã trả lời")]
+    response = client.post(f"/writing/articles/{a['id']}/outline/chat", json={"message": "góp ý", "history": []}, headers=HEADERS)
+    assert (response.status_code, response.json()["code"]) == (502, "AI_ERROR")

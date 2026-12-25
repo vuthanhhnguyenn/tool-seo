@@ -19,6 +19,8 @@ HEARTBEAT_SECONDS = 5
 ALIVE_SECONDS = 20
 # Render puts a free server to sleep after 15 minutes without a request, also while it writes a batch.
 AWAKE_SECONDS = 300
+# How long a new job waits for a save of the same article.
+SAVE_WAIT = 8.0
 # Finished jobs kept so that a page that lost its connection still gets the ending.
 KEPT_RUNS = 20
 # Safari holds back the first bytes of a small answer.
@@ -30,9 +32,12 @@ def event(name: str, data: dict) -> str:
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def acquire(store: Store, article_id: int) -> None:
-    if not store.try_lock(article_id):
-        raise ApiError(409, "BUSY", "Bài đang được AI xử lý")
+def acquire(store: Store, article_id: int, wait: float = 0) -> None:
+    until = time.monotonic() + wait
+    while not store.try_lock(article_id):
+        if time.monotonic() >= until:
+            raise ApiError(409, "BUSY", "Bài đang có một lượt AI khác chạy. Hãy chờ lượt đó xong rồi bấm lại")
+        time.sleep(0.2)
 
 
 class Run:
@@ -136,7 +141,9 @@ def start_run(store: Store, article_id: int, events: Iterator[str]) -> None:
 
 
 def _start(store: Store, article_id: int, events: Callable[[], Iterator[str]]) -> Run:
-    acquire(store, article_id)
+    # Another job is refused at once; an autosave or a rule check ends within seconds.
+    running = store.runs.get(article_id)
+    acquire(store, article_id, 0 if running and not running.finished else SAVE_WAIT)
     over, guard = threading.Event(), threading.Lock()
 
     def sign() -> None:

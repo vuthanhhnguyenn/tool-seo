@@ -72,6 +72,16 @@ def test_resume_writes_only_the_missing_parts(client, llm, store, be):
     assert {d["index"] for n, d in got if n == "section_end" and d["complete"]} == {-1, 0, 1, 2, 3, 4}
 
 
+def test_resume_also_rewrites_a_section_cut_mid_sentence(client, llm, store, be):
+    article, _, _ = halfway(client, llm, store, be)
+    content = draft_of(store, article)["content"]
+    content["draft"]["sections"][0]["text"] = "Ưu điểm cốt lõi của bao bì đơn vật liệu là loại bỏ hoàn"
+    version = store.add_version(article, "draft", content, None, "ai", "bản cũ", "u")
+    store.update_article(article, draft_version_id=version)
+    fake, _ = run(store, be, article, {h: [(0, [f"{h}."])] for h in ("Một", "Ba", "Bốn", "Năm", "intro")}, resume=True)
+    assert fake.calls == ["Một", "Ba", "Bốn", "Năm", "intro"]
+
+
 def test_resume_that_fails_again_loses_nothing(client, llm, store, be):
     article, _, _ = halfway(client, llm, store, be)
     before = draft_of(store, article)["content"]["draft"]

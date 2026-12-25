@@ -8,10 +8,10 @@ from writer.draft_service import DraftService, current_draft, require_writable
 from writer.edit_service import EditService
 from writer.claude_cli import with_images
 from writer.export_service import ExportService
-from writer.llm import LlmError, stream_with_model, use_model
+from writer.llm import stream_with_model, use_model
 from writer.models import ArticleClosing, ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, GenerateOptions, VersionSummary
 from writer.outline_service import current_outline
-from writer.routes_articles import User, _held, _outlines
+from writer.routes_articles import User, _advice, _held, _outlines
 from writer.series_service import write_article
 from writer.sse import locked_sse, sse
 
@@ -169,15 +169,12 @@ def ai_edit(request: Request, article_id: int, body: DraftAiEdit, user: str = Us
 @router.post("/draft/chat")
 def chat_draft(request: Request, article_id: int, body: DraftChatRequest, user: str = User) -> dict:
     def job():
-        try:
-            history = [{"role": t.role, "content": t.content} for t in body.history]
-            ai_model = body.ai_model
-            with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None), with_images(body.images):
-                return _edits(request).chat(article_id, body.message, history, body.target)
-        except LlmError as error:
-            raise ApiError(502, "AI_ERROR", str(error)) from None
+        history = [{"role": t.role, "content": t.content} for t in body.history]
+        ai_model = body.ai_model
+        with use_model(ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None), with_images(body.images):
+            return _edits(request).chat(article_id, body.message, history, body.target)
 
-    return _held(request, article_id, job)
+    return _advice(request, article_id, job)
 
 
 @router.post("/draft/check")

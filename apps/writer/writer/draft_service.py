@@ -631,7 +631,8 @@ class DraftService:
         draft, outline = old["draft"], doc["outline"]
         if [s["heading"] for s in draft["sections"]] != [s["heading"] for s in outline["sections"]]:
             raise ApiError(409, "OUTLINE_CHANGED", "Dàn ý đã đổi so với bài đang dở, hãy viết lại cả bài")
-        kept = {part.index: part for part in parts_of(old) if part.complete and part.text.strip()}
+        kept = {part.index: part for part in parts_of(old)
+                if part.complete and part.text.strip() and not ends_midway(part.text)}
         answered = old.get("faq") or []
         if any(not item["answer"].strip() for item in answered) or (outline["faq"] and not answered):
             answered = []
