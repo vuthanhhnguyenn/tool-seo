@@ -687,7 +687,7 @@ class EditService(DraftService):
             with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
                 jobs = {
                     pool.submit(copy_context().run, self._rewrite, outline, index, cached, "\n".join([
-                        section_packet(outline, index, shared=cached),
+                        section_packet(outline, index, shared=cached, pages=self.page_notes(outline, index)),
                         tagged("du_lieu", "Nội dung hiện tại:\n" + part.text),
                         tagged("cho_thieu", "\n".join(found)),
                     ]), "drop-missing"): (index, part, found)

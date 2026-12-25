@@ -21,7 +21,6 @@ from writer.outside import external_targets, is_allowed
 from writer.parts import INTRO
 from writer.reading import cited_sources, list_html, reading_of
 from writer.targeting import apply_skip_targets
-from writer.style import style_of
 from writer.voice_cleanup import strip_invisible
 
 # What Rank Math and the WordPress editor need; nothing carries a class, style or id. Links come only from the links the user chose.
@@ -217,18 +216,13 @@ class ExportService(EditService):
         self.store.update_article(article_id, status="approved", approved_version_id=version["id"])
 
     def closing(self, article_id: int) -> ArticleClosing:
-        """Bài cùng chủ đề trên website chưa có link trong bài, và nguồn đã đọc để viết bài."""
+        """Nguồn đã đọc để viết bài. Không kèm "Bài viết liên quan": giao diện hupuna.com đã tự hiện mục đó."""
         article = views.require_article(self.store, article_id)
-        version = views.version_of(self.store, article["draft_version_id"])
-        links = version["content"].get("links") or [] if version else []
-        related = []
-        if style_of(article["style"]).get("addLinks", True):
-            related = self._same_topic_pages(article, frozenset(link["url"].rstrip("/") for link in links))
-        return ArticleClosing(related=related, sources=cited_sources(reading_of(self.be, article)))
+        return ArticleClosing(sources=cited_sources(reading_of(self.be, article)))
 
-    def _same_topic_pages(self, article: dict, skip: frozenset[str] = frozenset()) -> list[dict]:
+    def _same_topic_pages(self, article: dict) -> list[dict]:
         found = OutlineService(self.store, self.be, self.llm, self.knowledge_dir).idea_links(
-            article["focus_keyword"], article["secondary"], article.get("source_url"), skip)
+            article["focus_keyword"], article["secondary"], article.get("source_url"))
         return [t for t in found if t["kind"] in ("post", "page")]
 
     def inbound(self, article: dict, slug: str) -> list[dict]:
@@ -279,7 +273,6 @@ class ExportService(EditService):
             "title": draft["title"], "h1": h1, "meta": draft["meta"], "slug": draft["slug"],
             "focusKeyword": draft["focusKeyword"], "secondaryKeywords": article["secondary"],
             "html": html, "faq": content["faq"], "faqHtml": faq_html, "faqSchema": faq_schema(content["faq"]),
-            "relatedHtml": list_html("Bài viết liên quan", closing["related"]),
             "sourcesHtml": list_html("Nguồn tham khảo", closing["sources"], outside=True),
             "images": selected_images,
             "inbound": self.inbound(article, draft["slug"]), "cluster": self.cluster_articles(article),

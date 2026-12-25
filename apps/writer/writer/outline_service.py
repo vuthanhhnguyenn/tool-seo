@@ -13,7 +13,7 @@ from writer.brief import CompetitorOutlineHandoff, build_brief
 from writer.complete import MIN_INTERNAL, topic_overlap
 from writer.context import excerpt_once, render_facts, render_reference, request_data, tagged
 from writer.errors import ApiError
-from writer.keywords import SEMANTIC_LIMIT, deaccent
+from writer.keywords import SEMANTIC_LIMIT, deaccent, product_name
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import Outline, OutlineChatModelOutput, OutlineDoc, OutlineSection
 from writer.knowledge import fold
@@ -23,7 +23,9 @@ from writer.sse import event
 from writer.store import Store
 from writer.product_profile import priced_products, product_profile
 from writer.reading import ensure_conclusion, fill_faq, fill_ideas, fit_lengths, fix_formats, is_conclusion, reading_of, reading_packet
-from writer.site_products import is_named_by, match_products, names_other_use, names_place, names_same_use
+from writer.site_products import (
+    bare_name, is_named_by, is_near_product, match_products, names_other_use, names_place, names_same_use, names_size,
+)
 from writer.research_service import (
     ResearchError,
     ResearchService,
@@ -38,6 +40,7 @@ from writer.source_reader import SourceReader, SourceReadError
 
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
 MAX_TOKENS = 5000
+MAX_PRODUCT_LINKS = 3
 # Dòng gửi lại đúng một lần khi câu trả lời bị cắt (đặc tả §6.3).
 SHORTER = "Viết ngắn hơn: angle 1 câu, mỗi ý mustCover dưới 12 từ"
 
@@ -225,6 +228,7 @@ class OutlineService:
             if article["idea_links"]:
                 rows = [
                     {key: target[key] for key in ("targetId", "title", "kind", "purpose") if key in target}
+                    | ({"noiDung": target["summary"][:300]} if target.get("summary") else {})
                     for target in article["idea_links"]
                 ]
                 parts.append(tagged("lien_ket_du_kien", json.dumps(rows, ensure_ascii=False)))
@@ -232,7 +236,9 @@ class OutlineService:
                     "Lập dàn ý theo ý định tìm kiếm và các trang đích đã chọn trong <lien_ket_du_kien>. "
                     "Đây là các trang sản phẩm/bài viết đã có thật trên website Hupuna: KHÔNG tách H2 đào sâu trùng chủ đề "
                     "với các trang này (tránh ăn thịt từ khóa nội bộ); chỉ nhắc ngắn vừa đủ để dẫn sang rồi ghi targetId "
-                    "vào linkTargetIds của mục phù hợp. Không bắt buộc mọi H2 đều phải có link — chỉ gắn ở mục thật sự khớp ngữ cảnh và hữu ích cho người đọc. Mỗi ID chỉ dùng một lần, tối đa một link nội bộ và "
+                    "vào linkTargetIds của mục phù hợp. noiDung là điều trang đó đang viết, chỉ dẫn sang khi mục nói đúng ý ấy. "
+                    "Có trang kind \"product\" hợp thì gắn ít nhất một trang vào mục nói về lúc người đọc cần chọn hoặc dùng món đó."
+                    " Không bắt buộc mọi H2 đều phải có link — chỉ gắn ở mục thật sự khớp ngữ cảnh và hữu ích cho người đọc. Mỗi ID chỉ dùng một lần, tối đa một link nội bộ và "
                     "một link ngoài mỗi mục. Bỏ qua trang lệch chủ đề hoặc sai quy cách. "
                     "Không tạo mục chỉ để đặt link. Không trả URL hay linkTargets."
                 )
@@ -464,20 +470,38 @@ class OutlineService:
     def idea_links(self, focus: str, secondary: list[str], source_url: str | None = None,
                    skip: frozenset[str] = frozenset()) -> list[dict]:
         candidates = self._link_candidates([focus, *secondary], [], source_url)
+        thing = bare_name(product_name(focus))
+
+        def fits(t: dict) -> bool:
+            return t["kind"] == "product" and not names_other_use(t["title"], focus) and (
+                is_named_by({"name": t["title"]}, [focus, *secondary]) or is_near_product(t["title"], focus))
+
+        if thing != focus and not any(map(fits, candidates)):
+            # Từ khóa dài chỉ khớp bài viết; tìm thêm bằng tên món để có trang sản phẩm.
+            candidates += [t for t in self._link_candidates([thing], [], source_url) if t["kind"] == "product"]
         selected = {}
         counts = {True: 0, False: 0}
         topic = " ".join([focus, *secondary])
         has_place_page = False
-        # Trang gần từ khóa nhất đứng trước, vì chỉ lấy vài trang.
-        for target in sorted(candidates, key=lambda t: -len(words_as_typed(focus, focus) & words_as_typed(t["title"], focus))):
+        products = 0
+
+        def order(t: dict) -> tuple:
+            # Trang sản phẩm đứng trước để bài dẫn tới món đang bán, rồi tới trang gần từ khóa nhất, vì chỉ lấy vài trang.
+            product = t["kind"] == "product"
+            return (not product, product and not is_named_by({"name": t["title"]}, [focus]), product and names_size(t["title"]),
+                    -len(words_as_typed(focus, focus) & words_as_typed(t["title"], focus)))
+
+        for target in sorted(candidates, key=order):
             external = target["kind"] == "external"
             if external and topic_overlap(topic, target["title"]) < 2:
                 continue
             if target["kind"] in ("post", "page") and not same_topic(target["title"], [focus, *secondary]):
                 continue
             # "Khay đựng gà quay" không phải trang nên dẫn từ bài "khay carton lạnh".
-            if target["kind"] == "product" and not is_named_by({"name": target["title"]}, [focus, *secondary]):
-                continue
+            if target["kind"] == "product":
+                named = is_named_by({"name": target["title"]}, [focus, *secondary])
+                if not fits(target) or products >= (MAX_PRODUCT_LINKS if named else MAX_PRODUCT_LINKS - 1):
+                    continue
             if not external and names_other_use(target["title"], focus):
                 continue
             # Trang bán hàng theo tỉnh chỉ hợp với bài cũng nói về một nơi, trừ một trang nói đúng món của bài.
@@ -487,6 +511,7 @@ class OutlineService:
             if target["url"] in selected or target["url"].rstrip("/") in skip or counts[external] >= (2 if external else 5):
                 continue
             counts[external] += 1
+            products += target["kind"] == "product"
             has_place_page = has_place_page or place_page
             purpose = ("đọc tài liệu tham khảo" if external else
                        "xem quy cách sản phẩm" if target["kind"] == "product" else "đọc thêm hướng dẫn")
@@ -579,7 +604,7 @@ class OutlineService:
                 overlap = len(section_tokens & {word for word in title.split() if len(word) >= 3})
                 exact = bool(title and title in section_text)
                 if exact or overlap >= 2:
-                    matches.append(((exact, overlap), target))
+                    matches.append(((exact, overlap + (target["kind"] == "product")), target))
             selected = []
             picked: set[str] = set()
             for _, target in sorted(matches, key=lambda item: item[0], reverse=True):
@@ -632,15 +657,21 @@ class OutlineService:
         return {index: section["linkTargets"] for index, section in enumerate(sections)}
 
     def _top_up_links(self, available: list[dict], sections: list[dict], previous: dict[str, list[dict]]) -> None:
-        """Đủ MIN_INTERNAL trang nội bộ cho cả bài; mục đã có từ dàn ý trước thì giữ đúng lựa chọn của người dùng."""
+        """Đủ MIN_INTERNAL trang nội bộ và ít nhất một trang sản phẩm cho cả bài; mục đã có từ dàn ý trước thì giữ đúng lựa chọn của người dùng."""
         def internal(section: dict) -> int:
             return sum(t["kind"] != "external" for t in section.get("linkTargets") or [])
 
+        def has_product() -> bool:
+            return any(t["kind"] == "product" for s in sections for t in s.get("linkTargets") or [])
+
         used = {t["url"] for s in sections for t in s.get("linkTargets") or []}
         open_sections = [s for s in sections if fold(s["heading"]) not in previous]
-        if not open_sections or sum(map(internal, sections)) >= MIN_INTERNAL:
+        if not open_sections:
             return
         for target in available:
+            # Đủ số trang rồi thì chỉ thêm một trang sản phẩm khi bài chưa có trang nào.
+            if sum(map(internal, sections)) >= MIN_INTERNAL and (target["kind"] != "product" or has_product()):
+                continue
             if target["kind"] == "external" or target["url"] in used:
                 continue
             ranked = []
@@ -654,8 +685,6 @@ class OutlineService:
             section = min(ranked, key=lambda item: item[:3])[3]
             section["linkTargets"] = [*(section.get("linkTargets") or []), target]
             used.add(target["url"])
-            if sum(map(internal, sections)) >= MIN_INTERNAL:
-                return
 
     def prepare_topic(self, topic: dict) -> dict:
         """Freeze one voice-neutral topic snapshot; callers reuse the returned snapshot for each voice."""

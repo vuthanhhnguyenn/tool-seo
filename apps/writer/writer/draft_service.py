@@ -35,6 +35,7 @@ from writer.outline_service import current_outline, dump
 from writer.outside import add_outside_link, external_targets
 from writer.parts import INTRO, Part, assemble, clean_text, ends_midway, heading_of, make_part, other_headings, parts_of, spelled_figures
 from writer.prompts import load_prompt, writing_rule_packet
+from writer.site_pages import SitePages
 from writer.sse import event
 from writer.store import Store
 from writer.style import style_of
@@ -188,7 +189,8 @@ def digits_note(spelled: str) -> str:
             'phần trăm, ngày tháng, năm và số hiệu văn bản bằng chữ số đúng như trong "Phải nói", ví dụ 60%, 12/8/2026, năm 2030.')
 
 
-def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (), shared: Sequence[str] = ()) -> str:
+def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (), shared: Sequence[str] = (),
+                   pages: dict[str, str] | None = None) -> str:
     """Việc của riêng một phần, kèm phạm vi các mục khác để không viết lấn."""
     sections = doc["outline"]["sections"]
     several = _several_intents(doc)
@@ -233,10 +235,14 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *_focus_line(doc, index),
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
-        *[f'Trang của website hợp với mục này: "{page_name(t["title"])}". Trong một câu đang nói đúng ý đó, dùng một lần một cụm '
+        *[f'{"Sản phẩm của Hupuna" if t["kind"] == "product" else "Trang của website"} hợp với mục này: "{page_name(t["title"])}". '
+          f'{"Trong một câu nói về lúc người đọc cần tới món này" if t["kind"] == "product" else "Trong một câu đang nói đúng ý đó"}, dùng một lần một cụm '
           '3 đến 7 từ chép liền nhau từ tên trang, không trùng y hệt từ khóa chính, để gắn link. Không viết "xem thêm", '
           '"bài viết", không chèn URL. Không có câu hợp thì bỏ qua.'
           for t in s.get("linkTargets") or [] if t.get("kind") != "external"],
+        *[f'Trang "{page_name(t["title"])}" đang viết như sau; nói về trang hay món đó thì chỉ dùng điều có ở đây, không viết trái, '
+          f'không chép nguyên câu, không thêm lời khen:\n{notes}'
+          for t in s.get("linkTargets") or [] if (notes := (pages or {}).get(t["url"]))],
         *[f"Chứng cứ cho mục [{e['id']}]: {excerpt_once(e, shared)}" for e in evidence if e["id"] in sources],
         f"Độ dài: khoảng {s['targetWords']} từ, nhiều nhất {round(s['targetWords'] * 1.2)} từ",
         f"Thông tin còn thiếu (bỏ qua, không nhắc; chỉ ghi [CẦN BỔ SUNG: <gì>] khi thiếu nó thì không trả lời được heading): {'; '.join(s.get('needsData') or []) or '(không có)'}",
@@ -330,8 +336,9 @@ def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict], faq: S
 
 class DraftService:
     def __init__(self, store: Store, be: BeClient, llm: Llm, concurrency: int = 4, knowledge_dir: str = "./data/knowledge", cluster: int = 2,
-                 refine: bool = True, external_links: str = "[]"):
+                 refine: bool = True, external_links: str = "[]", site_url: str = "https://hupuna.com"):
         self.store, self.be, self.llm = store, be, llm
+        self.pages = SitePages(be, site_url)
         self.external_links = external_links
         self.knowledge_dir = knowledge_dir
         self.concurrency = max(1, concurrency)
@@ -386,6 +393,15 @@ class DraftService:
         doc = current_outline(self.store, article)["content"]
         return article, doc, self._cached(article, doc)
 
+    def page_notes(self, doc: dict, index: int | None = None) -> dict[str, str]:
+        """Nội dung thật của các trang Hupuna mà một mục (hoặc cả bài) sẽ link tới."""
+        if index == INTRO:
+            return {}
+        sections = doc["outline"]["sections"]
+        found = {t["url"]: self.pages.notes(t) for s in (sections if index is None else [sections[index]])
+                 for t in s.get("linkTargets") or [] if t.get("kind") != "external"}
+        return {url: notes for url, notes in found.items() if notes}
+
     def _reading_text(self, article: dict) -> str:
         """Chữ của các nguồn đã đọc, chỉ để ghi chú số nào có nguồn. Một lượt viết chấm nhiều lần nên nhớ lại 10 phút."""
         run_id = article.get("competitor_run_id")
@@ -405,7 +421,7 @@ class DraftService:
         report = self.be.check_article({
             "draft": draft_doc["draft"], "outline": doc["outline"],
             "faq": draft_doc.get("faq", []),
-            "facts": facts, "catalogText": catalog_text, "readingText": self._reading_text(article),
+            "facts": facts, "catalogText": catalog_text, "readingText": "\n".join([self._reading_text(article), *self.page_notes(doc).values()]).strip(),
             "terms": [s.get("terms") or [] for s in doc["outline"]["sections"]],
             "longTail": [k["keyword"] for k in keywords.get("longTail", [])],
             "links": draft_doc.get("links", []),
@@ -428,7 +444,7 @@ class DraftService:
 
     def _fix_question(self, doc: dict, current: Part, findings: list[dict], shared: Sequence[str] = ()) -> str:
         return "\n".join([
-            section_packet(doc, current.index, shared=shared),
+            section_packet(doc, current.index, shared=shared, pages=self.page_notes(doc, current.index)),
             tagged("du_lieu", "Nội dung hiện tại:\n" + current.text),
             tagged("loi", findings_text(findings)),
         ])
@@ -558,7 +574,7 @@ class DraftService:
 
     def _stream(self, doc: dict, index: int, cached: list[str], written: Sequence[tuple[str, str]] = (), note: str = "") -> Iterator[str]:
         task, limit = self._request(doc, index)
-        packet = section_packet(doc, index, written, cached) + note
+        packet = section_packet(doc, index, written, cached, self.page_notes(doc, index)) + note
         return self.llm.stream_text(task, load_prompt("writer", task=task), cached, packet, limit)
 
     def _write_part(self, doc: dict, index: int, cached: list[str], events: queue.Queue, stop: threading.Event,
@@ -705,7 +721,8 @@ class DraftService:
             return parts, faq, report, 0
         _, catalog_text, facts = self._references(article, doc)
         product = f"{catalog_text}\n{facts}"
-        source = f"{product}\n{reading_facts(reading_of(self.be, article))}"
+        linked = "\n".join(self.page_notes(doc).values())
+        source = f"{product}\n{reading_facts(reading_of(self.be, article))}\n{linked}"
         headings = {i: s["heading"] for i, s in enumerate(doc["outline"]["sections"])}
         got = self.llm.json_call("factcheck", load_prompt("writer", task="factcheck"), cached,
                                  factcheck_packet(parts, headings, faq, source), CompleteEdits, 3000)
@@ -722,15 +739,15 @@ class DraftService:
         return parts, faq, report, 0
 
     def _name_pages(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict) -> tuple[list[Part], dict, int]:
-        """Bài chưa có link nội bộ nào thì thêm đúng một câu dẫn. Nhiều câu "xem thêm" rời rạc làm bài gượng;
-        các trang còn lại đã có ở phần Bài viết liên quan."""
+        """Bài chưa có link nội bộ nào thì thêm đúng một câu dẫn. Nhiều câu "xem thêm" rời rạc làm bài gượng."""
         added = 0
+        products = {t["title"] for s in doc["outline"]["sections"] for t in s.get("linkTargets") or [] if t["kind"] == "product"}
         pages = [(index, title) for index, titles in self._pages_to_name(doc, parts, 1).items() for title in titles]
         for index, title in pages:
             if not self._pages_to_name(doc, parts, 1):
                 break
             text = next(p.text for p in parts if p.index == index)
-            named = add_reading_line(text, title, added)
+            named = add_reading_line(text, title, added, title in products)
             if named is None:
                 continue
             candidate = [replace(p, text=named) if p.index == index else p for p in parts]

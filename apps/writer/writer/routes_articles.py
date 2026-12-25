@@ -223,7 +223,7 @@ def create(request: Request, body: ArticleCreate, user: str = User) -> ArticleDe
 def _write_in_background(request: Request, form: ArticleCreate, user: str) -> int:
     s = request.app.state
     drafts = EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir,
-                         cluster=s.settings.writer_cluster, refine=s.settings.writer_refine, external_links=s.settings.external_links)
+                         cluster=s.settings.writer_cluster, refine=s.settings.writer_refine, external_links=s.settings.external_links, site_url=s.settings.site_url)
     article_id = _create(request, form, user)
     start_run(s.store, article_id, write_whole(
         _outlines(request).generate(article_id, user),

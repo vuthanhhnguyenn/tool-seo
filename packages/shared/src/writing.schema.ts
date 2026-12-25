@@ -476,7 +476,6 @@ export const ExportPackageSchema = z.object({
   faqHtml: z.string(),
   /** FAQPage JSON-LD block, to paste into WordPress if wanted. */
   faqSchema: z.string().default(""),
-  relatedHtml: z.string().default(""),
   sourcesHtml: z.string().default(""),
   images: z.array(ImageIdeaSchema),
   /** Older pages of the website on the same topic that should link to this article once it is published. */
@@ -489,7 +488,6 @@ export type ExportPackage = z.infer<typeof ExportPackageSchema>;
 const ClosingLinkSchema = z.object({ title: z.string(), url: z.string(), official: z.boolean().default(false) });
 /** What stands under the FAQ: same-topic pages of the website and the sources read for the article. */
 export const ArticleClosingSchema = z.object({
-  related: z.array(ClosingLinkSchema),
   sources: z.array(ClosingLinkSchema),
 });
 export type ArticleClosing = z.infer<typeof ArticleClosingSchema>;

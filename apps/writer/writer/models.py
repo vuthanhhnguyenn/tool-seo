@@ -771,9 +771,8 @@ class ClosingLink(Camel):
 
 
 class ArticleClosing(Camel):
-    """What stands under the FAQ, made from links and sources, not written by the AI."""
+    """What stands under the FAQ, made from the sources that were read, not written by the AI."""
 
-    related: list[ClosingLink]
     sources: list[ClosingLink]
 
 
@@ -802,7 +801,6 @@ class ExportPackage(Camel):
     faq: list[FaqItem]
     faq_html: str
     faq_schema: str = ""
-    related_html: str = ""
     sources_html: str = ""
     images: list[ImageIdea]
     inbound: list[InboundLink] = []

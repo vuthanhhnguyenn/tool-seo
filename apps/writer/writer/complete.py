@@ -105,7 +105,8 @@ def topic_overlap(text: str, title: str) -> int:
 
 
 # Câu dẫn chỉ nói "liên quan": trang đích thường cùng chủ đề chứ không nói đúng phần đang đọc.
-_READING = ("Bài liên quan: {}.", "Bạn có thể đọc thêm bài {}.", "Xem thêm: {}.")
+_READING = ("Bạn có thể đọc thêm bài {}.", "Phần này có ở bài {}.")
+_PRODUCT = "Bạn có thể xem quy cách {} tại Hupuna."
 
 
 def append_sentence(text: str, sentence: str) -> str | None:
@@ -118,12 +119,12 @@ def append_sentence(text: str, sentence: str) -> str | None:
     return None
 
 
-def add_reading_line(text: str, title: str, turn: int = 0) -> str | None:
+def add_reading_line(text: str, title: str, turn: int = 0, product: bool = False) -> str | None:
     """Thêm câu dẫn tới một trang; None khi tên trang quá ngắn hoặc mục không có đoạn văn hợp."""
     name = page_name(title)
     if len(name.split()) < 3:
         return None
-    return append_sentence(text, _READING[turn % len(_READING)].format(name))
+    return append_sentence(text, (_PRODUCT if product else _READING[turn % len(_READING)]).format(name))
 
 
 def fill_internal_links(content: dict, targets: Sequence[dict], focus: str) -> dict:
@@ -144,7 +145,7 @@ def fill_internal_links(content: dict, targets: Sequence[dict], focus: str) -> d
             text = sections[index]["text"]
             if topic_overlap(f"{sections[index]['heading']} {text}", target.title) < 2:
                 continue
-            for candidate in (text, add_reading_line(text, target.title, count)):
+            for candidate in (text, add_reading_line(text, target.title, count, target.kind == "product")):
                 if candidate is None:
                     continue
                 picks = check_picks(deterministic_picks({index: candidate}, {index: [target]}), {index: candidate}, [target],

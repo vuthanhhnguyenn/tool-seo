@@ -81,7 +81,31 @@ def names_same_use(title: str, focus: str) -> bool:
 
 def names_other_use(title: str, focus: str) -> bool:
     """Trang về món đựng thứ khác: bài "hộp carton đựng giày" không dẫn sang "hộp carton đựng nồi cơm điện"."""
-    return bool(_use_words(focus)) and re.search(r"(?<!\w)đựng\s", title, re.IGNORECASE) is not None and not names_same_use(title, focus)
+    if re.search(r"(?<!\w)đựng\s", title, re.IGNORECASE) is None or names_same_use(title, focus):
+        return False
+    # Từ khóa không nói đựng gì thì trang phải nói đúng món đó: "túi khí" không dẫn sang "túi giấy đựng giày".
+    return bool(_use_words(focus)) or not words_as_typed(bare_name(product_name(focus)), focus) <= words_as_typed(title, focus)
+
+
+_SEASONS = ("trung thu", " tet", "noel", "giang sinh")  # Hàng theo mùa chỉ hợp với bài về đúng mùa đó.
+
+
+def names_size(title: str) -> bool:
+    """Trang của đúng một cỡ, như "Hộp carton 20x15x10cm"."""
+    return re.search(r"\d\s*[x×]\s*\d", title, re.IGNORECASE) is not None
+
+
+def is_near_product(title: str, focus: str) -> bool:
+    """Món gần với từ khóa để người đọc xem tiếp: cùng loại vật và chung thêm một chữ của tên món, không phải món đựng
+    thứ khác hay một cỡ lẻ. "Túi khí chèn hàng" dẫn được sang "túi bóng khí", không sang "túi giấy đựng trà"."""
+    own = re.findall(r"\w+", product_name(focus).lower())
+    if len(own) < 2 or names_size(title) or (re.search(r"(?<!\w)đựng\s", title, re.IGNORECASE) and not names_same_use(title, focus)):
+        return False
+    if any(season in fold(title) and season not in fold(focus) for season in _SEASONS):
+        return False
+    words = words_as_typed(title, focus)
+    head = words_as_typed(own[0], focus)
+    return head <= words and len(words_as_typed(" ".join(own), focus) & words) >= 2
 
 
 def _named_products(keyword: str) -> list[set[str]]:

@@ -94,7 +94,7 @@ def test_reading_reaches_the_outline_the_draft_and_the_export(client, llm, be):
     assert any("bai_top_da_doc" in block for block in llm.asked[0][2])
 
     closing = client.get(f"/writing/articles/{article}/closing", headers=HEADERS).json()
-    assert [r["title"] for r in closing["related"]] == ["Mã FEFCO cho thùng carton"]
+    assert "related" not in closing  # giao diện website tự hiện bài liên quan
     assert closing["sources"][0]["url"] == "https://fefco.org/code"
 
     assert client.post(f"/writing/articles/{article}/outline/approve", headers=HEADERS).status_code == 200
@@ -106,7 +106,7 @@ def test_reading_reaches_the_outline_the_draft_and_the_export(client, llm, be):
     assert client.post(f"/writing/articles/{article}/approve", headers=HEADERS,
                        json={"draftVersionId": draft["draftVersionId"]}).status_code == 200
     pack = client.get(f"/writing/articles/{article}/export", headers=HEADERS).json()
-    assert '<h2>Bài viết liên quan</h2>' in pack["relatedHtml"]
+    assert "relatedHtml" not in pack
     assert pack["inbound"] == [{"title": "Mã FEFCO cho thùng carton", "url": "https://hupuna.com/ma-fefco/", "anchor": "mã fefco"}]
     assert be.article_calls[-1]["readingText"].count("Mã 0201 có 4 nắp") >= 1
     assert 'FEFCO &lt;Code&gt;' in pack["sourcesHtml"] and 'rel="nofollow noopener"' in pack["sourcesHtml"]

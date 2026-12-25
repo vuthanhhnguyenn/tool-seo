@@ -27,12 +27,12 @@ export function packContents(pack: Pick<ExportPackage, "html" | "images" | "focu
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#x27;": "'", "&nbsp;": " " };
 const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&(?:amp|lt|gt|quot|#39|#x27|nbsp);/g, (entity) => ENTITIES[entity]);
 
-/** What stands under the body: FAQ, related posts, sources. */
-export const closingHtml = (pack: Pick<ExportPackage, "faqHtml" | "relatedHtml" | "sourcesHtml">) =>
-  [pack.faqHtml, pack.relatedHtml, pack.sourcesHtml].map((part) => part.trim()).filter(Boolean).join("\n");
+/** What stands under the body: FAQ, sources. The theme of hupuna.com shows related posts by itself. */
+export const closingHtml = (pack: Pick<ExportPackage, "faqHtml" | "sourcesHtml">) =>
+  [pack.faqHtml, pack.sourcesHtml].map((part) => part.trim()).filter(Boolean).join("\n");
 
 /** One paste for the Văn bản tab of WordPress, FAQ schema included. */
-export const fullHtml = (pack: Pick<ExportPackage, "html" | "faqHtml" | "relatedHtml" | "sourcesHtml" | "faqSchema">) =>
+export const fullHtml = (pack: Pick<ExportPackage, "html" | "faqHtml" | "sourcesHtml" | "faqSchema">) =>
   [pack.html.trim(), closingHtml(pack), pack.faqSchema.trim()].filter(Boolean).join("\n");
 
 /** Times any of the phrases appears, longest first, so "hộp gỗ thông" is not counted again as "hộp gỗ". */
@@ -48,13 +48,13 @@ function countAny(text: string[], phrases: string[][]): number {
 }
 
 /** Everything a reader sees below the title, as words. */
-const articleWords = (pack: Pick<ExportPackage, "html" | "faqHtml" | "relatedHtml" | "sourcesHtml">) => tokens(plain(`${pack.html}\n${closingHtml(pack)}`));
+const articleWords = (pack: Pick<ExportPackage, "html" | "faqHtml" | "sourcesHtml">) => tokens(plain(`${pack.html}\n${closingHtml(pack)}`));
 
 /**
  * The main keyword, then the secondary ones the article uses most: one that is not in the text only lowers the score.
  * Rank Math adds up the density of all of them, so one that would push it over the comfortable limit is left out.
  */
-export function focusKeywords(pack: Pick<ExportPackage, "html" | "faqHtml" | "relatedHtml" | "sourcesHtml" | "focusKeyword" | "secondaryKeywords">): string[] {
+export function focusKeywords(pack: Pick<ExportPackage, "html" | "faqHtml" | "sourcesHtml" | "focusKeyword" | "secondaryKeywords">): string[] {
   const text = articleWords(pack);
   const main = tokens(pack.focusKeyword);
   const seen = new Set([main.join(" ")]);

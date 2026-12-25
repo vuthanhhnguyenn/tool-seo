@@ -13,7 +13,7 @@ it("counts what WordPress will receive, not what was only suggested", () => {
 
 const pack = (part: Partial<ExportPackage>) => ({
   title: "Hộp gỗ đựng rượu: cách chọn", h1: "", meta: "Hộp gỗ đựng rượu bền", slug: "hop-go-dung-ruou", focusKeyword: "hộp gỗ đựng rượu",
-  secondaryKeywords: [], html: "", faq: [], faqHtml: "", faqSchema: "", relatedHtml: "", sourcesHtml: "", images: [], inbound: [], cluster: [], ...part,
+  secondaryKeywords: [], html: "", faq: [], faqHtml: "", faqSchema: "", sourcesHtml: "", images: [], inbound: [], cluster: [], ...part,
 }) as ExportPackage;
 
 it("copies the whole article in the order it is read, schema last", () => {

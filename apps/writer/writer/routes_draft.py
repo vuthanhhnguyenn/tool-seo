@@ -23,7 +23,7 @@ def _drafts(request: Request) -> DraftService:
     # EditService so that generate can also suggest links once the draft is saved.
     return EditService(s.store, s.be, s.llm, s.settings.writer_concurrency, s.settings.knowledge_dir,
                        cluster=s.settings.writer_cluster, refine=s.settings.writer_refine,
-                       external_links=s.settings.external_links)
+                       external_links=s.settings.external_links, site_url=s.settings.site_url)
 
 
 @router.post("/outline/approve")

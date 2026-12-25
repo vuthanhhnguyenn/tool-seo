@@ -28,7 +28,7 @@ export function PublishPackage({ articleId, pack, sections, copy, busy }: Props)
   const checks = rankMathChecks(pack);
   const passed = checks.filter((check) => check.state === "ok").length;
   const parts = ([
-    ["Thân bài", pack.html], ["Câu hỏi thường gặp", pack.faqHtml], ["Bài viết liên quan", pack.relatedHtml], ["Nguồn tham khảo", pack.sourcesHtml],
+    ["Thân bài", pack.html], ["Câu hỏi thường gặp", pack.faqHtml], ["Nguồn tham khảo", pack.sourcesHtml],
   ] as const).filter(([, html]) => html.trim());
 
   async function download() {
