@@ -107,12 +107,17 @@ describe('SeoPipelineService', () => {
         name: 'FEFCO',
         focusKeyword: 'tiêu chuẩn fefco',
         keywords: ['mã fefco'],
-        auto: { until: 'outline', pageType: 'blog' },
+        competitorRunId: null,
+        auto: { until: 'outline', pageType: 'blog', facts: 'Giao 2 ngày' },
       },
       'intern@hupuna.local',
     );
     expect(created.researchRunId).toBeNull();
-    expect(created.auto).toEqual({ until: 'outline', pageType: 'blog' });
+    expect(created.auto).toEqual({
+      until: 'outline',
+      pageType: 'blog',
+      facts: 'Giao 2 ngày',
+    });
     expect(created.items).toMatchObject([
       {
         clusterId: 1,
@@ -125,5 +130,20 @@ describe('SeoPipelineService', () => {
       competitorRunId: 4,
     });
     expect(moved.items[0].competitorRunId).toBe(4);
+
+    const reused = await service.create(
+      {
+        name: 'FEFCO',
+        focusKeyword: 'tiêu chuẩn fefco',
+        keywords: [],
+        competitorRunId: 9,
+        auto: { until: 'draft', pageType: 'blog', facts: '' },
+      },
+      'intern@hupuna.local',
+    );
+    expect(reused.items[0]).toMatchObject({
+      competitorRunId: 9,
+      stage: 'competitor_ready',
+    });
   });
 });

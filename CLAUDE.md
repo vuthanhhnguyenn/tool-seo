@@ -53,7 +53,7 @@ Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
 ### C. Viết bài
 7. **Bắt đầu bài**: chọn cụm (head = từ khóa chính, còn lại = từ khóa phụ) HOẶC gõ thẳng một từ khóa (bỏ qua A, B). Lấy thông số sản phẩm liên quan từ catalog. Cảnh báo nếu WordPress đã có bài tiêu đề gần giống.
 8. **Dữ liệu Google cho bài**: gọi SERP API (có cache). Xác định kiểu bài (blog hay trang sản phẩm) từ dạng trang top. PAA/related thành từ khóa phụ.
-9. **Đọc đối thủ** (làm lại 2026-12-25, `reading.service.ts`): đọc hết nội dung các bài top (tối đa 12 bài Việt), rồi AI đặt câu tìm liên quan để tra và đọc thêm tối đa 6 nguồn nước ngoài. AI ghi ý chính và thông số có câu trích của từng bài, sau đó tổng hợp: ý phải có, ý để hơn đối thủ, chỗ các bài nói khác nhau. Kết quả lưu ở `competitor_readings` và đi vào dàn ý, bài viết. Nội dung đối thủ là tài liệu nền, không phải bằng chứng cho điều nói về Hupuna.
+9. **Đọc đối thủ** (làm lại 2026-12-25, `reading.service.ts`): đọc hết nội dung các bài top (tối đa 12 bài Việt), rồi AI đặt câu tìm liên quan để tra và đọc thêm tối đa 8 nguồn nước ngoài, trang của tổ chức tiêu chuẩn, nhà nước, trường đại học được chọn trước. AI ghi ý chính và thông số có câu trích của từng bài, sau đó tổng hợp: ý phải có, ý để hơn đối thủ, điểm mới bài tiếng Việt chưa nói (`updates`, chỉ giữ khi có nguồn nước ngoài hoặc chính thống và mọi con số có trên trang đó), chỗ các bài nói khác nhau. Kết quả lưu ở `competitor_readings` và đi vào dàn ý, bài viết. Nội dung đối thủ là tài liệu nền, không phải bằng chứng cho điều nói về Hupuna.
     - Trang `/pipeline`, tab "Từ khóa đã nghiên cứu": gõ từ khóa là chạy một mạch bước 8 tới dàn ý (mặc định, chờ duyệt) hoặc viết luôn cả bài.
     - Trang Viết bài mới (`/writing/new`) cũng đọc bài top trước khi lập dàn ý (ô "Đọc bài top", bật sẵn, tắt được; không áp dụng khi viết lại bài cũ).
     - Từ khóa đã đọc trong 30 ngày thì dùng lại kết quả đó, người dùng bỏ chọn được để đọc lại. Độ dài mặc định "Theo bài top" (trung vị các bài Việt, 1.200 đến 2.500 từ); từ khóa phụ lấy thêm tối đa 15 từ của bài top. Nhóm sản phẩm không bắt buộc (`groupId` 0).
@@ -98,7 +98,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 
 - `apps/api/src/core`: phần dùng chung. `apps/api/src/modules/keyword-research` (bước 2–4) và `modules/competitor-research` (bước 8–9) không import code của nhau; trao đổi qua `ClusterHandoffSchema`.
 - Mỗi module có bảng, migration, prompt và schema shared riêng. Chi tiết: `docs/lam-viec-2-nguoi.md`.
-- SERP (Geekflare, 2 điểm mỗi lượt, lưu 30 ngày) chỉ còn bước đọc đối thủ dùng. Không tra khi người dùng chưa duyệt số lượt. Bước đọc bài top thêm 2 lượt nước ngoài mỗi từ khóa, và tối đa 2 lượt tiếng Việt khi đọc được dưới 4 bài Việt.
+- SERP (Geekflare, 2 điểm mỗi lượt, lưu 30 ngày) chỉ còn bước đọc đối thủ dùng. Không tra khi người dùng chưa duyệt số lượt. Bước đọc bài top thêm 3 lượt nước ngoài mỗi từ khóa, và tối đa 2 lượt tiếng Việt khi đọc được dưới 4 bài Việt.
 
 ## Quy ước sửa kết quả AI
 

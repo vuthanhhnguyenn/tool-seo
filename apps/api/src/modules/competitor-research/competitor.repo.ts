@@ -778,6 +778,7 @@ export class CompetitorRepo {
       wordCount: number | null;
       contentExcerpt?: string | null;
       contentText?: string | null;
+      publishedAt?: string | null;
       schemaTypes?: string[];
       crawlError: string | null;
       fetchedAt: string | null;
@@ -802,6 +803,7 @@ export class CompetitorRepo {
             wordCount: data.wordCount,
             contentExcerpt: data.contentExcerpt ?? null,
             contentText: data.contentText ?? null,
+            publishedAt: data.publishedAt ?? null,
             schemaTypes: data.schemaTypes ?? null,
             crawlError: data.crawlError,
             fetchedAt: data.fetchedAt,

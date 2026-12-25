@@ -16,6 +16,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Pagination, primary, Problem, Spinner } from "../../_components/ui";
 import { ModelPicker } from "../../writing/_components/model-picker";
+import { PastReadingChoice, usePastReading } from "../../writing/_components/past-reading";
 
 const PipelinePageSchema = z.object({
   items: SeoPipelineSchema.array(),
@@ -75,6 +76,8 @@ export function PipelineList() {
   const [mode, setMode] = useState<"ready" | "new" | "existing">("ready");
   const [focus, setFocus] = useState("");
   const [related, setRelated] = useState("");
+  const [facts, setFacts] = useState("");
+  const pastReading = usePastReading(focus, mode === "ready");
   const [until, setUntil] = useState<"outline" | "draft">("outline");
   const [pageType, setPageType] = useState<"blog" | "product">("blog");
   const [seedInput, setSeedInput] = useState("");
@@ -115,7 +118,8 @@ export function PipelineList() {
     setBusy(true);
     setError(null);
     try {
-      await openNew({ name: focusKeyword, focusKeyword, keywords, auto: { until, pageType } });
+      const competitorRunId = await pastReading.use(focusKeyword);
+      await openNew({ name: focusKeyword, focusKeyword, keywords, competitorRunId, auto: { until, pageType, facts } });
     } catch (cause) {
       setError(errorMessage(cause));
       setBusy(false);
@@ -284,6 +288,20 @@ export function PipelineList() {
                 <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top và nguồn nước ngoài" />
                 <ModelPicker disabled={busy} label="AI lập dàn ý và viết bài" />
               </div>
+              <PastReadingChoice reading={pastReading} disabled={busy} />
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>
+                <textarea
+                  rows={3}
+                  className={field}
+                  value={facts}
+                  maxLength={2000}
+                  disabled={busy}
+                  placeholder="Giá, quy cách, thời gian giao, chính sách, đơn hàng thực tế…"
+                  onChange={(e) => setFacts(e.target.value)}
+                />
+                <span className="text-xs text-muted">Nên điền, vì đây là phần bài của đối thủ không có. Để trống thì bài chỉ có kiến thức chung.</span>
+              </label>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="segmented segmented-scroll max-w-full" role="group" aria-label="Chạy tới đâu">
                   <button type="button" aria-pressed={until === "outline"} disabled={busy} onClick={() => setUntil("outline")}>
@@ -298,7 +316,7 @@ export function PipelineList() {
                 </button>
               </div>
               <p className="text-xs text-muted">
-                Tool đọc hết các bài đang đứng top Google Việt Nam, tìm và đọc thêm nguồn nước ngoài, rồi lập dàn ý và viết bài.
+                Tool đọc hết các bài đang đứng top Google Việt Nam, tìm thêm nguồn nước ngoài chính thống và điểm mới bài tiếng Việt chưa nói, rồi lập dàn ý và viết bài. Mỗi từ khóa tốn 4 đến 6 lượt tra Google.
               </p>
             </>
           ) : mode === "new" ? (

@@ -553,11 +553,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             (r.status === "done" || r.status === "partial") &&
             normalizeText(r.clusterName) === normalizeText(row.title),
         );
-        // A scan from before the tool read whole pages has no reading: scan again, Google results are cached.
+        // A scan from before the tool read whole pages and looked for new findings: scan again, Google results are cached.
         const wasRead = existingComp
           ? await callBe(ReadingSchema, `competitors/runs/${existingComp.id}/reading`).catch(() => null)
           : null;
-        if (existingComp && (wasRead?.synthesis || !autoAnalyzeOnPick)) {
+        if (existingComp && (wasRead?.synthesis?.updates || !autoAnalyzeOnPick)) {
           await callBe(
             SeoPipelineSchema,
             `pipelines/${encodeURIComponent(pipelineId)}/items/${clusterId}`,
@@ -797,7 +797,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
           .map((line) => line.trim())
           .filter(Boolean);
       const userNotes = (notesByCluster[item.clusterId] ?? "").trim();
-      const userFacts = (factsByCluster[item.clusterId] ?? "").trim();
+      const userFacts = (factsByCluster[item.clusterId] ?? auto?.facts ?? "").trim();
       const userQuestions = parseLines(questionsByCluster[item.clusterId] ?? "");
       const userSecondary = parseLines(extraSecondaryByCluster[item.clusterId] ?? "");
       const finalSecondary = mergeUniqueKeywords(item.focusKeyword, [
@@ -1820,7 +1820,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                             .filter((s) => s.trim()).length > 0
                             ? `${(questionsByCluster[activeItem.clusterId] ?? "").split(/\r?\n/).filter((s) => s.trim()).length} câu hỏi`
                             : "",
-                          (factsByCluster[activeItem.clusterId] ?? "").trim()
+                          (factsByCluster[activeItem.clusterId] ?? auto?.facts ?? "").trim()
                             ? "Có dữ kiện Hupuna"
                             : "",
                         ]
@@ -1849,7 +1849,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         <textarea
                           rows={3}
                           className={field}
-                          value={factsByCluster[activeItem.clusterId] ?? ""}
+                          value={factsByCluster[activeItem.clusterId] ?? auto?.facts ?? ""}
                           onChange={(e) =>
                             setFactsByCluster((prev) => ({
                               ...prev,

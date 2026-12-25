@@ -108,6 +108,7 @@ export type CompetitorPageDoc = {
   contentExcerpt: string | null;
   /** The page in full with its headings, for the AI to read; never sent to the web app. */
   contentText?: string | null;
+  publishedAt?: string | null;
   schemaTypes: string[] | null;
   crawlError: string | null;
   fetchedAt: string | null;

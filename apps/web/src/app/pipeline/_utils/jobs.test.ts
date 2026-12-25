@@ -25,7 +25,7 @@ describe("pipeline jobs", () => {
 });
 
 describe("autoStep", () => {
-  const auto = { until: "outline", pageType: "blog" } as const;
+  const auto = { until: "outline", pageType: "blog", facts: "" } as const;
   const one = (more: Partial<PipelineItem> = {}) =>
     ({
       clusterId: 1, focusKeyword: "tiêu chuẩn fefco", clusterKeywords: [], targetKind: "new", sourceUrl: null,

@@ -62,6 +62,15 @@ def test_the_packet_carries_topics_and_figures_with_their_origin():
     assert reading_packet(None) == []
 
 
+def test_new_findings_reach_the_prompt_and_their_sources_are_cited_early():
+    found = reading()
+    found["synthesis"]["updates"] = [{"topic": "Bản 2026", "detail": "Bản sửa năm 2026 thêm 3 mã", "sourceUrls": ["https://news.example.com/b"]}]
+    found["sources"].append(source(url="https://news.example.com/b", title="News", origin="foreign", kind="news"))
+    assert "Điểm mới các bài tiếng Việt chưa nói:\n- Bản 2026: Bản sửa năm 2026 thêm 3 mã" in reading_packet(found)[0]
+    assert [s["url"] for s in cited_sources(found)][:2] == ["https://fefco.org/code", "https://news.example.com/b"]
+    assert unsupported("Bản mới thêm 3 mã.", reading_facts(found)) == []
+
+
 def test_only_standards_and_foreign_guides_are_cited():
     assert [s["url"] for s in cited_sources(reading())] == ["https://fefco.org/code", "https://pack.example.com/guide"]
 

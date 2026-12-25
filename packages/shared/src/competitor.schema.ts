@@ -941,6 +941,8 @@ export const ReadingSourceSchema = z.object({
   query: z.string(),
   position: z.number().int().nullable(),
   wordCount: z.number().int().nullable(),
+  /** The day the page says it was written or last changed, as YYYY-MM-DD. */
+  publishedAt: z.string().nullable().optional(),
   read: z.boolean(),
   error: z.string().nullable(),
   kind: ReadingPageKindSchema.nullable(),
@@ -965,6 +967,8 @@ export const ReadingSynthesisSchema = z.object({
   mustHave: z.array(ReadingTopicSchema),
   /** Points few or no Vietnamese pages cover. */
   opportunities: z.array(ReadingTopicSchema),
+  /** Changes, rules and findings from foreign or official pages that Vietnamese pages do not tell yet. Missing in readings from before 2026-12-26. */
+  updates: z.array(ReadingTopicSchema).optional(),
   questions: z.array(z.string()),
   terms: z.array(z.string()),
   /** What the reader should decide or do after the article. */

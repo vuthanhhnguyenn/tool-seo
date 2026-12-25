@@ -58,9 +58,9 @@ const past = (items: unknown[], readings: Record<number, unknown>) =>
     path.startsWith("competitors/runs?") ? { items } : readings[Number(path.split("/")[2])] ?? null) as never);
 
 it("reuses the newest recent reading of exactly this keyword", async () => {
-  past([run(9, { status: "failed" }), run(8), run(7)], { 7: { synthesis: {} } });
+  past([run(9, { status: "failed" }), run(8), run(7)], { 8: { synthesis: {} }, 7: { synthesis: { updates: [] } } });
   expect(await findPastReading("mã fefco ", NOW)).toEqual({ runId: 7, readAt: "2026-12-20T00:00:00Z" });
-  past([run(6, { focusKeyword: "mã fefco 0201" }), run(5, { createdAt: "2026-10-01T00:00:00Z" })], { 5: { synthesis: {} }, 6: { synthesis: {} } });
+  past([run(6, { focusKeyword: "mã fefco 0201" }), run(5, { createdAt: "2026-10-01T00:00:00Z" })], { 5: { synthesis: { updates: [] } }, 6: { synthesis: { updates: [] } } });
   expect(await findPastReading("mã fefco", NOW)).toBeNull();
 });
 

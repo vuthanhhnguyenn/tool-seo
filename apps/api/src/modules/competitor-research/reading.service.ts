@@ -13,16 +13,22 @@ import { normalizeUrl } from '../../core/search/url';
 import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { CompetitorRepo } from './competitor.repo';
 import { PageFetcherService } from './page-fetcher.service';
-import { isAuthoritative, plainSynthesis, verifiedFacts } from './reading';
+import {
+  groundedUpdates,
+  isAuthoritative,
+  pickForeign,
+  plainSynthesis,
+  verifiedFacts,
+} from './reading';
 import { resolveRunTopicKeyword } from './run-topic';
 import { isReadablePage, topPageUrls } from './sitemap-explorer.service';
 
 const PROMPTS = 'competitor-research/';
-/** Searches are paid, so foreign sources get two and Vietnamese ones only when the first page is thin. */
-const FOREIGN_SEARCHES = 2;
+/** Searches are paid, so foreign sources get three and Vietnamese ones only when the first page is thin. */
+const FOREIGN_SEARCHES = 3;
 const RELATED_SEARCHES = 2;
 const MAX_VN_PAGES = 12;
-const MAX_FOREIGN_PAGES = 6;
+const MAX_FOREIGN_PAGES = 8;
 /** Fewer full articles than this and the keyword is still open in Vietnamese. */
 const THIN_VN_PAGES = 4;
 const MIN_ARTICLE_WORDS = 300;
@@ -61,6 +67,7 @@ const SynthesisSchema = z.object({
   searchNeed: z.string().trim().min(2),
   mustHave: z.array(LlmTopicSchema).min(1),
   opportunities: z.array(LlmTopicSchema),
+  updates: z.array(LlmTopicSchema),
   questions: z.array(z.string()),
   terms: z.array(z.string()),
   conclusion: z.array(z.string()),
@@ -136,7 +143,11 @@ export class ReadingService {
             origin: 'vn',
           },
           page.contentText
-            ? { text: page.contentText, wordCount: page.wordCount }
+            ? {
+                text: page.contentText,
+                wordCount: page.wordCount,
+                publishedAt: page.publishedAt ?? null,
+              }
             : null,
         );
       }),
@@ -166,7 +177,7 @@ export class ReadingService {
     ]);
     const extra = await mapLimit(
       [
-        ...foreignFound.slice(0, MAX_FOREIGN_PAGES),
+        ...pickForeign(foreignFound, MAX_FOREIGN_PAGES),
         ...relatedFound.slice(0, Math.max(0, MAX_VN_PAGES - vnTop.length)),
       ],
       FETCH_CONCURRENT,
@@ -220,6 +231,7 @@ export class ReadingService {
         vars: {
           keyword,
           productNote,
+          year: String(new Date().getFullYear()),
           titles:
             serpPages
               .slice(0, 10)
@@ -285,12 +297,17 @@ export class ReadingService {
 
   private async page(
     found: Found,
-    saved: { text: string; wordCount: number | null } | null,
+    saved: {
+      text: string;
+      wordCount: number | null;
+      publishedAt: string | null;
+    } | null,
   ): Promise<Page> {
     const base: Page = {
       ...found,
       domain: domainOf(found.url),
       wordCount: saved?.wordCount ?? null,
+      publishedAt: saved?.publishedAt ?? null,
       read: Boolean(saved),
       error: null,
       kind: null,
@@ -309,6 +326,7 @@ export class ReadingService {
         ...base,
         title: page.title ?? found.title,
         wordCount: page.wordCount,
+        publishedAt: page.publishedAt ?? null,
         read: true,
         text: page.contentText,
       };
@@ -406,6 +424,7 @@ export class ReadingService {
       vars: {
         keyword,
         productNote,
+        today: new Date().toISOString().slice(0, 10),
         coverage: thinVietnamese
           ? 'Bài tiếng Việt còn ít. Lấy nguồn nước ngoài làm nền để bài này đi trước.'
           : 'Đã có nhiều bài tiếng Việt. Bài mới phải đủ ý chung và có thêm điều chưa ai nói.',
@@ -413,6 +432,8 @@ export class ReadingService {
           pages.map((p, i) => ({
             page: i + 1,
             origin: p.origin,
+            official: p.authoritative,
+            date: p.publishedAt,
             title: p.title,
             points: p.points,
             facts: p.facts.map((f) => f.text),
@@ -423,7 +444,7 @@ export class ReadingService {
       },
       schema: SynthesisSchema,
       temperature: 0.2,
-      maxOutputTokens: 5000,
+      maxOutputTokens: 6500,
       timeoutMs: tier === 'plan' ? SYNTHESIS_TIMEOUT_MS : AI_TIMEOUT_MS,
     });
     const topics = (list: z.infer<typeof LlmTopicSchema>[], max: number) =>
@@ -438,6 +459,7 @@ export class ReadingService {
       searchNeed: result.searchNeed,
       mustHave: topics(result.mustHave, 12),
       opportunities: topics(result.opportunities, 8),
+      updates: groundedUpdates(topics(result.updates, 8), pages).slice(0, 6),
       questions: result.questions.slice(0, 10),
       terms: result.terms.slice(0, 20),
       conclusion: result.conclusion.slice(0, 5),

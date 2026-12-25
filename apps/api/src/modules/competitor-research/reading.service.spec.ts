@@ -1,7 +1,12 @@
 import { testMongo } from '../../core/db/testing';
 import { CompetitorRepo } from './competitor.repo';
-import { extractPage, readingText } from './page-fetcher.service';
-import { isAuthoritative, verifiedFacts } from './reading';
+import { extractPage, pageDate, readingText } from './page-fetcher.service';
+import {
+  groundedUpdates,
+  isAuthoritative,
+  pickForeign,
+  verifiedFacts,
+} from './reading';
 import { ReadingService } from './reading.service';
 import { isReadablePage, topPageUrls } from './sitemap-explorer.service';
 
@@ -25,6 +30,53 @@ describe('reading helpers', () => {
     expect(isAuthoritative('https://www.fefco.org/a')).toBe(true);
     expect(isAuthoritative('https://moit.gov.vn/a')).toBe(true);
     expect(isAuthoritative('https://education.com/a')).toBe(false);
+    expect(isAuthoritative('https://en.wikipedia.org/wiki/Box')).toBe(false);
+  });
+
+  it('puts official pages first and leaves room for guides', () => {
+    const found = ['a.com', 'iso.org', 'b.com', 'fefco.org', 'ista.org'].map(
+      (host) => ({ url: `https://${host}/` }),
+    );
+    expect(pickForeign(found, 4).map((f) => new URL(f.url).hostname)).toEqual([
+      'iso.org',
+      'fefco.org',
+      'a.com',
+      'b.com',
+    ]);
+  });
+
+  it('keeps a new finding only from a foreign or official page that holds its figures', () => {
+    const page = (url: string, origin: 'vn' | 'foreign') =>
+      ({
+        url,
+        origin,
+        title: null,
+        authoritative: false,
+        text: 'In force from 12 August 2026.',
+      }) as never;
+    const topic = (detail: string, url: string) => ({
+      topic: 'Quy định',
+      detail,
+      sourceUrls: [url],
+    });
+    expect(
+      groundedUpdates(
+        [
+          topic('Áp dụng từ năm 2026', 'https://a.com/'),
+          topic('Áp dụng từ năm 2027', 'https://a.com/'),
+          topic('Áp dụng từ năm 2026', 'https://b.vn/'),
+        ],
+        [page('https://a.com/', 'foreign'), page('https://b.vn/', 'vn')],
+      ),
+    ).toEqual([topic('Áp dụng từ năm 2026', 'https://a.com/')]);
+  });
+
+  it('takes the last day a page gives for itself', () => {
+    const now = new Date('2026-12-26T00:00:00Z');
+    const html = `<meta property="article:published_time" content="2025-01-02T00:00:00Z">
+      <script type="application/ld+json">{"dateModified": "2026-03-04T10:00:00Z","datePublished":"2031-01-01"}</script>`;
+    expect(pageDate(html, now)).toBe('2026-03-04');
+    expect(pageDate('<p>2026-01-01</p>', now)).toBeNull();
   });
 
   it('reads every ranking page but marketplaces, videos and files', () => {
@@ -143,7 +195,7 @@ describe('ReadingService', () => {
       if (o.task === 'competitor_reading_queries')
         return Promise.resolve({
           related: ['tiêu chuẩn fefco'],
-          foreign: ['fefco box codes', 'fefco 0201 standard'],
+          foreign: ['fefco box codes', 'fefco 0201 standard', 'fefco 2026'],
         });
       if (o.task === 'competitor_reading_notes') {
         if (options.failNotes) return Promise.reject(new Error('hết lượt'));
@@ -169,6 +221,10 @@ describe('ReadingService', () => {
         searchNeed: 'Hiểu mã',
         mustHave: [{ topic: 'Cách đọc', detail: 'Hai số đầu', pages: [1, 99] }],
         opportunities: [],
+        updates: [
+          { topic: 'Nắp', detail: 'Mã 0201 có 4 nắp', pages: [2] },
+          { topic: 'Nắp', detail: 'Mã 0201 có 9 nắp', pages: [2] },
+        ],
         questions: [],
         terms: [],
         conclusion: ['Chọn 0201'],
@@ -193,14 +249,21 @@ describe('ReadingService', () => {
       ['https://broken.com/a', 'foreign', false],
       ['https://b.vn/lien-quan', 'vn', true],
     ]);
-    // Two foreign searches and one related: what a run can cost.
-    expect(serp.get).toHaveBeenCalledTimes(3);
+    // Three foreign searches and one related: what a run can cost.
+    expect(serp.get).toHaveBeenCalledTimes(4);
     expect(reading.sources[0].facts).toEqual([
       { text: 'Mã 0201 có 4 nắp', quote: 'Mã 0201 có 4 nắp gập' },
     ]);
     expect(reading.sources[2].error).toBe('HTTP 403');
     expect(reading.synthesis?.mustHave[0].sourceUrls).toEqual([
       'https://a.vn/1',
+    ]);
+    expect(reading.synthesis?.updates).toEqual([
+      {
+        topic: 'Nắp',
+        detail: 'Mã 0201 có 4 nắp',
+        sourceUrls: ['https://fefco.org/code'],
+      },
     ]);
     expect(await repo.reading(run.id)).toEqual(reading);
     await repo.deleteRun(run.id);

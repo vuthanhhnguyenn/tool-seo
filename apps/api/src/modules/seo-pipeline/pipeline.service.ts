@@ -99,11 +99,13 @@ export class SeoPipelineService implements OnModuleInit {
                 clusterKeywords: body.keywords,
                 targetKind: 'new' as const,
                 sourceUrl: null,
-                competitorRunId: null,
+                competitorRunId: body.competitorRunId,
                 competitorJobId: null,
                 selectedOptionId: null,
                 articleId: null,
-                stage: 'picked' as const,
+                stage: body.competitorRunId
+                  ? ('competitor_ready' as const)
+                  : ('picked' as const),
                 updatedAt: now,
               },
             ],

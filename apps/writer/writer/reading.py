@@ -10,7 +10,7 @@ from writer.style import CUT_OFF
 
 TAG = "bai_top_da_doc"
 MAX_FACTS = 40
-MAX_SOURCES = 4
+MAX_SOURCES = 6
 CONCLUSION_WORDS = 110
 CITABLE = ("guide", "standard", "news")
 CONCLUSION_HEADINGS = ("ket luan", "loi ket", "tong ket", "tom lai")
@@ -31,7 +31,8 @@ def reading_packet(reading: dict | None) -> list[str]:
     lines = [f"Người tìm từ khóa này cần: {found['searchNeed']}"]
     if reading.get("thinVietnamese"):
         lines.append("Bài tiếng Việt về từ khóa này còn ít: khai thác kỹ phần từ nguồn nước ngoài.")
-    for label, rows in (("Ý phải có", found["mustHave"]), ("Ý giúp bài hơn các bài đang đứng top", found["opportunities"])):
+    for label, rows in (("Ý phải có", found["mustHave"]), ("Ý giúp bài hơn các bài đang đứng top", found["opportunities"]),
+                        ("Điểm mới các bài tiếng Việt chưa nói", found.get("updates") or [])):
         if rows:
             lines += [f"{label}:", *[f"- {row['topic']}: {row['detail']}" for row in rows]]
     # Nguồn chuẩn và nguồn nước ngoài trước: đó là phần bài tiếng Việt thường thiếu.
@@ -49,7 +50,9 @@ def reading_packet(reading: dict | None) -> list[str]:
 
 def reading_facts(reading: dict | None) -> str:
     """Các thông số đọc được, để lượt đối chiếu biết số nào trong bài có nguồn."""
-    return "\n".join(fact["text"] for source in (reading or {}).get("sources", []) for fact in source["facts"])
+    updates = ((reading or {}).get("synthesis") or {}).get("updates") or []
+    return "\n".join([*(fact["text"] for source in (reading or {}).get("sources", []) for fact in source["facts"]),
+                      *(t["detail"] for t in updates)])
 
 
 def is_conclusion(heading: str) -> bool:
@@ -100,12 +103,14 @@ def fit_lengths(outline: Outline, wanted: int) -> None:
 
 
 def cited_sources(reading: dict | None) -> list[dict]:
-    """Nguồn được nêu dưới bài: tổ chức tiêu chuẩn, tài liệu và báo nước ngoài đã đọc; không nêu trang bán hàng."""
+    """Nguồn được nêu dưới bài: tổ chức tiêu chuẩn, tài liệu và báo nước ngoài đã đọc; không nêu trang bán hàng.
+    Nguồn chuẩn đứng đầu, rồi tới nguồn của các điểm mới."""
     if not reading:
         return []
     good = [s for s in reading["sources"] if s["points"] and s["kind"] != "shop"
             and (s["authoritative"] or (s["origin"] == "foreign" and s["kind"] in CITABLE))]
-    good.sort(key=lambda s: not s["authoritative"])
+    behind_news = {url for t in (reading.get("synthesis") or {}).get("updates") or [] for url in t["sourceUrls"]}
+    good.sort(key=lambda s: (not s["authoritative"], s["url"] not in behind_news))
     return [{"title": (s["title"] or s["domain"]).strip(), "url": s["url"]} for s in good[:MAX_SOURCES]
             if urlsplit(s["url"]).scheme in ("http", "https")]
 

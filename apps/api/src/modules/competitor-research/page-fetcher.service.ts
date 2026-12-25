@@ -25,6 +25,7 @@ export type CrawlResult = {
   wordCount: number | null;
   contentExcerpt?: string | null;
   contentText?: string | null;
+  publishedAt?: string | null;
   schemaTypes?: string[];
   crawlError: string | null;
   fetchedAt: string | null;
@@ -135,6 +136,21 @@ export function extractSchemaTypes(html: string): string[] {
     }
   }
   return [...types];
+}
+
+/** The latest day the page gives for itself in its meta tags or JSON-LD; a day in the future is a mistake. */
+export function pageDate(html: string, now = new Date()): string | null {
+  const days = [
+    ...html.matchAll(
+      /"date(?:Modified|Published)"\s*:\s*"(\d{4}-\d{2}-\d{2})/g,
+    ),
+    ...html.matchAll(
+      /<meta\b(?=[^>]*(?:published_time|modified_time))[^>]*content=["'](\d{4}-\d{2}-\d{2})/gi,
+    ),
+  ]
+    .map((m) => m[1])
+    .filter((day) => day <= now.toISOString().slice(0, 10));
+  return days.sort().at(-1) ?? null;
 }
 
 /** Remove non-content UI chrome (scripts, nav, sidebar, footer, modals/forms) before text/heading extraction. */
@@ -484,6 +500,7 @@ export class PageFetcherService {
       wordCount: extracted.wordCount,
       contentExcerpt: extracted.contentExcerpt,
       contentText: readingText(html),
+      publishedAt: pageDate(html),
       schemaTypes: extracted.schemaTypes,
       crawlError: null,
       fetchedAt,

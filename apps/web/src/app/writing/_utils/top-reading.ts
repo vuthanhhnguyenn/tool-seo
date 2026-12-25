@@ -63,7 +63,8 @@ export async function findPastReading(keyword: string, now = Date.now()): Promis
       && sameKeyword(run.focusKeyword, keyword) && now - Date.parse(run.createdAt) < REUSE_DAYS * 86_400_000);
     for (const run of usable.slice(0, 3)) {
       const reading = await callBe(ReadingSchema, `competitors/runs/${run.id}/reading`);
-      if (reading?.synthesis) return { runId: run.id, readAt: run.createdAt };
+      // Readings from before the search for new findings lack them, so those pages are read again.
+      if (reading?.synthesis?.updates) return { runId: run.id, readAt: run.createdAt };
     }
   } catch {
     // Without the answer the pages are simply read again.

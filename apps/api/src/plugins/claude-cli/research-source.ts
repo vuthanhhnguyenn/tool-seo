@@ -182,6 +182,10 @@ function readingText(reading: CompetitorReading | null): string {
       found.opportunities.map((t) => `${t.topic}: ${t.detail}`),
     ),
     list(
+      'Điểm mới các bài tiếng Việt chưa nói',
+      (found.updates ?? []).map((t) => `${t.topic}: ${t.detail}`),
+    ),
+    list(
       'Thông số và định nghĩa đọc được',
       reading.sources
         .flatMap((s) => s.facts.map((f) => `${f.text} (${s.domain})`))

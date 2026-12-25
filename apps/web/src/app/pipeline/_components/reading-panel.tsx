@@ -6,7 +6,8 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { Problem, TaskLoading } from "../../_components/ui";
 
-function Topics({ title, topics }: { title: string; topics: ReadingTopic[] }) {
+/** `linked` shows where each point comes from, so a person can check it. */
+function Topics({ title, topics, linked = false }: { title: string; topics: ReadingTopic[]; linked?: boolean }) {
   if (topics.length === 0) return null;
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-lg bg-raised p-3">
@@ -16,6 +17,15 @@ function Topics({ title, topics }: { title: string; topics: ReadingTopic[] }) {
           <li key={t.topic}>
             <p className="font-medium">{t.topic}</p>
             <p className="text-xs text-muted">{t.detail}</p>
+            {linked && (
+              <p className="flex flex-wrap gap-x-3 text-xs">
+                {t.sourceUrls.map((url) => (
+                  <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+                    {new URL(url).hostname.replace(/^www\./, "")}
+                  </a>
+                ))}
+              </p>
+            )}
           </li>
         ))}
       </ul>
@@ -39,6 +49,7 @@ function Sources({ title, sources }: { title: string; sources: ReadingSource[] }
             <p className="text-xs text-muted">
               {s.domain}
               {s.wordCount ? ` · ${s.wordCount.toLocaleString("vi-VN")} từ` : ""}
+              {s.publishedAt ? ` · ${new Date(s.publishedAt).toLocaleDateString("vi-VN")}` : ""}
               {s.points.length > 0 ? ` · ${s.points.length} ý chính` : ""}
               {s.facts.length > 0 ? ` · ${s.facts.length} thông số có trích dẫn` : ""}
               {s.authoritative ? " · nguồn chuẩn" : ""}
@@ -122,6 +133,7 @@ export function ReadingPanel({ runId, reading, reload }: { runId: number; readin
             <Topics title="Bài phải có" topics={found.mustHave} />
             <Topics title="Điểm hơn các bài đang đứng top" topics={found.opportunities} />
           </div>
+          <Topics title="Điểm mới, bài tiếng Việt chưa nói" topics={found.updates ?? []} linked />
         </>
       )}
       {reading && (
@@ -135,7 +147,7 @@ export function ReadingPanel({ runId, reading, reload }: { runId: number; readin
             <p className="pt-2 text-xs text-muted">Từ khóa liên quan: {reading.relatedKeywords.join(", ")}</p>
           )}
           {reading.foreignQueries.length > 0 && (
-            <p className="text-xs text-muted">Đã tìm ở nước ngoài: {reading.foreignQueries.slice(0, 2).join(", ")}</p>
+            <p className="text-xs text-muted">Đã tìm ở nước ngoài: {reading.foreignQueries.slice(0, 3).join(", ")}</p>
           )}
         </details>
       )}

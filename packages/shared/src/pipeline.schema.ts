@@ -29,6 +29,8 @@ export const PipelineAutoSchema = z.object({
   /** `outline` stops at the outline for a person to review; `draft` writes the whole article. */
   until: z.enum(["outline", "draft"]),
   pageType: z.enum(["blog", "product"]).default("blog"),
+  /** What only Hupuna knows, typed with the keyword. Goes into the article as its own facts. */
+  facts: z.string().trim().max(2000).default(""),
 });
 export type PipelineAuto = z.infer<typeof PipelineAutoSchema>;
 
@@ -59,6 +61,8 @@ export const CreatePipelineSchema = z.union([
     focusKeyword: z.string().trim().min(1, "Nhập từ khóa chính").max(200),
     keywords: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
     auto: PipelineAutoSchema,
+    /** A finished reading of this keyword: the pipeline goes straight to the outline. */
+    competitorRunId: z.number().int().positive().nullable().default(null),
   }),
 ]);
 export type CreatePipeline = z.infer<typeof CreatePipelineSchema>;

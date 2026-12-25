@@ -27,7 +27,8 @@ import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type 
 import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { SlidingTabs } from "../../_components/sliding-tabs";
-import { findPastReading, planFromReading, readTopPages, type PastReading } from "../_utils/top-reading";
+import { planFromReading, readTopPages } from "../_utils/top-reading";
+import { PastReadingChoice, usePastReading } from "./past-reading";
 import { ArticleWait } from "./article-wait";
 import { SeriesStarted } from "./series-started";
 import { ToneField, TONES } from "./style-fields";
@@ -195,23 +196,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const followsTop = readsTop && topLength;
   /** What the reading of the top pages is doing now; null when it is not running. */
   const [reading, setReading] = useState<string | null>(null);
-  /** The top pages were already read for this keyword, here or on the pipeline page: that reading is paid for. */
-  const [pastReading, setPastReading] = useState<{ keyword: string; found: PastReading | null } | null>(null);
-  const [readAgain, setReadAgain] = useState(false);
-  const keywordNow = focusKeyword.trim();
-  const past = pastReading?.keyword === keywordNow ? pastReading.found : null;
-  useEffect(() => {
-    if (!readsTop || !keywordNow) return;
-    let active = true;
-    const timer = window.setTimeout(() => {
-      void findPastReading(keywordNow).then((found) => {
-        if (!active) return;
-        setPastReading({ keyword: keywordNow, found });
-        setReadAgain(false);
-      });
-    }, 600);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [readsTop, keywordNow]);
+  const pastReading = usePastReading(focusKeyword, readsTop);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<ArticleDetail | null>(null);
   /** More than one: the AI writes that many whole articles, each from its own angle. */
@@ -365,13 +350,10 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       setBusy(true);
       setReading("Đang tìm các bài đứng top Google");
       try {
-        const known = readAgain ? null
-          : pastReading?.keyword === keyword ? pastReading.found : await findPastReading(keyword);
-        competitorRunId = known?.runId ?? await readTopPages(keyword, setReading, () => mounted.current);
+        const known = await pastReading.use(keyword);
+        competitorRunId = known ?? await readTopPages(keyword, setReading, () => mounted.current);
         if (competitorRunId) {
-          // Pressing the button again uses this reading.
-          if (!known) setPastReading({ keyword, found: { runId: competitorRunId, readAt: new Date().toISOString() } });
-          setReadAgain(false);
+          if (!known) pastReading.remember(keyword, competitorRunId);
           setReading("Đang lấy từ khóa phụ và độ dài từ bài top");
           const plan = await planFromReading(competitorRunId, keyword, prepared.data.secondaryKeywords);
           secondaryKeywords = plan.secondary;
@@ -594,19 +576,11 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           <input type="checkbox" className="mt-0.5 size-4" checked={readTop} disabled={busy} onChange={(e) => setReadTop(e.target.checked)} />
           <span>
             <span className="font-medium">Đọc bài top và nguồn nước ngoài trước khi lập dàn ý</span>
-            <span className="block text-xs text-muted">Thêm khoảng 2 đến 8 phút tùy AI, và 3 đến 5 lượt tra Google cho mỗi từ khóa. Giữ trang này mở tới khi xong.</span>
+            <span className="block text-xs text-muted">Thêm khoảng 2 đến 8 phút tùy AI, và 4 đến 6 lượt tra Google cho mỗi từ khóa. Giữ trang này mở tới khi xong.</span>
           </span>
         </label>
       )}
-      {readsTop && past && (
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4" checked={!readAgain} disabled={busy} onChange={(e) => setReadAgain(!e.target.checked)} />
-          <span>
-            <span className="font-medium">Dùng lại kết quả đã đọc ngày {new Date(past.readAt).toLocaleDateString("vi-VN")}</span>
-            <span className="block text-xs text-muted">Không phải chờ và không tốn lượt tra Google. Bỏ chọn nếu muốn đọc lại từ đầu.</span>
-          </span>
-        </label>
-      )}
+      <PastReadingChoice reading={pastReading} disabled={busy} />
 
       {pageType === "product" && (
         <SlidingTabs as="links" className="w-full sm:max-w-md" label="Hàng của trang sản phẩm" value={productMode} onChange={setProductMode}
