@@ -42,7 +42,12 @@ export type CompetitorJob = { aiModels?: RunModels } & (
 );
 
 /** Two at once, so a short run does not wait behind a long one. */
-@Processor(COMPETITOR_QUEUE, { concurrency: 2, maxStalledCount: 3 })
+@Processor(COMPETITOR_QUEUE, {
+  concurrency: 2,
+  maxStalledCount: 3,
+  // Reading many pages can hold the small server's CPU longer than the default 30 s: the job was then taken for dead and run twice.
+  lockDuration: 180_000,
+})
 export class CompetitorProcessor extends WorkerHost {
   constructor(
     @InjectQueue(COMPETITOR_QUEUE)
