@@ -48,9 +48,10 @@ class _Message:
 def _map_stop(reason: str | None) -> str:
     if reason == "length":
         return "max_tokens"
-    if reason == "tool_calls":
+    if reason in ("tool_calls", "function_call"):
         return "tool_use"
-    return "end_turn"
+    # A filter or a malformed answer also ends the text early: keep its name, so nobody takes it for a finished one.
+    return "end_turn" if reason in (None, "stop") else reason
 
 
 def _flatten_system(system: Any) -> str:
@@ -129,6 +130,13 @@ def _usage_from(raw: dict[str, Any] | None) -> _Usage:
     )
 
 
+def _stream_error(error: Any) -> OpenAiCompatError:
+    """Gemini and gateways may fail after a 200, inside the stream."""
+    detail = error if isinstance(error, dict) else {"message": str(error)}
+    code = detail.get("code")
+    return OpenAiCompatError(code if isinstance(code, int) else 502, str(detail.get("message") or detail)[:260])
+
+
 class _StreamHandle:
     def __init__(self, response: httpx.Response, model: str):
         self._response = response
@@ -136,7 +144,8 @@ class _StreamHandle:
         self._text_parts: list[str] = []
         self._tool_name = ""
         self._tool_args: list[str] = []
-        self._stop_reason = "end_turn"
+        # Stays so when the connection closes before the provider says the answer is finished.
+        self._stop_reason = "cut"
         self._usage = _Usage()
         self._consumed = False
 
@@ -153,6 +162,8 @@ class _StreamHandle:
                 chunk = json.loads(body)
             except json.JSONDecodeError:
                 continue
+            if chunk.get("error"):
+                raise _stream_error(chunk["error"])
             if chunk.get("model"):
                 self._model = str(chunk["model"])
             if chunk.get("usage"):

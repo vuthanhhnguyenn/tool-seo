@@ -47,6 +47,14 @@ def clean_text(raw: str) -> str:
     return _SYNC_DATE.sub("", text).strip()
 
 
+def ends_midway(text: str) -> bool:
+    """A long last paragraph without an ending mark: some models say they finished when they did not."""
+    last = text.strip().rsplit("\n", 1)[-1].strip()
+    if re.match(r"[|#>*-]|\d+[.)]\s", last) or len(last.split()) < 12:
+        return False
+    return last[-1].isalnum() or last[-1] in ",;"
+
+
 def make_part(index: int, raw: str, complete: bool, others: set[str] = frozenset()) -> Part:
     text = clean_text(_without_headings(raw, others))
     return Part(index, text, complete and bool(text))

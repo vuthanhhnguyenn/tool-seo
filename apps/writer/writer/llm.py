@@ -27,6 +27,9 @@ from writer.store import Store
 TOOL = "tra_ket_qua"
 ATTEMPTS = 3
 WAITS = (1, 3)
+# Too many calls in a minute: the count starts again within a minute, so short waits only fail again.
+RATE_WAITS = (20, 45)
+LONGEST_WAIT = 65
 # The models think before answering and that counts against max_tokens.
 # Claude thinks longer on the rewriting tasks, the others answer at once.
 HEADROOM_CLAUDE, HEADROOM_OTHER = 4000, 2000
@@ -116,6 +119,8 @@ class _Empty(Exception):
     """The proxy answered 200 without a message."""
 
 
+# Gemini: "Please retry in 23.4s."
+_RETRY_IN = re.compile(r"retry in (\d+(?:\.\d+)?)\s*s", re.IGNORECASE)
 _NO_MONEY = re.compile(r"credit|billing|insufficient|quota", re.IGNORECASE)
 
 
@@ -130,16 +135,28 @@ def _retryable(error: Exception) -> bool:
     return type(error).__module__.startswith(("httpx", "httpcore"))
 
 
+def _rate_limited(error: Exception) -> bool:
+    return getattr(error, "status_code", 0) == 429
+
+
+def _wait(error: Exception, attempt: int) -> float:
+    if not _rate_limited(error):
+        return WAITS[attempt]
+    asked = _RETRY_IN.search(str(error))
+    return min(float(asked.group(1)) + 1, LONGEST_WAIT) if asked else RATE_WAITS[attempt]
+
+
 def _stops(error: Exception) -> bool:
     if getattr(error, "code", "") in ("limit", "auth"):  # the owner's Claude
         return True
-    status = getattr(error, "status_code", 0)
-    # A 429 may only mean "too many calls this minute".
-    return status in (401, 402, 403) or (status != 429 and bool(_NO_MONEY.search(str(error))))
+    # A 429 gets here after about a minute of waiting: the next parts would each wait as long and fail too.
+    return getattr(error, "status_code", 0) in (401, 402, 403, 429) or bool(_NO_MONEY.search(str(error)))
 
 
 def _refusal_hint(status: int, message: str) -> str | None:
     """Same words as refusalHint in apps/api/src/core/llm/llm.type.ts."""
+    if status == 429:
+        return "đã hết lượt gọi của khóa API lúc này. Hãy chờ vài phút rồi thử lại, hoặc chọn model khác"
     if status in (401, 402, 403) or _NO_MONEY.search(message):
         return "khóa API đã hết tiền hoặc không còn dùng được. Hãy chọn model khác, hoặc nạp tiền hay đổi khóa ở Quản trị AI"
     if status == 413:
@@ -302,7 +319,7 @@ class Llm:
             except Exception as error:
                 duration = round((time.monotonic() - started) * 1000)
                 if _retryable(error) and attempt < ATTEMPTS - 1:
-                    self.sleep(WAITS[attempt])
+                    self.sleep(_wait(error, attempt))
                     continue
                 message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, duration)
@@ -365,7 +382,7 @@ class Llm:
                     raise _Empty("Claude không trả về nội dung")
             except Exception as error:
                 if not started and _retryable(error) and attempt < ATTEMPTS - 1:
-                    self.sleep(WAITS[attempt])
+                    self.sleep(_wait(error, attempt))
                     continue
                 message = self._scrub(error, secret)
                 self._log(task, request["model"], prompt, None, False, message, round((time.monotonic() - began) * 1000))

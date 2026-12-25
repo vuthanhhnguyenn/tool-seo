@@ -7,6 +7,7 @@ import time
 from pydantic import BaseModel
 
 from writer.llm import Llm, LlmError, LlmIncomplete
+from writer.openai_compat import OpenAiCompatError, _StreamHandle
 from writer.prompts import Prompt, load_prompt, prompt_version
 
 
@@ -264,3 +265,39 @@ def test_force_tool_sends_tool_choice_any(store):
                  sleep=lambda s: None, force_tool=True)
     assert forced.json_call("outline", PROMPT, [], "dữ liệu", Answer, 500) == Answer(ok=True)
     assert client.sent[0]["tool_choice"] == {"type": "any"}
+
+
+@pytest.mark.parametrize("message,waits", [
+    ("You exceeded your current quota. Please retry in 23.4s.", [24.4, 24.4]),
+    ("Please retry in 9000s", [65, 65]),
+    ("Too many requests", [20, 45]),
+])
+def test_a_rate_limit_waits_for_the_next_minute(store, message, waits):
+    slept = []
+
+    class Busy:
+        class messages:
+            @staticmethod
+            def stream(**_):
+                raise OpenAiCompatError(429, message)
+
+    model = Llm(store, Busy, {"writing": "m", "polish": "m"}, sleep=slept.append)
+    with pytest.raises(LlmError, match="hết lượt gọi") as error:
+        list(model.stream_text("section", PROMPT, [], "u", 10))
+    assert slept == pytest.approx(waits) and error.value.stops
+
+
+@pytest.mark.parametrize("lines,stop", [
+    (['data: {"choices":[{"delta":{"content":"đủ."},"finish_reason":"stop"}]}', "data: [DONE]"], "end_turn"),
+    (['data: {"choices":[{"delta":{"content":"dở"}}]}'], "cut"),
+    (['data: {"choices":[{"delta":{"content":"dở"},"finish_reason":"content_filter"}]}'], "content_filter"),
+])
+def test_a_stream_is_finished_only_when_the_provider_says_so(lines, stop):
+    handle = _StreamHandle(NS(iter_lines=lambda: iter(lines)), "gemini-2.5-flash")
+    assert handle.get_final_message().stop_reason == stop
+
+
+def test_an_error_inside_the_stream_is_not_an_answer():
+    handle = _StreamHandle(NS(iter_lines=lambda: iter(['data: {"error":{"code":503,"message":"overloaded"}}'])), "m")
+    with pytest.raises(OpenAiCompatError, match="overloaded"):
+        handle.get_final_message()

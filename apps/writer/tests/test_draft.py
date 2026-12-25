@@ -120,26 +120,56 @@ def test_sections_written_in_parallel_saved_in_order(client, llm, store, be):
     assert [s["text"] for s in saved["draft"]["sections"]] == ["Một.", "Hai."]
 
 
-def test_failed_section_retried_once_then_left_empty(client, llm, store, be):
+def test_failed_section_gets_one_more_round_then_stays_empty(client, llm, store, be):
     fake, got, saved = run_with(client, llm, store, be, {
         "intro": [(0, ["Mở."])],
-        "Một": [(0, [LlmError("502")]), (0, [LlmError("502")])],
-        "Hai": [(0, [LlmError("429")]), (0, ["Hai."])],
+        "Một": [(0, [LlmError("502")])] * 4,
+        "Hai": [(0, [LlmError("502")]), (0, ["Hai."])],
     })
-    assert fake.calls.count("Một") == 2 and fake.calls.count("Hai") == 2
+    assert fake.calls.count("Một") == 4 and fake.calls.count("Hai") == 2
     assert [s["text"] for s in saved["draft"]["sections"]] == ["", "Hai."]
     assert saved["incomplete"] == [0]
     assert any('"error"' in m for m in got if m.startswith("event: section_end"))
 
 
-def test_a_cut_part_is_marked_incomplete_and_not_rewritten(client, llm, store, be):
+def test_a_cut_part_is_written_once_more(client, llm, store, be):
     article = ready(client, llm, store)
-    llm.streams = [["Mục một."], ["nửa chừng", LlmIncomplete("cắt")], ["Mở."]]
+    llm.streams = [["Mục một."], ["nửa chừng", LlmIncomplete("cắt")], ["Mở."], ["Mục hai đủ."]]
+    content = generate(client, article)[-1][1]["detail"]["draft"]
+    assert content["incomplete"] == [] and content["draft"]["sections"][1]["text"] == "Mục hai đủ."
+
+
+def test_text_that_stops_mid_sentence_is_written_again(client, llm, store, be):
+    article = ready(client, llm, store)
+    cut = "Ưu điểm cốt lõi của bao bì đơn vật liệu là loại bỏ hoàn"
+    llm.streams = [["Mục một."], [cut], ["Mở."], [cut + " toàn bước tách lớp."]]
+    content = generate(client, article)[-1][1]["detail"]["draft"]
+    assert content["incomplete"] == [] and content["draft"]["sections"][1]["text"].endswith("tách lớp.")
+
+
+def test_a_part_cut_twice_keeps_the_longer_text_and_is_marked(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [["Mục một."], ["nửa chừng", LlmIncomplete("cắt")], ["Mở."], ["nửa", LlmIncomplete("cắt")]]
     be.article_reports = [report("B", quote="nửa chừng")]
     got = generate(client, article)
     assert ("section_end", {"index": 1, "complete": False}) in got
     assert got[-1][1]["detail"]["draft"]["incomplete"] == [1]
-    assert llm.streams == [] and len(llm.asked) == 3
+    assert got[-1][1]["detail"]["draft"]["draft"]["sections"][1]["text"] == "nửa chừng"
+    assert llm.streams == [] and len(llm.asked) == 4
+
+
+def test_unanswered_questions_are_asked_once_more(client, llm, store, be):
+    article = ready(client, llm, store)
+    service, asked = DraftService(store, be, ByHeading({h: [(0, [f"{h}."])] for h in ("intro", "Một", "Hai")}), refine=False), []
+
+    def faq(doc, cached, written=(), failures=None):
+        asked.append(1)
+        return [{"question": "Q", "answer": "Có." if len(asked) == 2 else ""}]
+
+    service._faq = faq
+    list(service.generate(article, "u"))
+    saved = store.get_version(store.get_article(article)["draft_version_id"])["content"]
+    assert len(asked) == 2 and saved["faq"][0]["answer"] == "Có."
 
 
 def test_writing_checks_with_code_only_and_rewrites_nothing(client, llm, store, be):

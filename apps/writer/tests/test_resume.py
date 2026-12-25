@@ -127,7 +127,7 @@ def test_a_failed_outline_says_why_after_a_reload(client, llm, store):
     (OpenAiCompatError(409, "Chưa đăng nhập", "auth"), True),
     (OpenAiCompatError(409, "Claude Code dừng giữa chừng", "other"), False),
     (OpenAiCompatError(402, "Insufficient credits"), True),
-    (OpenAiCompatError(429, "You exceeded your current quota"), False),
+    (OpenAiCompatError(429, "You exceeded your current quota"), True),
     (OpenAiCompatError(502, "Bad gateway"), False),
 ])
 def test_only_errors_that_repeat_stop_the_article(store, error, stops):

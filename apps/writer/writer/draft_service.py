@@ -33,7 +33,7 @@ from writer.reading import reading_facts, reading_of, reading_packet
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.outside import add_outside_link, external_targets
-from writer.parts import INTRO, Part, assemble, clean_text, heading_of, make_part, other_headings, parts_of
+from writer.parts import INTRO, Part, assemble, clean_text, ends_midway, heading_of, make_part, other_headings, parts_of
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
@@ -467,6 +467,7 @@ class DraftService:
             except Exception as failure:  # luồng con không được chết im lặng, nếu không SSE chờ mãi
                 error, complete = LlmError(f"Lỗi khi viết: {type(failure).__name__}"), False
             break
+        complete = complete and not ends_midway(raw)
         events.put(("end", index, make_part(index, raw, complete, other_headings(doc, index)), error))
 
     def _faq(self, doc: dict, cached: list[str], written: Sequence[tuple[str, str]] = (),
@@ -643,6 +644,7 @@ class DraftService:
         parts: dict[int, Part] = {}
         kept: dict[int, Part] = {}
         faq: list[dict] = []
+        first_try: dict[int, Part] = {}
         doc, saved = None, False
         stop = threading.Event()
         pool = None
@@ -650,9 +652,10 @@ class DraftService:
         def rescue():
             # A closed tab or a failed check must not throw away what is already written.
             nonlocal saved
-            if not saved and any(p.text for p in parts.values()):
+            written = {**first_try, **parts}
+            if not saved and any(p.text for p in written.values()):
                 saved = True
-                self._save(article_id, assemble(doc, list(parts.values()), faq), None, "ai", "Viết dở (ngắt giữa chừng)", user,
+                self._save(article_id, assemble(doc, list(written.values()), faq), None, "ai", "Viết dở (ngắt giữa chừng)", user,
                            preserve_generation_mode=False)
 
         try:
@@ -719,6 +722,22 @@ class DraftService:
                 if INTRO not in parts:
                     pool.submit(copy_context().run, self._write_part, doc, INTRO, cached, events, stop, seen)
                     yield from pump({INTRO})
+                faq = faq_job.result() if faq_job else faq
+                halted = next((error for error in failures if getattr(error, "stops", False)), None)
+            unfinished = [index for index in order if index in parts and not parts[index].complete]
+            unanswered = any(not item["answer"].strip() for item in faq)
+            if not halted and (unfinished or unanswered) and any(p.text for p in parts.values()):
+                # Bài thiếu một phần thì các bước biên tập, đối chiếu và gắn link đều bị bỏ, nên đáng viết lại một lần.
+                yield event("status", {"message": "AI đang viết lại phần chưa xong"})
+                first_try.update({index: parts.pop(index) for index in unfinished})
+                seen = done()
+                faq_job = pool.submit(copy_context().run, self._faq, doc, cached, seen, failures) if unanswered else None
+                for index in unfinished:
+                    pool.submit(copy_context().run, self._write_part, doc, index, cached, events, stop, seen)
+                yield from pump(set(unfinished))
+                for index in unfinished:
+                    if not parts[index].complete and len(parts[index].text) < len(first_try[index].text):
+                        parts[index] = first_try[index]
                 faq = faq_job.result() if faq_job else faq
                 halted = next((error for error in failures if getattr(error, "stops", False)), None)
             if failures and not any(p.text for p in parts.values()):
