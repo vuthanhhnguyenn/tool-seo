@@ -101,8 +101,10 @@ def drop_faq_sections(outline: Outline) -> None:
         outline.faq = list(dict.fromkeys([*outline.faq, *moved]))[:FAQ_MOST]
 
 
+# Số mở đầu title, sau dấu hai chấm hoặc sau "top" là số lượng được hứa, trừ số đo và số lớp.
 _COUNTED = re.compile(
-    r"(?:top\s+)?(?<!\d)(\d{1,2})\s+(?=(tiêu chí|bước|cách|loại|mẫu|lưu ý|điều|yếu tố|lý do|mẹo|kiểu|sai lầm|lỗi|nguyên tắc|kinh nghiệm|ưu điểm|kích thước|kích cỡ|cỡ|size|thông số|nguyên nhân)(?!\w))",
+    r"(?:(?<![\w])top\s+|^|(?<=[:–|-] ))(\d{1,2})\s+(?!(?:lớp|cm|mm|m|kg|g|gsm|lít|ml|inch|năm|tháng|ngày|giờ|phút|màu|trong)(?!\w))"
+    r"(?=([^\W\d_]+(?:\s+[^\W\d_]+)?))",
     re.IGNORECASE)
 
 
@@ -123,6 +125,9 @@ def drop_false_counts(outline: Outline, focus: str) -> None:
             promised = found[1] + " " + noun
             return found[0] if count in {main, *children, *listed} or promised in focus.casefold() else "các "
         got = _COUNTED.sub(keep, text)
+        if got != text:
+            # "7 Tiêu chuẩn quan trọng" thành "Các tiêu chuẩn…"; title viết hoa từng chữ thì giữ nguyên.
+            got = re.sub(r"^(các )(\w)(?=\w*\s+(\w))", lambda m: m[1] + (m[2].lower() if m[3].islower() else m[2]), got)
         return got[:1].upper() + got[1:]
 
     outline.titles = tuple(honest(title) for title in outline.titles)
