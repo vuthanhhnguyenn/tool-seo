@@ -42,7 +42,7 @@ const phrases = (
 /** What a reader pays is general knowledge; the cost of our own goods is not. */
 const COST = 'giá vốn';
 const OUR_COST =
-  /hupuna|chúng tôi|bên mình|nhà cung cấp|giá vốn (?:của )?(?:hộp|thùng|sản phẩm|mặt hàng|loại|mẫu)|\d\s*(?:đ|đồng|vnđ|vnd|k|nghìn|triệu)(?!\p{L})/u;
+  /hupuna|chúng tôi|bên mình|nhà cung cấp|giá vốn (?:của )?(?:hộp|thùng|sản phẩm|mặt hàng|loại|mẫu)(?: hàng)? (?:này|trên|của hupuna)|\d\s*(?:đ|đồng|vnđ|vnd|k|nghìn|triệu)(?!\p{L})/u;
 
 const VIETNAMESE =
   /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i;

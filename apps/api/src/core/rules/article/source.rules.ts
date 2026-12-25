@@ -201,6 +201,10 @@ const NOT_PRAISE = new Set([
 const TO_OPTIMISE =
   /tối ưu(?: hóa| hoá)?(?= (?:chi phí|diện tích|không gian|kích thước|thời gian|quy trình|vận chuyển))/gu;
 
+/** "Bài viết dưới đây, Hupuna đi qua…": Hupuna is the narrator, so a sales word there praises something else. */
+const NARRATES =
+  /(?:bài viết|bài này|dưới đây).*hupuna (?:sẽ |cùng bạn )?(?:đi qua|chia sẻ|hướng dẫn|tổng hợp|trình bày|giải thích|phân tích)/u;
+
 export const sourceRules: Rule<ArticleCheckInput>[] = [
   needsBacking(
     'G-01',
@@ -258,7 +262,10 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
         const owned = pattern.exec(low);
         if (owned) hits.add(owned[1]);
       }
-      for (const p of [...cfg.superlatives, ...cfg.salesPhrases])
+      for (const p of [
+        ...cfg.superlatives,
+        ...(NARRATES.test(low) ? [] : cfg.salesPhrases),
+      ])
         if (!NOT_PRAISE.has(p) && containsPhrase(low, p)) hits.add(p);
       for (const h of hits)
         if (!containsPhrase(facts, h))

@@ -90,7 +90,7 @@ describe('G-20: nothing internal reaches the reader', () => {
     expect(
       await findings(
         'G-20',
-        'Shop nên tính bao bì vào giá vốn để giữ biên lợi nhuận.',
+        'Bao bì chiếm từ 3 đến 8 phần trăm tổng giá vốn sản phẩm.',
       ),
     ).toHaveLength(0);
   });

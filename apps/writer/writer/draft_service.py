@@ -27,7 +27,7 @@ from writer.errors import ApiError
 from writer.factcheck import apply_factcheck, factcheck_packet, measures
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.images.ideas import suggest_ideas
-from writer.links import Target, _bare, deterministic_picks, strong_internal
+from writer.links import Target, _bare, deterministic_picks, strong_internal, page_name
 from writer.models import DraftLink, ReviewEdit, ReviewEdits
 from writer.reading import reading_facts, reading_of, reading_packet, reading_text
 from writer.refine import apply_edits
@@ -233,6 +233,10 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *_focus_line(doc, index),
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
+        *[f'Trang của website hợp với mục này: "{page_name(t["title"])}". Trong một câu đang nói đúng ý đó, dùng một lần một cụm '
+          '3 đến 7 từ chép liền nhau từ tên trang, không trùng y hệt từ khóa chính, để gắn link. Không viết "xem thêm", '
+          '"bài viết", không chèn URL. Không có câu hợp thì bỏ qua.'
+          for t in s.get("linkTargets") or [] if t.get("kind") != "external"],
         *[f"Chứng cứ cho mục [{e['id']}]: {excerpt_once(e, shared)}" for e in evidence if e["id"] in sources],
         f"Độ dài: khoảng {s['targetWords']} từ, nhiều nhất {round(s['targetWords'] * 1.2)} từ",
         f"Thông tin còn thiếu (bỏ qua, không nhắc; chỉ ghi [CẦN BỔ SUNG: <gì>] khi thiếu nó thì không trả lời được heading): {'; '.join(s.get('needsData') or []) or '(không có)'}",

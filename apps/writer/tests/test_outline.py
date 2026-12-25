@@ -666,7 +666,7 @@ def test_a_title_only_keeps_a_count_the_outline_delivers():
     from writer.models import Outline
     from writer.outline_service import drop_false_counts
     plan = Outline.model_validate(outline("Chất liệu", "Kích thước", "Kiểu nắp", "Kết luận") | {
-        "titles": ["7 Tiêu Chí Chọn Hộp Đựng Giày", "3 tiêu chí chọn hộp 5 lớp", "Hộp giày: top 9 mẫu đẹp"], "h1": "5 bước chọn hộp"})
+        "titles": ["7 Tiêu Chí Chọn Hộp Đựng Giày", "3 tiêu chí chọn hộp 5 lớp", "Hộp giày: top 9 kích thước chuẩn"], "h1": "5 bước chọn hộp"})
     drop_false_counts(plan, "hộp đựng giày")
-    assert list(plan.titles) == ["Các Tiêu Chí Chọn Hộp Đựng Giày", "3 tiêu chí chọn hộp 5 lớp", "Hộp giày: các mẫu đẹp"]
+    assert list(plan.titles) == ["Các Tiêu Chí Chọn Hộp Đựng Giày", "3 tiêu chí chọn hộp 5 lớp", "Hộp giày: các kích thước chuẩn"]
     assert plan.h1 == "Các bước chọn hộp"

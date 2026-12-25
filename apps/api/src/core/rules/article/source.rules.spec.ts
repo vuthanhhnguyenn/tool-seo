@@ -344,6 +344,7 @@ describe('source rules: allowed by the user facts and the reference catalog', ()
     'Hupuna gợi ý kiểm tra chứng nhận của nhà cung cấp giấy.',
     'Hupuna có khoảng vài mẫu để bạn chọn.',
     'Trong bài này, Hupuna đi qua kinh nghiệm tối ưu chi phí bao bì.',
+    'Bài viết dưới đây, Hupuna đi qua kinh nghiệm chọn mua bao bì tối ưu.',
   ])('WR-61 lets an ordinary mention pass: %s', async (text) => {
     expect(await ids(text, 'WR-61')).toEqual([]);
   });

@@ -705,3 +705,12 @@ def test_an_excerpt_already_in_the_shared_blocks_is_not_sent_again():
     packet = section_packet(doc, 0, shared=shared)
     assert "20–150 cm" not in packet and "website: Cuộn bóng khí" in packet
     assert "20–150 cm" in section_packet(doc, 0, shared=["<tham_khao>\nnguồn khác\n</tham_khao>"])
+
+
+def test_a_section_is_told_which_page_it_can_link_to():
+    from writer.draft_service import section_packet
+    section = {"heading": "Cấu tạo", "level": 2, "targetWords": 200, "mustCover": ["Sóng B"], "linkTargets": [
+        {"targetId": "post:1", "title": "Hộp carton sóng là gì? Đặc điểm", "url": "https://h/1", "kind": "post"},
+        {"targetId": "ext:0", "title": "Giấy trên Wikipedia", "url": "https://w/1", "kind": "external"}]}
+    packet = section_packet({"brief": {"intents": []}, "outline": {"focusKeyword": "hộp giày", "sections": [section]}}, 0)
+    assert '"Hộp carton sóng là gì"' in packet and "Wikipedia" not in packet

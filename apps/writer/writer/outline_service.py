@@ -102,7 +102,7 @@ def drop_faq_sections(outline: Outline) -> None:
 
 
 _COUNTED = re.compile(
-    r"(?:top\s+)?(?<!\d)(\d{1,2})\s+(?=(tiêu chí|bước|cách|loại|mẫu|lưu ý|điều|yếu tố|lý do|mẹo|kiểu|sai lầm|lỗi|nguyên tắc|kinh nghiệm|ưu điểm)(?!\w))",
+    r"(?:top\s+)?(?<!\d)(\d{1,2})\s+(?=(tiêu chí|bước|cách|loại|mẫu|lưu ý|điều|yếu tố|lý do|mẹo|kiểu|sai lầm|lỗi|nguyên tắc|kinh nghiệm|ưu điểm|kích thước|kích cỡ|cỡ|size|thông số|nguyên nhân)(?!\w))",
     re.IGNORECASE)
 
 
