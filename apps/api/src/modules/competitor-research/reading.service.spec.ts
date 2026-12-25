@@ -63,7 +63,9 @@ describe('ReadingService', () => {
 
   const TEXT = `## Mã FEFCO\nMã 0201 có 4 nắp gập. ${'Chữ '.repeat(400)}`;
 
-  async function setup(options: { failNotes?: boolean } = {}) {
+  async function setup(
+    options: { failNotes?: boolean; failSummary?: number } = {},
+  ) {
     const repo = new CompetitorRepo(mongo.db, mongo.client);
     const run = await repo.createRun({
       clusterId: null,
@@ -136,6 +138,7 @@ describe('ReadingService', () => {
         }),
       ),
     };
+    let summaries = 0;
     const call = jest.fn((o: { task: string; vars: { pages?: string } }) => {
       if (o.task === 'competitor_reading_queries')
         return Promise.resolve({
@@ -160,6 +163,8 @@ describe('ReadingService', () => {
           })),
         });
       }
+      if (++summaries <= (options.failSummary ?? 0))
+        return Promise.reject(new Error('hết thời gian xử lý'));
       return Promise.resolve({
         searchNeed: 'Hiểu mã',
         mustHave: [{ topic: 'Cách đọc', detail: 'Hai số đầu', pages: [1, 99] }],
@@ -226,5 +231,27 @@ describe('ReadingService', () => {
     const reading = await service.read(run.id);
     expect(reading.synthesis).toBeNull();
     expect(reading.sources[0].error).toContain('hết lượt');
+  });
+
+  it('sums up with the quick model when the strong one is too slow', async () => {
+    const { run, service, call } = await setup({ failSummary: 1 });
+    const reading = await service.read(run.id);
+    expect(reading.synthesis?.searchNeed).toBe('Hiểu mã');
+    expect(call).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tier: 'lite' }),
+    );
+  });
+
+  it('keeps what every page said when no model can sum up', async () => {
+    const { repo, run, service } = await setup({ failSummary: 2 });
+    await service.read(run.id);
+    const saved = await repo.reading(run.id);
+    expect(saved?.synthesis?.mustHave[0]).toEqual({
+      topic: 'T https://a.vn/1',
+      detail: 'Mã 0201 là thùng nắp gập',
+      sourceUrls: ['https://a.vn/1'],
+    });
+    expect(saved?.synthesis?.opportunities).toHaveLength(1);
+    expect((await repo.run(run.id))?.notes[0]).toContain('chưa tổng hợp được');
   });
 });

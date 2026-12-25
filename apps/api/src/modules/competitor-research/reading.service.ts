@@ -13,7 +13,7 @@ import { normalizeUrl } from '../../core/search/url';
 import { WriterKnowledge } from '../../core/writer/writer-knowledge';
 import { CompetitorRepo } from './competitor.repo';
 import { PageFetcherService } from './page-fetcher.service';
-import { isAuthoritative, verifiedFacts } from './reading';
+import { isAuthoritative, plainSynthesis, verifiedFacts } from './reading';
 import { resolveRunTopicKeyword } from './run-topic';
 import { isReadablePage, topPageUrls } from './sitemap-explorer.service';
 
@@ -30,6 +30,8 @@ const PAGES_PER_CALL = 2;
 const AI_CONCURRENT = 4;
 const FETCH_CONCURRENT = 6;
 const AI_TIMEOUT_MS = 120_000;
+/** The summary reads every note at once, so slow models need longer. */
+const SYNTHESIS_TIMEOUT_MS = 240_000;
 
 const QueriesSchema = z.object({
   related: z.array(z.string().trim().min(2).max(100)).max(8),
@@ -189,7 +191,7 @@ export class ReadingService {
     await onProgress(85, 'AI đang tổng hợp những ý bài viết cần có');
     const synthesis =
       useful.length > 0
-        ? await this.synthesis(keyword, productNote, thinVietnamese, useful)
+        ? await this.summed(runId, keyword, productNote, thinVietnamese, useful)
         : null;
 
     return this.repo.saveReading({
@@ -361,15 +363,45 @@ export class ReadingService {
     }
   }
 
-  private async synthesis(
+  /** The strong model first, then the quick one, then the notes as they are. */
+  private async summed(
+    runId: number,
     keyword: string,
     productNote: string,
     thinVietnamese: boolean,
     pages: Page[],
   ): Promise<ReadingSynthesis> {
+    let last: unknown;
+    for (const tier of ['plan', 'lite'] as const)
+      try {
+        return await this.synthesis(
+          keyword,
+          productNote,
+          thinVietnamese,
+          pages,
+          tier,
+        );
+      } catch (error) {
+        last = error;
+      }
+    await this.warn(
+      runId,
+      'AI chưa tổng hợp được, bài dùng thẳng ghi chép của từng trang',
+      last,
+    );
+    return plainSynthesis(keyword, pages);
+  }
+
+  private async synthesis(
+    keyword: string,
+    productNote: string,
+    thinVietnamese: boolean,
+    pages: Page[],
+    tier: 'plan' | 'lite',
+  ): Promise<ReadingSynthesis> {
     const result = await this.ai.call({
       task: 'competitor_reading_synthesis',
-      tier: 'plan',
+      tier,
       promptFile: `${PROMPTS}reading-synthesis.md`,
       vars: {
         keyword,
@@ -392,7 +424,7 @@ export class ReadingService {
       schema: SynthesisSchema,
       temperature: 0.2,
       maxOutputTokens: 5000,
-      timeoutMs: AI_TIMEOUT_MS,
+      timeoutMs: tier === 'plan' ? SYNTHESIS_TIMEOUT_MS : AI_TIMEOUT_MS,
     });
     const topics = (list: z.infer<typeof LlmTopicSchema>[], max: number) =>
       list.slice(0, max).map(({ topic, detail, pages: from }) => ({

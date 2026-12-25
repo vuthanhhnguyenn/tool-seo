@@ -1,3 +1,5 @@
+import type { ReadingSource, ReadingSynthesis } from '@seo/shared';
+
 // Checks on what the AI says it read. Code decides these, not the AI.
 
 /** Standards bodies, governments, universities: pages an article may point its readers to. */
@@ -36,4 +38,28 @@ export function verifiedFacts(
     const known = new Set(figures(quote));
     return figures(text).every((n) => known.has(n));
   });
+}
+
+/** What the pages said, listed page by page: used when the AI could not sum them up, so the reading is never lost. */
+export function plainSynthesis(
+  keyword: string,
+  pages: ReadingSource[],
+): ReadingSynthesis {
+  const topics = (origin: ReadingSource['origin'], max: number) =>
+    pages
+      .filter((p) => p.origin === origin && p.points.length > 0)
+      .slice(0, max)
+      .map((p) => ({
+        topic: p.title ?? p.domain,
+        detail: p.points.slice(0, 6).join('; '),
+        sourceUrls: [p.url],
+      }));
+  return {
+    searchNeed: `Tìm hiểu về ${keyword}`,
+    mustHave: topics('vn', 12),
+    opportunities: topics('foreign', 8),
+    questions: [...new Set(pages.flatMap((p) => p.questions))].slice(0, 10),
+    terms: [],
+    conclusion: [],
+  };
 }
