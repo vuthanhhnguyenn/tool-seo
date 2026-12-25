@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo import DESCENDING, MongoClient, ReturnDocument
 
+from writer.line_breaks import with_real_breaks
+
 # An AI job signs every 20 seconds; this long without a sign means that its server is gone.
 RUN_SILENT = timedelta(seconds=90)
 
@@ -248,7 +250,7 @@ class Store:
                     user: str, job_output_id: str | None = None) -> int:
         if not self.articles.find_one({"_id": article_id}, {"_id": 1}):
             raise ValueError(f"Bài {article_id} không tồn tại")
-        frozen_content = _plain(content)
+        frozen_content = _plain(with_real_breaks(content) if kind == "draft" else content)
         version_id = self._next_id("versions")
         snapshot = frozen_content.get("snapshot")
         if kind == "outline" and isinstance(snapshot, dict) and snapshot.get("outlineVersionId") is None:
@@ -264,7 +266,11 @@ class Store:
 
     def get_version(self, version_id: int) -> dict | None:
         doc = self.versions.find_one({"_id": version_id})
-        return _row(doc) if doc else None
+        if not doc:
+            return None
+        row = _row(doc)
+        # Articles saved before the check above existed are put right on the way out.
+        return row | {"content": with_real_breaks(row["content"])} if row["kind"] == "draft" else row
 
     def save_topic_snapshot(self, snapshot: dict) -> dict:
         snapshot_id, digest = snapshot["snapshotId"], snapshot["digest"]

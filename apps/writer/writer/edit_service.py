@@ -13,6 +13,7 @@ from writer.context import tagged
 from writer.draft_service import DraftService, current_draft, same_finding, section_packet, skipped
 from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
+from writer.line_breaks import with_real_breaks
 from writer.links import LinkPicks, Target, check_picks, deterministic_picks, live_links, position_for_anchor
 from writer.models import DraftAiEdit, DraftChatModelOutput, DraftDoc, DraftLink, ReviewEdits
 from writer.refine import safe_fill
@@ -977,7 +978,7 @@ class EditService(DraftService):
                     next_draft["sections"][item.index] = sec
 
         next_faq = [dump(f) for f in patch.faq] if patch.faq is not None else doc.get("faq", [])
-        proposal = {**doc, "draft": next_draft, "faq": next_faq}
+        proposal = with_real_breaks({**doc, "draft": next_draft, "faq": next_faq})
         outline = current_outline(self.store, article)["content"]
         report = self.check(article, outline, proposal)
         return {

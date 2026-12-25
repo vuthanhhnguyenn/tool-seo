@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from writer.line_breaks import real_breaks
+
 INTRO = -1
 # Model không còn được yêu cầu dẫn nguồn; dấu ⟦...⟧ nếu lỡ viết thì bỏ.
 _MARKER = re.compile(r"[ \t]*⟦[^⟦⟧]*⟧")
@@ -42,7 +44,7 @@ def _without_headings(raw: str, others: set[str]) -> str:
 
 
 def clean_text(raw: str) -> str:
-    text = _MARKER.sub("", raw).replace("⟦", "").replace("⟧", "")
+    text = _MARKER.sub("", real_breaks(raw)).replace("⟦", "").replace("⟧", "")
     text = _PACKET_LABEL.sub(lambda m: m.group(1) + m.group(2).upper(), text)
     return _SYNC_DATE.sub("", text).strip()
 
