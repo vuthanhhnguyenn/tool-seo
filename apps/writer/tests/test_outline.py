@@ -670,6 +670,6 @@ def test_a_title_only_keeps_a_count_the_outline_delivers():
     drop_false_counts(plan, "hộp đựng giày")
     assert list(plan.titles) == ["Các Tiêu Chí Chọn Hộp Đựng Giày", "3 tiêu chí chọn hộp 5 lớp", "Hộp giày: các kích thước chuẩn"]
     assert plan.h1 == "Các bước chọn hộp"
-    plan.titles = ("7 Tiêu chuẩn quan trọng khi chọn hộp", "5 lớp hay 3 lớp: chọn thùng nào?", "Chọn hộp cho 2 đôi giày")
+    plan.titles = ("7 Tiêu chuẩn quan trọng khi chọn hộp", "5 lớp hay 3 lớp: chọn thùng nào?", "Tổng hợp 7 kích thước hộp")
     drop_false_counts(plan, "hộp đựng giày")
-    assert list(plan.titles) == ["Các tiêu chuẩn quan trọng khi chọn hộp", "5 lớp hay 3 lớp: chọn thùng nào?", "Chọn hộp cho 2 đôi giày"]
+    assert list(plan.titles) == ["Các tiêu chuẩn quan trọng khi chọn hộp", "5 lớp hay 3 lớp: chọn thùng nào?", "Tổng hợp các kích thước hộp"]

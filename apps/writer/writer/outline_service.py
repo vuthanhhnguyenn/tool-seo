@@ -101,9 +101,9 @@ def drop_faq_sections(outline: Outline) -> None:
         outline.faq = list(dict.fromkeys([*outline.faq, *moved]))[:FAQ_MOST]
 
 
-# Số mở đầu title, sau dấu hai chấm hoặc sau "top" là số lượng được hứa, trừ số đo và số lớp.
+# Số mở đầu title, sau dấu hai chấm, "top" hoặc "tổng hợp" là số lượng được hứa, trừ số đo và số lớp.
 _COUNTED = re.compile(
-    r"(?:(?<![\w])top\s+|^|(?<=[:–|-] ))(\d{1,2})\s+(?!(?:lớp|cm|mm|m|kg|g|gsm|lít|ml|inch|năm|tháng|ngày|giờ|phút|màu|trong)(?!\w))"
+    r"(?:(?<![\w])top\s+|^|(?<=[:–|-] )|(?<=tổng hợp )|(?<=gợi ý )|(?<=chia sẻ )|(?<=điểm danh ))(\d{1,2})\s+(?!(?:lớp|cm|mm|m|kg|g|gsm|lít|ml|inch|năm|tháng|ngày|giờ|phút|màu|trong)(?!\w))"
     r"(?=([^\W\d_]+(?:\s+[^\W\d_]+)?))",
     re.IGNORECASE)
 
