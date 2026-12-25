@@ -138,9 +138,9 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const { focusKeyword, secondaryText, intents, notes } = fields;
   const dirty = useRef(new Set<keyof typeof fields>());
   const submitLock = useRef(false);
-  /** "Lập dàn ý trước" was pressed instead of the main button. */
-  const outlineFirst = useRef(false);
-  const askedOutline = useRef(false);
+  /** "Viết luôn" was pressed: the article is written without a person approving the outline. */
+  const writeDirectly = useRef(false);
+  const askedDirect = useRef(false);
   const [clusterAttempt, setClusterAttempt] = useState(0);
   const [clusterError, setClusterError] = useState<string | null>(null);
   const [loadedClusterAttempt, setLoadedClusterAttempt] = useState(-1);
@@ -335,8 +335,8 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (submitLock.current || busy) return;
-    outlineFirst.current = askedOutline.current;
-    askedOutline.current = false;
+    writeDirectly.current = askedDirect.current;
+    askedDirect.current = false;
     if (linkQuery && excluded.length && (!currentPlan || currentPlan.error)) {
       setError("Chờ tải xong danh sách liên kết hoặc tắt chọn liên kết để tạo bài.");
       return;
@@ -386,7 +386,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       return;
     }
 
-    if (claudeModel && !outlineFirst.current) {
+    if (claudeModel && writeDirectly.current) {
       // The shared AI may have been chosen in the password dialog.
       const model = myClaude.get();
       if (model) {
@@ -410,7 +410,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         setCreated(detail);
         return;
       }
-      router.push(`/writing/${detail.id}?from=new&autostart=${outlineFirst.current ? "outline" : "draft"}`);
+      router.push(`/writing/${detail.id}?from=new&autostart=${writeDirectly.current ? "draft" : "outline"}`);
     } catch (cause) {
       if (mounted.current) setError(errorMessage(cause));
       submitLock.current = false;
@@ -475,7 +475,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           ))}
         </ul>
         <div className="flex gap-2">
-          <button type="button" onClick={() => router.push(`/writing/${created.id}?from=new&autostart=${outlineFirst.current ? "outline" : "draft"}`)} className={primary}>
+          <button type="button" onClick={() => router.push(`/writing/${created.id}?from=new&autostart=${writeDirectly.current ? "draft" : "outline"}`)} className={primary}>
             Tiếp tục mở bài viết
           </button>
           <Link href="/writing" className={button}>
@@ -732,18 +732,18 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <span className="text-sm text-muted">
-          {many ? `AI viết trọn ${count} bài, mỗi bài một góc.` : claudeModel ? "Claude lập dàn ý, viết, kiểm tra rồi mở bài cho bạn đọc." : "AI lập dàn ý, viết, kiểm tra rồi mở bài cho bạn đọc."}
+          {many ? `AI viết trọn ${count} bài, mỗi bài một góc.` : claudeModel ? "Claude lập dàn ý để bạn xem, sửa và duyệt rồi mới viết." : "AI lập dàn ý để bạn xem, sửa và duyệt rồi mới viết."}
         </span>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         {/* Not a submit button: pressing Enter in a field uses the first one of the form. */}
         {!many && (
           <button type="button" className="text-link disabled:opacity-50" disabled={busy || (pageType !== "rewrite" && !groups.data?.length)}
             onClick={(event) => {
-              askedOutline.current = true;
+              askedDirect.current = true;
               event.currentTarget.form?.requestSubmit();
               // A field left empty stops the form before submit() clears it.
-              askedOutline.current = false;
-            }}>Lập dàn ý trước</button>
+              askedDirect.current = false;
+            }}>Viết luôn, bỏ qua duyệt dàn ý</button>
         )}
         <button
           type="submit"
@@ -752,7 +752,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           className={`${primary} btn-lg`}
         >
           {busy && <Spinner />}
-          {checking ? "Đang xem sản phẩm…" : busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : "Viết bài"}
+          {checking ? "Đang xem sản phẩm…" : busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : "Lập dàn ý"}
         </button>
         </div>
       </div>

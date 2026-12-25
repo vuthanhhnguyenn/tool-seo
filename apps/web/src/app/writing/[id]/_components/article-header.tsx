@@ -29,6 +29,8 @@ type Props = {
   notice: string;
   /** Set while the AI writes the whole article. */
   progress: WriteProgress | null;
+  /** The AI is writing the article, whichever screen shows it. */
+  writing: boolean;
   openView: (view: View) => void;
   openChecks: () => void;
   openHistory: () => void;
@@ -37,13 +39,13 @@ type Props = {
   backLabel?: string;
 };
 
-export function ArticleHeader({ detail, comparison, mockDraft, view, notice, progress, openView, openChecks, openHistory, patch, backHref = "/writing", backLabel = "Về danh sách bài viết" }: Props) {
+export function ArticleHeader({ detail, comparison, mockDraft, view, notice, progress, writing, openView, openChecks, openHistory, patch, backHref = "/writing", backLabel = "Về danh sách bài viết" }: Props) {
   const blockers = openBlocking(detail.draftReport, detail.skips).length;
   const stats = draftStats(detail.draft);
   const hasDraft = detail.draft !== null;
   const reading = hasDraft && view === "main";
   const approved = detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
-  const steps = articleSteps({ hasDraft, approved });
+  const steps = articleSteps({ hasDraft, writing, approved });
   const usedImages = detail.images.filter((image) => image.selected !== false);
   const readyImages = usedImages.filter((image) => image.generatedImageId || image.publishedUrl || image.referenceUrl).length;
 
@@ -149,20 +151,6 @@ export function ArticleHeader({ detail, comparison, mockDraft, view, notice, pro
             : approved ? <StatusBadge tone="done" label="Đã duyệt" />
             : stats && !progress && <span className="text-sm text-muted tabular-nums">{stats.words.toLocaleString("vi-VN")} từ</span>}
         </div>
-        {progress && (
-          <div className="flex flex-col gap-1">
-            <p className="flex justify-between gap-3 text-sm">
-              <span>
-                <span className="spinner" aria-hidden="true" />
-                <StatusBadge tone="wait" running label={progress.label} />
-              </span>
-              <span className="font-semibold tabular-nums">{progress.percent}%</span>
-            </p>
-            <div className="progress" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label={progress.label}>
-              <div className="progress-fill progress-busy" style={{ width: `${progress.percent}%` }} />
-            </div>
-          </div>
-        )}
         {notice && (
           <p role="status" className="hint">
             {notice}

@@ -1,12 +1,14 @@
-export const WRITING_STEPS = ["Viết bài", "Đọc và xuất"] as const;
+export const WRITING_STEPS = ["Duyệt dàn ý", "Viết bài", "Đọc và xuất"] as const;
 
 export type StepState = "done" | "active" | "todo";
-/** "main": write the article, then read it. "outline": the advanced outline editor. */
+/** "main": write the article, then read it. "outline": edit and approve the outline. */
 export type View = "main" | "outline";
 
-/** Two steps: the AI writes, then a person reads and approves. */
-export function articleSteps({ hasDraft, approved }: { hasDraft: boolean; approved: boolean }): StepState[] {
-  return [hasDraft ? "done" : "active", !hasDraft ? "todo" : approved ? "done" : "active"];
+/** A person approves the outline, the AI writes, then a person reads and approves. */
+export function articleSteps({ hasDraft, writing, approved }: { hasDraft: boolean; writing: boolean; approved: boolean }): StepState[] {
+  if (writing) return ["done", "active", "todo"];
+  if (!hasDraft) return ["active", "todo", "todo"];
+  return ["done", "done", approved ? "done" : "active"];
 }
 
 /** Words, sections and FAQ items of a draft document, for the status line of the header. Words are counted like the onpage check: table pipes and dashes are not words. */

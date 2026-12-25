@@ -2,7 +2,8 @@
 
 import { type FindingDto, OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
@@ -15,6 +16,7 @@ import { openBlocking } from "../_utils/draft-stream";
 import { addFaq, addSection, removeFaq, updateFaq } from "../_utils/outline-ops";
 import { SAVE_LABEL, useAutosave } from "../_utils/use-autosave";
 import { AiPrompt } from "./ai-prompt";
+import { MAIN_SLOT } from "./article-header";
 import { BriefCard } from "./brief-card";
 import { KeywordCard } from "./keyword-card";
 import { OutlineSectionCard } from "./outline-section";
@@ -30,9 +32,13 @@ type Props = {
   patch: (part: Partial<ArticleDetail>) => void;
   saved: (doc: OutlineDoc, report: RuleReportDto, versionId: number) => void;
   approved: (next: ArticleDetail) => void;
+  /** The outline is on screen, so its main button belongs in the bar. */
+  visible: boolean;
+  /** Make the outline at once, without waiting for "Tạo dàn ý". */
+  generateNow: boolean;
 };
 
-export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patch, saved, approved }: Props) {
+export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patch, saved, approved, visible, generateNow }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.outline);
   const [report, setReport] = useState(detail.outlineReport);
@@ -42,6 +48,7 @@ export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patc
   const [rightTab, setRightTab] = useState<"chat" | "rules">("chat");
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const slot = useSyncExternalStore(() => () => {}, () => document.getElementById(MAIN_SLOT), () => null);
   const [approving, setApproving] = useState(false);
   const stream = useStream();
   const stop = stream.abort;
@@ -95,7 +102,7 @@ export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patc
   useEffect(() => {
     if (doc || autoStarted.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("autostart") !== "outline") return;
+    if (!generateNow && params.get("autostart") !== "outline") return;
     const timer = setTimeout(() => {
       if (autoStarted.current) return;
       autoStarted.current = true;
@@ -106,7 +113,7 @@ export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patc
       void runOutline("outline/generate", "Đang tạo dàn ý…");
     }, 0);
     return () => clearTimeout(timer);
-  }, [doc, runOutline]);
+  }, [doc, generateNow, runOutline]);
 
   async function generate() {
     if (doc) {
@@ -203,15 +210,20 @@ export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patc
 
   return (
     <div className="flex flex-col gap-4">
+      {/* In the bar that stays on screen: a long outline is read to the end before it is approved. */}
+      {visible && doc && !detail.draft && slot && createPortal(
+        <button type="button" className={`${primary} btn-sm`} disabled={stream.busy || approving || blocked} onClick={approve}>
+          {approving ? "Đang duyệt…" : "Duyệt và viết bài"}
+        </button>, slot)}
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={doc ? button : primary} disabled={stream.busy} onClick={generate}>
             {stream.busy && <span className="spinner" aria-hidden="true" />}
             {stream.busy ? message || "AI đang xử lý…" : doc ? "Tạo lại dàn ý" : "Tạo dàn ý"}
           </button>
-          {doc && (
-            <button type="button" className={detail.draft ? button : primary} disabled={stream.busy || approving || blocked} onClick={approve}>
-              {detail.draft ? "Viết lại bài theo dàn ý này" : "Viết bài theo dàn ý này"}
+          {doc && detail.draft && (
+            <button type="button" className={button} disabled={stream.busy || approving || blocked} onClick={approve}>
+              Viết lại bài theo dàn ý này
             </button>
           )}
           {doc && blocked && (
@@ -236,6 +248,9 @@ export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patc
           <TaskLoading label={message || "Đang tạo dàn ý…"} detail={<UsualTime />} />
         )}
         {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa hoặc cho qua các lỗi đó rồi mới viết được.</p>}
+        {doc && !detail.draft && !blocked && !stream.busy && (
+          <p className="hint">Sửa trực tiếp tiêu đề, mục và câu hỏi bên dưới, hoặc nhờ Trợ lý sửa. Ưng rồi thì bấm Duyệt và viết bài.</p>
+        )}
         {error && <Problem message={error} />}
         <details open={!doc && !stream.busy}>
           <summary className="cursor-pointer text-sm font-semibold">Giọng văn và khung bài (áp dụng khi tạo dàn ý)</summary>

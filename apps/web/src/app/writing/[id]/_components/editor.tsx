@@ -60,8 +60,13 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
   const [view, setView] = useState<View>(() => (query.get("autostart") === "outline" ? "outline" : "main"));
   /** Built on first use, then kept so that unsaved typing survives. */
   const [outlineOpened, setOutlineOpened] = useState(view === "outline");
+  /** "Lập dàn ý" was pressed on the start card: the outline editor starts at once. */
+  const [outlineNow, setOutlineNow] = useState(false);
+  /** The start card is writing the article. */
+  const [cardWriting, setCardWriting] = useState(false);
   /** "?autostart=draft": the user already pressed "Viết bài". "outline" belongs to the outline editor. */
   const [writeNow, setWriteNow] = useState(() => query.get("autostart") === "draft");
+  const startsWriting = useRef(writeNow);
   const [generation, setGeneration] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [autoStart, setAutoStart] = useState(false);
@@ -160,6 +165,11 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
       .then((got) => {
         if (!active) return;
         latestVersion.current = got.draftVersionId;
+        // An outline waiting for approval is what the person came for.
+        if (got.outline && !got.draft && !got.runError && !startsWriting.current) {
+          setOutlineOpened(true);
+          setView("outline");
+        }
         setDetail(got);
         setError(null);
       })
@@ -199,8 +209,11 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     [replace],
   );
 
+  /** The AI stopped: show the article, or the outline when that is all there is. */
   const written = useCallback((next: ArticleDetail) => {
     replace(next);
+    if (next.outline && !next.draft && !next.runError) setOutlineOpened(true);
+    setView(next.outline && !next.draft && !next.runError ? "outline" : "main");
     window.scrollTo(0, 0);
   }, [replace]);
 
@@ -284,25 +297,30 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     />
   );
 
+  const heldRun = presence.runs.find((run) => run.articleId === articleId);
+  const aiWriting = autoStart || progress !== null || cardWriting
+    || Boolean(heldRun && !detail.draft && detail.outline && !/dàn ý/i.test(heldRun.message));
+
   return (
     <div ref={readingArea} className="reading-editor" data-toc={toc && !comparing} data-rail={rail} data-compact={readingWidth > 0 && readingWidth < 860}>
       <ArticleHeader detail={detail} comparison={comparison}
         backHref={pipelineId ? `/pipeline/${encodeURIComponent(pipelineId)}` : `/writing/new?fromArticle=${articleId}`}
         backLabel={pipelineId ? "Quay lại Quy trình SEO" : "Quay lại form nhập viết bài"}
-        mockDraft={group?.variants.some(({ articleId, mode }) => articleId === detail.id && mode === "mock")} view={view} notice={notice} progress={progress} openView={openView} openChecks={() => openChecks(true)} openHistory={() => void afterSave(() => setHistory(true))} patch={patch} />
+        mockDraft={group?.variants.some(({ articleId, mode }) => articleId === detail.id && mode === "mock")} view={view} notice={notice} progress={progress} writing={aiWriting} openView={openView} openChecks={() => openChecks(true)} openHistory={() => void afterSave(() => setHistory(true))} patch={patch} />
       <PresenceBar articleId={articleId} presence={presence} onFinished={() => {
         void callBe(ArticleDetailSchema, `writing/articles/${articleId}`).then((next) => {
-          replace(next);
+          if (Boolean(next.draft) === Boolean(detail.draft) && Boolean(next.outline) === Boolean(detail.outline)) replace(next);
+          else written(next);
         }).catch((cause) => setNotice(errorMessage(cause)));
       }} />
       {outlineOpened && (
         <div hidden={view !== "outline"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
-          <OutlineEditor key={generation} detail={outlineDetail!} replace={replace} patch={patch} saved={saved} approved={approved} />
+          <OutlineEditor key={generation} detail={outlineDetail!} replace={replace} patch={patch} saved={saved} approved={approved} visible={view === "outline" && !heldByAi} generateNow={outlineNow} />
         </div>
       )}
       {!detail.draft && !autoStart && !heldByAi && (
         <div hidden={view !== "main"}>
-          <WriteScreen detail={outlineDetail!} autoStart={writeNow} started={() => setWriteNow(false)} finished={written} openOutline={() => openView("outline")} />
+          <WriteScreen detail={outlineDetail!} autoStart={writeNow} started={() => setWriteNow(false)} running={setCardWriting} finished={written} openOutline={(create) => { if (create) setOutlineNow(true); openView("outline"); }} />
         </div>
       )}
       {(detail.draft || autoStart) && (

@@ -18,10 +18,12 @@ type Props = {
   /** The automatic start is used up: this screen can come back later and must then wait for the button. */
   started: () => void;
   finished: (next: ArticleDetail) => void;
-  openOutline: () => void;
+  running: (on: boolean) => void;
+  /** `create`: there is no outline yet, so the AI makes one at once. */
+  openOutline: (create: boolean) => void;
 };
 
-export function WriteScreen({ detail, autoStart, started, finished, openOutline }: Props) {
+export function WriteScreen({ detail, autoStart, started, running: tellRunning, finished, openOutline }: Props) {
   const base = `writing/articles/${detail.id}`;
   const stream = useStream();
   const [run, setRun] = useState<WriteRun | null>(null);
@@ -40,6 +42,7 @@ export function WriteScreen({ detail, autoStart, started, finished, openOutline 
       frame.current = requestAnimationFrame(() => setRun(running.current));
     };
     setError(null);
+    tellRunning(true);
     setRun((running.current = newRun(detail.outline !== null)));
     let next: ArticleDetail | null = null;
     let whole = false;
@@ -63,6 +66,7 @@ export function WriteScreen({ detail, autoStart, started, finished, openOutline 
     }
     show(null);
     setError(failure || null);
+    tellRunning(false);
     if (next) {
       if (whole) askReviewAfterRemount(next.id, next.draftVersionId);
       finished(next);
@@ -115,24 +119,26 @@ export function WriteScreen({ detail, autoStart, started, finished, openOutline 
   }
 
   const blockers = detail.outline ? openBlocking(detail.outlineReport, detail.skips).length : 0;
+  const needsOutline = blockers > 0 || !detail.outline;
   const reason = error ?? detail.runError;
   return (
     <section className="card write-start">
-      <h2 className="text-2xl font-semibold text-balance">{blockers > 0 ? "Dàn ý cần bạn xem lại" : detail.outline ? "Dàn ý đã có, bài chưa viết" : "Sẵn sàng viết bài"}</h2>
+      <h2 className="text-2xl font-semibold text-balance">{blockers > 0 ? "Dàn ý cần bạn xem lại" : detail.outline ? "Dàn ý đã có, bài chưa viết" : "Bắt đầu từ dàn ý"}</h2>
       <p className="max-w-[56ch] text-muted">
         {blockers > 0
           ? `AI chưa tự sửa được ${blockers} lỗi trong dàn ý. Bạn xem lại rồi bấm viết bài.`
-          : "AI lập dàn ý, viết, kiểm tra và tự sửa lỗi. Thường mất vài phút, bạn không cần chờ ở trang này."}
+          : detail.outline ? "Xem lại dàn ý nếu cần, rồi cho AI viết. Thường mất vài phút, bạn không cần chờ ở trang này."
+          : "AI lập dàn ý để bạn xem, sửa và duyệt. Duyệt xong AI mới viết bài."}
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <button type="button" className={`${primary} btn-lg`} onClick={blockers > 0 ? openOutline : () => void write()}>
-          {blockers > 0 ? "Xem dàn ý" : "Viết bài"}
+        <button type="button" className={`${primary} btn-lg`} onClick={needsOutline ? () => openOutline(!detail.outline) : () => void write()}>
+          {blockers > 0 ? "Xem dàn ý" : detail.outline ? "Viết bài" : "Lập dàn ý"}
         </button>
         <ModelPicker kind="writing" compact />
       </div>
       {reason && <Problem message={`Lượt trước dừng vì: ${reason}`} />}
       {blockers === 0 && (
-        <button type="button" className="text-link" onClick={openOutline}>{detail.outline ? "Xem và sửa dàn ý trước" : "Tự lập dàn ý trước"}</button>
+        <button type="button" className="text-link" onClick={detail.outline ? () => openOutline(false) : () => void write()}>{detail.outline ? "Xem và sửa dàn ý" : "Viết luôn, bỏ qua duyệt dàn ý"}</button>
       )}
     </section>
   );

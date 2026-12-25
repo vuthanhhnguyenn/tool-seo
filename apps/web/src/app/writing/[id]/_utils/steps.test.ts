@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { articleSteps, draftStats, writeProgress } from "./steps";
 
 describe("articleSteps", () => {
-  it("goes from writing to reading to approved", () => {
-    expect(articleSteps({ hasDraft: false, approved: false })).toEqual(["active", "todo"]);
-    expect(articleSteps({ hasDraft: true, approved: false })).toEqual(["done", "active"]);
-    expect(articleSteps({ hasDraft: true, approved: true })).toEqual(["done", "done"]);
+  it("goes from the outline to writing to reading to approved", () => {
+    expect(articleSteps({ hasDraft: false, writing: false, approved: false })).toEqual(["active", "todo", "todo"]);
+    expect(articleSteps({ hasDraft: false, writing: true, approved: false })).toEqual(["done", "active", "todo"]);
+    expect(articleSteps({ hasDraft: true, writing: false, approved: false })).toEqual(["done", "done", "active"]);
+    expect(articleSteps({ hasDraft: true, writing: false, approved: true })).toEqual(["done", "done", "done"]);
   });
 });
 
