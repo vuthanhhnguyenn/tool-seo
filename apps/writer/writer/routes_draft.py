@@ -152,7 +152,8 @@ def save_links(request: Request, article_id: int, body: DraftLinksBody, user: st
 @router.post("/draft/links/suggest")
 def suggest_links(request: Request, article_id: int, user: str = User) -> dict:
     external = request.app.state.settings.external_links
-    return _held(request, article_id, lambda: _edits(request).suggest_links(article_id, external))
+    # No article lock, như draft/fix: không ghi gì nên PresenceBar không reload làm mất danh sách gợi ý.
+    return _edits(request).suggest_links(article_id, external)
 
 
 @router.post("/draft/ai-edit")

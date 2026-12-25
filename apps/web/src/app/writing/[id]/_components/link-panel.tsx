@@ -50,9 +50,9 @@ export function LinkPanel({ base, doc, draftVersionId, flush, busy, saveLinks }:
       if (!(await flush())) throw new Error("Chưa lưu được bài, hãy thử lại");
       const got = await callBe(LinkSuggestionsSchema, `${base}/draft/links/suggest`, jsonBody("POST", {}));
       setSuggestions(got.suggestions);
-      setNote(got.note);
+      setNote(got.note || (got.suggestions.length === 0 ? "Không tìm thấy gợi ý link mới phù hợp." : ""));
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(errorMessage(cause) || "Không gợi ý được link, hãy thử lại.");
     } finally {
       setLoading(false);
     }
