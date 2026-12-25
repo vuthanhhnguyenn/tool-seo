@@ -75,12 +75,13 @@ def words_as_typed(text: str, typed: str) -> set[str]:
 
 
 def same_topic(title: str, keywords: list[str]) -> bool:
-    """Trang đích chung ít nhất hai chữ có nghĩa với một từ khóa của bài, hoặc đủ mọi chữ của từ khóa ngắn.
+    """Trang đích chung ít nhất hai chữ có nghĩa với từ khóa chính (đứng đầu), ba chữ với từ khóa phụ, hoặc đủ mọi chữ của từ khóa ngắn.
     Chung một chữ thì chưa đủ: "chích bông" không dẫn sang trang "bóng đèn"."""
-    for keyword in keywords:
+    for order, keyword in enumerate(keywords):
         empty = {word for text in _TOPIC_EMPTY for word in words_as_typed(text, keyword)}
         own = words_as_typed(keyword, keyword) - empty
-        if own and len(own & words_as_typed(title, keyword)) >= min(2, len(own)):
+        # Từ khóa phụ dài kéo theo chữ lạ ("túi khí giấy kraft" không dẫn sang "cách làm túi giấy") nên phải trùng nhiều hơn.
+        if own and len(own & words_as_typed(title, keyword)) >= min(3 if order else 2, len(own)):
             return True
     return False
 

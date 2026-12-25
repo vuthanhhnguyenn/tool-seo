@@ -98,6 +98,7 @@ class TopicSnapshotTarget(Camel):
 class OutlineSection(Camel):
     omit_when_none = ("covers", "differentiator", "format", "intent", "link_targets", "link_target_ids")
     drop_always = ("goal",)
+    model_config = ConfigDict(json_schema_extra=lambda schema: schema["required"].append("mustCover"))
     heading: str
     level: Literal[2, 3] = 2
 
@@ -111,7 +112,9 @@ class OutlineSection(Camel):
 
     """angle: one sentence — the question this section answers for the reader."""
     angle: str
-    must_cover: list[str] = []
+    # Bản lưu cũ có thể thiếu, nhưng AI thì phải điền: Gemini bỏ qua mọi trường không bắt buộc.
+    must_cover: list[str] = Field(default=[], json_schema_extra={
+        "minItems": 2, "description": "2 đến 5 ý cụ thể mục này phải nói, kèm số liệu hoặc chi tiết đã đọc được; không để trống"})
     secondary: list[str]
     terms: list[str] = []
     needs_data: list[str] = []

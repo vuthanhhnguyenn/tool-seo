@@ -15,6 +15,8 @@ MAX_FACTS = 40
 MAX_SOURCES = 6
 CONCLUSION_WORDS = 110
 FAQ_LEAST, FAQ_ENOUGH = 3, 5
+MARKET = re.compile(r"cagr|thị trường toàn cầu|quy mô thị trường|tỷ usd|triệu usd|tăng trưởng thị trường")
+HOW_TO = re.compile(r"\bcách\b|hướng dẫn|quy trình|\bbước\b|làm sao|làm thế nào|thao tác|trình tự")
 SELLER_QUESTION = re.compile(r"ở đâu|tối thiểu|bao nhiêu tiền|giá|chi phí")
 CITABLE = ("guide", "standard", "news")
 CONCLUSION_HEADINGS = ("ket luan", "loi ket", "tong ket", "tom lai")
@@ -109,6 +111,45 @@ def fill_faq(outline: Outline, article: dict, reading: dict | None = None) -> No
         outline.faq.append(question)
         if len(outline.faq) == FAQ_ENOUGH:
             return
+
+
+def _useful_updates(reading: dict | None) -> list[str]:
+    """Điểm mới người đọc dùng được; quy mô thị trường là chuyện của nhà đầu tư."""
+    rows = ((reading or {}).get("synthesis") or {}).get("updates") or []
+    return [f"{t['topic']}: {t['detail']}" for t in rows if not MARKET.search(f"{t['topic']} {t['detail']}".lower())]
+
+
+def fill_ideas(outline: Outline, reading: dict | None = None) -> None:
+    """Mục AI để trống "ý phải nói" lấy ý từ các bài đã đọc; điểm mới chưa có mục nào nhắc thì giao cho mục gần nhất."""
+    if not reading:
+        return
+    found = reading["synthesis"]
+    body = [s for s in outline.sections if not is_conclusion(s.heading)]
+    empty = [s for s in body if not s.must_cover]
+
+    def words(text: str) -> set[str]:
+        return {w for w in re.findall(r"\w+", text.lower()) if len(w) >= 2}
+
+    def give(idea: str, sections: list[OutlineSection]) -> None:
+        ranked = [(len(words(idea.split(":")[0]) & words(" ".join([s.heading, s.angle, *s.terms]))), s) for s in sections if len(s.must_cover) < 5]
+        best = max(ranked, key=lambda pair: pair[0], default=(0, None))
+        if best[0] >= 2:
+            best[1].must_cover = [*best[1].must_cover, idea]
+
+    for row in [*found["mustHave"], *found["opportunities"]] if empty else []:
+        give(f"{row['topic']}: {row['detail']}", empty)
+    planned = words(" ".join(idea for s in outline.sections for idea in s.must_cover))
+    for idea in _useful_updates(reading)[:3]:
+        own = words(idea)
+        if len(own & planned) < len(own) * 0.8:
+            give(idea, body)
+
+
+def fix_formats(outline: Outline) -> None:
+    """Chỉ việc làm theo thứ tự mới đánh số bước; phân loại hay thông số thì viết đoạn văn."""
+    for s in outline.sections:
+        if s.format == "cac_buoc" and not HOW_TO.search(f"{s.heading} {s.angle}".lower()):
+            s.format = "doan"
 
 
 def fit_lengths(outline: Outline, wanted: int) -> None:

@@ -5,7 +5,7 @@ from fakes import HEADERS, outline, section
 from writer.factcheck import unsupported
 from writer.models import Outline
 from writer.outline_service import drop_faq_sections
-from writer.reading import cited_sources, ensure_conclusion, fill_faq, fit_lengths, reading_facts, reading_packet
+from writer.reading import cited_sources, ensure_conclusion, fill_faq, fill_ideas, fit_lengths, fix_formats, reading_facts, reading_packet
 
 
 def source(**more):
@@ -152,3 +152,32 @@ def test_an_empty_faq_is_filled_with_what_readers_ask():
     product = Outline.model_validate(outline())
     fill_faq(product, ARTICLE | {"page_type": "product"}, found)
     assert product.faq == []
+
+
+def test_the_model_must_send_ideas_but_old_outlines_still_open():
+    schema = Outline.model_json_schema(by_alias=True)["$defs"]["OutlineSection"]
+    assert "mustCover" in schema["required"] and schema["properties"]["mustCover"]["minItems"] == 2
+    old = outline()
+    old["sections"][0].pop("mustCover", None)
+    assert Outline.model_validate(old).sections[0].must_cover == []
+
+
+def test_empty_sections_take_ideas_and_updates_from_the_reading():
+    found = reading()
+    found["synthesis"]["updates"] = [
+        {"topic": "Cách đọc mã bản 2026", "detail": "Thêm 3 mã mới", "sourceUrls": []},
+        {"topic": "Đọc mã và quy mô thị trường", "detail": "Tăng 733 triệu USD", "sourceUrls": []}]
+    plan = Outline.model_validate(outline("Cách đọc mã FEFCO", "Bảo quản thùng", "Kết luận"))
+    for s in plan.sections:
+        s.must_cover = []
+    fill_ideas(plan, found)
+    assert plan.sections[0].must_cover == ["Cách đọc mã: Hai số đầu là nhóm", "Cách đọc mã bản 2026: Thêm 3 mã mới"]
+    assert plan.sections[1].must_cover == plan.sections[2].must_cover == []
+
+
+def test_only_instructions_are_numbered_as_steps():
+    plan = Outline.model_validate(outline("Phân loại theo chất liệu", "Cách bơm túi khí"))
+    for s in plan.sections:
+        s.format, s.angle = "cac_buoc", ""
+    fix_formats(plan)
+    assert [s.format for s in plan.sections] == ["doan", "cac_buoc"]

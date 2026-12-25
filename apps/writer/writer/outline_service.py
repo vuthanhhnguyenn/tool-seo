@@ -22,7 +22,7 @@ from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
 from writer.product_profile import priced_products, product_profile
-from writer.reading import ensure_conclusion, fill_faq, fit_lengths, is_conclusion, reading_of, reading_packet
+from writer.reading import ensure_conclusion, fill_faq, fill_ideas, fit_lengths, fix_formats, is_conclusion, reading_of, reading_packet
 from writer.site_products import is_named_by, match_products, names_other_use, names_place, names_same_use
 from writer.research_service import (
     ResearchError,
@@ -767,6 +767,8 @@ class OutlineService:
                 drop_faq_sections(answer)
                 ensure_conclusion(answer, article, reading_of(self.be, article))
                 fill_faq(answer, article, reading_of(self.be, article))
+                fill_ideas(answer, reading_of(self.be, article))
+                fix_formats(answer)
                 drop_false_counts(answer, article["focus_keyword"])
                 fit_lengths(answer, style_of(article["style"])["targetWords"])
                 fill_semantic(brief, answer)
@@ -789,6 +791,8 @@ class OutlineService:
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading_of(self.be, article))
                     fill_faq(fixed, article, reading_of(self.be, article))
+                    fill_ideas(fixed, reading_of(self.be, article))
+                    fix_formats(fixed)
                     drop_false_counts(fixed, article["focus_keyword"])
                     fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     fill_semantic(brief, fixed)
@@ -901,6 +905,8 @@ class OutlineService:
             drop_faq_sections(answer)
             ensure_conclusion(answer, article, reading)
             fill_faq(answer, article, reading)
+            fill_ideas(answer, reading)
+            fix_formats(answer)
             drop_false_counts(answer, article["focus_keyword"])
             fit_lengths(answer, style_of(article["style"])["targetWords"])
             fill_semantic(brief, answer)
@@ -922,6 +928,8 @@ class OutlineService:
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading)
                     fill_faq(fixed, article, reading)
+                    fill_ideas(fixed, reading)
+                    fix_formats(fixed)
                     drop_false_counts(fixed, article["focus_keyword"])
                     fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     revised = self._doc(article, fixed, brief, evidence=evidence, previous_outline=doc["outline"])
