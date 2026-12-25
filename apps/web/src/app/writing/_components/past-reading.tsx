@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { findPastReading, type PastReading } from "../_utils/top-reading";
+import { useMyClaude } from "./model-picker";
 
 /** The top pages may already be read for this keyword, on either writing page: that reading is paid for. */
 export function usePastReading(keyword: string, enabled: boolean) {
@@ -49,5 +50,12 @@ export function PastReadingChoice({ reading, disabled }: { reading: ReturnType<t
         <span className="block text-xs text-muted">Không phải chờ và không tốn lượt tra Google. Bỏ chọn nếu muốn đọc lại từ đầu.</span>
       </span>
     </label>
+  );
+}
+
+/** Each page read is a call of its own, so the owner's Claude plan goes fast on this step. */
+export function ReadingCostHint() {
+  return useMyClaude("competitors") && (
+    <p className="text-xs text-muted">Claude của bạn đọc tới 20 trang cho mỗi từ khóa nên tốn nhiều lượt trong gói. Chọn Gemini ở ô AI đọc bài top để dành lượt Claude cho dàn ý và bài viết.</p>
   );
 }

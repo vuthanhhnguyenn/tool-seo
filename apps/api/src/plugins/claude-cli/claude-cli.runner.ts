@@ -5,7 +5,8 @@ import {
   type ClaudeStatus,
 } from '@seo/shared';
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -42,9 +43,15 @@ export type RunInput = {
   /** Continue the session instead of starting it. */
   resume: boolean;
   signal: AbortSignal;
+  /** How much Claude thinks before answering; the model's own default when absent. */
+  effort?: ClaudeEffort;
   /** The functions of the tool this run may use; null for none. */
   tools: { url: string; token: string } | null;
 };
+
+/** Short, mechanical answers do not need the default amount of thinking. */
+export const CLAUDE_EFFORTS = ['low', 'medium', 'high'] as const;
+export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
 
 /** Full names: a bare "opus" would follow the newest Opus. */
 const cliModel = (id: ClaudeModel) =>
@@ -156,6 +163,13 @@ export class ClaudeCliRunner {
     await mkdir(cwd, { recursive: true });
     if (input.signal.aborted) return null;
 
+    // A file: one argument has a size limit on Linux and would show in the process list.
+    const systemFile = join(
+      tmpdir(),
+      `hupuna-claude-system-${randomUUID()}.md`,
+    );
+    await writeFile(systemFile, input.systemPrompt, { mode: 0o600 });
+
     // ToolSearch only lets Claude Code load the tool's functions when needed instead of all at once.
     const builtin = [
       ...(input.web ? ['WebSearch', 'WebFetch'] : []),
@@ -179,7 +193,8 @@ export class ClaudeCliRunner {
       '--verbose',
       '--include-partial-messages',
       ...['--model', cliModel(input.model)],
-      ...['--system-prompt', input.systemPrompt],
+      ...['--system-prompt-file', systemFile],
+      ...(input.effort ? ['--effort', input.effort] : []),
       // No shell and no file tools; anything not listed is refused.
       ...['--tools', builtin.join(',')],
       // Nobody is there to answer a permission question, so what is not allowed here is refused.
@@ -196,7 +211,10 @@ export class ClaudeCliRunner {
         : ['--no-session-persistence']),
     ];
 
-    return new Promise((resolve) => {
+    const outcome = new Promise<Extract<
+      CliEvent,
+      { type: 'result' | 'error' }
+    > | null>((resolve) => {
       let last: Extract<CliEvent, { type: 'result' | 'error' }> | null = null;
       let stderr = '';
       let timedOut = false;
@@ -256,5 +274,6 @@ export class ClaudeCliRunner {
         images.length > 0 ? messageLine(input.prompt, images) : input.prompt,
       );
     });
+    return outcome.finally(() => rm(systemFile, { force: true }));
   }
 }

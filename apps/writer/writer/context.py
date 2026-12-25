@@ -1,5 +1,7 @@
 """Dữ kiện một bài được dùng, và cách đưa chúng vào prompt."""
 
+from collections.abc import Sequence
+
 from writer.site_products import render_products_section
 from writer.store import Store
 from writer.style import style_lines, style_of
@@ -12,6 +14,13 @@ def safe(text: str) -> str:
 
 def tagged(tag: str, text: str) -> str:
     return f"<{tag}>\n{safe(text)}\n</{tag}>"
+
+
+def excerpt_once(item: dict, shared: Sequence[str]) -> str:
+    """An excerpt the shared blocks already carry word for word is only pointed at: sending it again costs, and says nothing new."""
+    if any(safe(item["excerpt"]) in block for block in shared):
+        return f'(đoạn trích nằm nguyên văn trong nguồn "{safe(item["title"])}" ở <tham_khao> hoặc <thong_tin_hupuna>)'
+    return item["excerpt"]
 
 
 def render_reference(catalog: list[dict]) -> str:

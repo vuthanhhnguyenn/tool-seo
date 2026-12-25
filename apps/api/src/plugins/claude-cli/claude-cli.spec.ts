@@ -17,7 +17,13 @@ import {
   type ClaudeStatus,
   type ClaudeThread,
 } from '@seo/shared';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -49,7 +55,7 @@ const KEY = 'k'.repeat(32);
 const PASSWORD = 'mật khẩu của chủ';
 /** An older Writer, or one that cannot read the catalog, sends no profile. */
 let withProfile = false;
-let listed: boolean | null = null;
+const listed: boolean | null = null;
 const knowledge = {
   note: () => Promise.resolve(''),
   about: () => Promise.resolve('Màng PE co giãn tới 300%.'),
@@ -302,6 +308,7 @@ class ToolPages {
       JSON.parse(readFileSync(join(home, 'last-run.json'), 'utf8')) as {
         args: string[];
         prompt: string;
+        system: string;
         images: { media_type: string; data: string }[];
         env: string[];
       };
@@ -552,8 +559,7 @@ class ToolPages {
       const read = 'GỌI skill_read {"name":"cach-chao"}';
       expect((await use(undefined, read)).last.text).toContain('Chào ngắn.');
       const prompt = () => {
-        const { args } = lastRun();
-        return args[args.indexOf('--system-prompt') + 1];
+        return lastRun().system;
       };
       expect(prompt()).toContain('- cach-chao: Dùng khi chào khách');
       expect(prompt()).toContain('https://tool-seo-web.vercel.app/writing/12');
@@ -859,10 +865,30 @@ class ToolPages {
       const { args, prompt, env } = lastRun();
       expect(prompt).toContain('<quy_tac>');
       expect(args).toContain('--no-session-persistence');
+      expect(args).not.toContain('--effort');
+      // The file of the instructions is gone with the run.
+      expect(existsSync(args[args.indexOf('--system-prompt-file') + 1])).toBe(
+        false,
+      );
       expect(args).not.toContain('--mcp-config');
       expect(args[args.indexOf('--tools') + 1]).toBe('');
       expect(env).not.toContain('SEO_TOOL_RUN_KEY');
       expect(args).not.toContain('--allowedTools');
+      const kept = await call('post', path)
+        .send({
+          model: 'haiku',
+          system: 'Tài liệu dùng chung',
+          prompt: 'Mục 2',
+          effort: 'low',
+        })
+        .expect(201);
+      const shared = lastRun();
+      // Only the instructions are kept between calls, so the shared part must sit there.
+      expect(shared.system).toContain('Hupuna');
+      expect(shared.system).toContain('Tài liệu dùng chung');
+      expect(shared.prompt).toBe('Mục 2');
+      expect(kept.text).toContain('"usage":{"input":11,"cached":22');
+      expect(shared.args[shared.args.indexOf('--effort') + 1]).toBe('low');
       await call('post', path)
         .send({ model: 'haiku', prompt: 'Tra web', web: true })
         .expect(201);

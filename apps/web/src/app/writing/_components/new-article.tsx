@@ -28,7 +28,7 @@ import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { SlidingTabs } from "../../_components/sliding-tabs";
 import { planFromReading, readTopPages } from "../_utils/top-reading";
-import { PastReadingChoice, usePastReading } from "./past-reading";
+import { PastReadingChoice, ReadingCostHint, usePastReading } from "./past-reading";
 import { ArticleWait } from "./article-wait";
 import { SeriesStarted } from "./series-started";
 import { ToneField, TONES } from "./style-fields";
@@ -574,6 +574,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         {readsTop && <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top" />}
       </div>
 
+      {readsTop && <ReadingCostHint />}
       {pageType !== "rewrite" && (
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-0.5 size-4" checked={readTop} disabled={busy} onChange={(e) => setReadTop(e.target.checked)} />

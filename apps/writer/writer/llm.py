@@ -285,6 +285,8 @@ class Llm:
             "system": system,
             "messages": [{"role": "user", "content": user}],
         }
+        if model.startswith(f"{PROVIDER}/") and TASK_KIND.get(task) == "light":
+            request["effort"] = "low"
         if is_gpt:
             request["output_config"] = {"effort": self.gpt_effort}
         elif not model.startswith("claude"):

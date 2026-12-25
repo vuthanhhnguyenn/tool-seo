@@ -77,6 +77,11 @@ it("spells the keyword the way the Vietnamese top pages do", async () => {
   vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) => path.includes("candidates")
     ? { items: [] } : { sources: [page("vn"), page("vn")] }) as never);
   expect((await planFromReading(7, "Phần mền gộp zalo", [])).keyword).toBe("Phần mềm gộp zalo");
+  // The mistyped keyword itself comes back as a candidate; without a better one the related keywords are used.
+  const typed = { decision: { ai: "pending", edited: null }, keyword: { ai: "phần mền gộp zalo", edited: null }, evidence: [], consensus: null, metrics: null };
+  vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) => path.includes("candidates")
+    ? { items: [typed] } : { sources: [page("vn"), page("vn")], relatedKeywords: ["phần mềm quản lý zalo", "phần mền gộp zalo"] }) as never);
+  expect((await planFromReading(7, "Phần mền gộp zalo", [])).secondary).toEqual(["phần mềm quản lý zalo"]);
   vi.mocked(callBe).mockImplementation((async () => ({ items: [], sources: [page("foreign"), page("foreign")] })) as never);
   expect((await planFromReading(7, "Phần mền gộp zalo", [])).keyword).toBe("Phần mền gộp zalo");
 });

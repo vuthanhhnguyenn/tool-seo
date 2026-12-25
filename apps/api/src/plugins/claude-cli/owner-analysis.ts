@@ -47,13 +47,12 @@ export class OwnerAnalysis implements NestMiddleware, OnModuleInit {
       Math.max(req.timeoutMs ?? 0, MIN_TIMEOUT_MS),
     );
     const prompt = [
-      req.system,
       req.prompt,
       'Trả lời bằng đúng một đối tượng JSON khớp schema dưới đây. Không thêm chữ nào trước hoặc sau, không bọc trong khối mã.',
       `<schema>${JSON.stringify(req.jsonSchema)}</schema>`,
     ].join('\n\n');
     const outcome = await this.completions.complete(
-      { model, prompt, signal },
+      { model, system: req.system, prompt, signal },
       () => undefined,
     );
     if (!outcome)

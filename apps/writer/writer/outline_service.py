@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from urllib.parse import urlsplit
 
 from writer import views
@@ -11,7 +11,7 @@ from writer.voice_cleanup import clean_voice
 from writer.be_client import BeClient, BeError
 from writer.brief import CompetitorOutlineHandoff, build_brief
 from writer.complete import MIN_INTERNAL, topic_overlap
-from writer.context import render_facts, render_reference, request_data, tagged
+from writer.context import excerpt_once, render_facts, render_reference, request_data, tagged
 from writer.errors import ApiError
 from writer.keywords import SEMANTIC_LIMIT, deaccent
 from writer.llm import Llm, LlmError, LlmIncomplete
@@ -225,11 +225,11 @@ class OutlineService:
         return "\n".join(parts)
 
     @staticmethod
-    def _evidence_packet(evidence: list[dict]) -> str:
+    def _evidence_packet(evidence: list[dict], shared: Sequence[str] = ()) -> str:
         if not evidence:
             return ""
         rows = [
-            f"{item['id']} | {item['title']} | {item.get('url') or ''}\n{item['excerpt']}"
+            f"{item['id']} | {item['title']} | {item.get('url') or ''}\n{excerpt_once(item, shared)}"
             for item in evidence
         ]
         return tagged("snapshot_chung_cu_duoc_phep", "Chỉ các mã dưới đây mới được gán vào sourceIds của mục:\n" + "\n\n".join(rows))
@@ -711,7 +711,7 @@ class OutlineService:
                     article, self._locked(article))
                 answer = self.llm.json_call(
                     "outline", load_prompt("planner", task="outline"), cached,
-                    "\n\n".join(filter(None, [self._question(article, brief, competitor_insights), self._evidence_packet(evidence)])),
+                    "\n\n".join(filter(None, [self._question(article, brief, competitor_insights), self._evidence_packet(evidence, cached)])),
                     Outline, MAX_TOKENS,
                 )
                 drop_faq_sections(answer)
@@ -729,7 +729,7 @@ class OutlineService:
                 if blocking(report) and fixable(report):
                     fixed = self.llm.json_call(
                         "outline-fix", load_prompt("planner", task="outline-fix"), cached,
-                        "\n".join([self._question(article, brief, competitor_insights), self._evidence_packet(evidence),
+                        "\n".join([self._question(article, brief, competitor_insights), self._evidence_packet(evidence, cached),
                                    tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
                                    tagged("loi", findings_text(fixable(report)))]),
                         Outline, MAX_TOKENS,
@@ -804,12 +804,14 @@ class OutlineService:
                     data = ResearchService(self.store, self._settings).run(article)
                     self.store.update_article(article_id, research=data)
                     article = views.require_article(self.store, article_id)
+            reading = reading_of(self.be, article)
             if article.get("research_mode") and not article.get("research"):
                 yield event("status", {"message": "Đang tìm tài liệu trên web…"})
                 data = ResearchService(self.store, self._settings).run(article)
                 self.store.update_article(article_id, research=data)
                 article = views.require_article(self.store, article_id)
-            elif not article.get("research") and product_profile(self.be, article, self.store)["listed"] is False:
+            # The pages read for the keyword already say more, and looking again on the web costs as much as a whole outline.
+            elif not article.get("research") and not reading and product_profile(self.be, article, self.store)["listed"] is False:
                 yield event("status", {"message": "Sản phẩm chưa có trong danh mục, đang tìm tài liệu trên web…"})
                 try:
                     data = ResearchService(self.store, self._settings).run(article)
@@ -829,19 +831,20 @@ class OutlineService:
                 yield event("status", {"message": "Chưa có tài liệu sản phẩm cho từ khóa này"})
             question = "\n\n".join(filter(None, [
                 self._question(article, brief, competitor_insights),
-                self._evidence_packet(evidence),
+                self._evidence_packet(evidence, cached),
             ]))
             yield event("status", {"message": "AI đang lập dàn ý"})
             prompt = load_prompt("planner", task="outline")
+            # The repair below reads the same data, so it is part of what is kept between calls.
+            shared = [*cached, question]
             try:
-                answer = self.llm.json_call("outline", prompt, cached, question, Outline, MAX_TOKENS)
+                answer = self.llm.json_call("outline", prompt, shared, "", Outline, MAX_TOKENS)
             except LlmError as error:
                 if not cut_short(error):
                     raise
                 yield event("status", {"message": "Dàn ý bị cắt vì quá dài, AI viết lại ngắn hơn"})
-                answer = self.llm.json_call("outline", prompt, cached, f"{question}\n\n{SHORTER}", Outline, MAX_TOKENS)
+                answer = self.llm.json_call("outline", prompt, shared, SHORTER, Outline, MAX_TOKENS)
             drop_faq_sections(answer)
-            reading = reading_of(self.be, article)
             ensure_conclusion(answer, article, reading)
             fit_lengths(answer, style_of(article["style"])["targetWords"])
             fill_semantic(brief, answer)
@@ -855,11 +858,11 @@ class OutlineService:
                 yield event("status", {"message": "AI đang tự sửa dàn ý"})
                 try:
                     repair_question = "\n\n".join([
-                        question, tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
+                        tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
                         tagged("loi", findings_text(problems)),
                     ])
                     fixed = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"),
-                                               cached, repair_question, Outline, MAX_TOKENS)
+                                               shared, repair_question, Outline, MAX_TOKENS)
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading)
                     fit_lengths(fixed, style_of(article["style"])["targetWords"])
@@ -895,7 +898,7 @@ class OutlineService:
             yield event("status", {"message": "AI đang sửa lỗi dàn ý"})
             question = "\n".join([
                 self._question(article, brief, competitor_insights),
-                self._evidence_packet(evidence),
+                self._evidence_packet(evidence, cached),
                 tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)),
                 tagged("loi", findings_text(problems)),
             ])
@@ -969,7 +972,7 @@ class OutlineService:
         evidence = verified_evidence_records(doc.get("evidence", []))
         brief, facts, catalog_text, cached, competitor_insights, _ = self._context(
             article, doc["brief"]["lockedHeadings"], doc["brief"]["keywordSet"], evidence)
-        parts = [self._question(article, brief, competitor_insights), self._evidence_packet(evidence)]
+        parts = [self._question(article, brief, competitor_insights), self._evidence_packet(evidence, cached)]
         if index is None:
             parts.append(tagged("du_lieu", json.dumps(doc["outline"], ensure_ascii=False)))
         else:

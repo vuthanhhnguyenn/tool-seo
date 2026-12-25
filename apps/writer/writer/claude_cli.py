@@ -63,10 +63,15 @@ class OwnerModelMiddleware:
 
 
 def _prompt(request: dict[str, Any]) -> str:
-    parts = [_flatten_system(request.get("system")), *(str(m["content"]) for m in request["messages"])]
+    parts = [str(m["content"]) for m in request["messages"]]
     for tool in request.get("tools") or []:
         parts.append(f"{load_prompt('cli-json').text}\n<schema>{json.dumps(tool['input_schema'], ensure_ascii=False)}</schema>")
     return "\n\n".join(part for part in parts if part)
+
+
+def _usage(raw: dict | None) -> _Usage:
+    raw = raw or {}
+    return _Usage(raw.get("input"), raw.get("output"), raw.get("cached") or 0, raw.get("stored") or 0)
 
 
 def _json_in(text: str) -> dict | None:
@@ -82,7 +87,7 @@ def _json_in(text: str) -> dict | None:
 class _Stream:
     def __init__(self, response: httpx.Response, request: dict[str, Any]):
         self._response, self._request = response, request
-        self._text, self._final, self._read = "", "", False
+        self._text, self._final, self._read, self._usage = "", "", False, _Usage()
 
     @property
     def text_stream(self) -> Iterator[str]:
@@ -101,6 +106,7 @@ class _Stream:
                     raise OpenAiCompatError(409, str(data["message"]), str(data.get("code") or ""))
                 elif name == "result":
                     self._final = data["text"]
+                    self._usage = _usage(data.get("usage"))
         if not self._final and not self._text:
             raise OpenAiCompatError(409, "Claude không trả lời")
 
@@ -112,7 +118,7 @@ class _Stream:
         tools = self._request.get("tools")
         found = _json_in(text) if tools else None
         block = _Block("tool_use", name=tools[0]["name"], input=found) if found is not None else _Block("text", text=text)
-        return _Message([block], "end_turn", _Usage(), self._request["model"])
+        return _Message([block], "end_turn", self._usage, self._request["model"])
 
 
 class _Messages:
@@ -127,6 +133,11 @@ class _Messages:
         if self._auth_secret:
             headers["Authorization"] = f"Bearer {sign_jwt(self._auth_secret)}"
         body = {"model": request["model"].removeprefix(f"{PROVIDER}/"), "prompt": _prompt(request)}
+        # Sent apart: it is the same for every call about one article, and Claude reads it again almost for free.
+        if system := _flatten_system(request.get("system")):
+            body["system"] = system
+        if effort := request.get("effort"):
+            body["effort"] = effort
         if images := IMAGES.get():
             body["images"] = list(images)
         if request.get("web"):

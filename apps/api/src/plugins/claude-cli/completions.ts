@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ClaudeModel } from '@seo/shared';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ClaudeCliRunner } from './claude-cli.runner';
+import { ClaudeCliRunner, type ClaudeEffort } from './claude-cli.runner';
 import type { CliImage } from './cli-image';
 import type { CliEvent } from './cli-output';
 import { ThreadStore } from './thread.store';
@@ -31,6 +31,12 @@ export class Completions {
     input: {
       model: ClaudeModel;
       prompt: string;
+      /**
+       * What stays the same from call to call: Claude keeps it and reads it again at a small part
+       * of the price, which the text of `prompt` never gets.
+       */
+      system?: string;
+      effort?: ClaudeEffort;
       images?: CliImage[];
       signal: AbortSignal;
       /** Lets this one answer look things up on the web. */
@@ -53,7 +59,9 @@ export class Completions {
       return await this.runner.run(
         {
           ...input,
-          systemPrompt: SYSTEM,
+          systemPrompt: input.system
+            ? `${SYSTEM.trim()}\n\n${input.system}`
+            : SYSTEM,
           web: input.web ?? false,
           sessionId: null,
           resume: false,

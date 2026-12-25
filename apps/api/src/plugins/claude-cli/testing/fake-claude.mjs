@@ -61,6 +61,7 @@ if (has('--resume') && !existsSync(file)) {
   process.exit(1);
 }
 writeFileSync(file, prompt);
+const system = readFileSync(flag('--system-prompt-file'), 'utf8');
 const factCheck = prompt.includes('<doi_chieu>');
 const revising = prompt.includes('<diem_can_sua>');
 writeFileSync(
@@ -72,7 +73,7 @@ writeFileSync(
         ? 'last-revise.json'
         : 'last-run.json',
   ),
-  JSON.stringify({ args, prompt, images, env: Object.keys(process.env) }),
+  JSON.stringify({ args, prompt, system, images, env: Object.keys(process.env) }),
 );
 
 const stream = (event) =>
@@ -199,5 +200,11 @@ say({
   subtype: 'success',
   is_error: false,
   result: answer,
+  usage: {
+    input_tokens: 11,
+    cache_read_input_tokens: 22,
+    cache_creation_input_tokens: 33,
+    output_tokens: 44,
+  },
   session_id: session,
 });

@@ -80,7 +80,8 @@ def test_packet_lists_other_sections_scope(client, llm, store):
     generate(client, article)
     first = llm.asked[0][1]
     assert "Viết mục: Một" in first
-    assert first.split("Các mục khác đã lo")[1].count("- Hai:") == 1 and "- Một:" not in first
+    assert first.split("Các mục khác đã lo")[1].count("- Hai") == 1 and "- Một" not in first
+    assert "- Hai:" in "".join(llm.asked[0][2])  # what the other section covers is read in the shared plan
 
 
 class ByHeading(FakeLlm):
@@ -691,3 +692,16 @@ def test_figures_written_in_words_are_asked_again_in_digits(client, llm, store, 
 ])
 def test_only_figures_in_words_are_found(text, found):
     assert spelled_figures(text) == found
+
+
+def test_an_excerpt_already_in_the_shared_blocks_is_not_sent_again():
+    from writer.draft_service import section_packet
+
+    excerpt = "Cuộn bóng khí khổ 20–150 cm <hạt 10 mm>"
+    doc = {"evidence": [{"id": "ev_1", "title": "website: Cuộn bóng khí", "excerpt": excerpt}],
+           "outline": {"sections": [section("Các khổ", sourceIds=["ev_1"])]}}
+    shared = ["<tham_khao>\nCuộn bóng khí khổ 20–150 cm ‹hạt 10 mm›\n</tham_khao>"]
+    assert "20–150 cm" in section_packet(doc, 0)
+    packet = section_packet(doc, 0, shared=shared)
+    assert "20–150 cm" not in packet and "website: Cuộn bóng khí" in packet
+    assert "20–150 cm" in section_packet(doc, 0, shared=["<tham_khao>\nnguồn khác\n</tham_khao>"])

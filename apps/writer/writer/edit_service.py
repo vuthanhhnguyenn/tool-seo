@@ -597,7 +597,7 @@ class EditService(DraftService):
             with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
                 jobs = {
                     pool.submit(copy_context().run, self._rewrite, outline, index, cached,
-                                self._fix_question(outline, parts[index + 1], findings)): (index, findings)
+                                self._fix_question(outline, parts[index + 1], findings, cached)): (index, findings)
                     for index, findings in targets.items()
                 }
                 for job in as_completed(jobs):
@@ -687,7 +687,7 @@ class EditService(DraftService):
             with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
                 jobs = {
                     pool.submit(copy_context().run, self._rewrite, outline, index, cached, "\n".join([
-                        section_packet(outline, index),
+                        section_packet(outline, index, shared=cached),
                         tagged("du_lieu", "Nội dung hiện tại:\n" + part.text),
                         tagged("cho_thieu", "\n".join(found)),
                     ]), "drop-missing"): (index, part, found)

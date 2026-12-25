@@ -5,8 +5,16 @@ export type CliEvent =
   /** The built-in web tools; the functions of the tool report themselves. */
   | { type: 'step'; id: string; title: string; detail: string }
   | { type: 'step_end'; id: string; ok: boolean }
-  | { type: 'result'; text: string }
+  | { type: 'result'; text: string; usage?: CliUsage }
   | { type: 'error'; message: string; code: CliErrorCode };
+
+/** Tokens of one answer; `cached` ones were read again and cost a small part of the price. */
+export type CliUsage = {
+  input: number;
+  cached: number;
+  stored: number;
+  output: number;
+};
 
 export type CliErrorCode = 'auth' | 'limit' | 'session_missing' | 'other';
 
@@ -88,13 +96,25 @@ export function readCliLine(line: string): CliEvent | null {
 
   const text = str(data.result);
   if (data.is_error !== true && data.subtype === 'success')
-    return { type: 'result', text };
+    return { type: 'result', text, usage: readUsage(data.usage) };
 
   const errors = Array.isArray(data.errors) ? data.errors.map(str) : [];
   return errorEvent(
     text || errors.filter(Boolean).join('; '),
     data.startup_failure_reason === 'resume_target_not_found',
   );
+}
+
+function readUsage(raw: unknown): CliUsage | undefined {
+  const usage = obj(raw);
+  const count = (key: string) => Number(usage[key]) || 0;
+  if (typeof usage.output_tokens !== 'number') return undefined;
+  return {
+    input: count('input_tokens'),
+    cached: count('cache_read_input_tokens'),
+    stored: count('cache_creation_input_tokens'),
+    output: usage.output_tokens,
+  };
 }
 
 /** "resets 7pm (UTC)" as the reader's own clock: the machine runs on UTC, the readers live in Vietnam. */

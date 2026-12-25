@@ -85,7 +85,9 @@ export async function planFromReading(runId: number, typed: string, ownSecondary
     callBe(CandidateListSchema, `competitors/runs/${runId}/candidates?limit=200&offset=0`).catch(() => null),
   ]);
   const keyword = spelledLikeTopPages(typed, reading);
-  const found = topCandidates(keyword, candidates?.items ?? []).map((item) => effective(item.keyword));
+  // A mistyped keyword was searched as typed, so it comes back as a candidate.
+  const candidatesFound = topCandidates(keyword, candidates?.items ?? []).map((item) => effective(item.keyword)).filter((found) => !sameKeyword(found, typed));
+  const found = candidatesFound.length > 0 ? candidatesFound : (reading?.relatedKeywords ?? []).filter((related) => !sameKeyword(related, typed));
   return { keyword, words: suggestedWords(reading), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
 }
 

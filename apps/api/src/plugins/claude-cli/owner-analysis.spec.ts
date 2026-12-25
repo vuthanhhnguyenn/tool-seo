@@ -114,7 +114,10 @@ it('answers the AI steps of such a run, and reports what Claude reports', async 
 
   complete.mockResolvedValueOnce({ type: 'result', text: 'Đây: {"a":1}\n' });
   expect(await ask()).toEqual({ text: '{"a":1}', model: 'claude-cli/sonnet' });
-  const [[input]] = complete.mock.calls as [[{ prompt: string }]];
+  const [[input]] = complete.mock.calls as [
+    [{ prompt: string; system: string }],
+  ];
+  expect(input.system).toBe('Hệ thống');
   expect(input.prompt).toContain('Lọc từ khóa');
   expect(input.prompt).toContain('<schema>{"type":"object"}</schema>');
   expect(configsForTask).not.toHaveBeenCalled();

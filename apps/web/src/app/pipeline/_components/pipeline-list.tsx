@@ -16,7 +16,7 @@ import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Pagination, primary, Problem, Spinner } from "../../_components/ui";
 import { ModelPicker } from "../../writing/_components/model-picker";
-import { PastReadingChoice, usePastReading } from "../../writing/_components/past-reading";
+import { PastReadingChoice, ReadingCostHint, usePastReading } from "../../writing/_components/past-reading";
 
 const PipelinePageSchema = z.object({
   items: SeoPipelineSchema.array(),
@@ -288,6 +288,7 @@ export function PipelineList() {
                 <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top và nguồn nước ngoài" />
                 <ModelPicker disabled={busy} label="AI lập dàn ý và viết bài" />
               </div>
+              <ReadingCostHint />
               <PastReadingChoice reading={pastReading} disabled={busy} />
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>

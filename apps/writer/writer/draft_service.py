@@ -22,7 +22,7 @@ from writer.voice_cleanup import clean_voice
 from writer.evaluation import assess
 from writer.brief import reference
 from writer.complete import MIN_INTERNAL, CompleteEdits, add_reading_line, apply_complete, complete_packet, focus_uses, missing_focus
-from writer.context import intents_of, render_reference, request_data, safe, tagged
+from writer.context import excerpt_once, intents_of, render_reference, request_data, safe, tagged
 from writer.errors import ApiError
 from writer.factcheck import apply_factcheck, factcheck_packet, measures
 from writer.llm import Llm, LlmError, LlmIncomplete
@@ -188,15 +188,20 @@ def digits_note(spelled: str) -> str:
             'phần trăm, ngày tháng, năm và số hiệu văn bản bằng chữ số đúng như trong "Phải nói", ví dụ 60%, 12/8/2026, năm 2030.')
 
 
-def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = ()) -> str:
+def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (), shared: Sequence[str] = ()) -> str:
     """Việc của riêng một phần, kèm phạm vi các mục khác để không viết lấn."""
     sections = doc["outline"]["sections"]
     several = _several_intents(doc)
     others = [_scope(s, several) for i, s in enumerate(sections) if i != index]
+    where = ""
+    if all(any(safe(scope) in block for block in shared) for scope in others):
+        # The whole plan stands in the shared blocks: the names are enough to find each section there.
+        others = [f"- {s['heading']}" for i, s in enumerate(sections) if i != index]
+        where = " (phạm vi từng mục ở <dan_y>)"
     seen = _written_block(written) if written else []
     if index == INTRO:
         main = [f"Ý định chính của bài: {intents_of(doc['brief'])[0]}"] if several else []
-        lines = ["Viết: Mở bài.", *main, *seen, "Các mục phía sau đã lo, không viết trước:", *others]
+        lines = ["Viết: Mở bài.", *main, *seen, f"Các mục phía sau đã lo, không viết trước{where}:", *others]
         return tagged("du_lieu", "\n".join(lines))
     s = sections[index]
     children = []
@@ -228,11 +233,11 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *_focus_line(doc, index),
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
-        *[f"Chứng cứ cho mục [{e['id']}]: {e['excerpt']}" for e in evidence if e["id"] in sources],
+        *[f"Chứng cứ cho mục [{e['id']}]: {excerpt_once(e, shared)}" for e in evidence if e["id"] in sources],
         f"Độ dài: khoảng {s['targetWords']} từ, nhiều nhất {round(s['targetWords'] * 1.2)} từ",
         f"Thông tin còn thiếu (bỏ qua, không nhắc; chỉ ghi [CẦN BỔ SUNG: <gì>] khi thiếu nó thì không trả lời được heading): {'; '.join(s.get('needsData') or []) or '(không có)'}",
         *seen,
-        "Các mục khác đã lo, không viết lại:",
+        f"Các mục khác đã lo, không viết lại{where}:",
         *others,
     ]
     return tagged("du_lieu", "\n".join(lines))
@@ -296,7 +301,7 @@ def refine_protected(doc: dict) -> dict[int, list[str]]:
     }
 
 
-def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict], faq: Sequence[dict] = ()) -> str:
+def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict], faq: Sequence[dict] = (), shared: Sequence[str] = ()) -> str:
     sections = doc["outline"]["sections"]
     blocks = []
     for p in parts:
@@ -305,7 +310,7 @@ def refine_packet(doc: dict, parts: list[Part], findings: Sequence[dict], faq: S
         else:
             s = sections[p.index]
             blocks.append(f"[mục {p.index}] {s['heading']} (dự kiến {s['targetWords']} từ, đang {len(p.text.split())} từ)\n{p.text}")
-    evidence = {e["id"]: e["excerpt"] for e in doc.get("evidence", [])}
+    evidence = {e["id"]: excerpt_once(e, shared) for e in doc.get("evidence", [])}
     for index, section in enumerate(sections):
         for source_id in section.get("sourceIds") or []:
             if source_id in evidence:
@@ -417,9 +422,9 @@ class DraftService:
             return "intro", INTRO_WORDS * 3 + 300
         return "section", doc["outline"]["sections"][index]["targetWords"] * 3 + 300
 
-    def _fix_question(self, doc: dict, current: Part, findings: list[dict]) -> str:
+    def _fix_question(self, doc: dict, current: Part, findings: list[dict], shared: Sequence[str] = ()) -> str:
         return "\n".join([
-            section_packet(doc, current.index),
+            section_packet(doc, current.index, shared=shared),
             tagged("du_lieu", "Nội dung hiện tại:\n" + current.text),
             tagged("loi", findings_text(findings)),
         ])
@@ -456,7 +461,7 @@ class DraftService:
             original = ordered[position]
             question = self._fix_question(doc, original, [
                 {"ruleId": "WR-03", "message": THIN_SECTION_INSTRUCTION, "quote": heading},
-            ])
+            ], cached)
             revised = self._rewrite(doc, original.index, cached, question, prompt_task="section-expand")
             if not revised or not revised.complete or not revised.text or revised.text == original.text:
                 continue
@@ -488,7 +493,7 @@ class DraftService:
         old = ordered[position]
         question = self._fix_question(doc, old, [{
             "ruleId": "WR-89", "quote": old.text.split("\n")[0],
-            "message": f'Đoạn đầu của mở bài chưa có từ khóa chính. Đưa nguyên văn "{keyword}" vào một trong hai câu đầu, giữ nguyên các ý khác'}])
+            "message": f'Đoạn đầu của mở bài chưa có từ khóa chính. Đưa nguyên văn "{keyword}" vào một trong hai câu đầu, giữ nguyên các ý khác'}], cached)
         revised = self._rewrite(doc, INTRO, cached, question)
         length = len(revised.text.split()) if revised else 0
         if not revised or not revised.complete or not keyword_opens(revised.text, keyword) or not 0.6 <= length / len(old.text.split()) <= 1.4:
@@ -526,7 +531,7 @@ class DraftService:
             target = doc["outline"]["sections"][part.index]["targetWords"]
             question = self._fix_question(doc, part, [{
                 "ruleId": "WR-03", "quote": heading_of(doc, part.index),
-                "message": f"Mục dài {len(part.text.split())} từ, cần còn khoảng {target} từ, nhiều nhất {round(target * 1.2)} từ"}])
+                "message": f"Mục dài {len(part.text.split())} từ, cần còn khoảng {target} từ, nhiều nhất {round(target * 1.2)} từ"}], cached)
             return self._rewrite(doc, part.index, cached, question, prompt_task="section-trim")
 
         with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
@@ -549,7 +554,7 @@ class DraftService:
 
     def _stream(self, doc: dict, index: int, cached: list[str], written: Sequence[tuple[str, str]] = (), note: str = "") -> Iterator[str]:
         task, limit = self._request(doc, index)
-        packet = section_packet(doc, index, written) + note
+        packet = section_packet(doc, index, written, cached) + note
         return self.llm.stream_text(task, load_prompt("writer", task=task), cached, packet, limit)
 
     def _write_part(self, doc: dict, index: int, cached: list[str], events: queue.Queue, stop: threading.Event,
@@ -623,7 +628,7 @@ class DraftService:
     def _refine(self, doc: dict, parts: list[Part], cached: list[str], findings: list[dict],
                 faq: list[dict]) -> tuple[list[Part], list[ReviewEdit], list[dict]]:
         """Một lượt đọc cả bài, sửa thẳng chỗ lặp ý, lạc đề, dài dòng; code bỏ các sửa không an toàn."""
-        data = refine_packet(doc, parts, findings, faq)
+        data = refine_packet(doc, parts, findings, faq, cached)
         edits = self.llm.json_call("refine", load_prompt("writer", task="refine"), cached, data, ReviewEdits, 2500)
         keep = tuple(filter(None, [doc["outline"].get("focusKeyword")]))
         revised, applied = apply_edits(parts, edits.edits, keep, protected_by_section=refine_protected(doc),

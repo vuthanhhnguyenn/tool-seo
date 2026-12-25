@@ -37,7 +37,7 @@ def test_streams_text_and_sends_the_password():
     finally:
         PASSWORD.reset(token)
     assert seen[0].headers["x-admin-password"] == "mk"
-    assert json.loads(seen[0].content) == {"model": "opus", "prompt": "Quy tắc\n\nSửa"}
+    assert json.loads(seen[0].content) == {"model": "opus", "system": "Quy tắc", "prompt": "Sửa"}
 
 
 def test_reads_a_structured_answer():
@@ -84,3 +84,11 @@ def test_pictures_go_only_to_the_owners_claude():
         MODEL_OVERRIDE.reset(chosen)
     assert json.loads(seen[0].content)["images"] == ["aGk="]
     assert IMAGES.get() == ()
+
+
+def test_reports_the_tokens_and_asks_for_little_thinking_only_when_told():
+    seen: list = []
+    usage = {"input": 900, "cached": 20000, "stored": 0, "output": 400}
+    answer = client([("result", {"text": "Xong", "usage": usage})], seen).messages.create(**REQUEST, effort="low")
+    assert (answer.usage.input_tokens, answer.usage.cache_read_input_tokens, answer.usage.output_tokens) == (900, 20000, 400)
+    assert json.loads(seen[0].content)["effort"] == "low"

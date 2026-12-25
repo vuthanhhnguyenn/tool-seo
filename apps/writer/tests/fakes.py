@@ -119,6 +119,12 @@ class FakeLlm:
             yield chunk
 
 
+def sent(call):
+    """Everything one call told the model, the blocks shared between calls included."""
+    _, user, cached = call
+    return "\n\n".join([*cached, user])
+
+
 def section(heading, **extra):
     return {"heading": heading, "level": 2, "goal": "nói rõ", "secondary": [], "sourceIds": ["SP-1"], "targetWords": 600} | extra
 

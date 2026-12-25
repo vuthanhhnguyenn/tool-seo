@@ -25,6 +25,7 @@ import { z } from 'zod';
 import { parse } from '../../core/common/parse';
 import { readImages } from './cli-image';
 import { ClaudeCliService } from './claude-cli.service';
+import { CLAUDE_EFFORTS } from './claude-cli.runner';
 import { Completions } from './completions';
 import { OwnerGuard } from './owner.guard';
 import { PermissionStore } from './permission.store';
@@ -168,6 +169,8 @@ export class ClaudeCliController {
       z.object({
         model: ClaudeModelSchema,
         prompt: z.string().min(1),
+        system: z.string().optional(),
+        effort: z.enum(CLAUDE_EFFORTS).optional(),
         web: z.boolean().default(false),
         images: ClaudeImagesSchema.default([]),
       }),
@@ -180,7 +183,8 @@ export class ClaudeCliController {
       { ...input, images, signal: gone.signal },
       (text) => send('delta', { text }),
     );
-    if (outcome?.type === 'result') send('result', { text: outcome.text });
+    if (outcome?.type === 'result')
+      send('result', { text: outcome.text, usage: outcome.usage });
     else if (outcome)
       send('error', { message: outcome.message, code: outcome.code });
     res.end();

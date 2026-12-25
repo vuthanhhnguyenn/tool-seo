@@ -2,7 +2,7 @@ import json
 import threading
 
 import pytest
-from fakes import HEADERS, FakeLlm, events, outline, report, section
+from fakes import HEADERS, FakeLlm, events, outline, report, section, sent
 
 
 def section_with_format(heading, fmt):
@@ -97,7 +97,7 @@ def test_outline_includes_three_safe_hupuna_samples_and_omits_the_source(client,
     ]
     llm.answers = [outline("Chọn thùng carton")]
     generate(client, article_id)
-    sample = llm.asked[0][1].split("<heading_bai_hupuna>\n")[1].split("\n</heading_bai_hupuna>")[0]
+    sample = sent(llm.asked[0]).split("<heading_bai_hupuna>\n")[1].split("\n</heading_bai_hupuna>")[0]
     assert [line for line in sample.splitlines() if line.startswith("Bài:")] == [
         "Bài: Mẫu 1", "Bài: Mẫu 2", "Bài: Mẫu 3",
     ]
@@ -111,7 +111,7 @@ def test_outline_omits_sample_tag_without_hupuna_outlines(client, be, llm, sampl
     be.outlines = samples
     llm.answers = [outline("Chọn thùng carton")]
     generate(client, create(client)["id"])
-    assert "<heading_bai_hupuna>" not in llm.asked[0][1]
+    assert "<heading_bai_hupuna>" not in sent(llm.asked[0])
 
 
 def test_idea_links_are_selected_before_outline_and_bound_by_id(client, be, llm):
@@ -128,7 +128,7 @@ def test_idea_links_are_selected_before_outline_and_bound_by_id(client, be, llm)
     answer["sections"][1]["linkTargetIds"] = ["post:1"]
     llm.answers = [answer]
     detail = generate(client, article["id"])[-1][1]["detail"]
-    question = llm.asked[0][1]
+    question = sent(llm.asked[0])
     assert "Đo kích thước" in question and "linkTargetIds" in question and "Trang đã bỏ" not in question
     first, second = detail["outline"]["outline"]["sections"]
     assert first["linkTargets"] == []
@@ -139,7 +139,7 @@ def test_idea_links_are_selected_before_outline_and_bound_by_id(client, be, llm)
     assert saved.status_code == 200
     llm.answers = [outline("Đo kích thước khác")]
     regenerated = generate(client, article["id"])[-1][1]["detail"]
-    assert "post:1" not in llm.asked[-1][1]
+    assert "post:1" not in sent(llm.asked[-1])
     assert regenerated["outline"]["outline"]["sections"][0]["linkTargets"] == []
 
 
@@ -216,7 +216,7 @@ def test_cut_outline_retried_once_then_error(client, llm, store):
     assert [t for t, _, _ in llm.asked] == ["outline", "outline"]
     # Lần gọi lại kèm dòng "viết ngắn hơn" của đặc tả §6.3, lần đầu thì chưa có.
     assert "Viết ngắn hơn: angle 1 câu, mỗi ý mustCover dưới 12 từ" in llm.asked[1][1]
-    assert "Viết ngắn hơn" not in llm.asked[0][1]
+    assert "Viết ngắn hơn" not in sent(llm.asked[0])
     # Lần hai vẫn hỏng: báo lỗi, không lưu gì, nhả khóa bài.
     assert store.list_versions(a["id"]) == []
     assert store.try_lock(a["id"])
@@ -273,7 +273,7 @@ def test_entities_fill_semantic_only_when_empty(client, be, llm):
     b = create(client, competitorRunId=7)
     llm.answers = [outline("Mục hai") | {"entities": ["sóng B"]}]
     detail = generate(client, b["id"])[-1][1]["detail"]
-    assert "thùng 5 lớp sóng C" in llm.asked[-1][1]
+    assert "thùng 5 lớp sóng C" in sent(llm.asked[-1])
     assert detail["outline"]["brief"]["keywordSet"]["semantic"] == [
         {"keyword": "thùng 5 lớp sóng C", "source": "competitor", "volume": None},
     ]
@@ -415,7 +415,7 @@ def test_keyword_card_edits_survive_save_ai_edit_fix_and_regenerate(client, be, 
 
     llm.answers = [outline("Mục một")]
     assert generate(client, a["id"])[-1][1]["detail"]["outline"]["brief"]["keywordSet"] == mine
-    assert "thùng carton tôi tự thêm" in llm.asked[-1][1]
+    assert "thùng carton tôi tự thêm" in sent(llm.asked[-1])
 
 
 def test_a_section_level_given_as_an_h_tag_is_read_as_a_number():
@@ -525,7 +525,7 @@ def test_a_fix_that_adds_a_blocker_keeps_the_original(client, llm, be, store):
 def test_recent_frames_of_the_same_group_are_sent(client, llm, be, store):
     first = create(client); llm.answers = [outline("Là gì", "So sánh")]; generate(client, first["id"])
     second = create(client); llm.answers = [outline("Khác")]; generate(client, second["id"])
-    assert "Là gì → So sánh" in llm.asked[-1][1]
+    assert "Là gì → So sánh" in sent(llm.asked[-1])
 
 def test_outline_headings_get_spelling_fixes(client, llm, be, store):
     a = create(client); llm.answers = [outline("Địa chỉ uy tin")]
