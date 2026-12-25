@@ -68,6 +68,18 @@ describe("parseWrittenArticle", () => {
     expect(article.body).toContain("## Câu hỏi thường gặp");
   });
 
+  it("reads title2 and title3 when present and falls back to title otherwise", () => {
+    const withThree = parseWrittenArticle(
+      "---\ntitle: Tiêu đề một\ntitle2: Tiêu đề hai\ntitle3: Tiêu đề ba\nmeta: M\nslug: s\n---\n# H\n\nMở.\n\n## Mục\nNội dung.",
+    );
+    expect(withThree?.titles).toEqual(["Tiêu đề một", "Tiêu đề hai", "Tiêu đề ba"]);
+    expect(parseWrittenArticle(ARTICLE)?.titles).toEqual([
+      "Màng PE quấn hàng: cách chọn đúng loại",
+      "Màng PE quấn hàng: cách chọn đúng loại",
+      "Màng PE quấn hàng: cách chọn đúng loại",
+    ]);
+  });
+
   it("returns null for anything that is not an article", () => {
     expect(parseWrittenArticle("Bạn muốn viết về gì?")).toBeNull();
     expect(parseWrittenArticle("---\ntitle: x\n---\n# H1\nchưa có mục")).toBeNull();

@@ -47,6 +47,7 @@ export class ArticleSaver {
         ...(request.intents?.length && { intents: request.intents }),
         ...(request.style && { style: request.style }),
         competitorRunId: request.competitorRunId ?? null,
+        titles: article.titles,
         images: this.images(article),
         draft: {
           draft: {

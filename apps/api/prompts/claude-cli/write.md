@@ -86,7 +86,9 @@ Trả bài trong câu trả lời. Không tự lưu bài và không sửa dữ l
 Chỉ trả đúng khuôn này, không thêm lời dẫn hay giải thích trước và sau:
 
 ---
-title: title SEO 50 đến 60 ký tự, từ khóa chính ở đầu
+title: title SEO 1 (50 đến 60 ký tự, từ khóa chính ở đầu)
+title2: title SEO 2 (50 đến 60 ký tự, góc nhìn khác title 1)
+title3: title SEO 3 (50 đến 60 ký tự, góc nhìn khác title 1 và 2)
 meta: mô tả 120 đến 160 ký tự, có từ khóa chính
 slug: slug-khong-dau
 ---

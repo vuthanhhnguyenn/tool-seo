@@ -162,6 +162,8 @@ export function markdownToHtml(markdown: string): string {
 
 export type WrittenArticle = {
   title: string;
+  /** Three SEO title options; falls back to [title, title, title] if title2/title3 are absent. */
+  titles: [string, string, string];
   meta: string;
   slug: string;
   h1: string;
@@ -238,5 +240,8 @@ export function parseWrittenArticle(markdown: string, siteHost = "hupuna.com"): 
     else sections.push({ heading: part.heading, level: part.level, text, sourceIds: [] });
   }
   if (sections.length === 0) return null;
-  return { title: field("title"), meta: field("meta"), slug: field("slug"), h1, body: body.join("\n").replace(/\n{3,}/g, "\n\n").trim(), intro, sections, faq, links, images };
+  const title = field("title");
+  const title2 = field("title2") || title;
+  const title3 = field("title3") || title;
+  return { title, titles: [title, title2, title3], meta: field("meta"), slug: field("slug"), h1, body: body.join("\n").replace(/\n{3,}/g, "\n\n").trim(), intro, sections, faq, links, images };
 }

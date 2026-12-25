@@ -271,9 +271,14 @@ def import_article(request: Request, body: ArticleImport, user: str = User) -> d
     draft.update(focusKeyword=focus, claims=[])
     secondary = _lines(body.secondary_keywords)
     intents = body.intents or [body.intent]
+    raw_titles = [t.strip() for t in body.titles if t.strip()]
+    if not raw_titles:
+        raw_titles = [draft["title"]]
+    while len(raw_titles) < 3:
+        raw_titles.append(draft["title"])
     outline = dump(OutlineDoc.model_validate({
         "outline": {
-            "titles": [draft["title"]] * 3, "h1": draft["h1"], "meta": draft["meta"], "slug": draft["slug"],
+            "titles": raw_titles[:3], "h1": draft["h1"], "meta": draft["meta"], "slug": draft["slug"],
             "focusKeyword": focus, "faq": [item["question"] for item in content["faq"]],
             "sections": [{
                 "heading": section["heading"], "level": section["level"], "angle": section["heading"],
