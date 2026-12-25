@@ -1,9 +1,9 @@
 "use client";
 
 import {
+  CLAUDE_MODELS,
   WritingModelsResponseSchema,
   type AiModelSelection,
-  type ClaudeModel,
 } from "@seo/shared";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -54,13 +54,6 @@ const noClaude = () => null;
 export const useMyClaude = (flow: ClaudeFlow = "writing") => useSyncExternalStore(myClaude.subscribe, () => myClaude.get(flow), noClaude);
 
 const useLocked = (flow: ClaudeFlow) => useSyncExternalStore(myClaude.subscribe, () => isLocked(flow), () => false);
-
-/** Models of the owner's Claude subscription: only with their password. */
-export const MY_CLAUDE: { id: ClaudeModel; name: string; tag: string }[] = [
-  { id: "opus", name: "Claude Opus 5.5", tag: "Mặc định" },
-  { id: "sonnet", name: "Claude Sonnet", tag: "Nhẹ hơn" },
-  { id: "haiku", name: "Claude Haiku", tag: "Nhanh nhất" },
-];
 
 type Props = {
   /** Which choice this picker shows and changes. */
@@ -144,7 +137,7 @@ export function ModelPicker({ flow = "writing", kind = "writing", compact = fals
   const defaultModel = kind === "planning" ? data?.defaultPlanning : data?.defaultWriting;
   const providers = data?.providers ?? [];
 
-  const myModel = MY_CLAUDE.find((m) => m.id === mineModel);
+  const myModel = CLAUDE_MODELS.find((m) => m.id === mineModel);
   const activeInfo = myModel ?? (selection
     ? modelDisplay(selection.model)
     : defaultModel
@@ -237,7 +230,7 @@ export function ModelPicker({ flow = "writing", kind = "writing", compact = fals
 
         <div className="mt-1.5 border-t border-line/70 pt-1.5">
           <div className="px-2.5 py-1 text-xs font-semibold text-muted">Claude của bạn, cần mật khẩu</div>
-          {MY_CLAUDE.map((m) => (
+          {CLAUDE_MODELS.map((m) => (
             <button
               key={m.id}
               type="button"

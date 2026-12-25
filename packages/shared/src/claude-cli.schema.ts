@@ -7,9 +7,17 @@ import { WritingStyleSchema } from "./writing.schema";
 export const ClaudeModeSchema = z.enum(["ask", "analyze", "write"]);
 export type ClaudeMode = z.infer<typeof ClaudeModeSchema>;
 
-/** Aliases the CLI resolves to its latest model of that size. */
-export const ClaudeModelSchema = z.enum(["sonnet", "opus", "haiku"]);
+/** Browsers and saved runs hold these ids, so the short ones stay even though each now means one version. */
+export const ClaudeModelSchema = z.enum(["opus-5-6", "opus", "sonnet", "sonnet-5-5", "haiku"]);
 export type ClaudeModel = z.infer<typeof ClaudeModelSchema>;
+/** In the order the pickers show them. `cli` is what Claude Code gets. */
+export const CLAUDE_MODELS: { id: ClaudeModel; cli: string; name: string; tag: string }[] = [
+  { id: "opus-5-6", cli: "claude-opus-5-6", name: "Claude Opus 5.6", tag: "Mới nhất" },
+  { id: "opus", cli: "claude-opus-5-5", name: "Claude Opus 5.5", tag: "Mặc định" },
+  { id: "sonnet", cli: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", tag: "Nhẹ hơn" },
+  { id: "sonnet-5-5", cli: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", tag: "Bản trước" },
+  { id: "haiku", cli: "claude-haiku-5-5", name: "Claude Haiku 5.5", tag: "Nhanh nhất" },
+];
 /** Used in every flow until the owner picks another. */
 export const DEFAULT_CLAUDE_MODEL: ClaudeModel = "opus";
 

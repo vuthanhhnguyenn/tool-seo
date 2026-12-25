@@ -835,12 +835,18 @@ class ToolPages {
       });
     });
 
-    it('runs Opus at the version the owner chose', async () => {
+    it.each([
+      ['opus-5-6', 'claude-opus-5-6'],
+      ['opus', 'claude-opus-5-5'],
+      ['sonnet', 'claude-sonnet-5-6'],
+      ['sonnet-5-5', 'claude-sonnet-5-5'],
+      ['haiku', 'claude-haiku-5-5'],
+    ])('runs %s at the version the owner chose', async (model, cli) => {
       await call('post', 'complete')
-        .send({ model: 'opus', prompt: 'Chào' })
+        .send({ model, prompt: 'Chào' })
         .expect(201);
       const { args } = lastRun();
-      expect(args[args.indexOf('--model') + 1]).toBe('claude-opus-5-5');
+      expect(args[args.indexOf('--model') + 1]).toBe(cli);
     });
 
     it('answers the Writer once, without tools or a conversation', async () => {

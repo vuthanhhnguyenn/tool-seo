@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ClaudeModel, ClaudeStatus } from '@seo/shared';
+import {
+  CLAUDE_MODELS,
+  type ClaudeModel,
+  type ClaudeStatus,
+} from '@seo/shared';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -42,12 +46,9 @@ export type RunInput = {
   tools: { url: string; token: string } | null;
 };
 
-/** The owner asked for Opus 5.5; the bare name "opus" follows the newest Opus. */
-const CLI_MODEL: Record<ClaudeModel, string> = {
-  sonnet: 'sonnet',
-  opus: 'claude-opus-5-5',
-  haiku: 'haiku',
-};
+/** Full names: a bare "opus" would follow the newest Opus. */
+const cliModel = (id: ClaudeModel) =>
+  CLAUDE_MODELS.find((m) => m.id === id)!.cli;
 
 /** The only place that starts Claude Code. It runs the program as published and never touches its login files. */
 @Injectable()
@@ -177,7 +178,7 @@ export class ClaudeCliRunner {
       ...['--output-format', 'stream-json'],
       '--verbose',
       '--include-partial-messages',
-      ...['--model', CLI_MODEL[input.model]],
+      ...['--model', cliModel(input.model)],
       ...['--system-prompt', input.systemPrompt],
       // No shell and no file tools; anything not listed is refused.
       ...['--tools', builtin.join(',')],

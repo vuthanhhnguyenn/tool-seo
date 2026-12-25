@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_CLAUDE_MODEL, type ClaudeMode, type ClaudeModel, type ClaudeSend, type ClaudeSource, type ClaudeSourceItem, type ClaudeSourceTopic } from "@seo/shared";
+import { CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL, type ClaudeMode, type ClaudeModel, type ClaudeSend, type ClaudeSource, type ClaudeSourceItem, type ClaudeSourceTopic } from "@seo/shared";
 import { IMAGE_ONLY, imageData, pastedImages, useChatImages } from "../_utils/chat-images";
 import { AddImages, ImageTray } from "./chat-images";
 import { Icon } from "./icon";
@@ -11,11 +11,6 @@ export const MODES: { id: ClaudeMode; label: string }[] = [
   { id: "ask", label: "Hỏi" },
   { id: "analyze", label: "Phân tích" },
   { id: "write", label: "Viết bài" },
-];
-const MODELS: { id: ClaudeModel; label: string }[] = [
-  { id: "opus", label: "Opus 5.5, kỹ nhất" },
-  { id: "sonnet", label: "Sonnet, nhẹ hơn" },
-  { id: "haiku", label: "Haiku, nhanh nhất" },
 ];
 const PLACEHOLDER = {
   ask: "Hỏi về từ khóa, nội dung, Rank Math…",
@@ -249,7 +244,7 @@ export function Composer({ mode, onMode, draft, onDraft, sources, source, onSour
           onChange={(e) => setModel(e.target.value as ClaudeModel)}
           className="min-h-9 pointer-coarse:min-h-11 min-w-0 cursor-pointer rounded-full bg-transparent! px-2.5 text-sm text-muted hover:bg-raised"
         >
-          {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          {CLAUDE_MODELS.map((m) => <option key={m.id} value={m.id}>{`${m.name.replace("Claude ", "")}, ${m.tag.toLowerCase()}`}</option>)}
         </select>
         {busy ? (
           <button type="button" onClick={stop} aria-label="Dừng trả lời" title="Dừng trả lời" className="ml-auto grid size-10 shrink-0 pointer-coarse:size-11 place-items-center rounded-full bg-text text-surface transition-transform active:scale-95">
