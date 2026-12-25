@@ -1,0 +1,52 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { BeHttpError, callBe } from "@/lib/be-client";
+import { readTopPages } from "./top-reading";
+
+vi.mock("@/lib/be-client", async (original) => ({ ...(await original<typeof import("@/lib/be-client")>()), callBe: vi.fn() }));
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+/** Answers of the BE: each list gives its next item, and its last one again and again. */
+function be(jobs: Record<string, unknown[]>, statuses: string[]) {
+  vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) => {
+    if (path === "competitors/runs/direct") return { id: 7 };
+    if (path.endsWith("/serp")) return { jobId: "a" };
+    const take = <T,>(list: T[]) => (list.length > 1 ? list.shift()! : list[0]);
+    if (path.endsWith("/workspace")) return { run: { status: take(statuses), error: "hết lượt" } };
+    const answer = take(jobs[path.replace("jobs/", "")]);
+    if (answer instanceof Error) throw answer;
+    return answer;
+  }) as never);
+}
+async function read(active = () => true) {
+  const steps: string[] = [];
+  const result = readTopPages("fefco", (step) => steps.push(step), active).then((runId) => ({ runId, steps }), (error: Error) => ({ error: error.message, steps }));
+  await vi.advanceTimersByTimeAsync(60_000);
+  return result;
+}
+
+it("follows the search, then the reading, through a lost connection", async () => {
+  be({
+    a: [{ state: "active", label: "Đang tìm" }, { state: "completed", result: { nextJobId: "a-selection" } }],
+    "a-selection": [new BeHttpError(502, "mất kết nối"), { state: "active", label: "AI đang đọc" }, { state: "completed" }],
+  }, ["crawling", "done"]);
+  expect(await read()).toEqual({ runId: 7, steps: ["Đang tìm", "AI đang đọc"] });
+});
+
+it("says why it stopped when the reading fails", async () => {
+  be({ a: [{ state: "failed", error: "Google không trả lời" }] }, ["failed"]);
+  expect(await read()).toMatchObject({ error: expect.stringContaining("Google không trả lời") });
+});
+
+it("ends when the queue forgot the job", async () => {
+  be({ a: [new BeHttpError(404, "không có")] }, ["done"]);
+  expect(await read()).toMatchObject({ runId: 7 });
+  be({ a: [new BeHttpError(404, "không có")] }, ["analyzing"]);
+  expect(await read()).toMatchObject({ error: expect.stringContaining("Chưa đọc được") });
+});
+
+it("stops waiting when the page is left", async () => {
+  be({ a: [{ state: "active" }] }, ["analyzing"]);
+  expect(await read(() => false)).toMatchObject({ runId: null });
+});

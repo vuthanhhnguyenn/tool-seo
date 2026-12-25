@@ -28,6 +28,7 @@ import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type 
 import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
 import { SlidingTabs } from "../../_components/sliding-tabs";
+import { readTopPages } from "../_utils/top-reading";
 import { ArticleWait } from "./article-wait";
 import { SeriesStarted } from "./series-started";
 import { ToneField, TONES } from "./style-fields";
@@ -192,6 +193,11 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const [facts, setFacts] = useState("");
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [readTop, setReadTop] = useState(true);
+  /** What the reading of the top pages is doing now; null when it is not running. */
+  const [reading, setReading] = useState<string | null>(null);
+  /** A finished reading is paid for: pressing the button again uses it. */
+  const lastReading = useRef<{ keyword: string; runId: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<ArticleDetail | null>(null);
   /** More than one: the AI writes that many whole articles, each from its own angle. */
@@ -366,13 +372,38 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     }
     if (!mounted.current) return;
 
+    let competitorRunId: number | null = null;
+    if (readTop && pageType !== "rewrite") {
+      const keyword = prepared.data.focusKeyword;
+      submitLock.current = true;
+      setBusy(true);
+      setReading("Đang tìm các bài đứng top Google");
+      try {
+        competitorRunId = lastReading.current?.keyword === keyword
+          ? lastReading.current.runId
+          : await readTopPages(keyword, setReading, () => mounted.current);
+        if (competitorRunId) lastReading.current = { keyword, runId: competitorRunId };
+      } catch (cause) {
+        if (mounted.current) setError(errorMessage(cause));
+        return;
+      } finally {
+        submitLock.current = false;
+        if (mounted.current) {
+          setBusy(false);
+          setReading(null);
+        }
+      }
+      if (!mounted.current) return;
+    }
+    const article = { ...prepared.data, competitorRunId };
+
     if (many) {
       submitLock.current = true;
       setBusy(true);
       setError(null);
       try {
         const made = await callBe(ArticleSeriesResultSchema, "writing/articles/series", jsonBody("POST", {
-          article: { ...prepared.data, ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks },
+          article: { ...article, ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks },
           count,
         }));
         saveFormDraft();
@@ -391,7 +422,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       const model = myClaude.get();
       if (model) {
         saveFormDraft();
-        onClaude({ article: prepared.data, model });
+        onClaude({ article, model });
         return;
       }
     }
@@ -401,7 +432,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     setError(null);
     try {
       const detail = await callBe(ArticleDetailSchema, "writing/articles", jsonBody("POST", {
-        ...prepared.data,
+        ...article,
         ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks,
       }));
       saveFormDraft();
@@ -540,7 +571,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       }} />}
 
       {/* 2. Ba ô luôn cần xem, phần còn lại có sẵn giá trị trong Nâng cao */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {pageType !== "rewrite" && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Nhóm sản phẩm <span className="text-danger">*</span></span>
@@ -568,9 +599,21 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         <ModelPicker
           kind="planning"
           disabled={busy}
-          label="Model AI"
+          label={readTop && pageType !== "rewrite" ? "AI viết bài" : "Model AI"}
         />
+
+        {readTop && pageType !== "rewrite" && <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top" />}
       </div>
+
+      {pageType !== "rewrite" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={readTop} disabled={busy} onChange={(e) => setReadTop(e.target.checked)} />
+          <span>
+            <span className="font-medium">Đọc bài top và nguồn nước ngoài trước khi lập dàn ý</span>
+            <span className="block text-xs text-muted">Thêm khoảng 2 đến 5 phút và 3 đến 5 lượt tra Google cho mỗi từ khóa. Giữ trang này mở tới khi xong.</span>
+          </span>
+        </label>
+      )}
 
       {pageType === "product" && (
         <SlidingTabs as="links" className="w-full sm:max-w-md" label="Hàng của trang sản phẩm" value={productMode} onChange={setProductMode}
@@ -727,7 +770,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         </div>
       </details>
 
-      {busy && <ArticleWait step={checking ? "AI đang xem lại đã hiểu đúng sản phẩm chưa…" : "Đang tạo bài…"} />}
+      {busy && <ArticleWait step={reading ? reading : checking ? "AI đang xem lại đã hiểu đúng sản phẩm chưa…" : "Đang tạo bài…"} />}
       {error && <Problem message={error} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
@@ -752,7 +795,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           className={`${primary} btn-lg`}
         >
           {busy && <Spinner />}
-          {checking ? "Đang xem sản phẩm…" : busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : "Lập dàn ý"}
+          {reading ? "Đang đọc bài top…" : checking ? "Đang xem sản phẩm…" : busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : "Lập dàn ý"}
         </button>
         </div>
       </div>

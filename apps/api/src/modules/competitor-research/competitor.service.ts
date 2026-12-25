@@ -241,6 +241,11 @@ export class CompetitorService {
     );
   }
 
+  /** What was read in full from the top pages and foreign ones; null when the run has not read them. */
+  reading(id: number) {
+    return this.repo.reading(id);
+  }
+
   async reportDetail(id: number) {
     const run = await this.detail(id);
     const pages = (await this.repo.pages(id)).map((page) =>

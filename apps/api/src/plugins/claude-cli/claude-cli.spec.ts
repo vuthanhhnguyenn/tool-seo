@@ -166,6 +166,17 @@ const competitors = {
         },
       ],
     }),
+  reading: () =>
+    Promise.resolve({
+      sources: [{ domain: 'fefco.org', facts: [{ text: 'Mã 0201 có 4 nắp' }] }],
+      synthesis: {
+        searchNeed: 'Chọn thùng',
+        mustHave: [{ topic: 'Số lớp', detail: '3, 5 hoặc 7 lớp' }],
+        opportunities: [],
+        questions: [],
+        conclusion: [],
+      },
+    }),
   reportDetail: () =>
     Promise.resolve({
       run: {
@@ -623,6 +634,8 @@ class ToolPages {
       }).expect(201);
       await answer(idOf(second));
       expect(lastRun().prompt).toContain('H2: Thùng 3 lớp và 5 lớp');
+      expect(lastRun().prompt).toContain('Số lớp: 3, 5 hoặc 7 lớp');
+      expect(lastRun().prompt).toContain('Mã 0201 có 4 nắp (fefco.org)');
       expect(lastRun().prompt).toContain('Xem kỹ giá');
       expect(lastRun().prompt).not.toContain('Trang lỗi');
       await ask({ mode: 'analyze' }).expect(400);

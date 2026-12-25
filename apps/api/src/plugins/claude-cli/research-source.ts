@@ -4,6 +4,7 @@ import {
   type ClaudeSource,
   type ClaudeSourceItem,
   type ClaudeSourceTopic,
+  type CompetitorReading,
   type CompetitorReportDetail,
 } from '@seo/shared';
 import { CompetitorService } from '../../modules/competitor-research/competitor.service';
@@ -14,6 +15,7 @@ const MAX_TOPICS = 40;
 const MAX_KEYWORDS = 60;
 const MAX_PAGES = 10;
 const MAX_HEADINGS = 40;
+const MAX_FACTS = 40;
 const MAX_CHARS = 40_000;
 
 export type SourceData = {
@@ -128,9 +130,16 @@ export class ResearchSource {
   }
 
   private async competitorRun(id: number): Promise<SourceData> {
-    const report = await this.competitors.reportDetail(id);
+    const [report, reading] = await Promise.all([
+      this.competitors.reportDetail(id),
+      this.competitors.reading(id),
+    ]);
     const { run } = report;
-    const text = cut(competitorText(report));
+    const text = cut(
+      [readingText(reading), competitorText(report)]
+        .filter(Boolean)
+        .join('\n\n'),
+    );
     return {
       label: run.focusKeyword,
       groupId: null,
@@ -154,6 +163,36 @@ const cut = (text: string) =>
   text.length > MAX_CHARS
     ? `${text.slice(0, MAX_CHARS)}\n(Dữ liệu dài, phần sau đã lược bớt.)`
     : text;
+
+/** The pages read in full, summed up. First, so a long run never cuts it off. */
+function readingText(reading: CompetitorReading | null): string {
+  const found = reading?.synthesis;
+  if (!reading || !found) return '';
+  const list = (title: string, lines: string[]) =>
+    lines.length > 0 && `${title}:\n${lines.map((l) => `- ${l}`).join('\n')}`;
+  return [
+    'Đã đọc hết các bài đứng top và nguồn nước ngoài. Đây là tài liệu nền, không phải bằng chứng cho điều nói về Hupuna.',
+    `Người tìm từ khóa này cần: ${found.searchNeed}`,
+    list(
+      'Ý phải có',
+      found.mustHave.map((t) => `${t.topic}: ${t.detail}`),
+    ),
+    list(
+      'Ý giúp bài hơn các bài đang đứng top',
+      found.opportunities.map((t) => `${t.topic}: ${t.detail}`),
+    ),
+    list(
+      'Thông số và định nghĩa đọc được',
+      reading.sources
+        .flatMap((s) => s.facts.map((f) => `${f.text} (${s.domain})`))
+        .slice(0, MAX_FACTS),
+    ),
+    list('Câu người đọc hay hỏi', found.questions),
+    list('Điều cần chốt ở kết luận', found.conclusion),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
 
 /** The pages that rank come first; pages found by crawling a domain are often off topic. */
 function competitorText(report: CompetitorReportDetail): string {
