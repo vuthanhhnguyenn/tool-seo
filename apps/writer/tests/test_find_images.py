@@ -67,5 +67,6 @@ def test_google_stands_in_for_a_website_that_refuses_and_web_pictures_are_only_s
     be = SimpleNamespace(site_images=_site, free_images=lambda q: {"items": [], "unavailable": []}, web_images=web)
     found = find_images(llm, be, DRAFT, IMAGES, [0, 1])
     assert [c.url for c in found.slots[0].candidates] == ["https://hupuna.com/hộp gỗ.jpg"]
+    assert found.slots[0].candidates[0].title == "hộp gỗ - hộp gỗ"
     assert [r.url for r in found.slots[0].references] == ["https://shop.vn/hộp gỗ.jpg", "https://shop.vn/wine box.jpg"]
     assert "shop.vn" not in llm.asked[1][1] and found.unavailable == []

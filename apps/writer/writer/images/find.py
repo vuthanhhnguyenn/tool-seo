@@ -1,7 +1,10 @@
 """Tìm ảnh có sẵn cho từng vị trí trong bài. Chỉ đề xuất, người dùng chọn."""
 
+import re
 from concurrent.futures import ThreadPoolExecutor
 from itertools import chain, zip_longest
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
 
 from pydantic import Field
 
@@ -116,6 +119,11 @@ def find_images(llm: Llm, be: BeClient, draft: dict, images: list[ImageIdea], wa
     return FoundImages(slots=slots, unavailable=unavailable)
 
 
+def _file_words(url: str) -> str:
+    """Google gives the page's title to every picture on it; only the file name tells them apart."""
+    return re.sub(r"[-_\s]+", " ", unquote(PurePosixPath(urlsplit(url).path).stem)).strip()
+
+
 def _references(item: ImageQuery | None, web: dict[str, list[WebReference]]) -> list[WebReference]:
     if item is None:
         return []
@@ -148,7 +156,8 @@ def _search(be: BeClient, asked: list[ImageQuery]) -> tuple[dict, dict, dict, li
             # Google still knows the website's pictures when the website refuses this server.
             try:
                 return [ImageCandidate(url=i["url"], preview_url=i["previewUrl"], source="Website Hupuna",
-                                       title=i["title"], source_url=i["pageUrl"]) for i in be.web_images(q, "site")]
+                                       title=f"{_file_words(i['url'])} - {i['title']}", source_url=i["pageUrl"])
+                        for i in be.web_images(q, "site")]
             except BeError:
                 problems["Website Hupuna"] = str(error)
                 return []
