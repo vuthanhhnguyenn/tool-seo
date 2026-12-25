@@ -738,7 +738,12 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         {/* Not a submit button: pressing Enter in a field uses the first one of the form. */}
         {!many && (
           <button type="button" className="text-link disabled:opacity-50" disabled={busy || (pageType !== "rewrite" && !groups.data?.length)}
-            onClick={(event) => { askedOutline.current = true; event.currentTarget.form?.requestSubmit(); }}>Lập dàn ý trước</button>
+            onClick={(event) => {
+              askedOutline.current = true;
+              event.currentTarget.form?.requestSubmit();
+              // A field left empty stops the form before submit() clears it.
+              askedOutline.current = false;
+            }}>Lập dàn ý trước</button>
         )}
         <button
           type="submit"

@@ -171,7 +171,10 @@ class Llm:
     def _failure(self, error: Exception, model: str, message: str) -> str:
         """What the writer of the article reads; the call log keeps the provider's own words."""
         name = "Claude của bạn" if model.startswith(f"{PROVIDER}/") else model
-        hint = None if name != model else _refusal_hint(getattr(error, "status_code", 0), message)
+        if name != model:
+            # The owner's Claude answers in words for people; the code in front is ours.
+            return f"Không gọi được {name}: {message.removeprefix(str(getattr(error, 'status_code', ''))).strip()}"
+        hint = _refusal_hint(getattr(error, "status_code", 0), message)
         return f"Không gọi được {name}: {hint or message}"
 
     def _scrub(self, error: Exception, secret: str = "") -> str:
@@ -339,7 +342,8 @@ class Llm:
                 continue
             self._log(task, request["model"], prompt, answer.usage, True, None, duration)
             return result
-        raise LlmError(f"Claude trả lời sai cấu trúc: {problem}")
+        # The call log keeps the details; they mean nothing to the writer of the article.
+        raise LlmError("AI trả lời không đúng mẫu nên tool không dùng được. Hãy thử lại, nếu vẫn lỗi thì chọn model khác")
 
     def stream_text(self, task: str, prompt: Prompt, cached: list[str], user: str, max_tokens: int) -> Iterator[str]:
         """Yields text as it arrives. Closing the generator closes the call to Claude."""

@@ -2,7 +2,7 @@
 import threading
 import time
 
-from fakes import HEADERS, outline
+from fakes import HEADERS, outline, report
 
 from writer.errors import ApiError
 from writer.series_service import write_whole
@@ -69,6 +69,14 @@ def test_each_keyword_becomes_a_whole_draft(client, llm, store):
     assert [m["keyword"] for m in made] == ["thùng carton", "băng dính trong"]
     wait_for(store, [m["id"] for m in made])
     assert all(store.get_article(m["id"])["draft_version_id"] for m in made)
+
+
+def test_a_blocked_outline_among_many_is_repaired_too(client, llm, be, store):
+    be.outline_reports = [report("H"), report("H"), report()]
+    llm.answers, llm.streams = [outline()] * 3, [["Một."], ["Hai."], ["Mở bài."]]
+    made = client.post("/writing/articles/many", json={"articles": [FORM]}, headers=HEADERS).json()["articles"]
+    wait_for(store, [made[0]["id"]])
+    assert store.get_article(made[0]["id"])["draft_version_id"]
 
 
 def test_a_repeated_keyword_creates_nothing(client, store):

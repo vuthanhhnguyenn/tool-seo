@@ -361,9 +361,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
   }
 
   /** Approves the version on screen. Throws with the reason when it could not. */
-  async function approve() {
-    const versionId = await settle();
-    if (versionId === null) throw new Error("Chưa lưu được bài. Hãy thử lưu lại.");
+  async function approve(versionId: number) {
     try {
       const updated = await approveWritingArticle(detail.id, versionId, group?.revision);
       if (group) {
@@ -390,8 +388,12 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
     let approvedNow = approved;
     let missing = 0;
     const content = (async () => {
-      if (!approvedNow) {
-        await approve();
+      // What was typed a moment ago belongs in the copy, also when an older version was approved.
+      const versionId = await settle();
+      if (versionId === null) throw new Error("Chưa lưu được bài. Hãy thử lưu lại.");
+      if (!approvedNow || versionId !== detail.draftVersionId) {
+        approvedNow = false;
+        await approve(versionId);
         approvedNow = true;
       }
       const data = await callBe(ExportPackageSchema, `${base}/export`);

@@ -6,6 +6,7 @@ import { useStream } from "@/lib/use-stream";
 import { button, primary, Problem, TaskLoading } from "../../../_components/ui";
 import { MarkdownView } from "../../../my-assistant/_components/markdown-view";
 import { ModelPicker, readStoredAiModel } from "../../_components/model-picker";
+import { askReviewAfterRemount } from "./draft-editor";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
 import { INTRO, openBlocking, type LivePart } from "../_utils/draft-stream";
 import { applyRunEvent, newRun, runPercent, WRITE_PHASES, type WriteRun } from "../_utils/write-run";
@@ -14,11 +15,13 @@ type Props = {
   detail: ArticleDetail;
   /** Start at once: the user already pressed "Viết bài" on the form. */
   autoStart: boolean;
+  /** The automatic start is used up: this screen can come back later and must then wait for the button. */
+  started: () => void;
   finished: (next: ArticleDetail) => void;
   openOutline: () => void;
 };
 
-export function WriteScreen({ detail, autoStart, finished, openOutline }: Props) {
+export function WriteScreen({ detail, autoStart, started, finished, openOutline }: Props) {
   const base = `writing/articles/${detail.id}`;
   const stream = useStream();
   const [run, setRun] = useState<WriteRun | null>(null);
@@ -39,13 +42,14 @@ export function WriteScreen({ detail, autoStart, finished, openOutline }: Props)
     setError(null);
     setRun((running.current = newRun(detail.outline !== null)));
     let next: ArticleDetail | null = null;
+    let whole = false;
     let failure = "";
     const aiModel = readStoredAiModel();
     await stream.run(`${base}/write`, aiModel ? { aiModel } : {}, (name, data) => {
       if (name === "error") failure = (data as { message?: string }).message ?? "AI lỗi, hãy thử lại";
       if (name === "done") {
         const parsed = ArticleDetailSchema.safeParse((data as { detail?: unknown }).detail);
-        if (parsed.success) next = parsed.data;
+        if (parsed.success) [next, whole] = [parsed.data, true];
       }
       if (running.current) show(applyRunEvent(running.current, name, data));
     }, base);
@@ -59,22 +63,23 @@ export function WriteScreen({ detail, autoStart, finished, openOutline }: Props)
     }
     show(null);
     setError(failure || null);
-    if (next) finished(next);
+    if (next) {
+      if (whole) askReviewAfterRemount(next.id, next.draftVersionId);
+      finished(next);
+    }
   }
 
   const start = useRef(write);
   useEffect(() => { start.current = write; });
-  const started = useRef(false);
   useEffect(() => {
     if (!autoStart) return;
     // Deferred so that React's double mount in development starts only one run.
     const timer = setTimeout(() => {
-      if (started.current) return;
-      started.current = true;
+      started();
       void start.current();
     }, 0);
     return () => clearTimeout(timer);
-  }, [autoStart]);
+  }, [autoStart, started]);
 
   const text = useCallback((index: number) => run?.parts[index], [run]);
 

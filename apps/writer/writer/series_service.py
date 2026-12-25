@@ -101,12 +101,12 @@ def write_article(outline: Iterator[str] | None, approve: Callable[[], None], dr
 
 
 def write_whole(outline: Iterator[str], approve: Callable[[], None], draft: Callable[[], Iterator[str]],
-                turn: threading.Semaphore) -> Iterator[str]:
+                turn: threading.Semaphore, repair: Callable[[], Iterator[str]] | None = None) -> Iterator[str]:
     """write_article cho các bài cùng loạt: viết lần lượt."""
     yield event("status", {"message": "Đang chờ bài trước viết xong"})
     while not turn.acquire(timeout=5):
         yield event("status", {"message": "Đang chờ bài trước viết xong"})
     try:
-        yield from write_article(outline, approve, draft)
+        yield from write_article(outline, approve, draft, repair)
     finally:
         turn.release()

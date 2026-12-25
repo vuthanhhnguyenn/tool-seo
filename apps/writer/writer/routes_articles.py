@@ -216,6 +216,7 @@ def _write_in_background(request: Request, form: ArticleCreate, user: str) -> in
         lambda: drafts.approve_outline(article_id),
         lambda: drafts.generate(article_id, user),
         s.series_turn,
+        lambda: _outlines(request).fix(article_id, user),
     ))
     return article_id
 

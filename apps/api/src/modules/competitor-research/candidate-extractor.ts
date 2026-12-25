@@ -120,6 +120,7 @@ const BOILERPLATE_KEYS = new Set([
   'van chuyen',
   'giao hang',
   'dat hang',
+  'thuong duoc mua cung',
 ]);
 
 /** Patterns for e-commerce/auth/cart/modal/footer UI chrome that are never SEO keywords. */
@@ -537,10 +538,7 @@ function isRelatedPhraseTopical(
   if (alphaWords.length < 2) return false;
 
   // Reject clear non-packaging Vietnamese homograph collisions unless explicitly in seed
-  if (
-    OFF_TOPIC_RELATED_RE.test(key) &&
-    !OFF_TOPIC_RELATED_RE.test(seedKey)
-  ) {
+  if (OFF_TOPIC_RELATED_RE.test(key) && !OFF_TOPIC_RELATED_RE.test(seedKey)) {
     return false;
   }
 
@@ -551,8 +549,9 @@ function isRelatedPhraseTopical(
   const seedWords = seedKey.split(' ').filter((w) => w.length >= 2);
   const seedHead = seedWords[0];
   if (seedHead && GENERIC_PACKAGING_BASE.has(seedHead)) {
-    const headFamily =
-      PACKAGING_TOPIC_SYNONYMS.find((g) => g.includes(seedHead)) ?? [seedHead];
+    const headFamily = PACKAGING_TOPIC_SYNONYMS.find((g) =>
+      g.includes(seedHead),
+    ) ?? [seedHead];
     const hasHead = headFamily.some((tok) =>
       qualifierProfile
         ? tokenMatchesWithoutHomograph(
@@ -609,7 +608,9 @@ function isRelatedPhraseTopical(
     return matchedCore >= Math.min(2, coreSeedTokens.length);
   }
 
-  return topicTokens.size === 0 || key.split(' ').some((t) => topicTokens.has(t));
+  return (
+    topicTokens.size === 0 || key.split(' ').some((t) => topicTokens.has(t))
+  );
 }
 
 function isPageTopicalForSeed(
@@ -1096,6 +1097,10 @@ export function normalizeCandidateKey(raw: string): string {
     .trim();
 }
 
+/** Menus, forms and "related" blocks: headings that say nothing about the subject of the page. */
+export const isPageChrome = (key: string): boolean =>
+  BOILERPLATE_KEYS.has(key) || UI_BOILERPLATE_RE.test(key);
+
 function isUsablePhrase(
   text: string,
   key: string,
@@ -1104,12 +1109,7 @@ function isUsablePhrase(
   allowExtendedLongTail = false,
 ): boolean {
   if (!key || key.length < 4) return false;
-  if (
-    !skipBoilerplateFilter &&
-    (BOILERPLATE_KEYS.has(key) || UI_BOILERPLATE_RE.test(key))
-  ) {
-    return false;
-  }
+  if (!skipBoilerplateFilter && isPageChrome(key)) return false;
   const words = key.split(' ').filter(Boolean);
   if (!allowSingleWord && words.length < 2) return false;
   const maxWords = allowExtendedLongTail ? 14 : 10;
@@ -1198,7 +1198,9 @@ export function extractKeywordCandidates(
       .split(' ')
       .filter((t) => t.length >= 2 && !GENERIC_SINGLE_WORDS.has(t)),
   );
-  const allSeedTokens = new Set(seedKey.split(' ').filter((t) => t.length >= 2));
+  const allSeedTokens = new Set(
+    seedKey.split(' ').filter((t) => t.length >= 2),
+  );
   const topicTokens = seedKey
     ? buildTopicTokens(seedKey, input.secondaryKeywords ?? [])
     : new Set<string>();
@@ -1233,7 +1235,7 @@ export function extractKeywordCandidates(
     const isExtendedEligible =
       Boolean(
         qualifierProfile &&
-          hasStrongQualifierMatch(cleaned, key, qualifierProfile),
+        hasStrongQualifierMatch(cleaned, key, qualifierProfile),
       ) &&
       (ev.source === 'page_title' ||
         ev.source === 'serp_title' ||

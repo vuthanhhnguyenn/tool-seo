@@ -39,6 +39,7 @@ import {
   type SerpDiscovery,
 } from '@seo/shared';
 import { CompetitorRepo, type CompetitorRunRow } from './competitor.repo';
+import { sharedTopics } from './shared-topics';
 import { HandoffClient } from './handoff.client';
 import { SerpDiscoveryService } from './serp-discovery.service';
 import { normalizeUrl } from '../../core/search/url';
@@ -308,6 +309,7 @@ export class CompetitorService {
         })
       : null;
     const effectiveInsight = insight?.edited ?? insight?.ai;
+    const gaps = new Set(comparison?.contentGaps.map((gap) => gap.topic));
     const sources = (await this.repo.readablePages(id)).map((page) => ({
       url: page.url,
       title: page.title,
@@ -323,12 +325,13 @@ export class CompetitorService {
       secondaryKeywords: run.secondaryKeywords,
       mandatoryTopics:
         effectiveInsight?.mandatoryTopics ??
-        comparison?.topics.map((topic) => topic.topic) ??
-        [],
+        sharedTopics(comparison?.topics ?? [], run.focusKeyword),
       missingTopics:
         effectiveInsight?.missingTopics ??
-        comparison?.contentGaps.map((gap) => gap.topic) ??
-        [],
+        sharedTopics(
+          comparison?.topics.filter(({ topic }) => gaps.has(topic)) ?? [],
+          run.focusKeyword,
+        ),
       opportunities: effectiveInsight?.opportunities ?? [],
       suggestedH2H3: effectiveInsight?.suggestedStructure ?? [],
       evidenceUrls: effectiveInsight

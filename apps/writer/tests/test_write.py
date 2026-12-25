@@ -60,3 +60,17 @@ def test_a_written_article_is_never_written_over(client, llm):
     llm.answers, llm.streams = [outline()], list(STREAMS)
     write(client, article_id)
     assert write(client, article_id).status_code == 409
+
+
+def test_an_outline_the_user_edited_is_not_rewritten(client, llm, be, store):
+    article_id = create(client)
+    llm.answers = [outline()]
+    client.post(f"/writing/articles/{article_id}/outline/generate", headers=HEADERS)
+    doc = store.get_version(store.get_article(article_id)["outline_version_id"])["content"]
+    be.outline_reports = [report("H", quote="Mục một")]
+    saved = client.put(f"/writing/articles/{article_id}/outline", json=doc, headers=HEADERS)
+    assert saved.status_code == 200, saved.text
+    llm.answers = []
+    got = events(write(client, article_id))
+    assert got[-1][0] == "error" and "Dàn ý còn lỗi" in got[-1][1]["message"]
+    assert store.get_version(store.get_article(article_id)["outline_version_id"])["author"] == "user"

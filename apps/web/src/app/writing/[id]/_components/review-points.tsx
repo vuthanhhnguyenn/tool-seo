@@ -80,7 +80,7 @@ export function ReviewPoints({ articleId, points, active, navigate, actions, cho
               const quote = point.quote ?? "";
               const done = checked.includes(quote);
               return (
-                <li key={quote} data-active={active === point.finding || undefined} data-done={done || undefined} className="flex items-start">
+                <li key={quote} data-active={active === point.finding || undefined} data-done={done || undefined} className="flex flex-wrap items-start">
                   <label className="review-tick">
                     <input type="checkbox" checked={done} onChange={() => toggle(quote)} aria-label={`Đã kiểm: ${plainQuote(quote)}`} />
                   </label>
@@ -90,6 +90,7 @@ export function ReviewPoints({ articleId, points, active, navigate, actions, cho
                       <span className="mt-0.5 line-clamp-2 block text-muted">{plainQuote(quote)}</span>
                     </span>
                   </button>
+                  {active === point.finding && choices && <div className="review-actions basis-full">{choices}</div>}
                 </li>
               );
             })}

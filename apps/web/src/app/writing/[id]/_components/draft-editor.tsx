@@ -74,7 +74,7 @@ function withText(doc: DraftDoc, index: number, text: string, claims?: Claims): 
 
 /** The editor remounts after a whole-article write; the whole-article review runs once the new one is up. */
 let pendingReview: { articleId: number; versionId: number | null } | null = null;
-function askReviewAfterRemount(articleId: number, versionId: number | null) {
+export function askReviewAfterRemount(articleId: number, versionId: number | null) {
   pendingReview = { articleId, versionId };
 }
 function reviewPending(articleId: number, versionId: number | null) {

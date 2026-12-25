@@ -46,6 +46,9 @@ def write(
         raise ApiError(409, "HAS_DRAFT", "Bài đã có nội dung. Tải lại trang để xem.")
     ai_model = body.ai_model if body else None
     outlines, drafts = _outlines(request), _drafts(request)
+    outline = views.version_of(store, article["outline_version_id"])
+    # Dàn ý người dùng đã sửa thì AI không tự viết lại; còn lỗi chặn thì để họ xem.
+    theirs = bool(outline) and outline["author"] == "user"
 
     def planned() -> dict:
         outline = current_outline(store, views.require_article(store, article_id))["content"]["outline"]
@@ -58,7 +61,7 @@ def write(
             None if article["outline_version_id"] else outlines.generate(article_id, user),
             lambda: drafts.approve_outline(article_id),
             lambda: drafts.generate(article_id, user),
-            lambda: outlines.fix(article_id, user),
+            None if theirs else lambda: outlines.fix(article_id, user),
             planned,
         ),
     ))

@@ -290,15 +290,21 @@ describe('CompetitorService', () => {
           {
             topic: 'quy cách',
             normalizedTopic: 'quy cach',
-            pageCount: 1,
-            sourceUrls: ['https://a.vn/mang-pe'],
+            pageCount: 2,
+            sourceUrls: ['https://a.vn/mang-pe', 'https://b.vn/mang-pe'],
+          },
+          {
+            topic: 'Bảng giá sỉ',
+            normalizedTopic: 'bang gia si',
+            pageCount: 2,
+            sourceUrls: ['https://a.vn/mang-pe', 'https://b.vn/mang-pe'],
           },
         ],
         companyCoverageStatus: 'unavailable' as const,
         companyCoverage: [],
         contentGaps: [
           {
-            topic: 'bảng giá sỉ',
+            topic: 'Bảng giá sỉ',
             reason: 'chưa có',
             sourceUrls: ['https://a.vn/mang-pe'],
           },
@@ -318,11 +324,11 @@ describe('CompetitorService', () => {
 
     const detail = await service.reportDetail(1);
     expect(detail.pages).toHaveLength(1);
-    expect(detail.comparison?.topics).toHaveLength(1);
+    expect(detail.comparison?.topics).toHaveLength(2);
 
     const handoff = await service.outlineHandoff(1);
-    expect(handoff.mandatoryTopics).toEqual(['quy cách']);
-    expect(handoff.missingTopics).toEqual(['bảng giá sỉ']);
+    expect(handoff.mandatoryTopics).toEqual(['quy cách', 'Bảng giá sỉ']);
+    expect(handoff.missingTopics).toEqual(['Bảng giá sỉ']);
 
     repo.comparison.mockResolvedValueOnce(null);
     repo.insight.mockResolvedValueOnce(null);

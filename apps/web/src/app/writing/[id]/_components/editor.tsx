@@ -61,7 +61,7 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
   /** Built on first use, then kept so that unsaved typing survives. */
   const [outlineOpened, setOutlineOpened] = useState(view === "outline");
   /** "?autostart=draft": the user already pressed "Viết bài". "outline" belongs to the outline editor. */
-  const [writeNow] = useState(() => query.get("autostart") === "draft");
+  const [writeNow, setWriteNow] = useState(() => query.get("autostart") === "draft");
   const [generation, setGeneration] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [autoStart, setAutoStart] = useState(false);
@@ -114,11 +114,12 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
 
   // Once: a reload must not start the article again.
   useEffect(() => {
-    if (!writeNow || !loaded) return;
+    if (!loaded) return;
     const url = new URL(window.location.href);
+    if (url.searchParams.get("autostart") !== "draft") return;
     url.searchParams.delete("autostart");
     window.history.replaceState(null, "", url);
-  }, [writeNow, loaded]);
+  }, [loaded]);
 
   useEffect(() => {
     function guardNavigation(event: MouseEvent) {
@@ -301,7 +302,7 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
       )}
       {!detail.draft && !autoStart && !heldByAi && (
         <div hidden={view !== "main"}>
-          <WriteScreen detail={outlineDetail!} autoStart={writeNow} finished={written} openOutline={() => openView("outline")} />
+          <WriteScreen detail={outlineDetail!} autoStart={writeNow} started={() => setWriteNow(false)} finished={written} openOutline={() => openView("outline")} />
         </div>
       )}
       {(detail.draft || autoStart) && (
