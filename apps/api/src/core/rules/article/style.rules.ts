@@ -39,6 +39,11 @@ const phrases = (
     ),
   );
 
+/** What a reader pays is general knowledge; the cost of our own goods is not. */
+const COST = 'giá vốn';
+const OUR_COST =
+  /hupuna|chúng tôi|bên mình|nhà cung cấp|giá vốn (?:của )?(?:hộp|thùng|sản phẩm|mặt hàng|loại|mẫu)|\d\s*(?:đ|đồng|vnđ|vnd|k|nghìn|triệu)(?!\p{L})/u;
+
 const VIETNAMESE =
   /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i;
 const ITEM = /^\s*(?:[-*]|\d+\.)\s+/;
@@ -83,7 +88,17 @@ export const styleRules: Rule<ArticleCheckInput>[] = [
   ),
   phrases('WR-44', 'W', (c) => c.closingLines, 'Dòng chốt lặp ý'),
   // Was G-10, which two different rules shared; the internal-terms one keeps the meaning at H (spec §7).
-  phrases('G-20', 'H', (c) => c.internalTerms, 'Thông tin nội bộ'),
+  rule('G-20', 'H', (a, cfg) =>
+    allSentences(a).flatMap((s) =>
+      cfg.internalTerms
+        .filter(
+          (p) =>
+            containsPhrase(s, p) &&
+            !(p === COST && !OUR_COST.test(nfc(s).toLowerCase())),
+        )
+        .map((p) => ({ quote: short(s), message: `Thông tin nội bộ: "${p}"` })),
+    ),
+  ),
   rule('G-11', 'W', (a) =>
     allSentences(a)
       .filter((s) => words(s).length >= 6 && !VIETNAMESE.test(nfc(s)))

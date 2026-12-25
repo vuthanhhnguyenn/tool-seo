@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from writer.be_client import BeError
 from writer.keywords import product_name
 from writer.knowledge import fold
+from writer.links import words_as_typed
 
 
 def match_products(products: list[dict], keywords: list[str], limit: int = 3) -> list[dict]:
@@ -35,7 +36,11 @@ def _same_topic(keyword: str, focus: str) -> bool:
 _USE = re.compile(r"\s+(?:đựng|cho|để|dùng|bọc|đóng|quấn|dán|gửi|chuyển|tại|ở|là|loại|giá|mua|bán|size|theo|khi|có)(?!\w).*", re.IGNORECASE)
 _ASK = re.compile(r"^(?:giá|mua|bán|đặt|báo giá|kích thước|độ dày|các loại)\s+", re.IGNORECASE)
 _PLACES = re.compile(
-    r"\s+(?:hà nội|bình dương|đà nẵng|thủ đức|nha trang|sài gòn|đồng nai|hải phòng|cần thơ|long an|bắc ninh|tp\.?\s*hcm|hồ chí minh|hcm)(?!\w)",
+    r"\s+(?:hà nội|bình dương|đà nẵng|thủ đức|nha trang|sài gòn|đồng nai|hải phòng|cần thơ|long an|bắc ninh|tp\.?\s*hcm|hồ chí minh|hcm|"
+    r"cầu giấy|đống đa|hoàng mai|thanh xuân|long biên|hà đông|hai bà trưng|ba đình|nam từ liêm|bắc từ liêm|gia lâm|đông anh|thanh trì|"
+    r"nhà bè|bình chánh|củ chi|hóc môn|gò vấp|tân bình|bình thạnh|bình tân|tân phú|phú nhuận|"
+    r"sơn la|hòa bình|thái nguyên|bắc giang|hưng yên|hải dương|hà nam|nam định|thái bình|ninh bình|thanh hóa|nghệ an|vinh|"
+    r"quảng ninh|phú thọ|vĩnh phúc|lào cai|yên bái|lạng sơn|hà tĩnh|quảng nam|huế|vũng tàu|tây ninh|bình phước|tiền giang|đắk lắk|gia lai|lâm đồng)(?!\w)",
     re.IGNORECASE)
 
 
@@ -60,6 +65,23 @@ def bare_name(name: str) -> str:
 
 def names_place(text: str) -> bool:
     return bool(_PLACES.search(f" {text}"))
+
+
+def _use_words(text: str) -> set[str]:
+    """Phần nói dùng vào việc gì: "hộp carton đựng giày" → {"giày"}, "thùng carton" → rỗng."""
+    use = _PLACES.sub("", text)[len(bare_name(text)):]
+    return words_as_typed(use, text) - {"đựng", "dùng", "cho", "để"}
+
+
+def names_same_use(title: str, focus: str) -> bool:
+    """Trang nói đúng công dụng của từ khóa: "mua hộp carton đựng giày Hà Nội" với "hộp carton đựng giày"."""
+    use = _use_words(focus)
+    return bool(use) and len(use & words_as_typed(title, focus)) >= min(2, len(use))
+
+
+def names_other_use(title: str, focus: str) -> bool:
+    """Trang về món đựng thứ khác: bài "hộp carton đựng giày" không dẫn sang "hộp carton đựng nồi cơm điện"."""
+    return bool(_use_words(focus)) and re.search(r"(?<!\w)đựng\s", title, re.IGNORECASE) is not None and not names_same_use(title, focus)
 
 
 def _named_products(keyword: str) -> list[set[str]]:

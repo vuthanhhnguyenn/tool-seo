@@ -660,3 +660,13 @@ def test_asking_the_assistant_does_not_need_the_article(client, llm, store):
     llm.answers = [LlmError("đã trả lời")]
     response = client.post(f"/writing/articles/{a['id']}/outline/chat", json={"message": "góp ý", "history": []}, headers=HEADERS)
     assert (response.status_code, response.json()["code"]) == (502, "AI_ERROR")
+
+
+def test_a_title_only_keeps_a_count_the_outline_delivers():
+    from writer.models import Outline
+    from writer.outline_service import drop_false_counts
+    plan = Outline.model_validate(outline("Chất liệu", "Kích thước", "Kiểu nắp", "Kết luận") | {
+        "titles": ["7 Tiêu Chí Chọn Hộp Đựng Giày", "3 tiêu chí chọn hộp 5 lớp", "Hộp giày: top 9 mẫu đẹp"], "h1": "5 bước chọn hộp"})
+    drop_false_counts(plan, "hộp đựng giày")
+    assert list(plan.titles) == ["Các Tiêu Chí Chọn Hộp Đựng Giày", "3 tiêu chí chọn hộp 5 lớp", "Hộp giày: các mẫu đẹp"]
+    assert plan.h1 == "Các bước chọn hộp"

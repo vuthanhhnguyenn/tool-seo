@@ -72,6 +72,9 @@ describe('G-20: nothing internal reaches the reader', () => {
     'Nguồn hiện chưa nêu mức chịu tải của từng loại.',
     'Dữ liệu nguồn không ghi độ dày.',
     'Giá nhập của thùng này thấp.',
+    'Giá vốn của thùng này thấp.',
+    'Hupuna giữ giá vốn ở mức thấp.',
+    'Giá vốn mỗi hộp khoảng 3.000 đồng.',
   ])('flags internal terms: %s', async (text) => {
     const r = await runRules(
       styleRules.filter((x) => x.id === 'G-20'),
@@ -81,6 +84,15 @@ describe('G-20: nothing internal reaches the reader', () => {
     expect(r.findings).toHaveLength(1);
     expect(r.findings[0]?.level).toBe('H');
     expect(r.passed).toBe(false);
+  });
+
+  it('allows the cost of the business of the reader', async () => {
+    expect(
+      await findings(
+        'G-20',
+        'Shop nên tính bao bì vào giá vốn để giữ biên lợi nhuận.',
+      ),
+    ).toHaveLength(0);
   });
 
   it('allows ordinary uses of the word', async () => {

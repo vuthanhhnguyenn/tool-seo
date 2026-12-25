@@ -4,7 +4,7 @@ from fakes import HEADERS
 from writer.complete import add_reading_line, fill_internal_links
 from writer.draft_service import DraftService
 from writer.parts import Part
-from writer.site_products import is_named_by, names_place
+from writer.site_products import is_named_by, names_other_use, names_place, names_same_use
 from writer.term_sense import sense_doc
 
 PAGES = [
@@ -32,6 +32,18 @@ def test_near_namesake_and_place_pages_are_not_link_targets():
     assert not names_place("Cách tẩy keo băng dính trên mọi bề mặt")
 
 
+def test_a_page_for_another_use_is_not_a_link_target():
+    shoes = "hộp carton đựng giày"
+    assert names_other_use("Hộp carton đựng nồi cơm điện", shoes)
+    assert names_other_use("Hộp đựng bánh bao bằng giấy", shoes)
+    assert names_other_use("In hộp giấy đựng mỹ phẩm đẹp", "hộp giấy đựng thực phẩm")
+    assert names_other_use("Thùng carton đựng sầu riêng", "thùng carton chuyển nhà")
+    assert not names_other_use("Hộp carton sóng là gì? Đặc điểm, công dụng", shoes)
+    assert not names_other_use("In hộp giấy đựng thực phẩm chức năng giá rẻ", "hộp giấy đựng thực phẩm")
+    assert not names_other_use("Thùng carton đựng sầu riêng", "thùng carton")
+    assert names_same_use("Mua hộp carton đựng giày Hà Nội uy tín, giá rẻ", shoes)
+
+
 def test_reading_line_follows_the_last_paragraph_and_keeps_tables():
     text = "Lau sạch bề mặt. Dán thử.\n\n| a | b |\n|---|---|"
     got = add_reading_line(text, "Cách tẩy keo băng dính trên mọi bề mặt, không làm hỏng đồ vật")
@@ -40,7 +52,7 @@ def test_reading_line_follows_the_last_paragraph_and_keeps_tables():
     assert add_reading_line("- một\n- hai", "Cách tẩy keo băng dính") is None
 
 
-def test_pages_the_writer_left_out_get_a_reading_line():
+def test_an_article_without_any_internal_link_gets_one_reading_line():
     service = DraftService.__new__(DraftService)
     service.check = lambda article, doc, content: {"findings": []}
     titles = ["Cách tẩy keo băng dính trên mọi bề mặt", "Phân biệt băng dính vải và băng dính giấy"]
@@ -50,8 +62,8 @@ def test_pages_the_writer_left_out_get_a_reading_line():
     parts = [Part(-1, "Mở bài.", True), Part(0, "Lau sạch rồi dán.", True), Part(1, "So hai loại.", True)]
     with patch("writer.draft_service.assemble", return_value={}):
         named, _, added = service._name_pages({}, doc, parts, [], {"findings": []})
-    assert added == 2
-    assert all(title in part.text for title, part in zip(titles, named[1:]))
+    assert added == 1
+    assert titles[0] in named[1].text and named[2].text == "So hai loại."
 
 
 def test_a_saved_article_gets_the_internal_links_it_lacks():

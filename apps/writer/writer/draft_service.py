@@ -636,7 +636,7 @@ class DraftService:
                                        link_leads=warning_quotes(findings, "WR-83"))
         return revised, applied, refine_faq(faq, edits.remove_faq, findings)
 
-    def _pages_to_name(self, doc: dict, parts: list[Part]) -> dict[int, list[str]]:
+    def _pages_to_name(self, doc: dict, parts: list[Part], enough: int = MIN_INTERNAL) -> dict[int, list[str]]:
         """Trang nội bộ đã chọn trong dàn ý mà bài chưa có chữ nào đủ rõ để gắn link."""
         targets: dict[int, list[Target]] = {}
         for index, section in enumerate(doc["outline"]["sections"]):
@@ -648,7 +648,7 @@ class DraftService:
         picks = [{"kind": "internal", "anchor": pick.anchor, "title": by_id[pick.target_id].title, "url": by_id[pick.target_id].url}
                  for pick in deterministic_picks({p.index: p.text for p in parts}, targets)]
         ready = {pick["url"] for pick in strong_internal(picks, doc["outline"].get("focusKeyword") or "")}
-        if len(ready) >= MIN_INTERNAL:
+        if len(ready) >= enough:
             return {}
         return {index: titles for index, section in targets.items()
                 if (titles := [t.title for t in section if t.url not in ready])}
@@ -718,11 +718,12 @@ class DraftService:
         return parts, faq, report, 0
 
     def _name_pages(self, article: dict, doc: dict, parts: list[Part], faq: list[dict], report: dict) -> tuple[list[Part], dict, int]:
-        """AI không nhắc được trang nào thì thêm một câu dẫn, để bài đủ link nội bộ."""
+        """Bài chưa có link nội bộ nào thì thêm đúng một câu dẫn. Nhiều câu "xem thêm" rời rạc làm bài gượng;
+        các trang còn lại đã có ở phần Bài viết liên quan."""
         added = 0
-        pages = [(index, title) for index, titles in self._pages_to_name(doc, parts).items() for title in titles]
+        pages = [(index, title) for index, titles in self._pages_to_name(doc, parts, 1).items() for title in titles]
         for index, title in pages:
-            if not self._pages_to_name(doc, parts):
+            if not self._pages_to_name(doc, parts, 1):
                 break
             text = next(p.text for p in parts if p.index == index)
             named = add_reading_line(text, title, added)

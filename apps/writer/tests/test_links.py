@@ -207,6 +207,8 @@ def test_a_page_sharing_one_word_with_the_keyword_is_off_topic():
     assert not same_topic("Quy cách đóng gói sầu riêng đạt tiêu chuẩn", ["tiêu chuẩn FEFCO"])
     assert same_topic("Các tiêu chuẩn thùng carton xuất khẩu", ["tiêu chuẩn FEFCO", "tiêu chuẩn thùng carton"])
     assert same_topic("Màng PE là gì?", ["màng PE quấn pallet"])
+    assert same_topic("Hộp carton sóng là gì?", ["hộp carton đựng giày"])
+    assert not same_topic("Giấy cuộn carton và ứng dụng", ["hộp carton đựng giày"])
 
 
 def test_the_whole_page_name_is_the_anchor():

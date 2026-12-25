@@ -54,28 +54,35 @@ def _bare(s: str) -> str:
 
 _FORBIDDEN = {_bare(a) for a in FORBIDDEN_ANCHORS}
 # Chữ có ở mọi tiêu đề bài: một cụm chỉ gồm các chữ này không nói trang đích là gì ("địa chỉ", "công dụng").
-_EMPTY_WORDS = {_bare(w) for w in (
+_EMPTY_ACCENTED = set((
     "địa chỉ công dụng tái sử hướng dẫn cách lựa chọn giá rẻ tốt chất lượng mua bán ở đâu là gì có thể bạn "
     "nên hay không các loại những và của trong cho theo với được phù hợp đúng tối ưu chi phí bật mí mách "
     "đúng ưu điểm nhược đặc lợi ích quan trọng cần thiết hiện nay uy tín tại khi để"
-).split()}
+).split())
+_EMPTY_WORDS = {_bare(w) for w in _EMPTY_ACCENTED}
 # Cụm dừng ở các chữ này là bị cắt giữa chừng ("xốp nổ đúng" của "đúng cách").
 # So cả dấu: "khí" của "bóng khí" không phải chữ "khi".
 _DANGLING = set("đúng và của trong cho theo với được các những có để khi là hay nên không cách tối bán mua".split())
 STRONG_WORDS = 3
-_TOPIC_EMPTY = _EMPTY_WORDS | {_bare(w) for w in "tiêu chuẩn sản phẩm kích thước quy trình bảng thông số "
-    "phổ biến thường gặp nhất gợi ý bài viết so sánh tổng hợp chi tiết sử dụng dùng nhiều mới các bước vì sao tại nào".split()}
+_TOPIC_EMPTY = _EMPTY_ACCENTED | set("tiêu chuẩn sản phẩm kích thước quy trình bảng thông số "
+    "phổ biến thường gặp nhất gợi ý bài viết so sánh tổng hợp chi tiết sử dụng dùng nhiều mới các bước vì sao tại nào".split())
 
 
-def _content(text: str) -> set[str]:
-    return set(re.findall(r"\w+", _bare(text))) - _TOPIC_EMPTY
+def words_as_typed(text: str, typed: str) -> set[str]:
+    """Các chữ của `text`, giữ dấu để "giày" khác "giấy"; từ khóa gõ không dấu thì so không dấu."""
+    plain = _bare(typed) == unicodedata.normalize("NFC", typed.lower()).strip()
+    return set(re.findall(r"\w+", _bare(text) if plain else unicodedata.normalize("NFC", text.lower())))
 
 
 def same_topic(title: str, keywords: list[str]) -> bool:
     """Trang đích chung ít nhất hai chữ có nghĩa với một từ khóa của bài, hoặc đủ mọi chữ của từ khóa ngắn.
     Chung một chữ thì chưa đủ: "chích bông" không dẫn sang trang "bóng đèn"."""
-    words = _content(title)
-    return any(own and len(own & words) >= min(2, len(own)) for own in map(_content, keywords))
+    for keyword in keywords:
+        empty = {word for text in _TOPIC_EMPTY for word in words_as_typed(text, keyword)}
+        own = words_as_typed(keyword, keyword) - empty
+        if own and len(own & words_as_typed(title, keyword)) >= min(2, len(own)):
+            return True
+    return False
 
 
 def _dangling(phrase: str) -> bool:

@@ -17,13 +17,13 @@ from writer.keywords import SEMANTIC_LIMIT, deaccent
 from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.models import Outline, OutlineChatModelOutput, OutlineDoc, OutlineSection
 from writer.knowledge import fold
-from writer.links import same_topic
+from writer.links import same_topic, words_as_typed
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
 from writer.product_profile import priced_products, product_profile
-from writer.reading import ensure_conclusion, fill_faq, fit_lengths, reading_of, reading_packet
-from writer.site_products import is_named_by, match_products, names_place
+from writer.reading import ensure_conclusion, fill_faq, fit_lengths, is_conclusion, reading_of, reading_packet
+from writer.site_products import is_named_by, match_products, names_other_use, names_place, names_same_use
 from writer.research_service import (
     ResearchError,
     ResearchService,
@@ -99,6 +99,35 @@ def drop_faq_sections(outline: Outline) -> None:
     outline.sections = kept
     if moved:
         outline.faq = list(dict.fromkeys([*outline.faq, *moved]))[:FAQ_MOST]
+
+
+_COUNTED = re.compile(
+    r"(?:top\s+)?(?<!\d)(\d{1,2})\s+(?=(tiêu chí|bước|cách|loại|mẫu|lưu ý|điều|yếu tố|lý do|mẹo|kiểu|sai lầm|lỗi|nguyên tắc|kinh nghiệm|ưu điểm)(?!\w))",
+    re.IGNORECASE)
+
+
+def drop_false_counts(outline: Outline, focus: str) -> None:
+    """Title hứa "7 tiêu chí" mà dàn ý không có nhóm nào đủ 7 thì bỏ con số, để bài không hứa điều nó không có."""
+    main = sum(s.level == 2 and not is_conclusion(s.heading) for s in outline.sections)
+    children = [0]
+    for s in outline.sections:
+        if s.level == 2:
+            children.append(0)
+        else:
+            children[-1] += 1
+
+    def honest(text: str) -> str:
+        def keep(found: re.Match) -> str:
+            count, noun = int(found[1]), found[2].casefold()
+            listed = [len(s.must_cover) for s in outline.sections if noun in s.heading.casefold()]
+            promised = found[1] + " " + noun
+            return found[0] if count in {main, *children, *listed} or promised in focus.casefold() else "các "
+        got = _COUNTED.sub(keep, text)
+        return got[:1].upper() + got[1:]
+
+    outline.titles = tuple(honest(title) for title in outline.titles)
+    if outline.h1:
+        outline.h1 = honest(outline.h1)
 
 
 def fill_semantic(brief: dict, answer: Outline) -> None:
@@ -433,7 +462,9 @@ class OutlineService:
         selected = {}
         counts = {True: 0, False: 0}
         topic = " ".join([focus, *secondary])
-        for target in candidates:
+        has_place_page = False
+        # Trang gần từ khóa nhất đứng trước, vì chỉ lấy vài trang.
+        for target in sorted(candidates, key=lambda t: -len(words_as_typed(focus, focus) & words_as_typed(t["title"], focus))):
             external = target["kind"] == "external"
             if external and topic_overlap(topic, target["title"]) < 2:
                 continue
@@ -442,12 +473,16 @@ class OutlineService:
             # "Khay đựng gà quay" không phải trang nên dẫn từ bài "khay carton lạnh".
             if target["kind"] == "product" and not is_named_by({"name": target["title"]}, [focus, *secondary]):
                 continue
-            # Trang bán hàng theo tỉnh chỉ hợp với bài cũng nói về một nơi.
-            if not external and names_place(target["title"]) and not names_place(topic):
+            if not external and names_other_use(target["title"], focus):
+                continue
+            # Trang bán hàng theo tỉnh chỉ hợp với bài cũng nói về một nơi, trừ một trang nói đúng món của bài.
+            place_page = not external and names_place(target["title"]) and not names_place(topic)
+            if place_page and (has_place_page or not names_same_use(target["title"], focus)):
                 continue
             if target["url"] in selected or target["url"].rstrip("/") in skip or counts[external] >= (2 if external else 5):
                 continue
             counts[external] += 1
+            has_place_page = has_place_page or place_page
             purpose = ("đọc tài liệu tham khảo" if external else
                        "xem quy cách sản phẩm" if target["kind"] == "product" else "đọc thêm hướng dẫn")
             selected[target["url"]] = {"purpose": purpose, **target}
@@ -727,6 +762,7 @@ class OutlineService:
                 drop_faq_sections(answer)
                 ensure_conclusion(answer, article, reading_of(self.be, article))
                 fill_faq(answer, article, reading_of(self.be, article))
+                drop_false_counts(answer, article["focus_keyword"])
                 fit_lengths(answer, style_of(article["style"])["targetWords"])
                 fill_semantic(brief, answer)
                 problem = self._outline_evidence_problem(answer, evidence)
@@ -748,6 +784,7 @@ class OutlineService:
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading_of(self.be, article))
                     fill_faq(fixed, article, reading_of(self.be, article))
+                    drop_false_counts(fixed, article["focus_keyword"])
                     fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     fill_semantic(brief, fixed)
                     problem = self._outline_evidence_problem(fixed, evidence)
@@ -859,6 +896,7 @@ class OutlineService:
             drop_faq_sections(answer)
             ensure_conclusion(answer, article, reading)
             fill_faq(answer, article, reading)
+            drop_false_counts(answer, article["focus_keyword"])
             fit_lengths(answer, style_of(article["style"])["targetWords"])
             fill_semantic(brief, answer)
             doc = self._doc(article, answer, brief, evidence=evidence)
@@ -879,6 +917,7 @@ class OutlineService:
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading)
                     fill_faq(fixed, article, reading)
+                    drop_false_counts(fixed, article["focus_keyword"])
                     fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     revised = self._doc(article, fixed, brief, evidence=evidence, previous_outline=doc["outline"])
                     self._plan_outline_links(article, revised, doc["outline"])
