@@ -22,7 +22,7 @@ from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
 from writer.product_profile import priced_products, product_profile
-from writer.reading import ensure_conclusion, fit_lengths, reading_of, reading_packet
+from writer.reading import ensure_conclusion, fill_faq, fit_lengths, reading_of, reading_packet
 from writer.site_products import is_named_by, match_products, names_place
 from writer.research_service import (
     ResearchError,
@@ -81,14 +81,24 @@ def cut_short(error: Exception) -> bool:
 
 
 FAQ_HEADINGS = ("cau hoi thuong gap", "faq", "hoi dap")
+FAQ_MOST = 6
 
 
 def drop_faq_sections(outline: Outline) -> None:
-    """Câu hỏi thường gặp đã có khối FAQ riêng: một mục H2 về FAQ chỉ làm bài lặp."""
-    outline.sections = [
-        s for s in outline.sections
-        if not any(deaccent(s.heading).startswith(h) for h in FAQ_HEADINGS)
-    ]
+    """Câu hỏi thường gặp đã có khối FAQ riêng: một mục H2 về FAQ chỉ làm bài lặp.
+    Các câu hỏi AI đặt thành H3 dưới mục đó chuyển sang khối FAQ, nếu để lại chúng sẽ dính vào mục đứng trước."""
+    kept, moved, inside = [], [], False
+    for s in outline.sections:
+        if any(deaccent(s.heading).startswith(h) for h in FAQ_HEADINGS):
+            inside = s.level == 2
+        elif inside and s.level > 2:
+            moved.append(s.heading)
+        else:
+            inside = False
+            kept.append(s)
+    outline.sections = kept
+    if moved:
+        outline.faq = list(dict.fromkeys([*outline.faq, *moved]))[:FAQ_MOST]
 
 
 def fill_semantic(brief: dict, answer: Outline) -> None:
@@ -716,6 +726,7 @@ class OutlineService:
                 )
                 drop_faq_sections(answer)
                 ensure_conclusion(answer, article, reading_of(self.be, article))
+                fill_faq(answer, article, reading_of(self.be, article))
                 fit_lengths(answer, style_of(article["style"])["targetWords"])
                 fill_semantic(brief, answer)
                 problem = self._outline_evidence_problem(answer, evidence)
@@ -736,6 +747,7 @@ class OutlineService:
                     )
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading_of(self.be, article))
+                    fill_faq(fixed, article, reading_of(self.be, article))
                     fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     fill_semantic(brief, fixed)
                     problem = self._outline_evidence_problem(fixed, evidence)
@@ -846,6 +858,7 @@ class OutlineService:
                 answer = self.llm.json_call("outline", prompt, shared, SHORTER, Outline, MAX_TOKENS)
             drop_faq_sections(answer)
             ensure_conclusion(answer, article, reading)
+            fill_faq(answer, article, reading)
             fit_lengths(answer, style_of(article["style"])["targetWords"])
             fill_semantic(brief, answer)
             doc = self._doc(article, answer, brief, evidence=evidence)
@@ -865,6 +878,7 @@ class OutlineService:
                                                shared, repair_question, Outline, MAX_TOKENS)
                     drop_faq_sections(fixed)
                     ensure_conclusion(fixed, article, reading)
+                    fill_faq(fixed, article, reading)
                     fit_lengths(fixed, style_of(article["style"])["targetWords"])
                     revised = self._doc(article, fixed, brief, evidence=evidence, previous_outline=doc["outline"])
                     self._plan_outline_links(article, revised, doc["outline"])

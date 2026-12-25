@@ -4,7 +4,8 @@ from fakes import HEADERS, outline, section
 
 from writer.factcheck import unsupported
 from writer.models import Outline
-from writer.reading import cited_sources, ensure_conclusion, fit_lengths, reading_facts, reading_packet
+from writer.outline_service import drop_faq_sections
+from writer.reading import cited_sources, ensure_conclusion, fill_faq, fit_lengths, reading_facts, reading_packet
 
 
 def source(**more):
@@ -132,3 +133,22 @@ def test_an_outline_cut_short_keeps_its_lengths():
 def test_figures_read_in_other_articles_count_as_known():
     assert unsupported("Thùng có 4 lớp.", reading_facts(reading())) == []
     assert unsupported("Thùng có 9 lớp.", reading_facts(reading())) == ["9 lớp"]
+
+
+def test_questions_under_a_faq_heading_become_the_faq():
+    plan = Outline.model_validate(outline("Chọn mua", "Câu hỏi thường gặp", "Nên chọn sóng nào?", "Kết luận"))
+    plan.sections[2].level = 3
+    drop_faq_sections(plan)
+    assert [s.heading for s in plan.sections] == ["Chọn mua", "Kết luận"]
+    assert plan.faq == ["Nên chọn sóng nào?"]
+
+
+def test_an_empty_faq_is_filled_with_what_readers_ask():
+    asked = ["Mã 0201 là gì?", "Mua ở đâu?", "Đặt in tối thiểu bao nhiêu cái?", "Mục một", "Sóng B dày bao nhiêu?"]
+    found = reading(synthesis={"questions": asked})
+    plan = Outline.model_validate(outline())
+    fill_faq(plan, ARTICLE, found)
+    assert plan.faq == ["Mã 0201 là gì?", "Sóng B dày bao nhiêu?"]
+    product = Outline.model_validate(outline())
+    fill_faq(product, ARTICLE | {"page_type": "product"}, found)
+    assert product.faq == []

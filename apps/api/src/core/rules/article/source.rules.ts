@@ -197,6 +197,10 @@ const NOT_PRAISE = new Set([
   'sở hữu',
 ]);
 
+/** "tối ưu chi phí" tells the reader what to do, "giải pháp tối ưu" praises. */
+const TO_OPTIMISE =
+  /tối ưu(?: hóa| hoá)?(?= (?:chi phí|diện tích|không gian|kích thước|thời gian|quy trình|vận chuyển))/gu;
+
 export const sourceRules: Rule<ArticleCheckInput>[] = [
   needsBacking(
     'G-01',
@@ -244,7 +248,7 @@ export const sourceRules: Rule<ArticleCheckInput>[] = [
   rule('WR-61', 'H', ({ draft, facts }, cfg) => {
     const out: Out[] = [];
     for (const s of sentences(fullText(draft))) {
-      const low = nfc(s).toLowerCase();
+      const low = nfc(s).toLowerCase().replace(TO_OPTIMISE, '');
       if (!low.includes('hupuna')) continue;
       const hits = new Set<string>();
       const scale =

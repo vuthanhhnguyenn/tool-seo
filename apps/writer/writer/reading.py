@@ -1,10 +1,12 @@
 """Kết quả đọc toàn bộ bài top và nguồn nước ngoài (API: competitors/runs/:id/reading), và phần cuối bài lấy từ đó."""
 
+import re
 from html import escape
 from urllib.parse import urlsplit
 
 from writer.context import tagged
 from writer.keywords import deaccent
+from writer.knowledge import fold
 from writer.models import Outline, OutlineSection
 from writer.style import CUT_OFF
 
@@ -12,6 +14,8 @@ TAG = "bai_top_da_doc"
 MAX_FACTS = 40
 MAX_SOURCES = 6
 CONCLUSION_WORDS = 110
+FAQ_LEAST, FAQ_ENOUGH = 3, 5
+SELLER_QUESTION = re.compile(r"ở đâu|tối thiểu|bao nhiêu tiền|giá|chi phí")
 CITABLE = ("guide", "standard", "news")
 CONCLUSION_HEADINGS = ("ket luan", "loi ket", "tong ket", "tom lai")
 
@@ -90,6 +94,21 @@ def ensure_conclusion(outline: Outline, article: dict, reading: dict | None = No
         "angle": f"Đọc xong thì nên quyết định và làm gì với {focus}?",
         "mustCover": points[:4], "secondary": [], "targetWords": CONCLUSION_WORDS, **extra,
     }))
+
+
+def fill_faq(outline: Outline, article: dict, reading: dict | None = None) -> None:
+    """AI bỏ trống hoặc đưa quá ít câu hỏi: lấy thêm câu người đọc hay hỏi ở các bài top."""
+    if (article.get("page_type") or "blog") == "product" or len(outline.faq) >= FAQ_LEAST:
+        return
+    taken = {fold(text) for text in [*outline.faq, *(s.heading for s in outline.sections)]}
+    for question in (reading or {}).get("synthesis", {}).get("questions") or []:
+        # Giá, nơi mua và số lượng tối thiểu là chuyện riêng của Hupuna, nguồn đã đọc không trả lời được.
+        if fold(question) in taken or SELLER_QUESTION.search(question.lower()):
+            continue
+        taken.add(fold(question))
+        outline.faq.append(question)
+        if len(outline.faq) == FAQ_ENOUGH:
+            return
 
 
 def fit_lengths(outline: Outline, wanted: int) -> None:
