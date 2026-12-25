@@ -31,6 +31,7 @@ import { InsightService } from './insight.service';
 import { MultiAiReviewService } from './multi-ai-review.service';
 import { PageClassifierService } from './page-classifier.service';
 import { PageFetcherService } from './page-fetcher.service';
+import { ReadingService } from './reading.service';
 import { ReferenceOutlineService } from './reference-outline.service';
 import { SemanticKeywordsService } from './semantic-keywords.service';
 import { SerpDiscoveryService } from './serp-discovery.service';
@@ -57,6 +58,7 @@ import { SitemapExplorerService } from './sitemap-explorer.service';
     PageClassifierService,
     CandidateService,
     MultiAiReviewService,
+    ReadingService,
     ReferenceOutlineService,
     SemanticKeywordsService,
     SitemapExplorerService,

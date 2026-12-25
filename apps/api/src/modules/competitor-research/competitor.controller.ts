@@ -470,6 +470,27 @@ export class CompetitorController {
     );
   }
 
+  @Get('runs/:id/reading')
+  async getReading(@Param('id', ParseIntPipe) id: number) {
+    await this.service.detail(id);
+    return this.repo.reading(id);
+  }
+
+  /** Reads the ranking pages again, or for the first time on a run made before this step existed. */
+  @Post('runs/:id/reading')
+  async readTopPages(@Param('id', ParseIntPipe) id: number) {
+    await this.service.detail(id);
+    if ((await this.repo.pages(id)).length === 0)
+      throw new BadRequestException('Lượt này chưa có trang nào để đọc');
+    const jobId = randomUUID();
+    await this.queue.add(
+      COMPETITOR_QUEUE,
+      { runId: id, step: 'reading', ...runModelsForJob() },
+      { jobId, ...DEFAULT_JOB_OPTIONS, attempts: 1 },
+    );
+    return { jobId } satisfies CreateJobResponse;
+  }
+
   @Get('runs/:id/semantic-keywords')
   getSemanticKeywords(@Param('id', ParseIntPipe) id: number) {
     return this.semanticKeywords.getOrExtractLsi(id);

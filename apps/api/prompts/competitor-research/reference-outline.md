@@ -23,7 +23,8 @@ Yêu cầu bắt buộc cho mỗi phương án trong `options` (2 đến 3 phư�
     - *Commercial (so sánh / danh mục)*: tiêu chí chọn → so sánh → gợi ý theo nhu cầu.
     - *Transactional (bán sản phẩm)*: thông số → quy cách đóng gói → cách đặt hàng.
   - Heading viết hoa kiểu câu (chỉ viết hoa chữ đầu và tên riêng như Hupuna, Việt Nam, PE; CẤM Title Case từng chữ kiểu "Màng PE Là Gì").
-  - CẤM mở đầu bằng `"Tìm hiểu về"`, `"Tổng quan về"`, `"Những điều cần biết"`, `"Tất tần tật"`; CẤM mục `"Kết luận"` chung chung; CẤM emoji hay mũi tên.
+  - CẤM mở đầu bằng `"Tìm hiểu về"`, `"Tổng quan về"`, `"Những điều cần biết"`, `"Tất tần tật"`; KHÔNG tạo mục kết luận hay câu hỏi thường gặp dạng H2, bước viết tự thêm hai phần này; CẤM emoji hay mũi tên.
+  - Có phần tổng hợp từ các bài top thì mọi ý trong `mustHave` phải có mục phụ trách, và ít nhất một ý trong `opportunities` thành một mục riêng.
   - Mỗi `candidateId` chỉ gán cho **đúng 1 mục** trong cùng một phương án (không lặp `candidateId` ở nhiều mục).
   - `group`: `"mandatory"` (ý đối thủ đều có — chỉ dùng khi có ≥ 3 trang đối thủ đọc được), `"opportunity"` (điểm khác biệt từ catalog Hupuna), hoặc `"faq"` (câu hỏi thường gặp).
   - `candidateIds`: chỉ dùng `candidateId` có trong danh sách đầu vào. KHÔNG bịa ID.
@@ -83,6 +84,9 @@ Danh sách từ khóa ứng viên nổi bật (JSON):
 
 Chủ đề phổ biến của đối thủ & URL nguồn (JSON):
 {{competitorTopics}}
+
+Tổng hợp sau khi đọc hết các bài top và nguồn nước ngoài (JSON):
+{{reading}}
 
 Lỗi rule từ lần tạo trước cần sửa (nếu có):
 {{errors}}

@@ -184,19 +184,13 @@ function sanitizeSlugHomographs(
   ) {
     cleaned = cleaned.replace(GIAY_HOMOGRAPH_RE, ' ');
   }
-  if (
-    /\bđồ\b/.test(accentedSeed) &&
-    !/\b(?:đỏ|độ|đo)\b/.test(accentedSeed)
-  ) {
+  if (/\bđồ\b/.test(accentedSeed) && !/\b(?:đỏ|độ|đo)\b/.test(accentedSeed)) {
     cleaned = cleaned.replace(DO_HOMOGRAPH_RE, ' ');
   }
   if (/\bxé\b/.test(accentedSeed) && !/\bxe\b/.test(accentedSeed)) {
     cleaned = cleaned.replace(XE_HOMOGRAPH_RE, ' ');
   }
-  if (
-    /\bmở\b/.test(accentedSeed) &&
-    !/\b(?:mô|mỡ|mờ)\b/.test(accentedSeed)
-  ) {
+  if (/\bmở\b/.test(accentedSeed) && !/\b(?:mô|mỡ|mờ)\b/.test(accentedSeed)) {
     cleaned = cleaned.replace(MO_HOMOGRAPH_RE, ' ');
   }
   return cleaned.replace(/\s+/g, ' ').trim();
@@ -287,6 +281,66 @@ export function isDirectCompetitorDomain(domain: string): boolean {
   return true;
 }
 
+/** Places whose pages hold no article to read: marketplaces, social networks, job boards, our own site. */
+const UNREADABLE_DOMAINS = [
+  'hupuna.com',
+  'shopee.vn',
+  'lazada.vn',
+  'tiki.vn',
+  'sendo.vn',
+  'chotot.com',
+  'amazon.com',
+  'alibaba.com',
+  'aliexpress.com',
+  '1688.com',
+  'made-in-china.com',
+  'ebay.com',
+  'etsy.com',
+  'facebook.com',
+  'tiktok.com',
+  'youtube.com',
+  'youtu.be',
+  'instagram.com',
+  'pinterest.com',
+  'linkedin.com',
+  'reddit.com',
+  'quora.com',
+  'x.com',
+  'twitter.com',
+  'zalo.me',
+  'topcv.vn',
+  'vietnamworks.com',
+  'vieclam24h.vn',
+  'websosanh.vn',
+];
+export const MAX_TOP_PAGES = 12;
+
+export function isReadablePage(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const { hostname, pathname } = new URL(url);
+  if (/\.(?:pdf|docx?|xlsx?|pptx?|zip|jpe?g|png|webp|mp4)$/i.test(pathname))
+    return false;
+  const host = hostname.toLowerCase();
+  return !UNREADABLE_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+/** The pages that rank for the keyword, best first; these are read before any sitemap page. */
+export function topPageUrls(
+  pages: { url: string; position: number | null }[],
+  max = MAX_TOP_PAGES,
+): string[] {
+  return pages
+    .filter((p) => p.position !== null && isReadablePage(p.url))
+    .sort((a, b) => a.position! - b.position!)
+    .slice(0, max)
+    .map((p) => p.url);
+}
+
+/** A translated copy of a Vietnamese page tells nothing new. */
+const isTranslatedCopy = (url: string) =>
+  URL.canParse(url) &&
+  /^\/(?:en|zh|cn|ja|jp|ko|kr)(?:\/|$)/i.test(new URL(url).pathname);
+
 /** Pick Top N direct competitor websites from SERP pages, sorted by best SERP rank and frequency. */
 export function pickDirectCompetitorDomains(
   serpPages: { url: string; domain: string; position: number | null }[],
@@ -362,7 +416,11 @@ export function inferUrlBucket(
     ) {
       return 'blog';
     }
-    if (/\/(?:collection|collections|danh-muc|category|product-category)\//.test(path)) {
+    if (
+      /\/(?:collection|collections|danh-muc|category|product-category)\//.test(
+        path,
+      )
+    ) {
       return 'category';
     }
     if (/\/(?:product|products|san-pham|sp)\//.test(path)) {
@@ -521,7 +579,10 @@ function isJunkSubpageUrl(url: string): boolean {
     if (!path || path === '/' || path.length < 3) return true;
     if (ASSET_EXT_RE.test(path)) return true;
     if (JUNK_URL_PATH_RE.test(path)) return true;
-    if (parsed.search && /[?&](?:sort|filter|order|page|paged|s|q|utm_)=/i.test(parsed.search)) {
+    if (
+      parsed.search &&
+      /[?&](?:sort|filter|order|page|paged|s|q|utm_)=/i.test(parsed.search)
+    ) {
       return true;
     }
     return false;
@@ -603,12 +664,11 @@ export function filterAndScoreSubpages(
     ) {
       continue;
     }
-    const slugNormalized = matchTokens.length > 0
-      ? sanitizeSlugHomographs(rawSlugNormalized, focusKeyword)
-      : rawSlugNormalized;
-    const urlTokens = new Set(
-      slugNormalized ? slugNormalized.split(' ') : [],
-    );
+    const slugNormalized =
+      matchTokens.length > 0
+        ? sanitizeSlugHomographs(rawSlugNormalized, focusKeyword)
+        : rawSlugNormalized;
+    const urlTokens = new Set(slugNormalized ? slugNormalized.split(' ') : []);
 
     let score = 0;
 
@@ -731,6 +791,7 @@ export function selectUrlsToCrawl(
   results: DomainExploreResult[],
   maxPerDomain = MAX_CRAWL_SUBPAGES_PER_DOMAIN,
   maxTotal = MAX_COMPETITOR_URLS_PER_RUN,
+  topPages: string[] = [],
 ): string[] {
   const picked: string[] = [];
   const seen = new Set<string>();
@@ -744,6 +805,9 @@ export function selectUrlsToCrawl(
     return true;
   };
 
+  // Pass 0: every page that ranks for the keyword, whatever its website
+  for (const url of topPages) pushUrl(url);
+
   // Pass 1: always include each competitor's SERP landing page first
   for (const res of results) {
     pushUrl(res.serpUrl);
@@ -752,10 +816,11 @@ export function selectUrlsToCrawl(
   // Pass 2: pick diverse top sub-pages per domain (prioritizing blogs + categories + products)
   for (const res of results) {
     let addedForDomain = 0;
-    const blogs = res.subpages.filter((s) => s.bucket === 'blog');
-    const categories = res.subpages.filter((s) => s.bucket === 'category');
-    const products = res.subpages.filter((s) => s.bucket === 'product');
-    const others = res.subpages.filter(
+    const subpages = res.subpages.filter((s) => !isTranslatedCopy(s.url));
+    const blogs = subpages.filter((s) => s.bucket === 'blog');
+    const categories = subpages.filter((s) => s.bucket === 'category');
+    const products = subpages.filter((s) => s.bucket === 'product');
+    const others = subpages.filter(
       (s) =>
         s.bucket !== 'blog' &&
         s.bucket !== 'category' &&
@@ -767,7 +832,7 @@ export function selectUrlsToCrawl(
       categories.slice(0, 2),
       products.slice(0, 2),
       others.slice(0, 2),
-      res.subpages,
+      subpages,
     ];
 
     for (const batch of quotaBatches) {
@@ -825,7 +890,12 @@ export class SitemapExplorerService {
         if (res.status >= 300 && res.status < 400) {
           const loc = res.headers.get('location');
           if (!loc) {
-            return { ok: false, status: res.status, text: '', finalUrl: current };
+            return {
+              ok: false,
+              status: res.status,
+              text: '',
+              finalUrl: current,
+            };
           }
           current = new URL(loc, current).toString();
           continue;
@@ -934,7 +1004,11 @@ export class SitemapExplorerService {
             .slice(0, MAX_CHILD_SITEMAPS_PER_DOMAIN);
 
           // Fetch child sitemaps with bounded concurrency
-          for (let i = 0; i < childUrls.length; i += CHILD_SITEMAP_CONCURRENCY) {
+          for (
+            let i = 0;
+            i < childUrls.length;
+            i += CHILD_SITEMAP_CONCURRENCY
+          ) {
             const batch = childUrls.slice(i, i + CHILD_SITEMAP_CONCURRENCY);
             const settled = await Promise.allSettled(
               batch.map(async (childUrl) => {
@@ -1092,7 +1166,7 @@ export class SitemapExplorerService {
           'SERP chỉ trả về sàn TMĐT / chuỗi bán lẻ lớn (không có website đối thủ trực tiếp). Hãy thử từ khóa cụ thể hơn (VD: thêm "đóng hàng", "xốp hơi", "giá sỉ") hoặc bấm "+ Thêm domain" để soi trực tiếp web đối thủ.',
         );
       }
-      return { domains: [], urlsToCrawl: [] };
+      return { domains: [], urlsToCrawl: topPageUrls(serpPages) };
     }
 
     await this.repo.setStatus(runId, 'sitemap_loading');
@@ -1101,9 +1175,7 @@ export class SitemapExplorerService {
     for (let i = 0; i < domainCandidates.length; i += DOMAIN_CONCURRENCY) {
       const batch = domainCandidates.slice(i, i + DOMAIN_CONCURRENCY);
       const batchResults = await Promise.all(
-        batch.map((cand) =>
-          this.exploreDomainWebsite(cand, run.focusKeyword),
-        ),
+        batch.map((cand) => this.exploreDomainWebsite(cand, run.focusKeyword)),
       );
       results.push(...batchResults);
       if (onProgress) {
@@ -1146,6 +1218,7 @@ export class SitemapExplorerService {
       results,
       MAX_CRAWL_SUBPAGES_PER_DOMAIN,
       MAX_COMPETITOR_URLS_PER_RUN,
+      topPageUrls(serpPages),
     );
 
     // Fallback: if sitemap + SERP yielded nothing, fall back to raw top SERP pages
@@ -1153,9 +1226,7 @@ export class SitemapExplorerService {
       urlsToCrawl.length > 0
         ? urlsToCrawl
         : serpPages
-            .sort(
-              (a, b) => (a.position ?? Infinity) - (b.position ?? Infinity),
-            )
+            .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity))
             .slice(0, MAX_COMPETITOR_URLS_PER_RUN)
             .map((p) => p.url);
 

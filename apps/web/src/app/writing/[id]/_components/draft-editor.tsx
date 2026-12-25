@@ -32,6 +32,7 @@ import { DraftChat } from "./draft-chat";
 import { DraftSection, type Highlight } from "./draft-section";
 import { GooglePreview } from "./google-preview";
 import { Ideas } from "./ideas";
+import { ArticleClosingBlocks } from "./article-closing";
 import { LinkPanel } from "./link-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SectionNav, type NavId, type NavItem } from "./section-nav";
@@ -1177,6 +1178,7 @@ export const DraftEditor = memo(function DraftEditor({ detail, comparison, autoS
               </button>
             </section>
           )}
+          {doc && !drafting && <ArticleClosingBlocks base={base} version={detail.draftVersionId} />}
           </article>
           {doc && !drafting && <LinkPanel base={base} doc={doc} draftVersionId={detail.draftVersionId} flush={autosave.flush} busy={stream.busy || anyFix} saveLinks={saveLinks} />}
         </div>

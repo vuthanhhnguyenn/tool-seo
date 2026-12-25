@@ -473,9 +473,19 @@ export const ExportPackageSchema = z.object({
   faqHtml: z.string(),
   /** FAQPage JSON-LD block, to paste into WordPress if wanted. */
   faqSchema: z.string().default(""),
+  relatedHtml: z.string().default(""),
+  sourcesHtml: z.string().default(""),
   images: z.array(ImageIdeaSchema),
 });
 export type ExportPackage = z.infer<typeof ExportPackageSchema>;
+
+const ClosingLinkSchema = z.object({ title: z.string(), url: z.string() });
+/** What stands under the FAQ: same-topic pages of the website and the sources read for the article. */
+export const ArticleClosingSchema = z.object({
+  related: z.array(ClosingLinkSchema),
+  sources: z.array(ClosingLinkSchema),
+});
+export type ArticleClosing = z.infer<typeof ArticleClosingSchema>;
 
 /** Names of the events the writer streams. */
 export const WRITING_EVENTS = ["status", "section_start", "delta", "section_end", "report", "proposal", "refined", "done", "error"] as const;

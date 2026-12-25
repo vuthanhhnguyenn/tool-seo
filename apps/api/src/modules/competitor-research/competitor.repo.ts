@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { CompetitorReadingSchema, type CompetitorReading } from '@seo/shared';
 import type {
   CandidateDecision,
   CandidateEvidence,
@@ -37,6 +38,7 @@ import {
   type CompetitorPageClassificationDoc,
   type CompetitorPageDoc,
   type CompetitorPageSectionDoc,
+  type CompetitorReadingDoc,
   type CompetitorReferenceOutlineDoc,
   type CompetitorReviewCallDoc,
   type CompetitorReviewRoundDoc,
@@ -677,6 +679,9 @@ export class CompetitorRepo {
 
   async prepareRerun(runId: number): Promise<void> {
     await this.transaction(async (session) => {
+      await this.db
+        .collection(COMPETITOR.readings)
+        .deleteMany({ runId }, { session });
       const pages = await this.db
         .collection<CompetitorPageDoc>(COMPETITOR.pages)
         .find({ runId }, { session })
@@ -772,6 +777,7 @@ export class CompetitorRepo {
       httpStatus: number | null;
       wordCount: number | null;
       contentExcerpt?: string | null;
+      contentText?: string | null;
       schemaTypes?: string[];
       crawlError: string | null;
       fetchedAt: string | null;
@@ -795,6 +801,7 @@ export class CompetitorRepo {
             httpStatus: data.httpStatus,
             wordCount: data.wordCount,
             contentExcerpt: data.contentExcerpt ?? null,
+            contentText: data.contentText ?? null,
             schemaTypes: data.schemaTypes ?? null,
             crawlError: data.crawlError,
             fetchedAt: data.fetchedAt,
@@ -1264,6 +1271,32 @@ export class CompetitorRepo {
 
   // --- Semantic & LSI keywords ---
 
+  /** The full reading of the ranking pages, null while the run has none. */
+  async reading(runId: number): Promise<CompetitorReading | null> {
+    const doc = await this.db
+      .collection<CompetitorReadingDoc>(COMPETITOR.readings)
+      .findOne({ runId }, { projection: { _id: 0 } });
+    return doc ? CompetitorReadingSchema.parse(doc) : null;
+  }
+
+  async saveReading(reading: CompetitorReading): Promise<CompetitorReading> {
+    const { runId, ...rest } = CompetitorReadingSchema.parse(reading);
+    await this.db
+      .collection<CompetitorReadingDoc>(COMPETITOR.readings)
+      .updateOne(
+        { runId },
+        {
+          $set: rest,
+          $setOnInsert: {
+            _id: await nextId(this.db, COMPETITOR.readings),
+            runId,
+          },
+        },
+        { upsert: true },
+      );
+    return (await this.reading(runId))!;
+  }
+
   async semanticKeywords(runId: number) {
     const doc = await this.db
       .collection<CompetitorSemanticKeywordsDoc>(COMPETITOR.semanticKeywords)
@@ -1351,6 +1384,7 @@ export class CompetitorRepo {
       this.db.collection(COMPETITOR.reviewRounds).deleteMany({ runId }),
       this.db.collection(COMPETITOR.referenceOutlines).deleteMany({ runId }),
       this.db.collection(COMPETITOR.semanticKeywords).deleteMany({ runId }),
+      this.db.collection(COMPETITOR.readings).deleteMany({ runId }),
       this.db.collection(COMPETITOR.comparisons).deleteMany({ runId }),
       this.db.collection(COMPETITOR.insights).deleteMany({ runId }),
     ]);

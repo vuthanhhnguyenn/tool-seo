@@ -1,6 +1,11 @@
 // Serper.dev Google search API. One credit per call; people-also-ask and related come in the same answer.
 import { z } from 'zod';
-import { isPage, SearchError, type SerpResult } from './geekflare.client';
+import {
+  isPage,
+  SearchError,
+  type SearchMarket,
+  type SerpResult,
+} from './geekflare.client';
 
 const URL_SEARCH = 'https://google.serper.dev/search';
 const URL_IMAGES = 'https://google.serper.dev/images';
@@ -46,6 +51,7 @@ export class SerperClient {
     url = URL_SEARCH,
     schema: z.ZodType<T> = answer as unknown as z.ZodType<T>,
     num = 20,
+    market: SearchMarket = 'vn',
   ): Promise<T> {
     if (!this.apiKey.trim())
       throw new SearchError('NO_KEY', 'Chưa có SERPER_API_KEY');
@@ -59,7 +65,12 @@ export class SerperClient {
             'X-API-KEY': this.apiKey,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi', num }),
+          body: JSON.stringify({
+            q: query,
+            gl: market === 'global' ? 'us' : 'vn',
+            hl: market === 'global' ? 'en' : 'vi',
+            num,
+          }),
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch {
@@ -89,8 +100,17 @@ export class SerperClient {
 
   async search(
     query: string,
+    market: SearchMarket = 'vn',
   ): Promise<{ results: SerpResult[]; creditsLeft: number | null }> {
-    const d = await this.post(ATTEMPTS, query);
+    const d = await this.post(
+      ATTEMPTS,
+      query,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      market,
+    );
     const results = d.organic
       .map((r) => ({
         url: r.link,

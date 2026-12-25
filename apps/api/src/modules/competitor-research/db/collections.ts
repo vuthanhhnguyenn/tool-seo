@@ -6,6 +6,7 @@ import type {
   CompetitorInsight,
   CompetitorPageSource,
   CompetitorPageType,
+  CompetitorReading,
   CompetitorResearchMode,
   CompetitorRunStatus,
   CompetitorSitemapBucket,
@@ -38,6 +39,7 @@ export const COMPETITOR = {
   candidateReviews: 'competitor_candidate_reviews',
   referenceOutlines: 'competitor_reference_outlines',
   semanticKeywords: 'competitor_semantic_keywords',
+  readings: 'competitor_readings',
 } as const;
 
 export type CompetitorRunDoc = {
@@ -104,6 +106,8 @@ export type CompetitorPageDoc = {
   httpStatus: number | null;
   wordCount: number | null;
   contentExcerpt: string | null;
+  /** The page in full with its headings, for the AI to read; never sent to the web app. */
+  contentText?: string | null;
   schemaTypes: string[] | null;
   crawlError: string | null;
   fetchedAt: string | null;
@@ -241,6 +245,8 @@ export type CompetitorSemanticKeywordsDoc = {
   updatedAt: string;
 };
 
+export type CompetitorReadingDoc = CompetitorReading & { _id: number };
+
 type Row<T extends { _id: number }> = Omit<T, '_id'> & { id: number };
 
 export type CompetitorRunRow = Row<CompetitorRunDoc>;
@@ -319,6 +325,11 @@ export const COMPETITOR_INDEXES: IndexSpec[] = [
   },
   {
     collection: COMPETITOR.referenceOutlines,
+    key: { runId: 1 },
+    unique: true,
+  },
+  {
+    collection: COMPETITOR.readings,
     key: { runId: 1 },
     unique: true,
   },

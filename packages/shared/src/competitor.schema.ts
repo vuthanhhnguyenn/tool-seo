@@ -920,3 +920,68 @@ export function isLongTailKeyword(keyword: string): boolean {
   const words = keyword.trim().split(/\s+/).filter(Boolean);
   return words.length >= 4;
 }
+
+/** What kind of page a reading source is; only guides, standards and news may be cited under an article. */
+export const ReadingPageKindSchema = z.enum([
+  "guide",
+  "standard",
+  "news",
+  "shop",
+  "other",
+]);
+export type ReadingPageKind = z.infer<typeof ReadingPageKindSchema>;
+
+/** One page read in full for the keyword. `facts` keeps only quotes that code found in the page. */
+export const ReadingSourceSchema = z.object({
+  url: z.string(),
+  domain: z.string(),
+  title: z.string().nullable(),
+  origin: z.enum(["vn", "foreign"]),
+  /** The search that led to the page. */
+  query: z.string(),
+  position: z.number().int().nullable(),
+  wordCount: z.number().int().nullable(),
+  read: z.boolean(),
+  error: z.string().nullable(),
+  kind: ReadingPageKindSchema.nullable(),
+  authoritative: z.boolean(),
+  points: z.array(z.string()),
+  facts: z.array(z.object({ text: z.string(), quote: z.string() })),
+  questions: z.array(z.string()),
+  missing: z.string().nullable(),
+});
+export type ReadingSource = z.infer<typeof ReadingSourceSchema>;
+
+export const ReadingTopicSchema = z.object({
+  topic: z.string(),
+  detail: z.string(),
+  sourceUrls: z.array(z.string()),
+});
+export type ReadingTopic = z.infer<typeof ReadingTopicSchema>;
+
+export const ReadingSynthesisSchema = z.object({
+  searchNeed: z.string(),
+  /** Points the top pages share: an article without them is incomplete. */
+  mustHave: z.array(ReadingTopicSchema),
+  /** Points few or no Vietnamese pages cover. */
+  opportunities: z.array(ReadingTopicSchema),
+  questions: z.array(z.string()),
+  terms: z.array(z.string()),
+  /** What the reader should decide or do after the article. */
+  conclusion: z.array(z.string()),
+});
+export type ReadingSynthesis = z.infer<typeof ReadingSynthesisSchema>;
+
+/** The full reading of the pages that rank for the keyword, Vietnamese and foreign. */
+export const CompetitorReadingSchema = z.object({
+  runId: z.number().int().positive(),
+  keyword: z.string(),
+  relatedKeywords: z.array(z.string()),
+  foreignQueries: z.array(z.string()),
+  /** Few Vietnamese pages cover the keyword, so foreign pages lead. */
+  thinVietnamese: z.boolean(),
+  sources: z.array(ReadingSourceSchema),
+  synthesis: ReadingSynthesisSchema.nullable(),
+  updatedAt: z.string(),
+});
+export type CompetitorReading = z.infer<typeof CompetitorReadingSchema>;

@@ -24,10 +24,23 @@ export const PipelineItemSchema = z.object({
 });
 export type PipelineItem = z.infer<typeof PipelineItemSchema>;
 
+/** How a pipeline that starts from one researched keyword runs by itself. */
+export const PipelineAutoSchema = z.object({
+  /** `outline` stops at the outline for a person to review; `draft` writes the whole article. */
+  until: z.enum(["outline", "draft"]),
+  pageType: z.enum(["blog", "product"]).default("blog"),
+});
+export type PipelineAuto = z.infer<typeof PipelineAutoSchema>;
+
+/** The only item of a pipeline that has no keyword research, so no cluster. */
+export const DIRECT_CLUSTER_ID = 1;
+
 export const SeoPipelineSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(200),
-  researchRunId: z.number().int().positive(),
+  /** Null when the keyword was typed in, already researched elsewhere. */
+  researchRunId: z.number().int().positive().nullable(),
+  auto: PipelineAutoSchema.nullable().default(null),
   items: z.array(PipelineItemSchema).default([]),
   createdBy: z.string(),
   createdAt: z.string(),
@@ -35,10 +48,19 @@ export const SeoPipelineSchema = z.object({
 });
 export type SeoPipeline = z.infer<typeof SeoPipelineSchema>;
 
-export const CreatePipelineSchema = z.object({
-  name: z.string().trim().min(1, "Nhập tên quy trình").max(200),
-  researchRunId: z.number().int().positive(),
-});
+const PipelineNameSchema = z.string().trim().min(1, "Nhập tên quy trình").max(200);
+export const CreatePipelineSchema = z.union([
+  z.object({
+    name: PipelineNameSchema,
+    researchRunId: z.number().int().positive(),
+  }),
+  z.object({
+    name: PipelineNameSchema,
+    focusKeyword: z.string().trim().min(1, "Nhập từ khóa chính").max(200),
+    keywords: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
+    auto: PipelineAutoSchema,
+  }),
+]);
 export type CreatePipeline = z.infer<typeof CreatePipelineSchema>;
 
 export const AddPipelineItemSchema = z.object({

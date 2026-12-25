@@ -1,5 +1,5 @@
 import { SearchError } from './geekflare.client';
-import type { GeekflareClient } from './geekflare.client';
+import type { GeekflareClient, SearchMarket } from './geekflare.client';
 
 type SerpClient = Pick<GeekflareClient, 'search' | 'related'>;
 
@@ -22,8 +22,8 @@ export class SerpChainClient implements SerpClient {
     throw last ?? new SearchError('NO_KEY', 'Chưa cấu hình GEEKFLARE_API_KEY');
   }
 
-  search(query: string) {
-    return this.run((c) => c.search(query));
+  search(query: string, market: SearchMarket = 'vn') {
+    return this.run((c) => c.search(query, market));
   }
 
   related(query: string) {

@@ -1,6 +1,11 @@
 // Bright Data SERP API (sync request, parsed JSON). Billed per successful call.
 import { z } from 'zod';
-import { isPage, SearchError, type SerpResult } from './geekflare.client';
+import {
+  isPage,
+  SearchError,
+  type SearchMarket,
+  type SerpResult,
+} from './geekflare.client';
 
 const URL_REQUEST = 'https://api.brightdata.com/request';
 const ATTEMPTS = 2;
@@ -27,7 +32,12 @@ export class BrightDataClient {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
-  private async post(attempts: number, query: string, timeoutMs = 60_000) {
+  private async post(
+    attempts: number,
+    query: string,
+    timeoutMs = 60_000,
+    market: SearchMarket = 'vn',
+  ) {
     if (!this.apiKey.trim() || !this.zone.trim())
       throw new SearchError(
         'NO_KEY',
@@ -35,8 +45,8 @@ export class BrightDataClient {
       );
     const url = `https://www.google.com/search?${new URLSearchParams({
       q: query,
-      gl: 'vn',
-      hl: 'vi',
+      gl: market === 'global' ? 'us' : 'vn',
+      hl: market === 'global' ? 'en' : 'vi',
       brd_json: '1',
     })}`;
     let reason = '';
@@ -73,8 +83,9 @@ export class BrightDataClient {
 
   async search(
     query: string,
+    market: SearchMarket = 'vn',
   ): Promise<{ results: SerpResult[]; creditsLeft: number | null }> {
-    const d = await this.post(ATTEMPTS, query);
+    const d = await this.post(ATTEMPTS, query, undefined, market);
     const results = d.organic
       .map((r) => ({
         url: r.link,

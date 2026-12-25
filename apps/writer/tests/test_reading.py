@@ -1,0 +1,103 @@
+"""Kết quả đọc bài top đi vào prompt, mục kết luận và phần cuối bài khi xuất."""
+
+from fakes import HEADERS, outline, section
+
+from writer.models import Outline
+from writer.reading import cited_sources, ensure_conclusion, reading_packet
+
+
+def source(**more):
+    return {"url": "https://vd.vn/a", "domain": "vd.vn", "title": "Bài A", "origin": "vn", "query": "mã fefco", "position": 1,
+            "wordCount": 1500, "read": True, "error": None, "kind": "guide", "authoritative": False,
+            "points": ["Mã 0201 là thùng nắp gập"], "facts": [], "questions": [], "missing": None} | more
+
+
+def reading(**more):
+    return {"runId": 7, "keyword": "mã fefco", "relatedKeywords": [], "foreignQueries": [], "thinVietnamese": False,
+            "sources": [
+                source(),
+                source(url="https://fefco.org/code", domain="fefco.org", title="FEFCO <Code>", origin="foreign", kind="standard",
+                       authoritative=True, facts=[{"text": "Mã 0201 có 4 nắp", "quote": "0201 has 4 flaps"}]),
+                source(url="https://boxes.example.com/shop", title="Shop", origin="foreign", kind="shop"),
+                source(url="https://pack.example.com/guide", title="Guide", origin="foreign"),
+            ],
+            "synthesis": {"searchNeed": "hiểu mã", "mustHave": [{"topic": "Cách đọc mã", "detail": "Hai số đầu là nhóm", "sourceUrls": []}],
+                          "opportunities": [], "questions": ["Mã 0201 là gì?"], "terms": ["nắp gập"],
+                          "conclusion": ["Hàng thường dùng 0201"]},
+            "updatedAt": "2026-12-25"} | more
+
+
+ARTICLE = {"focus_keyword": "mã fefco", "page_type": "blog", "style": {}}
+
+
+def headings(article=ARTICLE, found=None, *sections):
+    plan = Outline.model_validate(outline(*sections))
+    ensure_conclusion(plan, article, found)
+    return plan.sections
+
+
+def test_an_outline_always_ends_with_a_conclusion_built_from_the_reading():
+    last = headings(found=reading())[-1]
+    assert last.heading == "Kết luận: điều cần nhớ về mã fefco"
+    assert last.must_cover == ["Hàng thường dùng 0201"]
+
+
+def test_the_planned_conclusion_is_kept_and_moved_last():
+    got = [s.heading for s in headings(ARTICLE, None, "Kết luận: chọn mã theo hàng", "Mục hai")]
+    assert got == ["Mục hai", "Kết luận: chọn mã theo hàng"]
+
+
+def test_product_pages_and_a_chosen_h2_count_get_no_added_section():
+    assert len(headings(ARTICLE | {"page_type": "product"})) == 2
+    assert len(headings(ARTICLE | {"style": {"h2Count": 2}})) == 2
+    assert len(headings(ARTICLE | {"style": {"h2Count": 3}})) == 3
+
+
+def test_the_packet_carries_topics_and_figures_with_their_origin():
+    [text] = reading_packet(reading())
+    assert "Cách đọc mã: Hai số đầu là nhóm" in text
+    assert "Mã 0201 có 4 nắp (nguồn nước ngoài)" in text
+    assert "https://" not in text
+    assert reading_packet(None) == []
+
+
+def test_only_standards_and_foreign_guides_are_cited():
+    assert [s["url"] for s in cited_sources(reading())] == ["https://fefco.org/code", "https://pack.example.com/guide"]
+
+
+def test_reading_reaches_the_outline_the_draft_and_the_export(client, llm, be):
+    be.readings[7] = reading()
+    be.targets = [
+        {"id": 1, "kind": "post", "title": "Mã FEFCO cho thùng carton", "url": "https://hupuna.com/ma-fefco/"},
+        {"id": 2, "kind": "product", "title": "Thùng carton", "url": "https://hupuna.com/thung/"},
+    ]
+    made = client.post("/writing/articles", headers=HEADERS, json={
+        "focusKeyword": "mã fefco", "secondaryKeywords": [], "questions": [], "groupId": 1, "intent": "informational",
+        "competitorRunId": 7, "notes": "", "style": {"targetWords": 1300, "allowH3": False}})
+    assert made.status_code in (200, 201), made.text
+    article = made.json()["id"]
+    llm.answers = [outline()]
+    client.post(f"/writing/articles/{article}/outline/generate", headers=HEADERS)
+    saved = client.get(f"/writing/articles/{article}", headers=HEADERS).json()
+    assert saved["outline"]["outline"]["sections"][-1]["heading"].startswith("Kết luận")
+    assert any("bai_top_da_doc" in block for block in llm.asked[0][2])
+
+    closing = client.get(f"/writing/articles/{article}/closing", headers=HEADERS).json()
+    assert [r["title"] for r in closing["related"]] == ["Mã FEFCO cho thùng carton"]
+    assert closing["sources"][0]["url"] == "https://fefco.org/code"
+
+    assert client.post(f"/writing/articles/{article}/outline/approve", headers=HEADERS).status_code == 200
+    llm.streams = [["Đoạn văn."]] * 4
+    llm.answers = [{"images": []}, {"picks": []}]
+    client.post(f"/writing/articles/{article}/draft/generate", headers=HEADERS)
+    assert any("bai_top_da_doc" in block for task, _, cached in llm.asked if task == "section" for block in cached)
+    draft = client.get(f"/writing/articles/{article}", headers=HEADERS).json()
+    assert client.post(f"/writing/articles/{article}/approve", headers=HEADERS,
+                       json={"draftVersionId": draft["draftVersionId"]}).status_code == 200
+    pack = client.get(f"/writing/articles/{article}/export", headers=HEADERS).json()
+    assert '<h2>Bài viết liên quan</h2>' in pack["relatedHtml"]
+    assert 'FEFCO &lt;Code&gt;' in pack["sourcesHtml"] and 'rel="nofollow noopener"' in pack["sourcesHtml"]
+
+
+def test_an_old_run_without_a_reading_changes_nothing(client, be):
+    assert section("x")["level"] == 2 and be.competitor_reading(99) is None

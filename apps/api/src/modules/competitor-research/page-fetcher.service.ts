@@ -11,6 +11,9 @@ export const MAX_REDIRECTS = 5;
 export const MAX_SELECTED_URLS = MAX_COMPETITOR_URLS_PER_RUN;
 export const CRAWL_CONCURRENT = 6;
 
+/** Enough for the longest guides; a page past this is cut at a line end. */
+export const MAX_READING_CHARS = 14_000;
+
 export type CrawlResult = {
   url: string;
   title: string | null;
@@ -21,6 +24,7 @@ export type CrawlResult = {
   httpStatus: number | null;
   wordCount: number | null;
   contentExcerpt?: string | null;
+  contentText?: string | null;
   schemaTypes?: string[];
   crawlError: string | null;
   fetchedAt: string | null;
@@ -144,6 +148,49 @@ function stripNonContentBlocks(html: string): string {
     );
   }
   return out;
+}
+
+/** The body of a page line by line, headings marked with #, so the AI can read it the way a reader does. */
+export function readingText(html: string): string {
+  const regions = [
+    ...html.matchAll(/<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/gi),
+  ].map((m) => m[2]);
+  const lines = (part: string) => {
+    const seen = new Set<string>();
+    return stripNonContentBlocks(part)
+      .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, ' ')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, ' ')
+      .replace(
+        /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
+        (_m, level: string, text: string) =>
+          `\n${'#'.repeat(Number(level))} ${text.replace(/<br\b[^>]*>/gi, ' ')}\n`,
+      )
+      .replace(/<li\b[^>]*>/gi, '\n- ')
+      .replace(/<\/t[dh]>/gi, ' | ')
+      .replace(
+        /<(?:br|\/?(?:p|div|li|ul|ol|tr|table|section|dt|dd))\b[^>]*>/gi,
+        '\n',
+      )
+      .split('\n')
+      .map((line) => plainText(line).replace(/(?:\s*\|)+$/, ''))
+      .filter((line) => {
+        // Menus and cards repeat; the first copy is enough.
+        if (!/[\p{L}\p{N}]/u.test(line) || seen.has(line)) return false;
+        seen.add(line);
+        return true;
+      })
+      .join('\n');
+  };
+  const main = regions
+    .map(lines)
+    .reduce((best, text) => (text.length > best.length ? text : best), '');
+  // Some themes wrap each related post in <article>; the real body is then outside.
+  const text = main.length >= 1500 ? main : lines(html);
+  if (text.length <= MAX_READING_CHARS) return text;
+  const cut = text.slice(0, MAX_READING_CHARS);
+  return cut.slice(0, Math.max(cut.lastIndexOf('\n'), MAX_READING_CHARS / 2));
 }
 
 export function extractPage(html: string): {
@@ -387,60 +434,67 @@ export class PageFetcherService {
     return results;
   }
 
+  /** Fetches and reads one public page; nothing is saved. Throws with the reason when it cannot. */
+  async fetchPage(url: string): Promise<CrawlResult> {
+    const fetchedAt = new Date().toISOString();
+    if (!(await this.robotsAllows(url)))
+      throw new Error('robots.txt không cho phép crawl URL này');
+
+    const { response, finalUrl } = await this.fetchRedirectSafe(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const contentLength = Number(response.headers.get('content-length') ?? 0);
+    if (contentLength > MAX_CRAWL_BYTES)
+      throw new Error('HTML vượt giới hạn 5 MB');
+
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > MAX_CRAWL_BYTES)
+      throw new Error('HTML vượt giới hạn 5 MB');
+
+    const contentType = response.headers.get('content-type') ?? '';
+    const charset =
+      contentType.match(/charset=([^\s;]+)/i)?.[1]?.toLowerCase() ?? '';
+    let encoding = charset;
+    if (!['utf-8', 'utf8'].includes(encoding)) {
+      if (encoding === 'iso-8859-1') encoding = 'windows-1252';
+      if (encoding === 'windows-1258') encoding = 'windows-1258';
+      if (!encoding) encoding = 'utf-8';
+    }
+    let html: string;
+    try {
+      html = new TextDecoder(encoding).decode(bytes);
+    } catch {
+      html = new TextDecoder('utf-8').decode(bytes);
+    }
+
+    if (!/<(?:html|body|main|article)\b/i.test(html))
+      throw new Error('Trang không có nội dung HTML có thể crawl');
+
+    const extracted = extractPage(html);
+    if (extracted.wordCount === 0)
+      throw new Error('Không trích xuất được nội dung trang');
+
+    return {
+      url: finalUrl,
+      title: extracted.title,
+      metaDescription: extracted.metaDescription,
+      h1: extracted.h1,
+      pageType: inferPageType(finalUrl),
+      httpStatus: response.status,
+      wordCount: extracted.wordCount,
+      contentExcerpt: extracted.contentExcerpt,
+      contentText: readingText(html),
+      schemaTypes: extracted.schemaTypes,
+      crawlError: null,
+      fetchedAt,
+      sections: extracted.sections,
+    };
+  }
+
   async crawlOne(runId: number, url: string): Promise<CrawlResult> {
     const fetchedAt = new Date().toISOString();
     try {
-      if (!(await this.robotsAllows(url)))
-        throw new Error('robots.txt không cho phép crawl URL này');
-
-      const { response, finalUrl } = await this.fetchRedirectSafe(url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-      const contentLength = Number(response.headers.get('content-length') ?? 0);
-      if (contentLength > MAX_CRAWL_BYTES)
-        throw new Error('HTML vượt giới hạn 5 MB');
-
-      const bytes = await response.arrayBuffer();
-      if (bytes.byteLength > MAX_CRAWL_BYTES)
-        throw new Error('HTML vượt giới hạn 5 MB');
-
-      const contentType = response.headers.get('content-type') ?? '';
-      const charset =
-        contentType.match(/charset=([^\s;]+)/i)?.[1]?.toLowerCase() ?? '';
-      let encoding = charset;
-      if (!['utf-8', 'utf8'].includes(encoding)) {
-        if (encoding === 'iso-8859-1') encoding = 'windows-1252';
-        if (encoding === 'windows-1258') encoding = 'windows-1258';
-        if (!encoding) encoding = 'utf-8';
-      }
-      let html: string;
-      try {
-        html = new TextDecoder(encoding).decode(bytes);
-      } catch {
-        html = new TextDecoder('utf-8').decode(bytes);
-      }
-
-      if (!/<(?:html|body|main|article)\b/i.test(html))
-        throw new Error('Trang không có nội dung HTML có thể crawl');
-
-      const extracted = extractPage(html);
-      if (extracted.wordCount === 0)
-        throw new Error('Không trích xuất được nội dung trang');
-
-      const result: CrawlResult = {
-        url: finalUrl,
-        title: extracted.title,
-        metaDescription: extracted.metaDescription,
-        h1: extracted.h1,
-        pageType: inferPageType(finalUrl),
-        httpStatus: response.status,
-        wordCount: extracted.wordCount,
-        contentExcerpt: extracted.contentExcerpt,
-        schemaTypes: extracted.schemaTypes,
-        crawlError: null,
-        fetchedAt,
-        sections: extracted.sections,
-      };
+      const result = await this.fetchPage(url);
       await this.repo.saveCrawl(runId, url, result);
       return result;
     } catch (error) {

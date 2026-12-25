@@ -1,4 +1,4 @@
-import type { PipelineItem } from "@seo/shared";
+import type { CompetitorReading, PipelineAuto, PipelineItem } from "@seo/shared";
 
 export type PipelineJob = {
   id: string;
@@ -33,6 +33,23 @@ export function unfinishedJob(items: PipelineItem[]): PipelineJob | null {
       : `AI đang tạo 3 phương án dàn ý cho "${item.focusKeyword}"…`,
     kind,
   };
+}
+
+/** The next step a pipeline takes by itself for its one researched keyword; null when it waits or is finished. */
+export function autoStep(auto: PipelineAuto | null, item: PipelineItem | null): "scan" | "write" | null {
+  if (!auto || !item || item.articleId || item.competitorJobId) return null;
+  if (!item.competitorRunId) return "scan";
+  return item.stage === "competitor_ready" ? "write" : null;
+}
+
+/** Words for the new article: the middle length of the full Vietnamese articles, within what readers finish. */
+export function suggestedWords(reading: CompetitorReading | null): number {
+  const counts = (reading?.sources ?? [])
+    .filter((s) => s.origin === "vn" && s.points.length > 0 && (s.wordCount ?? 0) >= 500)
+    .map((s) => s.wordCount!)
+    .sort((a, b) => a - b);
+  if (counts.length === 0) return 1500;
+  return Math.min(2500, Math.max(1200, Math.round(counts[Math.floor(counts.length / 2)] / 100) * 100));
 }
 
 /** Items whose cluster disappeared when the research was clustered again (clusters get new ids). */

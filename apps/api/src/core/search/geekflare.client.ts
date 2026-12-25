@@ -12,6 +12,9 @@ export type SerpResult = {
   position: number;
 };
 
+/** `vn` is Google Việt Nam; `global` is Google in English, for foreign sources. */
+export type SearchMarket = 'vn' | 'global';
+
 export class SearchError extends Error {
   constructor(
     readonly code: 'NO_CREDIT' | 'FAILED' | 'NO_KEY',
@@ -99,9 +102,10 @@ export class GeekflareClient {
 
   async search(
     query: string,
+    market: SearchMarket = 'vn',
   ): Promise<{ results: SerpResult[]; creditsLeft: number | null }> {
     const { data, creditsLeft } = await this.post(
-      { query, location: 'vn', limit: 20 },
+      { query, location: market === 'global' ? 'us' : 'vn', limit: 20 },
       ATTEMPTS,
     );
     const results = organic.parse(data).filter((r) => isPage(r.url));

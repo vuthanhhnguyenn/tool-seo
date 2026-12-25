@@ -31,6 +31,7 @@ class FakeBe:
         self.outlines = []
         self.targets, self.link_calls = [], []
         self.handoffs, self.reports, self.semantics = {}, {}, {}
+        self.readings = {}
         self.competitor_calls = []
         self.suggestions = []
         self.suggest_calls = []
@@ -51,6 +52,9 @@ class FakeBe:
     def competitor_semantic(self, run_id):
         self.competitor_calls.append(("semantic", run_id))
         return _fetch(self.semantics, run_id)
+
+    def competitor_reading(self, run_id):
+        return _fetch(self.readings, run_id)
 
     def suggest(self, queries):
         self.suggest_calls.append(list(queries))

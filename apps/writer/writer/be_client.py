@@ -167,6 +167,14 @@ class BeClient:
             return None
         return pack if isinstance(pack, dict) and isinstance(pack.get("items"), list) else None
 
+    def competitor_reading(self, run_id: int) -> dict | None:
+        """Kết quả đọc hết bài top; lượt cũ chưa đọc, thân rỗng hoặc lỗi → None."""
+        try:
+            reading = self._call("GET", f"/competitors/runs/{run_id}/reading")
+        except BeError:
+            return None
+        return reading if isinstance(reading, dict) and isinstance(reading.get("sources"), list) else None
+
     def suggest(self, queries: list[str]) -> list[str]:
         """POST /search/suggest; lỗi thì trả rỗng, nhóm long-tail chỉ còn PAA và đối thủ."""
         try:

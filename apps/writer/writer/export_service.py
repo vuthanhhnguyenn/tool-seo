@@ -14,11 +14,13 @@ from writer.edit_service import EditService
 from writer.errors import ApiError
 from writer.group_repository import GroupRepository, content_hash
 from writer.links import apply_links, live_links
-from writer.models import ExportPackage
-from writer.outline_service import blocking, current_outline
+from writer.models import ArticleClosing, ExportPackage
+from writer.outline_service import OutlineService, blocking, current_outline
 from writer.outside import external_targets, is_allowed
 from writer.parts import INTRO
+from writer.reading import cited_sources, list_html, reading_of
 from writer.targeting import apply_skip_targets
+from writer.style import style_of
 from writer.voice_cleanup import strip_invisible
 
 # What Rank Math and the WordPress editor need; nothing carries a class, style or id. Links come only from the links the user chose.
@@ -207,6 +209,19 @@ class ExportService(EditService):
                 raise ApiError(409, "STALE_REVISION", "Nhóm đã đổi trong lúc kiểm tra, hãy tải lại rồi duyệt")
         self.store.update_article(article_id, status="approved", approved_version_id=version["id"])
 
+    def closing(self, article_id: int) -> ArticleClosing:
+        """Bài cùng chủ đề trên website chưa có link trong bài, và nguồn đã đọc để viết bài."""
+        article = views.require_article(self.store, article_id)
+        version = views.version_of(self.store, article["draft_version_id"])
+        links = version["content"].get("links") or [] if version else []
+        related = []
+        if style_of(article["style"]).get("addLinks", True):
+            found = OutlineService(self.store, self.be, self.llm, self.knowledge_dir).idea_links(
+                article["focus_keyword"], article["secondary"], article.get("source_url"),
+                frozenset(link["url"].rstrip("/") for link in links))
+            related = [t for t in found if t["kind"] in ("post", "page")]
+        return ArticleClosing(related=related, sources=cited_sources(reading_of(self.be, article)))
+
     def export(self, article_id: int, external_links: str = "[]") -> ExportPackage:
         article = views.require_article(self.store, article_id)
         if article["status"] != "approved" or article["approved_version_id"] != article["draft_version_id"]:
@@ -229,10 +244,13 @@ class ExportService(EditService):
             raise ApiError(409, "LINK_TARGET_STALE", "Link ngoài không còn được phép. Hãy gỡ link rồi duyệt lại.")
         selected_images = [image for image in article["images"] if image.get("selected", True) and not image.get("pending")]
         html, faq_html = to_html(draft, content["faq"], links, images=selected_images)
+        closing = self.closing(article_id).model_dump()
         h1 = (draft.get("h1") or "").strip() or draft["title"]
         return ExportPackage.model_validate({
             "title": draft["title"], "h1": h1, "meta": draft["meta"], "slug": draft["slug"],
             "focusKeyword": draft["focusKeyword"], "secondaryKeywords": article["secondary"],
             "html": html, "faq": content["faq"], "faqHtml": faq_html, "faqSchema": faq_schema(content["faq"]),
+            "relatedHtml": list_html("Bài viết liên quan", closing["related"]),
+            "sourcesHtml": list_html("Nguồn tham khảo", closing["sources"], outside=True),
             "images": selected_images,
         })

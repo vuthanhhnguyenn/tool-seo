@@ -2,6 +2,7 @@
 
 import {
   CreateRunResultSchema,
+  type CreatePipeline,
   ProductGroupSchema,
   RunSchema,
   SeoPipelineSchema,
@@ -70,7 +71,11 @@ export function PipelineList() {
   const defaultGroupId =
     groups.data?.find((g) => /tất cả|tat ca/i.test(g.name))?.id ?? groups.data?.[0]?.id ?? null;
 
-  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [mode, setMode] = useState<"ready" | "new" | "existing">("ready");
+  const [focus, setFocus] = useState("");
+  const [related, setRelated] = useState("");
+  const [until, setUntil] = useState<"outline" | "draft">("outline");
+  const [pageType, setPageType] = useState<"blog" | "product">("blog");
   const [seedInput, setSeedInput] = useState("");
   const [groupIdOverride, setGroupIdOverride] = useState<number | null>(null);
   const [selectedRunId, setSelectedRunId] = useState("");
@@ -95,14 +100,25 @@ export function PipelineList() {
     }
   }
 
-  async function createPipelineAndOpen(runId: number, fallbackLabel: string) {
-    const cleanName = name.trim() || fallbackLabel;
-    const created = await callBe(
-      SeoPipelineSchema,
-      "pipelines",
-      jsonBody("POST", { name: cleanName, researchRunId: runId }),
-    );
+  async function openNew(body: CreatePipeline) {
+    const created = await callBe(SeoPipelineSchema, "pipelines", jsonBody("POST", body));
     router.push(`/pipeline/${encodeURIComponent(created.id)}`);
+  }
+
+  const createPipelineAndOpen = (runId: number, fallbackLabel: string) =>
+    openNew({ name: name.trim() || fallbackLabel, researchRunId: runId });
+
+  async function startReady() {
+    const focusKeyword = focus.trim();
+    const keywords = related.split(/[\r\n,;]+/).map((k) => k.trim()).filter(Boolean).slice(0, 50);
+    setBusy(true);
+    setError(null);
+    try {
+      await openNew({ name: focusKeyword, focusKeyword, keywords, auto: { until, pageType } });
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setBusy(false);
+    }
   }
 
   async function startNewResearch(seeds: string[], groupId: number, force = false) {
@@ -134,6 +150,7 @@ export function PipelineList() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mode === "ready") return startReady();
     if (mode === "new") {
       const seeds = parseSeeds(seedInput);
       if (seeds.length === 0) {
@@ -186,6 +203,18 @@ export function PipelineList() {
         <div className="segmented segmented-scroll sm:w-fit">
           <button
             type="button"
+            aria-pressed={mode === "ready"}
+            disabled={busy}
+            onClick={() => {
+              setMode("ready");
+              setError(null);
+              setSimilar(null);
+            }}
+          >
+            Từ khóa đã nghiên cứu
+          </button>
+          <button
+            type="button"
             aria-pressed={mode === "new"}
             disabled={busy}
             onClick={() => {
@@ -194,7 +223,7 @@ export function PipelineList() {
               setSimilar(null);
             }}
           >
-            Từ khóa mới
+            Nghiên cứu từ khóa mới
           </button>
           <button
             type="button"
@@ -211,7 +240,63 @@ export function PipelineList() {
         </div>
 
         <form onSubmit={onSubmit} className="grid gap-4">
-          {mode === "new" ? (
+          {mode === "ready" ? (
+            <>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.2fr_1.4fr_1fr]">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium">Từ khóa chính</span>
+                  <input
+                    type="text"
+                    className={field}
+                    value={focus}
+                    maxLength={200}
+                    disabled={busy}
+                    placeholder="Ví dụ: tiêu chuẩn FEFCO"
+                    onChange={(e) => setFocus(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium">Từ khóa phụ (không bắt buộc, cách nhau dấu phẩy)</span>
+                  <input
+                    type="text"
+                    className={field}
+                    value={related}
+                    disabled={busy}
+                    placeholder="Để trống thì tool tự lấy từ bài đối thủ"
+                    onChange={(e) => setRelated(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium">Kiểu trang</span>
+                  <select
+                    className={field}
+                    value={pageType}
+                    disabled={busy}
+                    onChange={(e) => setPageType(e.target.value as "blog" | "product")}
+                  >
+                    <option value="blog">Bài viết kiến thức</option>
+                    <option value="product">Trang sản phẩm, danh mục</option>
+                  </select>
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="segmented segmented-scroll max-w-full" role="group" aria-label="Chạy tới đâu">
+                  <button type="button" aria-pressed={until === "outline"} disabled={busy} onClick={() => setUntil("outline")}>
+                    Dừng ở dàn ý để tôi duyệt
+                  </button>
+                  <button type="button" aria-pressed={until === "draft"} disabled={busy} onClick={() => setUntil("draft")}>
+                    Viết luôn cả bài
+                  </button>
+                </div>
+                <button type="submit" className={primary} disabled={busy || !focus.trim()}>
+                  {busy ? "Đang bắt đầu…" : "Đọc bài top và viết"}
+                </button>
+              </div>
+              <p className="text-xs text-muted">
+                Tool đọc hết các bài đang đứng top Google Việt Nam, tìm và đọc thêm nguồn nước ngoài, rồi lập dàn ý và viết bài.
+              </p>
+            </>
+          ) : mode === "new" ? (
             <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_1fr_auto] md:items-end">
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">1. Từ khóa gốc (tối đa 5, cách nhau dấu phẩy)</span>
@@ -359,7 +444,7 @@ export function PipelineList() {
           <p className="text-sm text-muted">
             {searchText.trim()
               ? "Không tìm thấy quy trình nào khớp từ khóa."
-              : "Chưa có quy trình nào. Nhập từ khóa mới ở trên để chạy tự động từ Bước 1 → Bước 3."}
+              : "Chưa có quy trình nào. Nhập từ khóa ở trên để bắt đầu."}
           </p>
         )}
         {pipelines.data && pipelines.data.items.length > 0 && (
@@ -378,7 +463,7 @@ export function PipelineList() {
                       {pipe.name}
                     </Link>
                     <p className="mt-0.5 text-xs text-muted">
-                      Lượt từ khóa #{pipe.researchRunId} · {total} cụm đã chọn · {analyzed} đã soi đối thủ · {written} đã tạo bài · Cập nhật{" "}
+                      {pipe.researchRunId ? `Lượt từ khóa #${pipe.researchRunId} · ${total} cụm đã chọn` : "Từ khóa đã nghiên cứu"} · {analyzed} đã soi đối thủ · {written} đã tạo bài · Cập nhật{" "}
                       {new Date(pipe.updatedAt).toLocaleString("vi-VN")}
                     </p>
                   </div>

@@ -9,7 +9,7 @@ from writer.edit_service import EditService
 from writer.claude_cli import with_images
 from writer.export_service import ExportService
 from writer.llm import LlmError, stream_with_model, use_model
-from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, GenerateOptions, VersionSummary
+from writer.models import ArticleClosing, ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, GenerateOptions, VersionSummary
 from writer.outline_service import current_outline
 from writer.routes_articles import User, _held, _outlines
 from writer.series_service import write_article
@@ -279,6 +279,12 @@ def approve(request: Request, article_id: int, body: Approval, user: str = User)
         article_id, body.draftVersionId, body.expectedRevision, user,
     ))
     return views.detail(request.app.state.store, article_id)
+
+
+@router.get("/closing")
+def closing(request: Request, article_id: int, user: str = User) -> ArticleClosing:
+    """Bài liên quan và nguồn tham khảo đứng dưới bài; xem được trước khi duyệt."""
+    return _exports(request).closing(article_id)
 
 
 @router.get("/export")

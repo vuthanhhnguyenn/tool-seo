@@ -57,6 +57,9 @@ function overlaps(a: string, b: string): boolean {
 }
 
 /** Calls to action that fill a meta without telling the reader anything. */
+/** Words a closing heading needs after "Kết luận" to say something. */
+const MIN_ENDING_WORDS = 4;
+
 const META_CLICHES = [
   'khám phá ngay',
   'tìm hiểu thêm',
@@ -166,8 +169,22 @@ export const briefRules: Rule<OutlineCheckInput>[] = [
   rule('OL-11', 'W', ({ outline, brief }, cfg) =>
     outline.sections.flatMap((s) => {
       const h = key(s.heading);
-      if (cfg.genericEndings.some((p) => h === p || h.startsWith(`${p} `)))
-        return [{ quote: s.heading, message: 'Mục kết luận chung chung' }];
+      // "Kết luận: chọn mã thùng theo hàng" says what the reader decides; "Kết luận chung" does not.
+      if (
+        cfg.genericEndings.some(
+          (p) =>
+            h === p ||
+            (h.startsWith(`${p} `) &&
+              h.slice(p.length + 1).split(' ').length < MIN_ENDING_WORDS),
+        )
+      )
+        return [
+          {
+            quote: s.heading,
+            message:
+              'Mục kết luận chung chung, cần nêu điều người đọc chốt được',
+          },
+        ];
       if (
         !brief.hasContactChannel &&
         cfg.callToAction.some((p) => containsPhrase(s.heading, p))

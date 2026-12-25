@@ -49,4 +49,14 @@ describe("pipeline.schema", () => {
     expect(parsed.items[0].stage).toBe("writing");
     expect(parsed.items[0].competitorJobId).toBeNull();
   });
+
+  it("accepts one researched keyword instead of a research run, and old pipelines without auto", () => {
+    expect(
+      CreatePipelineSchema.parse({ name: "a", focusKeyword: " mã fefco ", auto: { until: "draft" } }),
+    ).toEqual({ name: "a", focusKeyword: "mã fefco", keywords: [], auto: { until: "draft", pageType: "blog" } });
+    expect(CreatePipelineSchema.safeParse({ name: "a" }).success).toBe(false);
+    expect(
+      SeoPipelineSchema.parse({ id: "p", name: "a", researchRunId: 3, createdBy: "", createdAt: "", updatedAt: "" }).auto,
+    ).toBeNull();
+  });
 });

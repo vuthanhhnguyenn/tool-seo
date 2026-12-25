@@ -99,4 +99,31 @@ describe('SeoPipelineService', () => {
     });
     expect(items.find((i) => i.clusterId === 2)?.stage).toBe('writing');
   });
+
+  it('starts from one researched keyword without a research run', async () => {
+    const service = new SeoPipelineService(db);
+    const created = await service.create(
+      {
+        name: 'FEFCO',
+        focusKeyword: 'tiêu chuẩn fefco',
+        keywords: ['mã fefco'],
+        auto: { until: 'outline', pageType: 'blog' },
+      },
+      'intern@hupuna.local',
+    );
+    expect(created.researchRunId).toBeNull();
+    expect(created.auto).toEqual({ until: 'outline', pageType: 'blog' });
+    expect(created.items).toMatchObject([
+      {
+        clusterId: 1,
+        focusKeyword: 'tiêu chuẩn fefco',
+        clusterKeywords: ['mã fefco'],
+        stage: 'picked',
+      },
+    ]);
+    const moved = await service.updateItem(created.id, 1, {
+      competitorRunId: 4,
+    });
+    expect(moved.items[0].competitorRunId).toBe(4);
+  });
 });

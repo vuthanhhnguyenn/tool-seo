@@ -14,6 +14,13 @@ def no_outside_pages(monkeypatch):
     monkeypatch.setattr("writer.outside._get", lambda url, params=None: None)
 
 
+@pytest.fixture(autouse=True)
+def only_planned_sections(request, monkeypatch):
+    """Tests count the sections they plan; the added conclusion is tested in test_reading.py."""
+    if request.module.__name__ != "test_reading":
+        monkeypatch.setattr("writer.outline_service.ensure_conclusion", lambda *args: None)
+
+
 @pytest.fixture
 def settings(tmp_path):
     # Tài liệu sản phẩm giả trong thư mục tạm, không đụng tới data/knowledge thật.

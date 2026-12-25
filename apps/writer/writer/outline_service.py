@@ -21,6 +21,7 @@ from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
 from writer.product_profile import priced_products, product_profile
+from writer.reading import ensure_conclusion, reading_of, reading_packet
 from writer.site_products import is_named_by, match_products, names_place
 from writer.research_service import (
     ResearchError,
@@ -35,7 +36,7 @@ from writer.style import shape_findings, style_of
 from writer.source_reader import SourceReader, SourceReadError
 
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
-MAX_TOKENS = 3500
+MAX_TOKENS = 5000
 # Dòng gửi lại đúng một lần khi câu trả lời bị cắt (đặc tả §6.3).
 SHORTER = "Viết ngắn hơn: angle 1 câu, mỗi ý mustCover dưới 12 từ"
 
@@ -134,6 +135,7 @@ class OutlineService:
         frozen_evidence = context_evidence(context_article, catalog, facts, evidence)
         # render_reference đã tự khử thẻ trong dữ liệu; bọc bằng tagged() sẽ làm hỏng thẻ <san_pham>.
         cached = [f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>", tagged("thong_tin_hupuna", facts)]
+        cached += reading_packet(reading_of(self.be, article))
         cached.extend(writing_rule_packet(self.be, "outline"))
         return brief, facts, catalog_text, cached, competitor_insights, frozen_evidence
 
@@ -414,7 +416,8 @@ class OutlineService:
         targets = self._link_candidates([focus, *secondary, *terms], evidence, source_url)
         return self._match_targets(outline, targets)
 
-    def idea_links(self, focus: str, secondary: list[str], source_url: str | None = None) -> list[dict]:
+    def idea_links(self, focus: str, secondary: list[str], source_url: str | None = None,
+                   skip: frozenset[str] = frozenset()) -> list[dict]:
         candidates = self._link_candidates([focus, *secondary], [], source_url)
         selected = {}
         counts = {True: 0, False: 0}
@@ -429,7 +432,7 @@ class OutlineService:
             # Trang bán hàng theo tỉnh chỉ hợp với bài cũng nói về một nơi.
             if not external and names_place(target["title"]) and not names_place(topic):
                 continue
-            if target["url"] in selected or counts[external] >= (2 if external else 5):
+            if target["url"] in selected or target["url"].rstrip("/") in skip or counts[external] >= (2 if external else 5):
                 continue
             counts[external] += 1
             purpose = ("đọc tài liệu tham khảo" if external else
@@ -709,6 +712,7 @@ class OutlineService:
                     Outline, MAX_TOKENS,
                 )
                 drop_faq_sections(answer)
+                ensure_conclusion(answer, article, reading_of(self.be, article))
                 fill_semantic(brief, answer)
                 problem = self._outline_evidence_problem(answer, evidence)
                 if problem:
@@ -727,6 +731,7 @@ class OutlineService:
                         Outline, MAX_TOKENS,
                     )
                     drop_faq_sections(fixed)
+                    ensure_conclusion(fixed, article, reading_of(self.be, article))
                     fill_semantic(brief, fixed)
                     problem = self._outline_evidence_problem(fixed, evidence)
                     if problem:
@@ -831,6 +836,8 @@ class OutlineService:
                 yield event("status", {"message": "Dàn ý bị cắt vì quá dài, AI viết lại ngắn hơn"})
                 answer = self.llm.json_call("outline", prompt, cached, f"{question}\n\n{SHORTER}", Outline, MAX_TOKENS)
             drop_faq_sections(answer)
+            reading = reading_of(self.be, article)
+            ensure_conclusion(answer, article, reading)
             fill_semantic(brief, answer)
             doc = self._doc(article, answer, brief, evidence=evidence)
             self._plan_outline_links(article, doc, previous["content"]["outline"] if previous else None)
@@ -848,6 +855,7 @@ class OutlineService:
                     fixed = self.llm.json_call("outline-fix", load_prompt("planner", task="outline-fix"),
                                                cached, repair_question, Outline, MAX_TOKENS)
                     drop_faq_sections(fixed)
+                    ensure_conclusion(fixed, article, reading)
                     revised = self._doc(article, fixed, brief, evidence=evidence, previous_outline=doc["outline"])
                     self._plan_outline_links(article, revised, doc["outline"])
                     checked = self._check(article, revised, facts, catalog_text)

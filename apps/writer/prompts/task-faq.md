@@ -4,4 +4,6 @@ Câu trả lời phải đứng riêng được, gọi lại vật bằng tên v
 
 Không mở câu trả lời bằng định nghĩa lặp lại chữ của từ khóa.
 
+Có <bai_top_da_doc> thì lấy câu trả lời từ đó khi hợp với câu hỏi.
+
 Chỉ hỏi điều thân bài chưa trả lời; không hỏi lại tên gọi, định nghĩa hay danh sách đã có trong bài.

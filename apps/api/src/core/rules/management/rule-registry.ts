@@ -266,7 +266,7 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   'OL-11': {
     title: 'Mục kết có giá trị riêng',
     description:
-      'Không có mục kết luận chung chung; lời kêu gọi phải đi kèm kênh liên hệ.',
+      'Heading kết luận phải nêu điều người đọc chốt được, không chỉ ghi "Kết luận"; lời kêu gọi phải đi kèm kênh liên hệ.',
   },
   'OL-12': {
     title: 'Heading cụ thể, không chung chung',
@@ -334,11 +334,13 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   },
   'OL-28': {
     title: 'Heading không hứa dữ liệu không có',
-    description: 'Chỉ cảnh báo, AI tự sửa: đổi heading nếu mục thiếu dữ liệu đã hứa.',
+    description:
+      'Chỉ cảnh báo, AI tự sửa: đổi heading nếu mục thiếu dữ liệu đã hứa.',
   },
   'OL-29': {
     title: 'Mục so sánh có tiêu chí đo được',
-    description: 'Cảnh báo khi mục so sánh thiếu tiêu chí đo được trong phần phải nói và cụm liên quan.',
+    description:
+      'Cảnh báo khi mục so sánh thiếu tiêu chí đo được trong phần phải nói và cụm liên quan.',
   },
   'OL-27': {
     title: 'Mục theo đúng các ý định đã chọn',
@@ -638,11 +640,13 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   },
   'WR-80': {
     title: 'Số liệu nằm trong khoảng hợp lý',
-    description: 'Chỉ cảnh báo, AI tự sửa: kiểm tra lại thông số nằm ngoài khoảng thường gặp.',
+    description:
+      'Chỉ cảnh báo, AI tự sửa: kiểm tra lại thông số nằm ngoài khoảng thường gặp.',
   },
   'WR-81': {
     title: 'Không định nghĩa vòng tròn',
-    description: 'Chỉ cảnh báo, AI tự sửa: nêu đặc điểm hoặc công dụng cụ thể thay vì nhắc lại từ khóa.',
+    description:
+      'Chỉ cảnh báo, AI tự sửa: nêu đặc điểm hoặc công dụng cụ thể thay vì nhắc lại từ khóa.',
   },
   'WR-78': {
     title: 'Không kể chuyện nguồn với người đọc',
@@ -651,11 +655,13 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   },
   'WR-83': {
     title: 'Không viết câu chỉ để dẫn link',
-    description: 'Cảnh báo khi câu mời đọc hoặc tham khảo đứng một mình thành đoạn.',
+    description:
+      'Cảnh báo khi câu mời đọc hoặc tham khảo đứng một mình thành đoạn.',
   },
   'WR-84': {
     title: 'FAQ bổ sung thông tin mới',
-    description: 'Cảnh báo khi ít nhất một nửa cụm bốn từ trong câu trả lời hoặc câu trả lời trực tiếp đầu tiên lặp lại thân bài.',
+    description:
+      'Cảnh báo khi ít nhất một nửa cụm bốn từ trong câu trả lời hoặc câu trả lời trực tiếp đầu tiên lặp lại thân bài.',
   },
   'WR-85': {
     title: 'Tỷ lệ phần trăm cần người duyệt kiểm',
@@ -689,7 +695,8 @@ const RULE_META: Record<string, { title: string; description: string }> = {
   },
   'WR-91': {
     title: 'Đoạn văn tối đa 120 từ',
-    description: 'Ngưỡng đoạn ngắn của Rank Math; bảng và danh sách không tính.',
+    description:
+      'Ngưỡng đoạn ngắn của Rank Math; bảng và danh sách không tính.',
   },
   // Edit & Export
   'EX-05': {
@@ -825,7 +832,8 @@ export const PHRASE_GROUP_META: PhraseGroupMeta[] = [
   {
     key: 'genericEndings',
     label: 'Heading kết bài chung chung',
-    description: 'Tiêu đề H2 kiểu "Kết luận", "Lời kết".',
+    description:
+      'Chữ mở đầu heading kết bài. Sau chữ này phải có nội dung cụ thể, ví dụ "Kết luận: chọn mã thùng theo hàng".',
   },
   {
     key: 'callToAction',

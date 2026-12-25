@@ -329,6 +329,12 @@ export const ACTION_GROUPS: ActionGroup[] = [
         route: ['GET', '/competitors/runs/{id}/reference-outline'],
       },
       {
+        id: 'competitors_reading',
+        title: 'Xem ý chính từ toàn bộ bài top và nguồn nước ngoài',
+        risk: 'read',
+        route: ['GET', '/competitors/runs/{id}/reading'],
+      },
+      {
         id: 'competitors_semantic',
         title: 'Xem từ khóa ngữ nghĩa',
         risk: 'read',
@@ -461,6 +467,13 @@ export const ACTION_GROUPS: ActionGroup[] = [
         risk: 'write',
         route: ['PATCH', '/competitors/runs/{id}/reference-outline'],
         body: UpdateReferenceOutlineOptionSchema,
+      },
+      {
+        id: 'competitors_read_top',
+        title: 'Đọc hết bài top và nguồn nước ngoài bằng AI của tool',
+        risk: 'paid',
+        hint: waitsForJob,
+        route: ['POST', '/competitors/runs/{id}/reading'],
       },
       {
         id: 'competitors_generate_semantic',
@@ -789,6 +802,12 @@ export const ACTION_GROUPS: ActionGroup[] = [
         risk: 'paid',
         route: ['POST', '/writing/articles/{id}/ideas'],
         body: z.object({ field: z.enum(['title', 'meta', 'sapo']) }),
+      },
+      {
+        id: 'articles_closing',
+        title: 'Xem bài liên quan và nguồn tham khảo ở cuối bài',
+        risk: 'read',
+        route: ['GET', '/writing/articles/{id}/closing'],
       },
       {
         id: 'articles_export',

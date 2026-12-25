@@ -213,6 +213,8 @@ export class ReferenceOutlineService {
       ...pages.map((p) => p.domain),
     ];
 
+    const reading = (await this.repo.reading?.(runId))?.synthesis ?? null;
+
     const productNote =
       (await this.knowledge?.note(seedKeyword)) || '(không có)';
 
@@ -232,6 +234,7 @@ export class ReferenceOutlineService {
             topics,
             lsiAndSemanticKeywords: selectedSemantic,
           }),
+          reading: reading ? JSON.stringify(reading) : '(không có)',
           errors: errors || '(không có)',
         },
         schema: LlmOutlineSchema,

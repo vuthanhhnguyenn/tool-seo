@@ -1,0 +1,95 @@
+"""Kết quả đọc toàn bộ bài top và nguồn nước ngoài (API: competitors/runs/:id/reading), và phần cuối bài lấy từ đó."""
+
+from html import escape
+from urllib.parse import urlsplit
+
+from writer.context import tagged
+from writer.keywords import deaccent
+from writer.models import Outline, OutlineSection
+
+TAG = "bai_top_da_doc"
+MAX_FACTS = 40
+MAX_SOURCES = 4
+CONCLUSION_WORDS = 110
+CITABLE = ("guide", "standard", "news")
+CONCLUSION_HEADINGS = ("ket luan", "loi ket", "tong ket", "tom lai")
+
+
+def reading_of(be, article: dict) -> dict | None:
+    """Bài không có lượt đối thủ, lượt cũ chưa đọc hoặc đọc lỗi thì None: bài vẫn viết như trước."""
+    run_id = article.get("competitor_run_id")
+    reading = be.competitor_reading(run_id) if run_id else None
+    return reading if reading and reading.get("synthesis") else None
+
+
+def reading_packet(reading: dict | None) -> list[str]:
+    """Một khối để tham khảo. Số liệu trong đó không vào văn bản của bộ rule, nên người duyệt vẫn thấy chúng được đánh dấu."""
+    if not reading:
+        return []
+    found = reading["synthesis"]
+    lines = [f"Người tìm từ khóa này cần: {found['searchNeed']}"]
+    if reading.get("thinVietnamese"):
+        lines.append("Bài tiếng Việt về từ khóa này còn ít: khai thác kỹ phần từ nguồn nước ngoài.")
+    for label, rows in (("Ý phải có", found["mustHave"]), ("Ý giúp bài hơn các bài đang đứng top", found["opportunities"])):
+        if rows:
+            lines += [f"{label}:", *[f"- {row['topic']}: {row['detail']}" for row in rows]]
+    # Nguồn chuẩn và nguồn nước ngoài trước: đó là phần bài tiếng Việt thường thiếu.
+    sources = sorted(reading["sources"], key=lambda s: (not s["authoritative"], s["origin"] != "foreign"))
+    facts = [f"- {fact['text']} ({'nguồn nước ngoài' if source['origin'] == 'foreign' else 'bài tiếng Việt'})"
+             for source in sources for fact in source["facts"]]
+    if facts:
+        lines += ["Thông số và định nghĩa đọc được:", *facts[:MAX_FACTS]]
+    for label, rows in (("Câu người đọc hay hỏi", found["questions"]), ("Thuật ngữ nên dùng", found["terms"]),
+                        ("Điều cần chốt ở kết luận", found["conclusion"])):
+        if rows:
+            lines += [f"{label}:", *[f"- {row}" for row in rows]]
+    return [tagged(TAG, "\n".join(lines))]
+
+
+def is_conclusion(heading: str) -> bool:
+    return " ".join(deaccent(heading).split()).startswith(CONCLUSION_HEADINGS)
+
+
+def ensure_conclusion(outline: Outline, article: dict, reading: dict | None = None) -> None:
+    """Bài viết nào cũng khép lại bằng một mục kết luận; người duyệt vẫn sửa hoặc xóa được mục này."""
+    if (article.get("page_type") or "blog") == "product" or not outline.sections:
+        return
+    endings = [s for s in outline.sections if s.level == 2 and is_conclusion(s.heading)]
+    if endings:
+        last = endings[-1]
+        outline.sections = [*[s for s in outline.sections if s is not last], last]
+        return
+    wanted = (article.get("style") or {}).get("h2Count")
+    if wanted and sum(s.level == 2 for s in outline.sections) >= wanted:
+        return
+    focus = article["focus_keyword"]
+    points = (reading or {}).get("synthesis", {}).get("conclusion") or [
+        f"Chốt lại lựa chọn hoặc cách làm phù hợp nhất về {focus} cho từng trường hợp đã nói trong bài",
+        "Việc người đọc nên làm tiếp theo và thông tin cần chuẩn bị sẵn",
+    ]
+    extra = {"intent": outline.sections[-1].intent} if outline.sections[-1].intent else {}
+    outline.sections.append(OutlineSection.model_validate({
+        "heading": f"Kết luận: điều cần nhớ về {focus}", "level": 2, "format": "doan",
+        "angle": f"Đọc xong thì nên quyết định và làm gì với {focus}?",
+        "mustCover": points[:4], "secondary": [], "targetWords": CONCLUSION_WORDS, **extra,
+    }))
+
+
+def cited_sources(reading: dict | None) -> list[dict]:
+    """Nguồn được nêu dưới bài: tổ chức tiêu chuẩn, tài liệu và báo nước ngoài đã đọc; không nêu trang bán hàng."""
+    if not reading:
+        return []
+    good = [s for s in reading["sources"] if s["points"] and s["kind"] != "shop"
+            and (s["authoritative"] or (s["origin"] == "foreign" and s["kind"] in CITABLE))]
+    good.sort(key=lambda s: not s["authoritative"])
+    return [{"title": (s["title"] or s["domain"]).strip(), "url": s["url"]} for s in good[:MAX_SOURCES]
+            if urlsplit(s["url"]).scheme in ("http", "https")]
+
+
+def list_html(heading: str, rows: list[dict], outside: bool = False) -> str:
+    """Một mục cuối bài: tiêu đề và danh sách link."""
+    if not rows:
+        return ""
+    more = ' target="_blank" rel="nofollow noopener"' if outside else ""
+    items = "\n".join(f'<li><a href="{escape(r["url"], quote=True)}"{more}>{escape(r["title"])}</a></li>' for r in rows)
+    return f"<h2>{heading}</h2>\n<ul>\n{items}\n</ul>"

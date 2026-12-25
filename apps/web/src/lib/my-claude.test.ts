@@ -67,7 +67,7 @@ it("stops the call when the dialog is closed, and goes on with the shared AI whe
 });
 
 it("knows which calls make the AI work", () => {
-  for (const path of ["writing/articles/series", "writing/articles/7/images", "research/runs/3/rerun", "competitors/runs/3/reference-outline/ai-edit", "competitors/runs/3/reviews", "writing/articles/many", "writing/assistant/ask", "writing/articles/7/draft/drop-missing", "images/suggestions", "rules/manage/playground/stress-test"])
+  for (const path of ["writing/articles/series", "writing/articles/7/images", "research/runs/3/rerun", "competitors/runs/3/reference-outline/ai-edit", "competitors/runs/3/reviews", "competitors/runs/3/reading", "writing/articles/many", "writing/assistant/ask", "writing/articles/7/draft/drop-missing", "images/suggestions", "rules/manage/playground/stress-test"])
     expect(startsAi(path), path).toBe(true);
   for (const path of ["writing/articles", "writing/articles/presence", "writing/articles/7/run/stop", "competitors/runs/direct", "images/jobs", "rules/manage/rules"])
     expect(startsAi(path), path).toBe(false);

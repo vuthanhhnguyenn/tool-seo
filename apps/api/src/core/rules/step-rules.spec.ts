@@ -307,6 +307,18 @@ describe('brief rules', () => {
   it.each(briefCases)('%s case %# → findings=%s', async (id, i, expected) =>
     expect([id, (await findings(id, i)).length > 0]).toEqual([id, expected]),
   );
+  it.each([
+    ['Kết luận chung', true],
+    ['Kết luận: chọn màng theo trọng lượng hàng', false],
+  ])('OL-11 on the closing heading "%s": %s', async (heading, flagged) => {
+    const { findings } = await runRules(
+      briefRules,
+      brief({}, section({ heading })),
+      loadRuleConfig(),
+    );
+    expect(findings.some((f) => f.ruleId === 'OL-11')).toBe(flagged);
+  });
+
   it('every brief rule has one clean and one flagged case', () => {
     for (const r of briefRules)
       expect([

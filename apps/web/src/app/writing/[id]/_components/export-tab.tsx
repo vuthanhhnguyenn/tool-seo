@@ -777,8 +777,8 @@ type Toast = { ok: boolean; text: string };
 /** The article body with its pictures inside, ready for the visual editor of WordPress. */
 async function richHtml(articleId: number, pack: ExportPackage, sections: { heading: string }[]) {
   const { dataUrls, missing } = await fetchImageDataUrls(articleId, pack.images);
-  const faq = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
-  return { html: `${insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls, sections)}${faq}`, missing };
+  const closing = [pack.faqHtml, pack.relatedHtml, pack.sourcesHtml].filter((part) => part.trim()).map((part) => `\n${part.trim()}`).join("");
+  return { html: `${insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls, sections)}${closing}`, missing };
 }
 
 /** Takes a promise: the browser only allows the clipboard at the moment of the click. */
@@ -829,6 +829,8 @@ function Package({ articleId, pack, sections, copy, busy }: PackageProps) {
     ["Slug", pack.slug, 1],
     ["Nội dung HTML (dán vào tab Văn bản)", pack.html, 12],
     ...(pack.faqHtml ? ([["FAQ (HTML)", pack.faqHtml, 8]] as [string, string, number][]) : []),
+    ...(pack.relatedHtml ? ([["Bài viết liên quan (HTML)", pack.relatedHtml, 5]] as [string, string, number][]) : []),
+    ...(pack.sourcesHtml ? ([["Nguồn tham khảo (HTML)", pack.sourcesHtml, 5]] as [string, string, number][]) : []),
     ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
 

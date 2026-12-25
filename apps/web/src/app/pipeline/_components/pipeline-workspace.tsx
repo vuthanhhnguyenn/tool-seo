@@ -6,6 +6,7 @@ import {
   ArticleDetailSchema,
   ArticleSummarySchema,
   CandidateListSchema,
+  CompetitorReadingSchema,
   CompetitorRunSchema,
   CompetitorRunsResponseSchema,
   CompetitorWorkspaceSchema,
@@ -37,10 +38,12 @@ import { ModelPicker } from "../../writing/_components/model-picker";
 import { INTENT } from "../../research/_components/labels";
 import { ResearchProgress } from "../../research/_components/research-progress";
 import { normalizeOutlineOptions } from "../../competitors/_components/workspace-helpers";
+import { ReadingPanel } from "./reading-panel";
 import { clusterRows } from "../../research/[id]/_utils/clusters";
-import { nextQueued, orphanItems, unfinishedJob, type PipelineJob } from "../_utils/jobs";
+import { autoStep, nextQueued, orphanItems, suggestedWords, unfinishedJob, type PipelineJob } from "../_utils/jobs";
 
 const GroupsSchema = ProductGroupSchema.array();
+const ReadingSchema = CompetitorReadingSchema.nullable();
 const ArticlesSummarySchema = ArticleSummarySchema.array();
 const RUNNING_STATUSES = ["queued", "serp_loading", "sitemap_loading", "domain_loading", "crawling", "analyzing"];
 
@@ -157,7 +160,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const pipeline = useLoad(SeoPipelineSchema, `pipelines/${encodeURIComponent(pipelineId)}`);
   const research = useLoad(
     RunDetailSchema,
-    pipeline.data ? `research/runs/${pipeline.data.researchRunId}` : null,
+    pipeline.data?.researchRunId ? `research/runs/${pipeline.data.researchRunId}` : null,
   );
   const recentCompetitors = useList(CompetitorRunsResponseSchema, "competitors/runs?limit=40&offset=0");
   const productGroups = useList(GroupsSchema, "catalog/groups");
@@ -172,6 +175,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const toggleClusterRef = useRef<(clusterId: number) => Promise<void>>(async () => {});
   const [batchQueue, setBatchQueue] = useState<number[]>([]);
   const [jobState, setJobState] = useState<PipelineJob | null>(null);
+  /** What the page held when the last job ended: the article waits for newer answers than these. */
+  const [beforeJobEnd, setBeforeJobEnd] = useState<{ workspace: unknown; candidates: unknown } | null>(null);
   /** The last look at that job. */
   const [jobNow, setJobNow] = useState<JobStatus | null>(null);
   /** Taken from the click until the job ends: two quick clicks must not pay for two scans. */
@@ -183,14 +188,16 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   // Step 3 form state (overrides per active item)
   const [groupIdOverride, setGroupIdOverride] = useState<number | null>(null);
   const [tone, setTone] = useState<"tu_van" | "chuyen_gia" | "than_thien" | "thuyet_phuc">("tu_van");
-  const [targetWords, setTargetWords] = useState<number>(1200);
+  const [targetWords, setTargetWords] = useState<number | null>(null);
   const [intentsOverride, setIntentsOverride] = useState<Intent[] | null>(null);
   const [intentLayout, setIntentLayout] = useState<"blocks" | "mixed">("blocks");
   const [pageTypeOverride, setPageTypeOverride] = useState<ArticleCreate["pageType"] | "auto">("auto");
   const [productMode, setProductMode] = useState<"in_stock" | "custom">("in_stock");
   const [useCompetitorData, setUseCompetitorData] = useState(true);
   const [includeOutline, setIncludeOutline] = useState(true);
-  const [autoWriteFull, setAutoWriteFull] = useState(true);
+  const [autoWriteChoice, setAutoWriteFull] = useState<boolean | null>(null);
+  const auto = pipeline.data?.auto ?? null;
+  const autoWriteFull = autoWriteChoice ?? (auto ? auto.until === "draft" : true);
   const [notesByCluster, setNotesByCluster] = useState<Record<number, string>>({});
   const [factsByCluster, setFactsByCluster] = useState<Record<number, string>>({});
   const [questionsByCluster, setQuestionsByCluster] = useState<Record<number, string>>({});
@@ -239,6 +246,9 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   // Right after another cluster is picked the hooks still hold the previous cluster's answer.
   const workspaceData = workspace.dataPath === workspacePath ? workspace.data : null;
   const candidatesData = candidates.dataPath === candidatesPath ? candidates.data : null;
+  const readingPath = activeItem?.competitorRunId ? `competitors/runs/${activeItem.competitorRunId}/reading` : null;
+  const reading = useLoad(ReadingSchema, readingPath);
+  const readingData = reading.dataPath === readingPath ? reading.data : null;
   const compLoading = workspacePath !== null && (!workspaceData || !candidatesData);
 
   const clusters = useMemo(() => (research.data ? clusterRows(research.data) : []), [research.data]);
@@ -266,7 +276,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const effectiveUseCompetitor = Boolean(activeItem?.competitorRunId) && useCompetitorData;
   const selectedOption =
     effectiveUseCompetitor && includeOutline
-      ? (outlineOptions.find((o) => o.id === activeItem?.selectedOptionId) ?? outlineOptions[0] ?? null)
+      ? (outlineOptions.find((o) => o.id === activeItem?.selectedOptionId)
+          ?? (auto && outlineOptions.find((o) => (o.contentType === "blog") === (auto.pageType === "blog")))
+          ?? outlineOptions[0]
+          ?? null)
       : null;
 
   const topCompetitorCandidates = useMemo(() => {
@@ -317,11 +330,12 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const resolvedPageType: ArticleCreate["pageType"] = useMemo(() => {
     if (pageTypeOverride !== "auto") return pageTypeOverride;
     if (activeItem?.targetKind === "existing" && activeItem.sourceUrl) return "rewrite";
+    if (auto && !activeItem?.selectedOptionId) return auto.pageType;
     if (selectedOption?.contentType === "product_page" || selectedOption?.contentType === "category_page") {
       return "product";
     }
     return "blog";
-  }, [pageTypeOverride, activeItem, selectedOption]);
+  }, [pageTypeOverride, activeItem, selectedOption, auto]);
 
   const resolvedIntents: Intent[] = useMemo(() => {
     if (intentsOverride && intentsOverride.length > 0) return intentsOverride;
@@ -459,9 +473,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       if (!(cause instanceof BeHttpError && cause.status === 404)) return;
       latest = items.filter((i) => i.clusterId !== job.clusterId);
     }
+    setBeforeJobEnd({ workspace: workspace.data, candidates: candidates.data });
     pipeline.reload();
     workspace.reload();
     candidates.reload();
+    reading.reload();
     recentCompetitors.reload();
     if (!active()) return;
 
@@ -593,7 +609,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             (r.status === "done" || r.status === "partial") &&
             normalizeText(r.clusterName) === normalizeText(row.title),
         );
-        if (existingComp) {
+        // A scan from before the tool read whole pages has no reading: scan again, Google results are cached.
+        const wasRead = existingComp
+          ? await callBe(ReadingSchema, `competitors/runs/${existingComp.id}/reading`).catch(() => null)
+          : null;
+        if (existingComp && (wasRead?.synthesis || !autoAnalyzeOnPick)) {
           await callBe(
             SeoPipelineSchema,
             `pipelines/${encodeURIComponent(pipelineId)}/items/${clusterId}`,
@@ -855,6 +875,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       const compNotes = effectiveUseCompetitor ? buildCompetitorNotes(selectedOption, readablePages) : "";
       const combinedNotes = [productModeNote, userNotes, compNotes].filter(Boolean).join("\n\n");
 
+      const targetWordsNow =
+        targetWords ??
+        suggestedWords(readingPath ? await callBe(ReadingSchema, readingPath).catch(() => readingData) : null);
+
       const payload = ArticleCreateSchema.parse({
         focusKeyword: item.focusKeyword,
         secondaryKeywords: finalSecondary,
@@ -868,7 +892,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         notes: combinedNotes,
         facts: userFacts,
         competitorRunId: effectiveUseCompetitor ? item.competitorRunId : null,
-        style: WritingStyleSchema.parse({ tone, targetWords }),
+        style: WritingStyleSchema.parse({ tone, targetWords: targetWordsNow }),
       });
 
       const created = await callBe(
@@ -884,6 +908,32 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       setBusy("");
     }
   }
+
+  // A pipeline made from one researched keyword goes on by itself; each step is started once per visit.
+  const autoDone = useRef(new Set<string>());
+  const nextAuto = autoStep(auto, activeItem);
+  const readyToWrite =
+    Boolean(workspaceData && candidatesData && productGroups.data) &&
+    !compRunning &&
+    workspaceData !== beforeJobEnd?.workspace &&
+    candidatesData !== beforeJobEnd?.candidates;
+  const runAuto = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    runAuto.current = () => {
+      if (!activeItem || !nextAuto) return;
+      if (nextAuto === "scan") void runCompetitorAnalysis(activeItem);
+      else void createArticleAndOpen(activeItem);
+    };
+  });
+  useEffect(() => {
+    if (!nextAuto || busy !== "" || jobState !== null || (nextAuto === "write" && !readyToWrite)) return;
+    const timer = setTimeout(() => {
+      if (autoDone.current.has(nextAuto) || jobLock.current) return;
+      autoDone.current.add(nextAuto);
+      runAuto.current();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [nextAuto, busy, jobState, readyToWrite]);
 
   if (!pipeline.data && !pipeline.error) return <Spinner />;
   if (pipeline.error || !pipeline.data) {
@@ -901,18 +951,22 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
               ← Danh sách Quy trình SEO
             </Link>
             <span>·</span>
-            <Link
-              href={`/research/${pipeline.data.researchRunId}`}
-              className="hover:text-accent hover:underline"
-            >
-              Lượt từ khóa #{pipeline.data.researchRunId}
-            </Link>
+            {pipeline.data.researchRunId ? (
+              <Link
+                href={`/research/${pipeline.data.researchRunId}`}
+                className="hover:text-accent hover:underline"
+              >
+                Lượt từ khóa #{pipeline.data.researchRunId}
+              </Link>
+            ) : (
+              <span>Từ khóa đã nghiên cứu</span>
+            )}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{pipeline.data.name}</h1>
         </div>
         <ol className="flex flex-wrap items-center gap-2 text-xs font-medium">
           {[
-            { n: 1 as const, label: "1. Chọn cụm từ khóa" },
+            { n: 1 as const, label: auto ? "1. Từ khóa" : "1. Chọn cụm từ khóa" },
             { n: 2 as const, label: "2. Phân tích đối thủ" },
             { n: 3 as const, label: "3. Tạo bài & Viết SEO" },
           ].map((step) => {
@@ -969,6 +1023,28 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start">
         {/* CỘT TRÁI: BƯỚC 1 - CHỌN CỤM TỪ KHÓA */}
         <div className="lg:sticky lg:top-6">
+        {auto ? (
+          activeItem && (
+            <Card title="Bước 1 · Từ khóa đã nghiên cứu">
+              <p className="font-semibold text-text">{activeItem.focusKeyword}</p>
+              {activeItem.clusterKeywords.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5" aria-label="Từ khóa phụ">
+                  {activeItem.clusterKeywords.map((kw) => (
+                    <li key={kw} className="rounded bg-raised px-1.5 py-0.5 text-xs">{kw}</li>
+                  ))}
+                </ul>
+              )}
+              {!activeItem.articleId && !error && (
+                <p className="text-xs text-muted">
+                  {auto.until === "draft"
+                    ? "Đọc xong đối thủ, tool tự lập dàn ý và viết luôn cả bài."
+                    : "Đọc xong đối thủ, tool tự lập dàn ý rồi chờ bạn duyệt."}{" "}
+                  Rời trang thì bước đang chạy vẫn chạy tiếp; mở lại trang này để tool làm bước sau.
+                </p>
+              )}
+            </Card>
+          )
+        ) : (
         <Card title={`Bước 1 · Cụm từ khóa (${items.length}/${clusters.length} đã chọn)`}>
           {clusters.length > 0 && (
             <div className="mb-3 flex flex-col gap-2 border-b border-line pb-2.5">
@@ -1226,6 +1302,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
             })}
           </ul>
         </Card>
+        )}
         </div>
 
         {/* CỘT PHẢI: TAB BƯỚC 2 (ĐỐI THỦ) & BƯỚC 3 (VIẾT BÀI) */}
@@ -1395,6 +1472,9 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                   {compLoading && !workspace.error && !candidates.error && <Spinner />}
                   {activeItem.competitorRunId && workspaceData && (
                     <div className="flex flex-col gap-3">
+                      {reading.dataPath === readingPath && !compRunning && jobState?.clusterId !== activeItem.clusterId && (
+                        <ReadingPanel key={activeItem.competitorRunId} runId={activeItem.competitorRunId} reading={readingData} reload={reading.reload} />
+                      )}
 
                       {candidatesData && (
                         <details className="rounded-lg border border-line bg-raised p-2.5 text-xs">
@@ -1642,13 +1722,15 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                       <span className="font-medium">Độ dài bài</span>
                       <select
                         className={field}
-                        value={targetWords}
-                        onChange={(e) => setTargetWords(Number(e.target.value))}
+                        value={targetWords ?? ""}
+                        onChange={(e) => setTargetWords(e.target.value ? Number(e.target.value) : null)}
                       >
+                        <option value="">Theo bài top (khoảng {suggestedWords(readingData).toLocaleString("vi-VN")} từ)</option>
                         <option value={800}>Khoảng 800 từ</option>
                         <option value={1200}>Khoảng 1.200 từ</option>
                         <option value={1500}>Khoảng 1.500 từ</option>
                         <option value={2000}>Khoảng 2.000 từ</option>
+                        <option value={2500}>Khoảng 2.500 từ</option>
                       </select>
                     </label>
                   </div>

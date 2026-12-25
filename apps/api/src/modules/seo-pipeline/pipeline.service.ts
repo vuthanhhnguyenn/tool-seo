@@ -5,6 +5,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import {
+  DIRECT_CLUSTER_ID,
   SeoPipelineSchema,
   type AddPipelineItem,
   type CreatePipeline,
@@ -86,8 +87,27 @@ export class SeoPipelineService implements OnModuleInit {
     const doc: PipelineDoc = {
       _id: `pipe_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
       name: body.name,
-      researchRunId: body.researchRunId,
-      items: [],
+      ...('researchRunId' in body
+        ? { researchRunId: body.researchRunId, auto: null, items: [] }
+        : {
+            researchRunId: null,
+            auto: body.auto,
+            items: [
+              {
+                clusterId: DIRECT_CLUSTER_ID,
+                focusKeyword: body.focusKeyword,
+                clusterKeywords: body.keywords,
+                targetKind: 'new' as const,
+                sourceUrl: null,
+                competitorRunId: null,
+                competitorJobId: null,
+                selectedOptionId: null,
+                articleId: null,
+                stage: 'picked' as const,
+                updatedAt: now,
+              },
+            ],
+          }),
       createdBy: user || 'dev@hupuna.local',
       createdAt: now,
       updatedAt: now,

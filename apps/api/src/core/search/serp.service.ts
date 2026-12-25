@@ -1,6 +1,7 @@
 import {
   type GeekflareClient,
   isPage,
+  type SearchMarket,
   type SerpResult,
 } from './geekflare.client';
 
@@ -12,8 +13,9 @@ export interface SerpStore {
   write(key: string, entry: SerpEntry): Promise<void>;
 }
 
-/** Accents stay: Google answers differ with and without them. */
-export const cacheKey = (q: string) =>
+/** Accents stay: Google answers differ with and without them. English searches keep their own entries. */
+export const cacheKey = (q: string, market: SearchMarket = 'vn') =>
+  (market === 'global' ? '[en] ' : '') +
   q.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
 
 /** Search with a 30 day cache, so a keyword is paid for once. */
@@ -26,8 +28,11 @@ export class SerpService {
     private readonly now: () => number = Date.now,
   ) {}
 
-  private async fresh(query: string): Promise<SerpEntry | undefined> {
-    const hit = await this.store.read(cacheKey(query));
+  private async fresh(
+    query: string,
+    market: SearchMarket = 'vn',
+  ): Promise<SerpEntry | undefined> {
+    const hit = await this.store.read(cacheKey(query, market));
     if (!hit || this.now() - Date.parse(hit.fetchedAt) > FRESH_MS)
       return undefined;
     return { ...hit, results: hit.results.filter((r) => isPage(r.url)) };
@@ -44,15 +49,16 @@ export class SerpService {
 
   async get(
     query: string,
-    options?: { minResults?: number },
+    options?: { minResults?: number; market?: SearchMarket },
   ): Promise<SerpEntry & { cached: boolean }> {
     const minResults = options?.minResults ?? 0;
-    const hit = await this.fresh(query);
+    const market = options?.market ?? 'vn';
+    const hit = await this.fresh(query, market);
     if (hit && hit.results.length >= minResults) {
       return { ...hit, cached: true };
     }
     try {
-      const { results, creditsLeft } = await this.client.search(query);
+      const { results, creditsLeft } = await this.client.search(query, market);
       this.creditsLeft = creditsLeft;
       const filtered = results.filter((r) => isPage(r.url));
       if (hit && filtered.length <= hit.results.length) {
@@ -62,7 +68,7 @@ export class SerpService {
         results: filtered,
         fetchedAt: new Date(this.now()).toISOString(),
       };
-      await this.store.write(cacheKey(query), entry);
+      await this.store.write(cacheKey(query, market), entry);
       return { ...entry, cached: false };
     } catch (error) {
       if (hit && hit.results.length > 0) return { ...hit, cached: true };

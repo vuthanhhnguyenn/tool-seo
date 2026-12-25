@@ -755,6 +755,18 @@ class ReviewEdits(Camel):
     remove_faq: list[str] = Field(default_factory=list, max_length=20)
 
 
+class ClosingLink(Camel):
+    title: str
+    url: str
+
+
+class ArticleClosing(Camel):
+    """What stands under the FAQ, made from links and sources, not written by the AI."""
+
+    related: list[ClosingLink]
+    sources: list[ClosingLink]
+
+
 class ExportPackage(Camel):
     title: str
     h1: str = ""
@@ -766,4 +778,6 @@ class ExportPackage(Camel):
     faq: list[FaqItem]
     faq_html: str
     faq_schema: str = ""
+    related_html: str = ""
+    sources_html: str = ""
     images: list[ImageIdea]

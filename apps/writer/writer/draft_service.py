@@ -29,6 +29,7 @@ from writer.llm import Llm, LlmError, LlmIncomplete
 from writer.images.ideas import suggest_ideas
 from writer.links import Target, deterministic_picks, strong_internal
 from writer.models import DraftLink, ReviewEdit, ReviewEdits
+from writer.reading import reading_of, reading_packet
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.outside import add_outside_link, external_targets
@@ -333,6 +334,7 @@ class DraftService:
         return [
             f"<tham_khao>\n{render_reference(catalog)}\n</tham_khao>",
             f"<thong_tin_hupuna>\n{safe(facts)}\n</thong_tin_hupuna>",
+            *reading_packet(reading_of(self.be, article)),
             tagged("dan_y", "\n".join(plan)),
             request_data(article, doc["brief"]),
             *writing_rule_packet(self.be, "article"),

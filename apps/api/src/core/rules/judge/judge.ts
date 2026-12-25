@@ -41,7 +41,7 @@ export const JUDGE_RULES: Record<string, { level: 'W'; text: string }> = {
   },
   'OL-11': {
     level: 'W',
-    text: 'Không có mục kết luận chung chung. Mục cuối phải có giá trị riêng, ví dụ checklist chọn mua. Mục "Kết luận", "Tổng kết", "Lời kết" hay mục chỉ tóm tắt, khuyên chung là vi phạm. Mục cuối có nội dung cụ thể bất kỳ (cách bảo quản, cách tính, thao tác) là đạt.',
+    text: 'Không có mục kết luận chung chung. Mục cuối phải có giá trị riêng, ví dụ checklist chọn mua. Heading chỉ ghi "Kết luận", "Tổng kết", "Lời kết" hay mục chỉ tóm tắt, khuyên chung là vi phạm. Heading dạng "Kết luận: chọn loại nào cho hàng nặng" và nêu được điều người đọc cần chốt là đạt. Mục cuối có nội dung cụ thể bất kỳ (cách bảo quản, cách tính, thao tác) là đạt.',
   },
   'OL-12': {
     level: 'W',
