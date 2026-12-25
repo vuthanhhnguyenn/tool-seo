@@ -58,9 +58,9 @@ export async function callBe<T>(schema: { parse(data: unknown): T }, path: strin
             : null;
         throw new BeHttpError(
           response.status,
-          error.success
+          error.success && error.data.message.trim()
             ? error.data.message
-            : nestErrorMessage ?? detailErrorMessage ?? `BE trả về lỗi ${response.status}`,
+            : nestErrorMessage?.trim() || detailErrorMessage?.trim() || `BE trả về lỗi ${response.status}`,
         );
       }
       return schema.parse(data);
