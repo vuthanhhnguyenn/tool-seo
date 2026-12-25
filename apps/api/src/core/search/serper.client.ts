@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isPage, SearchError, type SerpResult } from './geekflare.client';
 
 const URL_SEARCH = 'https://google.serper.dev/search';
+const URL_IMAGES = 'https://google.serper.dev/images';
 const ATTEMPTS = 3;
 
 const answer = z.object({
@@ -20,26 +21,45 @@ const answer = z.object({
   relatedSearches: z.array(z.object({ query: z.string() })).default([]),
 });
 
+const imageAnswer = z.object({
+  images: z.array(
+    z.object({
+      title: z.string().default(''),
+      imageUrl: z.string().default(''),
+      thumbnailUrl: z.string().default(''),
+      domain: z.string().default(''),
+      link: z.string().default(''),
+    }),
+  ),
+});
+
 export class SerperClient {
   constructor(
     private readonly apiKey: string,
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
-  private async post(attempts: number, query: string, timeoutMs = 30_000) {
+  private async post<T = z.infer<typeof answer>>(
+    attempts: number,
+    query: string,
+    timeoutMs = 30_000,
+    url = URL_SEARCH,
+    schema: z.ZodType<T> = answer as unknown as z.ZodType<T>,
+    num = 20,
+  ): Promise<T> {
     if (!this.apiKey.trim())
       throw new SearchError('NO_KEY', 'Chưa có SERPER_API_KEY');
     let reason = '';
     for (let attempt = 0; attempt < attempts; attempt++) {
       let res: Response;
       try {
-        res = await this.fetchImpl(URL_SEARCH, {
+        res = await this.fetchImpl(url, {
           method: 'POST',
           headers: {
             'X-API-KEY': this.apiKey,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi', num: 20 }),
+          body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi', num }),
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch {
@@ -48,7 +68,7 @@ export class SerperClient {
       }
       if (res.ok) {
         const json = await res.json().catch(() => null);
-        const parsed = answer.safeParse(json);
+        const parsed = schema.safeParse(json);
         if (parsed.success) return parsed.data;
         reason = 'câu trả lời không đọc được';
         continue;
@@ -80,6 +100,25 @@ export class SerperClient {
       }))
       .filter((r) => isPage(r.url));
     return { results, creditsLeft: null };
+  }
+
+  async images(query: string) {
+    const { images } = await this.post(
+      1,
+      query,
+      15_000,
+      URL_IMAGES,
+      imageAnswer,
+      10,
+    );
+    return images.map((i) => ({
+      url: i.imageUrl,
+      previewUrl: i.thumbnailUrl || i.imageUrl,
+      title: i.title,
+      domain:
+        i.domain || (URL.canParse(i.link) ? new URL(i.link).hostname : ''),
+      pageUrl: i.link,
+    }));
   }
 
   async related(query: string): Promise<{

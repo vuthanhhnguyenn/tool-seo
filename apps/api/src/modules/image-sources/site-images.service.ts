@@ -1,9 +1,10 @@
 import { BadGatewayException, Inject, Injectable } from '@nestjs/common';
-import type { SiteImage } from '@seo/shared';
+import type { SiteImage, WebImage } from '@seo/shared';
 import { z } from 'zod';
 import { toPlainText } from '../../core/catalog/html';
 import { allowedSiteHosts } from '../../core/catalog/sitemap-targets';
 import { ENV, type Env } from '../../core/config/env';
+import { SiteImageIndex, wordsOf } from './site-image-index';
 
 const text = z
   .string()
@@ -22,11 +23,6 @@ const PostSchema = z.object({
 });
 const USABLE = /\.(?:jpe?g|png|webp)$/i;
 const MAX_LISTED = 5_000;
-const wordsOf = (value: string) =>
-  value
-    .normalize('NFC')
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Pictures the company website lists itself, through the same public endpoints the catalog sync reads. */
 @Injectable()
@@ -36,19 +32,23 @@ export class SiteImagesService {
   private readonly hosts: string[];
   private readonly seen = new Set<string>();
 
-  constructor(@Inject(ENV) private readonly env: Env) {
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    private readonly index: SiteImageIndex,
+  ) {
     this.hosts = allowedSiteHosts(env.SITE_URL);
   }
 
   async find(q: string, limit: number): Promise<SiteImage[]> {
+    const kept = await this.index.search(q, limit);
+    if (kept) return kept;
     const answers = await Promise.allSettled([
       this.products(q),
       this.articles(q),
     ]);
     if (answers.every((a) => a.status === 'rejected'))
       throw new BadGatewayException(
-        (answers[0] as PromiseRejectedResult & { reason: Error }).reason
-          .message,
+        ((answers[0] as PromiseRejectedResult).reason as Error).message,
       );
     const found = new Map<string, SiteImage>();
     for (const image of answers.flatMap((a) =>
@@ -69,14 +69,30 @@ export class SiteImagesService {
       .sort((a, b) => b.points - a.points)
       .slice(0, limit)
       .map(({ image }) => image);
-    if (this.seen.size > MAX_LISTED) this.seen.clear();
-    for (const { url } of items) this.seen.add(url);
+    this.remember(items);
     return items;
   }
 
-  /** True when the website itself listed this picture since the API started. */
-  listed(url: string): boolean {
-    return this.seen.has(url);
+  /** The same words, asked of Google for this website only. */
+  within(q: string): string {
+    return `site:${new URL(this.env.SITE_URL).hostname} ${q}`;
+  }
+
+  /** Only files kept on the website; they count as listed by it. */
+  keepSite(images: WebImage[]): WebImage[] {
+    const own = images.filter((i) => this.isSiteImage(i.url));
+    this.remember(own);
+    return own;
+  }
+
+  private remember(images: { url: string }[]) {
+    if (this.seen.size > MAX_LISTED) this.seen.clear();
+    for (const { url } of images) this.seen.add(url);
+  }
+
+  /** True when the website itself listed this picture. */
+  async listed(url: string): Promise<boolean> {
+    return this.seen.has(url) || (await this.index.has(url));
   }
 
   isSiteImage(value: string): boolean {

@@ -13,6 +13,8 @@ import { SlidingTabs } from "../../../_components/sliding-tabs";
 import { ModelPicker, useMyClaude } from "../../_components/model-picker";
 import { myClaude } from "@/lib/my-claude";
 import { ImageCandidates } from "./image-candidates";
+import { WebReferences } from "./web-references";
+import { SiteImageSync } from "./site-image-sync";
 import { openBlocking } from "../_utils/draft-stream";
 import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
 import { packContents } from "../_utils/pack-contents";
@@ -467,7 +469,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
             {mode === "find"
-              ? `${finder} tìm ảnh trên website Hupuna và các kho ảnh được phép dùng lại. Bạn chọn ảnh nào thì ảnh đó mới vào bài.`
+              ? `${finder} tìm ảnh trên website Hupuna, các kho ảnh được phép dùng lại và toàn mạng. Bạn chọn ảnh nào thì ảnh đó mới vào bài.`
               : "AI vẽ ảnh theo cảnh đã ghi, có tốn phí. Ảnh chờ bạn duyệt rồi mới vào bài."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -493,6 +495,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
             </button>
           </div>
         </div>
+        {mode === "find" && <SiteImageSync disabled={busy !== ""} onDone={() => keepFound(null)} />}
         {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
         {busy === "images-find" && <TaskLoading label={`${finder} đang tìm ảnh và chọn ảnh hợp từng mục…`} />}
         {mode === "make" && makerDown && (
@@ -529,6 +532,8 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
             const placeVal = image.placement ?? "bottom";
             const options = mode === "find" ? proposals.get(i) : undefined;
             const look = looking[i] ?? 0;
+            const references = mode === "find" && withoutPicture.includes(i)
+              ? found?.slots.find((slot) => slot.index === i && slot.shot === image.shot)?.references ?? [] : [];
             return (
               <li key={i} className="picture-card">
                 <div className="picture-frame">
@@ -581,6 +586,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
                   <ImageCandidates candidates={options} chosen={look} disabled={busy !== ""}
                     onChoose={(next) => setLooking((all) => ({ ...all, [i]: next }))} onUse={() => void takeProposals([i])} />
                 )}
+                {references.length > 0 && <WebReferences images={references} />}
                 {image.selected !== false && image.pending && (
                   <div className="flex flex-wrap gap-2 border-t border-line bg-surface p-2">
                     <button type="button" className={`${button} btn-sm`} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Duyệt ảnh</button>

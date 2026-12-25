@@ -1,7 +1,10 @@
 import type { Env } from '../../core/config/env';
+import { testMongo } from '../../core/db/testing';
 import { FreeImagesService } from './free-images.service';
 import { ImageSourcesController } from './image-sources.controller';
+import { SiteImageIndex } from './site-image-index';
 import { SiteImagesService } from './site-images.service';
+import { WebImagesService } from './web-images.service';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
@@ -10,9 +13,20 @@ const ID = '3f2b8d1e-7c4a-4b6d-9e21-5a0c8f7b6d43';
 
 function setup(keys: Partial<Env> = {}) {
   const env = { SITE_URL: 'https://hupuna.com', ...keys } as Env;
-  const site = new SiteImagesService(env);
+  // Nothing kept yet, so the website itself is asked.
+  const index = {
+    search: () => Promise.resolve(null),
+    has: () => Promise.resolve(false),
+  } as unknown as SiteImageIndex;
+  const site = new SiteImagesService(env, index);
   const free = new FreeImagesService(env);
-  return { site, free, controller: new ImageSourcesController(site, free) };
+  const web = new WebImagesService(env);
+  return {
+    site,
+    free,
+    web,
+    controller: new ImageSourcesController(site, free, index, web),
+  };
 }
 
 describe('pictures on the website', () => {
@@ -45,8 +59,8 @@ describe('pictures on the website', () => {
       [`${SITE}/b.webp`, `${SITE}/b.webp`, null],
       [`${SITE}/other.jpg`, `${SITE}/other.jpg`, null],
     ]);
-    expect(controller.listed(`${SITE}/b.webp`)).toEqual({ listed: true });
-    expect(controller.listed(`${SITE}/z.jpg`)).toEqual({ listed: false });
+    expect(await controller.listed(`${SITE}/b.webp`)).toEqual({ listed: true });
+    expect(await controller.listed(`${SITE}/z.jpg`)).toEqual({ listed: false });
   });
 
   it('works with one source down and says so when both are', async () => {
@@ -230,5 +244,99 @@ describe('looking at pictures', () => {
         'Chỉ xem được',
       );
     expect(opened).toHaveLength(2);
+  });
+});
+
+describe('the kept picture list of the website', () => {
+  let mongo: Awaited<ReturnType<typeof testMongo>>;
+  beforeAll(async () => {
+    mongo = await testMongo();
+  });
+  afterAll(() => mongo.close());
+
+  it('answers without asking the website, and a whole new reading drops what is gone', async () => {
+    const env = { SITE_URL: 'https://hupuna.com' } as Env;
+    const index = new SiteImageIndex(mongo.db, env);
+    const site = new SiteImagesService(env, index);
+    site.fetchImpl = () => Promise.reject(new Error('không được gọi'));
+    const controller = new ImageSourcesController(
+      site,
+      new FreeImagesService(env),
+      index,
+      new WebImagesService(env),
+    );
+    const picture = (name: string, label: string) => ({
+      url: `${SITE}/${name}.jpg`,
+      label,
+    });
+    await controller.saveSite({
+      startedAt: '2026-12-01T00:00:00.000Z',
+      last: false,
+      images: [
+        picture('a', 'Hộp carton nắp gài'),
+        picture('b', 'Hộp cứng nắp nam châm &amp; ruy băng'),
+        picture('c', 'Hộp trà'),
+        picture('d', 'Hộp trà'),
+        { url: 'https://evil.com/x.jpg', label: 'Hộp nam châm' },
+      ],
+    });
+    const { items } = await controller.findSite({ q: 'hộp nam châm' });
+    expect(items[0]).toMatchObject({
+      url: `${SITE}/b.jpg`,
+      alt: 'Hộp cứng nắp nam châm & ruy băng',
+    });
+    expect(items.map((i) => i.url)).not.toContain('https://evil.com/x.jpg');
+    const tea = (await controller.findSite({ q: 'hộp trà' })).items;
+    expect(tea.filter((i) => i.alt === 'Hộp trà')).toHaveLength(1);
+    expect(await controller.listed(`${SITE}/a.jpg`)).toEqual({ listed: true });
+
+    expect(
+      await controller.saveSite({
+        startedAt: '2026-12-02T00:00:00.000Z',
+        last: true,
+        images: [picture('c', 'Hộp trà')],
+      }),
+    ).toEqual({
+      siteUrl: 'https://hupuna.com',
+      count: 1,
+      syncedAt: '2026-12-02T00:00:00.000Z',
+    });
+    expect((await controller.findSite({ q: 'nam châm' })).items).toEqual([]);
+  });
+});
+
+describe('pictures anywhere on the web', () => {
+  it('keeps website pictures apart from the others and pays once for a search', async () => {
+    const { web, controller } = setup({ SERPER_API_KEY: 'key' });
+    const asked: string[] = [];
+    web.fetchImpl = (_url, init) => {
+      asked.push((JSON.parse(String(init?.body)) as { q: string }).q);
+      const image = (imageUrl: string) => ({
+        title: 'Hộp',
+        imageUrl,
+        thumbnailUrl: 'https://g.com/t.jpg',
+        domain: new URL(imageUrl).hostname,
+        link: 'https://x.vn/hop',
+      });
+      return Promise.resolve(
+        json({ images: [image(`${SITE}/g.jpg`), image('https://x.vn/a.jpg')] }),
+      );
+    };
+    const urls = async (scope?: string) =>
+      (await controller.findWeb({ q: 'hộp', scope })).items.map((i) => i.url);
+    expect(await urls()).toEqual(['https://x.vn/a.jpg']);
+    expect(await controller.listed(`${SITE}/g.jpg`)).toEqual({ listed: false });
+    expect(await urls('site')).toEqual([`${SITE}/g.jpg`]);
+    expect(await controller.listed(`${SITE}/g.jpg`)).toEqual({ listed: true });
+    expect(await controller.listed('https://x.vn/a.jpg')).toEqual({
+      listed: false,
+    });
+    await urls();
+    expect(asked).toEqual(['hộp', 'site:hupuna.com hộp']);
+  });
+
+  it('says why when there is no key', async () => {
+    const { controller } = setup({ SERPER_API_KEY: '' });
+    await expect(controller.findWeb({ q: 'hộp' })).rejects.toThrow('SERPER');
   });
 });

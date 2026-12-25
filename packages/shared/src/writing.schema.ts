@@ -268,6 +268,19 @@ export const SiteImageSchema = z.object({
   pageUrl: z.string().nullable(),
 });
 export type SiteImage = z.infer<typeof SiteImageSchema>;
+/** One part of the website's picture list, as read by the person's browser. */
+export const SaveSiteImagesSchema = z.object({
+  startedAt: z.iso.datetime(),
+  last: z.boolean(),
+  images: z.array(z.object({ url: z.string().max(500), label: z.string().trim().min(1).max(300) })).max(1_000),
+});
+export type SaveSiteImages = z.infer<typeof SaveSiteImagesSchema>;
+export const SiteImageStatusSchema = z.object({
+  siteUrl: z.string(),
+  count: z.number(),
+  syncedAt: z.string().nullable(),
+});
+export type SiteImageStatus = z.infer<typeof SiteImageStatusSchema>;
 /** A picture from a library whose licence allows use by a shop. `id` is "library:number". */
 export const FreeImageSchema = z.object({
   id: z.string(),
@@ -296,8 +309,17 @@ export const ImageCandidateSchema = z.object({
   sourceUrl: z.string().nullable(),
 });
 export type ImageCandidate = z.infer<typeof ImageCandidateSchema>;
+/** A picture anywhere on the web. Its rights are unknown: only to look at. */
+export const WebImageSchema = z.object({
+  url: z.string(),
+  previewUrl: z.string(),
+  title: z.string(),
+  domain: z.string(),
+  pageUrl: z.string(),
+});
+export type WebImage = z.infer<typeof WebImageSchema>;
 export const FoundImagesSchema = z.object({
-  slots: z.array(z.object({ index: z.number(), shot: z.string(), candidates: z.array(ImageCandidateSchema) })),
+  slots: z.array(z.object({ index: z.number(), shot: z.string(), candidates: z.array(ImageCandidateSchema), references: z.array(WebImageSchema).default([]) })),
   unavailable: z.array(ImageSourceProblemSchema),
 });
 export type FoundImages = z.infer<typeof FoundImagesSchema>;

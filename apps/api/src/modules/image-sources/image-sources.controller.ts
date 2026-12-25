@@ -6,16 +6,25 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { SaveSiteImagesSchema, type WebImage } from '@seo/shared';
 import { z } from 'zod';
+import { toPlainText } from '../../core/catalog/html';
 import { parse } from '../../core/common/parse';
 import { FreeImagesService } from './free-images.service';
 import { isLibraryFile } from './free-providers';
+import { SiteImageIndex } from './site-image-index';
 import { SiteImagesService } from './site-images.service';
+import { WebImagesService } from './web-images.service';
 
 const MAX_BYTES = 1_500_000;
+const CLOCK_DRIFT_MS = 10 * 60_000;
 const FindSchema = z.object({
   q: z.string().trim().min(2).max(200),
   limit: z.coerce.number().int().min(1).max(20).default(20),
+});
+const WebSchema = z.object({
+  q: z.string().trim().min(2).max(200),
+  scope: z.enum(['web', 'site']).default('web'),
 });
 const LookSchema = z.object({ urls: z.array(z.url()).min(1).max(4) });
 
@@ -32,6 +41,8 @@ export class ImageSourcesController {
   constructor(
     private readonly site: SiteImagesService,
     private readonly free: FreeImagesService,
+    private readonly index: SiteImageIndex,
+    private readonly web: WebImagesService,
   ) {}
 
   @Get('site')
@@ -42,8 +53,43 @@ export class ImageSourcesController {
 
   /** The Writer asks this when the website refuses to hand it the file. */
   @Get('site/listed')
-  listed(@Query('url') url?: string) {
-    return { listed: typeof url === 'string' && this.site.listed(url) };
+  async listed(@Query('url') url?: string) {
+    return {
+      listed: typeof url === 'string' && (await this.site.listed(url)),
+    };
+  }
+
+  /** How much of the website's picture list the tool keeps. */
+  @Get('site/status')
+  status() {
+    return this.index.status();
+  }
+
+  /** The person's browser hands over the public picture list it has read. */
+  @Post('site/index')
+  async saveSite(@Body() body: unknown) {
+    const { images, ...run } = parse(SaveSiteImagesSchema, body);
+    if (Date.parse(run.startedAt) > Date.now() + CLOCK_DRIFT_MS)
+      throw new BadRequestException('Giờ trên máy của bạn đang sai');
+    await this.index.save({
+      ...run,
+      images: images
+        .filter((i) => this.site.isSiteImage(i.url))
+        .map((i) => ({ url: i.url, label: toPlainText(i.label) })),
+    });
+    return this.index.status();
+  }
+
+  /** Paid. `site`: only what Google knows of the company website, which may be used. */
+  @Get('web')
+  async findWeb(@Query() query: unknown): Promise<{ items: WebImage[] }> {
+    const { q, scope } = parse(WebSchema, query);
+    if (scope === 'site')
+      return {
+        items: this.site.keepSite(await this.web.find(this.site.within(q))),
+      };
+    const items = await this.web.find(q);
+    return { items: items.filter((i) => !this.site.isSiteImage(i.url)) };
   }
 
   @Get('free')

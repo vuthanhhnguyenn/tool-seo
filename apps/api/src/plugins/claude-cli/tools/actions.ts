@@ -837,6 +837,17 @@ export const ACTION_GROUPS: ActionGroup[] = [
         query: imageSearch,
       },
       {
+        id: 'images_find_web',
+        title: 'Tìm ảnh trên toàn mạng (Google)',
+        risk: 'paid',
+        hint: 'Mỗi lần tìm tốn một điểm Serper. scope "site": ảnh của hupuna.com mà Google biết, dùng được với article_images_use_real; gọi khi images_find_site lỗi. scope "web": ảnh của mọi trang, chưa rõ quyền dùng nên chỉ để tham khảo; đưa người dùng pageUrl và nói rõ điều này, không gắn vào bài.',
+        route: ['GET', '/image-sources/web'],
+        query: {
+          q: imageSearch.q,
+          scope: z.enum(['web', 'site']).optional(),
+        },
+      },
+      {
         id: 'images_look',
         title: 'Nhìn ảnh trước khi chọn',
         risk: 'read',
@@ -1392,6 +1403,9 @@ export const NOT_OFFERED: Record<string, string> = {
   'GET /image-sources/free/item': 'Writer gọi nội bộ khi gắn ảnh',
   'POST /writing/articles/{}/images/find':
     'Nhờ AI khác tìm, Claude tự tìm bằng images_find_site và images_find_free',
+  'GET /image-sources/site/status': 'Chỉ cho giao diện',
+  'POST /image-sources/site/index':
+    'Trình duyệt của người dùng gửi danh sách ảnh website',
   'GET /image-sources/site/listed': 'Writer gọi nội bộ khi gắn ảnh',
   'POST /rules/check': 'Writer gọi nội bộ; Claude dùng articles_check',
   'POST /rules/check-outline':

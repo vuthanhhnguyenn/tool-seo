@@ -11,9 +11,10 @@ from writer.llm import Llm
 from writer.models import Camel, ImageIdea
 from writer.prompts import load_prompt
 
-MAX_SITE = 8
-MAX_LISTED = 24
+MAX_SITE = 15
+MAX_LISTED = 30
 MAX_PICKS = 4
+MAX_REFERENCES = 12
 
 
 class ImageQuery(Camel):
@@ -50,10 +51,20 @@ class ImageCandidate(Camel):
         return self.url or self.free_image_id
 
 
+class WebReference(Camel):
+    """Ảnh trên mạng chưa rõ quyền dùng, chỉ để xem."""
+    url: str
+    preview_url: str
+    title: str
+    domain: str
+    page_url: str
+
+
 class ImageSlot(Camel):
     index: int
     shot: str
     candidates: list[ImageCandidate]
+    references: list[WebReference] = Field(default_factory=list)
 
 
 class SourceProblem(Camel):
@@ -73,7 +84,7 @@ def find_images(llm: Llm, be: BeClient, draft: dict, images: list[ImageIdea], wa
                             tagged("bai_viet", about), ImageQueries, 1500)
     asked = {item.index: item for item in queries.items if item.index in wanted}
 
-    site, free, unavailable = _search(be, list(asked.values()))
+    site, free, web, unavailable = _search(be, list(asked.values()))
     listed: dict[int, list[ImageCandidate]] = {}
     for index, item in asked.items():
         # The website's own pictures first, then the two library searches in turn.
@@ -100,8 +111,21 @@ def find_images(llm: Llm, be: BeClient, draft: dict, images: list[ImageIdea], wa
         chosen.sort(key=lambda image: image.key in used)
         if chosen:
             used.add(chosen[0].key)
-        slots.append(ImageSlot(index=index, shot=images[index].shot, candidates=chosen))
+        slots.append(ImageSlot(index=index, shot=images[index].shot, candidates=chosen,
+                               references=_references(asked.get(index), web)))
     return FoundImages(slots=slots, unavailable=unavailable)
+
+
+def _references(item: ImageQuery | None, web: dict[str, list[WebReference]]) -> list[WebReference]:
+    if item is None:
+        return []
+    mixed = chain.from_iterable(zip_longest(*(web.get(q, []) for q in _web_queries(item))))
+    return list({image.url: image for image in filter(None, mixed)}.values())[:MAX_REFERENCES]
+
+
+def _web_queries(item: ImageQuery) -> list[str]:
+    """Tiếng Việt cho hàng trong nước, tiếng Anh cho phần còn lại của mạng."""
+    return [q.strip() for q in (item.site, item.free[0]) if len(q.strip()) > 1]
 
 
 def _place(draft: dict, image: ImageIdea) -> str:
@@ -111,7 +135,7 @@ def _place(draft: dict, image: ImageIdea) -> str:
     return "Ảnh đầu bài" if index == -1 else "Chưa xếp mục"
 
 
-def _search(be: BeClient, asked: list[ImageQuery]) -> tuple[dict, dict, list[SourceProblem]]:
+def _search(be: BeClient, asked: list[ImageQuery]) -> tuple[dict, dict, dict, list[SourceProblem]]:
     """Every search once; a source that fails is reported and the others still count."""
     problems: dict[str, str] = {}
 
@@ -121,7 +145,19 @@ def _search(be: BeClient, asked: list[ImageQuery]) -> tuple[dict, dict, list[Sou
                                    title=" - ".join(filter(None, (i["alt"] or i["name"], i["product"]))),
                                    source_url=i["pageUrl"]) for i in be.site_images(q)]
         except BeError as error:
-            problems["Website Hupuna"] = str(error)
+            # Google still knows the website's pictures when the website refuses this server.
+            try:
+                return [ImageCandidate(url=i["url"], preview_url=i["previewUrl"], source="Website Hupuna",
+                                       title=i["title"], source_url=i["pageUrl"]) for i in be.web_images(q, "site")]
+            except BeError:
+                problems["Website Hupuna"] = str(error)
+                return []
+
+    def everywhere(q: str) -> list[WebReference]:
+        try:
+            return [WebReference.model_validate(i) for i in be.web_images(q)]
+        except BeError as error:
+            problems["Google"] = str(error)
             return []
 
     def library(q: str) -> list[ImageCandidate]:
@@ -137,7 +173,8 @@ def _search(be: BeClient, asked: list[ImageQuery]) -> tuple[dict, dict, list[Sou
 
     site_qs = list({item.site.strip() for item in asked if len(item.site.strip()) > 1})
     free_qs = list({q.strip() for item in asked for q in item.free if len(q.strip()) > 1})
-    with ThreadPoolExecutor(4) as pool:
-        from_site, from_free = pool.map(site, site_qs), pool.map(library, free_qs)
-        results = dict(zip(site_qs, from_site)), dict(zip(free_qs, from_free))
+    web_qs = list({q for item in asked for q in _web_queries(item)})
+    with ThreadPoolExecutor(6) as pool:
+        searches = [(qs, pool.map(ask, qs)) for ask, qs in ((site, site_qs), (library, free_qs), (everywhere, web_qs))]
+        results = [dict(zip(qs, answers)) for qs, answers in searches]
     return *results, [SourceProblem(source=name, reason=reason) for name, reason in problems.items()]

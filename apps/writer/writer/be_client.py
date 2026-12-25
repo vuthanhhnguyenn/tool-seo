@@ -114,8 +114,12 @@ class BeClient:
         """`items` from every library that answered, `unavailable` with the others."""
         return self._images("free", q)
 
-    def _images(self, kind: str, q: str) -> dict:
-        answer = self._call("GET", f"/image-sources/{kind}", params={"q": q}, timeout=70.0)
+    def web_images(self, q: str, scope: str = "web") -> list[dict]:
+        """Google Images, paid. `site`: only the company website's own pictures."""
+        return self._images("web", q, scope=scope)["items"]
+
+    def _images(self, kind: str, q: str, **more: str) -> dict:
+        answer = self._call("GET", f"/image-sources/{kind}", params={"q": q, **more}, timeout=70.0)
         if not isinstance(answer, dict) or not isinstance(answer.get("items"), list):
             raise BeError("Kết quả tìm ảnh không hợp lệ")
         return answer
