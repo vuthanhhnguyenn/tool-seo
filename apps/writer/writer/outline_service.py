@@ -24,7 +24,8 @@ from writer.store import Store
 from writer.product_profile import priced_products, product_profile
 from writer.reading import ensure_conclusion, fill_faq, fill_ideas, fit_lengths, fix_formats, is_conclusion, reading_of, reading_packet
 from writer.site_products import (
-    bare_name, is_named_by, is_near_product, match_products, names_other_use, names_place, names_same_use, names_size,
+    bare_name, is_named_by, is_near_product, match_products, names_other_season, names_other_use,
+    names_place, names_same_use, names_size,
 )
 from writer.research_service import (
     ResearchError,
@@ -473,7 +474,7 @@ class OutlineService:
         thing = bare_name(product_name(focus))
 
         def fits(t: dict) -> bool:
-            return t["kind"] == "product" and not names_other_use(t["title"], focus) and (
+            return t["kind"] == "product" and not names_other_use(t["title"], focus) and not names_other_season(t["title"], focus) and (
                 is_named_by({"name": t["title"]}, [focus, *secondary]) or is_near_product(t["title"], focus))
 
         if thing != focus and not any(map(fits, candidates)):
@@ -502,7 +503,7 @@ class OutlineService:
                 named = is_named_by({"name": target["title"]}, [focus, *secondary])
                 if not fits(target) or products >= (MAX_PRODUCT_LINKS if named else MAX_PRODUCT_LINKS - 1):
                     continue
-            if not external and names_other_use(target["title"], focus):
+            if not external and (names_other_use(target["title"], focus) or names_other_season(target["title"], topic)):
                 continue
             # Trang bán hàng theo tỉnh chỉ hợp với bài cũng nói về một nơi, trừ một trang nói đúng món của bài.
             place_page = not external and names_place(target["title"]) and not names_place(topic)

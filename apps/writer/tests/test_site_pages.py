@@ -7,7 +7,7 @@ from fakes import FakeBe
 from writer.draft_service import section_packet
 from writer.outline_service import OutlineService
 from writer.site_pages import SitePages, notes_of
-from writer.site_products import is_near_product, names_other_use
+from writer.site_products import is_near_product, names_other_season, names_other_use
 
 BAG = {"title": "Túi bóng khí 2 lớp chống sốc", "url": "https://hupuna.com/tui-bong-khi", "kind": "product"}
 
@@ -17,7 +17,6 @@ BAG = {"title": "Túi bóng khí 2 lớp chống sốc", "url": "https://hupuna.
     ("Túi giấy đựng trà", "túi khí chèn hàng", False),
     ("Hộp carton đối khẩu in 3 màu", "hộp carton lạnh", True),
     ("Hộp carton 20x15x10cm nắp đối", "hộp carton lạnh", False),
-    ("Hộp bánh trung thu giấy cứng", "hộp giấy đựng thực phẩm", False),
     ("Hộp carton đựng nồi cơm điện", "hộp carton đựng giày", False),
 ])
 def test_a_near_product_is_the_same_kind_of_thing(title, focus, near):
@@ -27,6 +26,11 @@ def test_a_near_product_is_the_same_kind_of_thing(title, focus, near):
 def test_a_page_about_holding_something_else_is_left_out():
     assert names_other_use("In túi giấy đựng giày", "túi khí chèn hàng")
     assert not names_other_use("Hộp carton đựng giày", "hộp carton")
+
+
+def test_seasonal_goods_wait_for_their_season():
+    assert names_other_season("Hộp bánh trung thu giấy cứng", "hộp giấy đựng thực phẩm")
+    assert not names_other_season("Hộp quà Tết", "hộp quà tết 2027")
 
 
 def test_products_come_first_but_leave_room_for_posts():
