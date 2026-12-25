@@ -48,6 +48,7 @@ type Props = {
 export function OutlineSectionCard({ doc, index, findings, change, prompt }: Props) {
   const [asking, setAsking] = useState(false);
   const section = doc.outline.sections[index] as SectionWithSources;
+  const blocking = findings.filter((f) => f.level !== "W").length;
   const last = doc.outline.sections.length - 1;
   const patch = (part: Partial<Section>) => change(updateSection(doc, index, part));
   const locked = doc.brief.lockedHeadings.includes(section.heading);
@@ -113,7 +114,8 @@ export function OutlineSectionCard({ doc, index, findings, change, prompt }: Pro
         <span className="badge badge-blue">H{section.level}</span>
         <strong className="min-w-0 flex-1 break-words text-sm font-semibold">{section.heading || "Chưa đặt tiêu đề"}</strong>
         {locked && <span className="badge !py-0 text-xs">Giữ nguyên</span>}
-        {findings.length > 0 && <span className="badge bg-warn/8 !py-0 text-xs text-warn">{findings.length} lỗi</span>}
+        {blocking > 0 && <span className="badge bg-danger/8 !py-0 text-xs text-danger">{blocking} lỗi cần sửa</span>}
+        {blocking === 0 && findings.length > 0 && <span className="shrink-0 text-xs text-muted">{findings.length} gợi ý</span>}
         <span className="shrink-0 text-xs tabular-nums text-muted">
           {section.targetWords} từ{section.linkTargets?.length ? ` · ${section.linkTargets.length} link` : ""}
         </span>

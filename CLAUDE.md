@@ -58,6 +58,7 @@ Không dùng Google Search Console, Ahrefs (đã bỏ khỏi phase 1).
 11. **Viết bài**: AI viết các mục song song theo dàn ý, mỗi mục chỉ nhận phạm vi của nó. Viết xong, code chấm rule ngay, rồi một lượt AI rà cả bài (lặp ý, lạc đề, dài dòng, mâu thuẫn, thiếu ý) đưa ra đề xuất để người dùng nhận hoặc bỏ.
 12. **Kiểm tra onpage**: rule engine (code, không phải AI) chấm checklist bên dưới. Mức H chặn duyệt (người dùng cho qua được, kèm lý do), mức W là gợi ý. Người dùng bấm "AI sửa" thì AI đề xuất sửa riêng đoạn lỗi. AI viết thêm FAQ (từ PAA) và alt ảnh. AI chấm kỹ (judge) chỉ chạy khi người dùng bấm.
 13. **Duyệt và xuất** (BẮT BUỘC có người duyệt): người dùng sửa, duyệt. Xuất HTML giữ heading + title SEO, meta description, focus keyword để dán vào Rank Math. AI đưa vài phương án title/meta và gợi ý ảnh cần chụp.
+    - Màn hình viết bài chỉ có hai bước (chốt 2026-12-25): **Viết bài** (một nút, `POST /writing/articles/{id}/write`: AI lập dàn ý, viết, kiểm tra, tự sửa) và **Đọc và xuất** (bài, điểm cần kiểm, ảnh, nút "Duyệt và copy"). Dàn ý, kiểm tra chi tiết và lịch sử nằm trong menu nâng cao. Dàn ý còn lỗi chặn mà AI không tự sửa được thì dừng lại hỏi người dùng.
 
 Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bước 3, 4, 5, 10, lưu lý do), hoặc chỉ chạy C từ bước 7.
 

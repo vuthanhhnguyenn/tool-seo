@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable, Iterator
+from contextlib import closing
 
 from pydantic import Field
 
@@ -54,25 +55,58 @@ def angle_note(angle: Angle, others: list[Angle]) -> str:
     return "\n".join(lines)
 
 
+OUTLINE_NEEDS_USER = "Dàn ý còn lỗi cần bạn xem, sửa xong thì bấm viết bài"
+
+
+def write_article(outline: Iterator[str] | None, approve: Callable[[], None], draft: Callable[[], Iterator[str]],
+                  repair: Callable[[], Iterator[str]] | None = None,
+                  planned: Callable[[], dict] | None = None) -> Iterator[str]:
+    """Dàn ý (None: đã có), tự duyệt khi không còn lỗi chặn, rồi viết bài.
+
+    `repair` là một lượt AI sửa dàn ý còn lỗi chặn; `planned` cho trang biết các mục sắp viết."""
+    failed = False
+
+    def pass_on(events: Iterator[str]) -> Iterator[str]:
+        nonlocal failed
+        with closing(events):
+            for item in events:
+                if item.startswith("event: done\n"):
+                    continue  # The article is not finished until its draft is.
+                failed = item.startswith("event: error\n")
+                yield item
+                if failed:
+                    return
+
+    if outline is not None:
+        yield from pass_on(outline)
+        if failed:
+            return
+    try:
+        approve()
+    except ApiError:
+        if repair is None:
+            yield event("error", {"message": OUTLINE_NEEDS_USER})
+            return
+        yield from pass_on(repair())
+        if failed:
+            return
+        try:
+            approve()
+        except ApiError:
+            yield event("error", {"message": OUTLINE_NEEDS_USER})
+            return
+    if planned:
+        yield event("outline", planned())
+    yield from draft()
+
+
 def write_whole(outline: Iterator[str], approve: Callable[[], None], draft: Callable[[], Iterator[str]],
                 turn: threading.Semaphore) -> Iterator[str]:
-    """Dàn ý, tự duyệt dàn ý không có lỗi chặn, rồi viết bài. Các bài cùng loạt viết lần lượt."""
+    """write_article cho các bài cùng loạt: viết lần lượt."""
     yield event("status", {"message": "Đang chờ bài trước viết xong"})
     while not turn.acquire(timeout=5):
         yield event("status", {"message": "Đang chờ bài trước viết xong"})
     try:
-        for item in outline:
-            if item.startswith("event: done\n"):
-                continue  # The article is not finished until its draft is.
-            yield item
-            if item.startswith("event: error\n"):
-                return
-        try:
-            approve()
-        except ApiError:
-            yield event("error", {"message": "Dàn ý còn lỗi cần bạn xem, sửa xong thì bấm viết bài"})
-            return
-        yield from draft()
+        yield from write_article(outline, approve, draft)
     finally:
-        outline.close()
         turn.release()

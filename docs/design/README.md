@@ -60,6 +60,7 @@ Tìm ở đây trước khi viết mới.
 | Nút | `btn`, `btn btn-primary`, nút nhỏ thêm `btn-sm` | `globals.css` |
 | Ô nhập, ô chọn | `field`; rộng theo nội dung thêm `field-auto` | `globals.css` |
 | Chuyển mục, bộ lọc 2 đến 5 lựa chọn | `segmented`, nút con có `aria-pressed` hoặc `role="tab"` kèm `aria-selected`; nhiều mục thêm `segmented-scroll max-w-full` | `globals.css` |
+| Chuyển mục có ô trượt theo mục đang chọn | `SlidingTabs` (`as="tabs"` khi đổi nội dung, `as="links"` khi cuộn tới phần trong trang), có phím mũi tên | `_components/sliding-tabs.tsx` |
 | Trạng thái | `StatusBadge` với `statusInfo` | `_components/status.tsx`, `_utils/status.util.ts` |
 | Nhãn phân loại | `rounded bg-raised px-1.5 py-0.5 text-xs` | |
 | Bảng | lớp `table`, bọc `overflow-x-auto` hoặc `table-scroll` | `globals.css` |

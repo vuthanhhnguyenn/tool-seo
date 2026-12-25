@@ -67,7 +67,7 @@ export function myClaudeHeaders(path: string): Record<string, string> {
 
 /** The calls that make the AI work. */
 const STARTS_AI: Record<ClaudeFlow, RegExp> = {
-  writing: /\/(series|generate|regenerate|suggest|ai-edit|chat|fix|review|ideas|images|find|understanding|drop-missing|generate-text|ask|many|suggestions|stress-test)$/,
+  writing: /\/(series|generate|regenerate|suggest|ai-edit|chat|fix|review|ideas|images|find|understanding|drop-missing|generate-text|ask|many|suggestions|stress-test|\d+\/write)$/,
   research: /^research\/runs(\/\d+\/(rerun|resume|assign|map|locations))?$/,
   competitors: /^competitors\/runs\/\d+\/(serp|domain-keywords|domains|select|comparison|insights|rerun|candidates\/extract|reference-outline(\/ai-edit)?|semantic-keywords\/generate|reviews)$/,
 };

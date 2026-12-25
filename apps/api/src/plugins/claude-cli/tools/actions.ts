@@ -657,6 +657,13 @@ export const ACTION_GROUPS: ActionGroup[] = [
         }),
       },
       {
+        id: 'articles_write',
+        title: 'Viết trọn một bài đã tạo bằng AI của tool',
+        risk: 'paid',
+        hint: 'Lập dàn ý nếu bài chưa có, tự duyệt rồi viết cả bài, mất vài phút. Chỉ dùng cho bài chưa có nội dung.',
+        route: ['POST', '/writing/articles/{id}/write'],
+      },
+      {
         id: 'articles_save_outline',
         title: 'Sửa dàn ý',
         risk: 'write',

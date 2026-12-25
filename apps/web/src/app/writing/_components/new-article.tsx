@@ -27,9 +27,10 @@ import { parseWritingQuery, MAX_SECONDARY } from "../../research/[id]/_utils/pic
 import { canApplyAutofill, canApplyPreview, fillUntouched, prepareArticle, type ArticleForm } from "../_utils/article-form";
 import { toggleIntent } from "../_utils/intent-pick";
 import { ARTICLE_TYPES, ArticleDetailSchema, isHttpUrl, type ArticleDetail, type PageType } from "../_utils/article-contract";
+import { SlidingTabs } from "../../_components/sliding-tabs";
 import { ArticleWait } from "./article-wait";
 import { SeriesStarted } from "./series-started";
-import { ToneField } from "./style-fields";
+import { ToneField, TONES } from "./style-fields";
 import { ClaudeWriting, type ClaudeJob } from "./claude-writing";
 import { ModelPicker, useMyClaude } from "./model-picker";
 
@@ -137,6 +138,9 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const { focusKeyword, secondaryText, intents, notes } = fields;
   const dirty = useRef(new Set<keyof typeof fields>());
   const submitLock = useRef(false);
+  /** "Lập dàn ý trước" was pressed instead of the main button. */
+  const outlineFirst = useRef(false);
+  const askedOutline = useRef(false);
   const [clusterAttempt, setClusterAttempt] = useState(0);
   const [clusterError, setClusterError] = useState<string | null>(null);
   const [loadedClusterAttempt, setLoadedClusterAttempt] = useState(-1);
@@ -306,6 +310,15 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     competitorRunId: null,
     style,
   };
+  /** What is set behind "Nâng cao", so it can stay closed. */
+  const advanced = [
+    TONES[style.tone],
+    INTENT[intents[0]],
+    secondaryText.trim() && `${parseLines(secondaryText).length} từ khóa phụ`,
+    questionsText.trim() && `${parseLines(questionsText).length} câu hỏi`,
+    notes.trim() && "có ghi chú",
+    facts.trim() && "có thông tin Hupuna",
+  ].filter(Boolean).join(" · ");
   const prepared = prepareArticle(form, groups.data?.map((group) => group.id) ?? []);
 
   function saveFormDraft() {
@@ -322,6 +335,8 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (submitLock.current || busy) return;
+    outlineFirst.current = askedOutline.current;
+    askedOutline.current = false;
     if (linkQuery && excluded.length && (!currentPlan || currentPlan.error)) {
       setError("Chờ tải xong danh sách liên kết hoặc tắt chọn liên kết để tạo bài.");
       return;
@@ -371,7 +386,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       return;
     }
 
-    if (claudeModel) {
+    if (claudeModel && !outlineFirst.current) {
       // The shared AI may have been chosen in the password dialog.
       const model = myClaude.get();
       if (model) {
@@ -395,7 +410,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         setCreated(detail);
         return;
       }
-      router.push(`/writing/${detail.id}?from=new&autostart=outline`);
+      router.push(`/writing/${detail.id}?from=new&autostart=${outlineFirst.current ? "outline" : "draft"}`);
     } catch (cause) {
       if (mounted.current) setError(errorMessage(cause));
       submitLock.current = false;
@@ -460,7 +475,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           ))}
         </ul>
         <div className="flex gap-2">
-          <button type="button" onClick={() => router.push(`/writing/${created.id}?from=new&autostart=outline`)} className={primary}>
+          <button type="button" onClick={() => router.push(`/writing/${created.id}?from=new&autostart=${outlineFirst.current ? "outline" : "draft"}`)} className={primary}>
             Tiếp tục mở bài viết
           </button>
           <Link href="/writing" className={button}>
@@ -487,6 +502,9 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         details = details.parentElement?.closest("details") ?? null;
       }
     }} className="card writing-new flex w-full flex-col gap-5">
+      <SlidingTabs as="links" className="w-full sm:max-w-md" label="Kiểu bài" value={pageType} onChange={changePageType}
+        tabs={ARTICLE_TYPES.map(({ value, label }) => ({ id: value, label }))} />
+
       {/* 1. Từ khóa chính */}
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -521,22 +539,9 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         setClusterAttempt((attempt) => attempt + 1);
       }} />}
 
-      {/* 2. Cấu hình cốt lõi: 5 ô gọn gàng */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Kiểu bài</span>
-          <select
-            className={field}
-            value={pageType}
-            onChange={(e) => changePageType(e.target.value as PageType)}
-          >
-            {ARTICLE_TYPES.map((type) => (
-              <option key={type.value} value={type.value}>{type.label}</option>
-            ))}
-          </select>
-        </label>
-
-        {pageType !== "rewrite" ? (
+      {/* 2. Ba ô luôn cần xem, phần còn lại có sẵn giá trị trong Nâng cao */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {pageType !== "rewrite" && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Nhóm sản phẩm <span className="text-danger">*</span></span>
             <select value={currentGroup ?? ""} onChange={(e) => setGroupId(e.target.value ? Number(e.target.value) : null)} className={field} required>
@@ -544,15 +549,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
               {groups.data?.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
             </select>
           </label>
-        ) : (
-          <div className="flex items-end">
-            <span className="w-full rounded-lg border border-line bg-raised/50 px-3 py-2 text-xs text-muted">
-              Viết lại theo link bài cũ
-            </span>
-          </div>
         )}
-
-        <ToneField value={style.tone} onChange={(tone) => onStyleChange({ ...style, tone })} />
 
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Độ dài bài</span>
@@ -568,21 +565,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Số bài</span>
-          <select
-            className={field}
-            value={pageType === "rewrite" ? 1 : count}
-            disabled={busy || pageType === "rewrite"}
-            onChange={(e) => setCount(Number(e.target.value))}
-          >
-            <option value={1}>1 bài</option>
-            <option value={2}>2 bài khác góc</option>
-            <option value={3}>3 bài khác góc</option>
-            <option value={4}>4 bài khác góc</option>
-          </select>
-        </label>
-
         <ModelPicker
           kind="planning"
           disabled={busy}
@@ -591,31 +573,8 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       </div>
 
       {pageType === "product" && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/40 px-3.5 py-2.5 text-xs">
-          <span className="font-semibold text-text">Định hướng trang sản phẩm:</span>
-          <button
-            type="button"
-            onClick={() => setProductMode("in_stock")}
-            className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
-              productMode === "in_stock"
-                ? "border-accent bg-accent/8 text-accent"
-                : "border-line bg-surface text-muted hover:text-text"
-            }`}
-          >
-            Hàng có sẵn (danh mục sản phẩm)
-          </button>
-          <button
-            type="button"
-            onClick={() => setProductMode("custom")}
-            className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
-              productMode === "custom"
-                ? "border-accent bg-accent/8 text-accent"
-                : "border-line bg-surface text-muted hover:text-text"
-            }`}
-          >
-            Sản xuất / Gia công theo yêu cầu
-          </button>
-        </div>
+        <SlidingTabs as="links" className="w-full sm:max-w-md" label="Hàng của trang sản phẩm" value={productMode} onChange={setProductMode}
+          tabs={[{ id: "in_stock", label: "Hàng có sẵn" }, { id: "custom", label: "Sản xuất theo yêu cầu" }]} />
       )}
 
       {pageType !== "rewrite" && (
@@ -652,129 +611,145 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         </section>
       )}
 
-      {/* 3. Mục đích tìm kiếm */}
-      <div className="flex flex-col gap-2 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium">
-            Mục đích tìm kiếm <span className="text-xs font-normal text-muted">(chọn 1–{MAX_INTENTS}, mục đầu là chính)</span>
-          </span>
-          {intents.length > 1 && (
-            <div className="flex items-center gap-3 text-xs text-muted">
-              <label className="flex cursor-pointer items-center gap-1">
-                <input type="radio" name="new-intent-layout" checked={intentLayout === "blocks"} onChange={() => setIntentLayout("blocks")} />
-                Chia khối
-              </label>
-              <label className="flex cursor-pointer items-center gap-1">
-                <input type="radio" name="new-intent-layout" checked={intentLayout === "mixed"} onChange={() => setIntentLayout("mixed")} />
-                Trộn đều
-              </label>
-            </div>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {(Object.keys(INTENT) as Intent[]).map((key) => {
-            const idx = intents.indexOf(key);
-            const ticked = idx >= 0;
-            return (
-              <button
-                key={key}
-                type="button"
-                disabled={!ticked && intents.length >= MAX_INTENTS}
-                onClick={() => edit("intents", toggleIntent(intents, key))}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                  ticked
-                    ? "border-accent bg-accent/8 text-accent"
-                    : "border-line bg-surface text-muted hover:border-accent/50 hover:text-text"
-                }`}
+      <details className="review-more border-t border-line pt-2">
+        <summary>Nâng cao<span>{advanced}</span></summary>
+        <div className="flex flex-col gap-5 pt-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ToneField value={style.tone} onChange={(tone) => onStyleChange({ ...style, tone })} />
+
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">Số bài</span>
+              <select
+                className={field}
+                value={pageType === "rewrite" ? 1 : count}
+                disabled={busy || pageType === "rewrite"}
+                onChange={(e) => setCount(Number(e.target.value))}
               >
-                {ticked ? (idx === 0 ? "✓ " : "✓ ") : "+ "}
-                {INTENT[key]}
-                {idx === 0 ? " (chính)" : ""}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                <option value={1}>1 bài</option>
+                <option value={2}>2 bài khác góc</option>
+                <option value={3}>3 bài khác góc</option>
+                <option value={4}>4 bài khác góc</option>
+              </select>
+            </label>
+          </div>
+          {/* 3. Mục đích tìm kiếm */}
+          <div className="flex flex-col gap-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">
+                Mục đích tìm kiếm <span className="text-xs font-normal text-muted">(chọn 1–{MAX_INTENTS}, mục đầu là chính)</span>
+              </span>
+              {intents.length > 1 && (
+                <div className="flex items-center gap-3 text-xs text-muted">
+                  <label className="flex cursor-pointer items-center gap-1">
+                    <input type="radio" name="new-intent-layout" checked={intentLayout === "blocks"} onChange={() => setIntentLayout("blocks")} />
+                    Chia khối
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-1">
+                    <input type="radio" name="new-intent-layout" checked={intentLayout === "mixed"} onChange={() => setIntentLayout("mixed")} />
+                    Trộn đều
+                  </label>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(INTENT) as Intent[]).map((key) => {
+                const idx = intents.indexOf(key);
+                const ticked = idx >= 0;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={ticked}
+                    disabled={!ticked && intents.length >= MAX_INTENTS}
+                    onClick={() => edit("intents", toggleIntent(intents, key))}
+                    className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+                      ticked
+                        ? "border-accent bg-accent/8 text-accent"
+                        : "border-line bg-surface text-muted hover:border-accent/50 hover:text-text"
+                    }`}
+                  >
+                    {INTENT[key]}
+                    {idx === 0 ? " (chính)" : ""}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-      {/* 4. Từ khóa phụ & Ghi chú cho AI */}
-      <div className="grid gap-3.5 md:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">
-            Từ khóa phụ <span className="text-xs font-normal text-muted">(mỗi dòng 1 từ)</span>
-          </span>
-          <textarea
-            rows={3}
-            value={secondaryText}
-            onChange={(e) => edit("secondaryText", e.target.value)}
-            placeholder="thùng carton dọn nhà&#10;mua thùng carton chuyển nhà"
-            className={field}
-          />
-        </label>
+          {/* 4. Từ khóa phụ & Ghi chú cho AI */}
+          <div className="grid gap-3.5 md:grid-cols-2">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">
+                Từ khóa phụ <span className="text-xs font-normal text-muted">(mỗi dòng 1 từ)</span>
+              </span>
+              <textarea
+                rows={3}
+                value={secondaryText}
+                onChange={(e) => edit("secondaryText", e.target.value)}
+                placeholder="thùng carton dọn nhà&#10;mua thùng carton chuyển nhà"
+                className={field}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">
+                Ghi chú cho AI <span className="text-xs font-normal text-muted">(tùy chọn)</span>
+              </span>
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={(e) => edit("notes", e.target.value)}
+                placeholder="Ví dụ: tập trung tư vấn thông số trước khi đặt xưởng, tránh bán hàng lộ liễu…"
+                className={field}
+              />
+            </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium">Câu hỏi thường gặp (mỗi dòng 1 câu)</span>
+                <textarea
+                  rows={3}
+                  value={questionsText}
+                  onChange={(e) => setQuestionsText(e.target.value)}
+                  placeholder="Chuyển nhà nên dùng thùng carton mấy lớp?"
+                  className={field}
+                />
+              </label>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">
-            Ghi chú cho AI <span className="text-xs font-normal text-muted">(tùy chọn)</span>
-          </span>
-          <textarea
-            rows={3}
-            value={notes}
-            onChange={(e) => edit("notes", e.target.value)}
-            placeholder="Ví dụ: tập trung tư vấn thông số trước khi đặt xưởng, tránh bán hàng lộ liễu…"
-            className={field}
-          />
-        </label>
-      </div>
-
-      {/* Tùy chọn bổ sung gọn nhẹ (chỉ khi cần) */}
-      <details className="rounded-xl border border-line bg-raised/30 px-3.5 py-2.5">
-        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted hover:text-text">
-          <span>Thêm câu hỏi PAA hoặc thông tin riêng Hupuna (không bắt buộc)</span>
-          <span>
-            {parseLines(questionsText).length > 0 ? `${parseLines(questionsText).length} câu hỏi` : ""}
-            {facts.trim() ? `${parseLines(questionsText).length > 0 ? " · " : ""}Có dữ kiện Hupuna` : ""}
-          </span>
-        </summary>
-        <div className="mt-3 grid gap-3 border-t border-line pt-3 md:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Câu hỏi thường gặp (mỗi dòng 1 câu)</span>
-            <textarea
-              rows={3}
-              value={questionsText}
-              onChange={(e) => setQuestionsText(e.target.value)}
-              placeholder="Chuyển nhà nên dùng thùng carton mấy lớp?"
-              className={field}
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>
-            <textarea
-              rows={3}
-              value={facts}
-              onChange={(e) => setFacts(e.target.value)}
-              placeholder="Giá, chính sách, ưu điểm riêng (bỏ trống thì AI ghi [CẦN BỔ SUNG])"
-              className={field}
-            />
-          </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium">Thông tin riêng Hupuna cho bài này</span>
+                <textarea
+                  rows={3}
+                  value={facts}
+                  onChange={(e) => setFacts(e.target.value)}
+                  placeholder="Giá, chính sách, ưu điểm riêng (bỏ trống thì AI ghi [CẦN BỔ SUNG])"
+                  className={field}
+                />
+              </label>
+          </div>
         </div>
       </details>
 
-      {busy && <ArticleWait step={checking ? "AI đang xem lại đã hiểu đúng sản phẩm chưa…" : "Đang tạo bài và chuyển sang lập dàn ý…"} />}
+      {busy && <ArticleWait step={checking ? "AI đang xem lại đã hiểu đúng sản phẩm chưa…" : "Đang tạo bài…"} />}
       {error && <Problem message={error} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-        <span className="text-xs text-muted">
-          Nhấn <kbd className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-xs">Ctrl + Enter</kbd> {many ? `để viết trọn ${count} bài.` : claudeModel ? "để Claude viết trọn bài." : "để tạo bài & lập dàn ý nhanh."}
+        <span className="text-sm text-muted">
+          {many ? `AI viết trọn ${count} bài, mỗi bài một góc.` : claudeModel ? "Claude lập dàn ý, viết, kiểm tra rồi mở bài cho bạn đọc." : "AI lập dàn ý, viết, kiểm tra rồi mở bài cho bạn đọc."}
         </span>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {/* Not a submit button: pressing Enter in a field uses the first one of the form. */}
+        {!many && (
+          <button type="button" className="text-link disabled:opacity-50" disabled={busy || (pageType !== "rewrite" && !groups.data?.length)}
+            onClick={(event) => { askedOutline.current = true; event.currentTarget.form?.requestSubmit(); }}>Lập dàn ý trước</button>
+        )}
         <button
           type="submit"
           aria-keyshortcuts="Control+Enter Meta+Enter"
           disabled={busy || (pageType !== "rewrite" && !groups.data?.length)}
-          className={`${primary} min-h-[44px] px-6 text-sm`}
+          className={`${primary} btn-lg`}
         >
           {busy && <Spinner />}
-          {checking ? "Đang xem sản phẩm…" : busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : claudeModel ? "Viết bài bằng Claude" : "Tạo bài & lập dàn ý ngay"}
+          {checking ? "Đang xem sản phẩm…" : busy ? (many ? "AI đang chọn góc viết…" : "Đang tạo bài…") : many ? `Viết ${count} bài khác góc` : "Viết bài"}
         </button>
+        </div>
       </div>
     </form>
   );

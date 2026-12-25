@@ -2,31 +2,30 @@
 
 import { type DraftDoc, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { Problem } from "../../../_components/ui";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
-import type { Tab, WriteProgress } from "../_utils/steps";
+import type { View, WriteProgress } from "../_utils/steps";
 import { ArticleHeader } from "./article-header";
-import { DraftEditor } from "./draft-editor";
+import { DraftEditor, type ChecksRequest } from "./draft-editor";
 import { ExportTab } from "./export-tab";
 import { OutlineEditor } from "./outline-editor";
 import { WritingOverview } from "./writing-overview";
 import { VersionsDrawer } from "./versions-drawer";
 import { flushPendingAutosaves } from "../_utils/use-autosave";
-import { openBlocking } from "../_utils/draft-stream";
 import { readingLayout } from "../_utils/layout";
 import { TONES } from "../../_components/style-fields";
 import { readingAnchor, restoredScrollTop, type ReadingAnchor } from "../_utils/compare";
 import { groupedSections } from "../_utils/variant-sections";
 import { VariantCompare } from "./variant-compare";
+import { WriteScreen } from "./write-screen";
+import { PAGE_PARTS } from "./page-tabs";
 import { PresenceBar } from "./presence-bar";
 import { usePresence } from "../../_utils/use-presence";
 import { useWritingComparison } from "./use-writing-comparison";
 import "./reading.css";
-
-const hasDraftTab = (d: ArticleDetail) => ["writing", "draft", "approved"].includes(d.status);
 
 function sectionPositions(area: HTMLElement) {
   return Array.from(area.querySelectorAll<HTMLElement>("[data-writing-section-id]"), (section) => ({
@@ -45,24 +44,34 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
   incomingAnchor?: ReadingAnchor | null;
 }) {
   const router = useRouter();
+  // Not window.location: on a client navigation the first render comes before the address changes.
+  const query = useSearchParams();
   const [article, setDetail] = useState<ArticleDetail | null>(null);
   // Only anchored skips can follow the same passage into another draft.
-  const detail = article && {
+  const detail = useMemo(() => article && {
     ...article,
     skips: article.skips.filter(s => s.target || s.draftVersionId == null || s.draftVersionId === article.draftVersionId),
-  };
+  }, [article]);
+  const outlineDetail = useMemo(() => article && {
+    ...article,
+    skips: article.skips.filter(s => !s.target && (s.draftVersionId == null || s.draftVersionId === article.outlineVersionId)),
+  }, [article]);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("outline");
+  const [view, setView] = useState<View>(() => (query.get("autostart") === "outline" ? "outline" : "main"));
+  /** Built on first use, then kept so that unsaved typing survives. */
+  const [outlineOpened, setOutlineOpened] = useState(view === "outline");
+  /** "?autostart=draft": the user already pressed "Viết bài". "outline" belongs to the outline editor. */
+  const [writeNow] = useState(() => query.get("autostart") === "draft");
   const [generation, setGeneration] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [autoStart, setAutoStart] = useState(false);
   const [notice, setNotice] = useState("");
   const [progress, setProgress] = useState<WriteProgress | null>(null);
   const [history, setHistory] = useState(false);
-  const [checksRequest, setChecksRequest] = useState(0);
+  const [checksRequest, setChecksRequest] = useState<ChecksRequest>({ count: 0, detailed: false });
   const [pipelineId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
-    const fromUrl = new URLSearchParams(window.location.search).get("pipelineId");
+    const fromUrl = query.get("pipelineId");
     const key = `writing-pipeline-${articleId}`;
     if (fromUrl) {
       window.sessionStorage.setItem(key, fromUrl);
@@ -80,12 +89,12 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
   const heldByAi = presence.runs.some((run) => run.articleId === articleId);
   const writing = useWritingComparison(articleId, article ? article.variantGroupId ?? linkedGroupId : undefined);
   const grouped = Boolean(writing.group);
-  const comparing = grouped && tab === "draft" && readingWidth >= 1280 && writing.peer !== null;
+  const comparing = grouped && view === "main" && readingWidth >= 1280 && writing.peer !== null;
 
   useLayoutEffect(() => {
     const area = readingArea.current;
     const anchor = pendingAnchor.current;
-    if (!area || !anchor || !grouped || tab !== "draft") return;
+    if (!area || !anchor || !grouped || view !== "main") return;
     const frame = requestAnimationFrame(() => {
       pendingAnchor.current = null;
       const top = restoredScrollTop(sectionPositions(area), anchor, toolbarBottom(area), window.scrollY);
@@ -93,7 +102,7 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
       if (top === null) setNotice("Bản này thiếu mục đang đọc.");
     });
     return () => cancelAnimationFrame(frame);
-  }, [grouped, tab, generation, comparing]);
+  }, [grouped, view, generation, comparing]);
 
   useEffect(() => {
     const area = readingArea.current;
@@ -102,6 +111,14 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     observer.observe(area);
     return () => observer.disconnect();
   }, [loaded]);
+
+  // Once: a reload must not start the article again.
+  useEffect(() => {
+    if (!writeNow || !loaded) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("autostart");
+    window.history.replaceState(null, "", url);
+  }, [writeNow, loaded]);
 
   useEffect(() => {
     function guardNavigation(event: MouseEvent) {
@@ -144,7 +161,6 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
         latestVersion.current = got.draftVersionId;
         setDetail(got);
         setError(null);
-        if (got.draft) setTab("draft");
       })
       .catch((cause) => active && setError(errorMessage(cause)));
     return () => {
@@ -159,17 +175,6 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     setAutoStart(false);
     setNotice(message);
     setGeneration((g) => g + 1);
-    if (typeof window !== "undefined" && next.draft && next.draft.incomplete.length === 0) {
-      const autoExportKey = `pipeline-auto-export-${next.id}`;
-      if (window.sessionStorage.getItem(autoExportKey) === "1") {
-        window.sessionStorage.removeItem(autoExportKey);
-        // Link suggestions stay in the article tab: the user takes or drops each one.
-        if (openBlocking(next.draftReport, next.skips).length === 0) {
-          setTab("export");
-          window.scrollTo(0, 0);
-        }
-      }
-    }
   }, []);
 
   const patch = useCallback((part: Partial<ArticleDetail>) => setDetail((d) => d && { ...d, ...part }), []);
@@ -187,10 +192,40 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     (next: ArticleDetail) => {
       replace(next);
       setAutoStart(true);
-      setTab("draft");
+      setView("main");
+      window.scrollTo(0, 0);
     },
     [replace],
   );
+
+  const written = useCallback((next: ArticleDetail) => {
+    replace(next);
+    window.scrollTo(0, 0);
+  }, [replace]);
+
+  const openView = useCallback((next: View) => {
+    // The click paints first; building the other view follows.
+    startTransition(() => {
+      if (next === "outline") setOutlineOpened(true);
+      setView(next);
+    });
+    window.scrollTo(0, 0);
+  }, []);
+  const openChecks = useCallback((detailed: boolean) => {
+    setView("main");
+    setChecksRequest((last) => ({ count: last.count + 1, detailed }));
+  }, []);
+
+  /** Saves what is still being typed and returns the version a person then approves. */
+  const settle = useCallback(async () => ((await flushPendingAutosaves()) ? latestVersion.current : null), []);
+
+  const group = writing.group;
+  const peer = group?.variants.find((variant) => variant.articleId === writing.peer?.id);
+  const peerLabel = comparing && peer ? TONES[peer.voice] : undefined;
+  const snapshot = group?.snapshot?.sections;
+  const draftComparison = useMemo(() => (grouped && detail
+    ? { sectionIds: groupedSections(detail, snapshot).map(({ sectionId }) => sectionId), peerLabel, peerSections: writing.peerSections }
+    : undefined), [grouped, detail, snapshot, peerLabel, writing.peerSections]);
 
   if (!detail)
     // The way back stays while loading or failed, so the user is never stranded.
@@ -212,7 +247,6 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
       </section>
     );
 
-  // Step bar: 0 outline, 1 write, 2 check (the checks sit beside the draft), 3 approve and export.
   async function afterSave(action: () => void) {
     if (!(await flushPendingAutosaves())) {
       setNotice("Chưa lưu được thay đổi. Hãy thử lưu lại trước khi tiếp tục.");
@@ -222,26 +256,10 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
     action();
   }
 
-  const openStep = (index: number) => {
-    if (index === 3) {
-      void afterSave(() => { setTab("export"); window.scrollTo(0, 0); });
-      return;
-    }
-    if (index !== 2) window.scrollTo(0, 0);
-    if (index === 0) setTab("outline");
-    else {
-      setTab("draft");
-      if (index === 2) setChecksRequest((n) => n + 1);
-    }
-  };
-
   const { toc, rail } = readingLayout(readingWidth, !comparing);
-  const group = writing.group;
-  const draftSections = group ? groupedSections(detail, group.snapshot?.sections) : [];
-  const peer = group?.variants.find((variant) => variant.articleId === writing.peer?.id);
   const getReadingAnchor = () => {
     const area = readingArea.current;
-    return area && tab === "draft" ? readingAnchor(sectionPositions(area), toolbarBottom(area)) : null;
+    return area && view === "main" ? readingAnchor(sectionPositions(area), toolbarBottom(area)) : null;
   };
   const comparison = group && detail.draft && (
     <VariantCompare
@@ -254,7 +272,7 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
       getReadingAnchor={getReadingAnchor}
       onView={writing.view}
       onSelect={(_, confirm) => writing.select(latestVersion.current, confirm)}
-      sideBySide={tab === "draft" && readingWidth >= 1280 && group.variants.length > 1 ? {
+      sideBySide={view === "main" && readingWidth >= 1280 && group.variants.length > 1 ? {
         open: comparing,
         toggle: async () => {
           pendingAnchor.current = getReadingAnchor();
@@ -266,46 +284,46 @@ export function Editor({ articleId, linkedGroupId, incomingAnchor }: {
   );
 
   return (
-    <div ref={readingArea} className="reading-editor" data-toc={toc && !comparing} data-rail={rail}>
+    <div ref={readingArea} className="reading-editor" data-toc={toc && !comparing} data-rail={rail} data-compact={readingWidth > 0 && readingWidth < 860}>
       <ArticleHeader detail={detail} comparison={comparison}
         backHref={pipelineId ? `/pipeline/${encodeURIComponent(pipelineId)}` : `/writing/new?fromArticle=${articleId}`}
         backLabel={pipelineId ? "Quay lại Quy trình SEO" : "Quay lại form nhập viết bài"}
-        mockDraft={group?.variants.some(({ articleId, mode }) => articleId === detail.id && mode === "mock")} tab={tab} notice={notice} progress={progress} openStep={openStep} openHistory={() => void afterSave(() => setHistory(true))} patch={patch} />
+        mockDraft={group?.variants.some(({ articleId, mode }) => articleId === detail.id && mode === "mock")} view={view} notice={notice} progress={progress} openView={openView} openChecks={() => openChecks(true)} openHistory={() => void afterSave(() => setHistory(true))} patch={patch} />
       <PresenceBar articleId={articleId} presence={presence} onFinished={() => {
         void callBe(ArticleDetailSchema, `writing/articles/${articleId}`).then((next) => {
           replace(next);
-          if (next.draft) setTab("draft");
         }).catch((cause) => setNotice(errorMessage(cause)));
       }} />
-      {detail.runError && !detail.draft && !heldByAi && (
-        <p role="alert" className="card text-sm text-danger">Lượt AI trước dừng vì: {detail.runError}</p>
-      )}
-      {/* Kept mounted so unsaved typing survives switching tabs. */}
-      <div hidden={tab !== "outline"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
-        <OutlineEditor key={generation} detail={{ ...detail, skips: article!.skips.filter(s =>
-          !s.target && (s.draftVersionId == null || s.draftVersionId === detail.outlineVersionId)
-        ) }} replace={replace} patch={patch} saved={saved} approved={approved} />
-      </div>
-      {hasDraftTab(detail) && (
-        <div hidden={tab !== "draft"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
-          <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} onProgress={setProgress}
-            comparison={group ? { sectionIds: draftSections.map(({ sectionId }) => sectionId),
-              peerLabel: comparing && peer ? TONES[peer.voice] : undefined, peerSections: writing.peerSections } : undefined}
-          />
+      {outlineOpened && (
+        <div hidden={view !== "outline"} inert={heldByAi} className={heldByAi ? "opacity-50" : undefined}>
+          <OutlineEditor key={generation} detail={outlineDetail!} replace={replace} patch={patch} saved={saved} approved={approved} />
         </div>
       )}
-      {tab === "export" && (
-        <ExportTab
-          key={detail.draftVersionId}
-          detail={detail}
-          patch={patch}
-          openDraft={() => openStep(1)}
-          group={group}
-          groupRequired={Boolean(detail.variantGroupId)}
-          onGroupConflict={writing.showConflict}
-          onGroupApproved={async () => { await writing.reloadGroup(); }}
-          overview={<WritingOverview detail={detail} openChecks={() => openStep(2)} />}
-        />
+      {!detail.draft && !autoStart && !heldByAi && (
+        <div hidden={view !== "main"}>
+          <WriteScreen detail={outlineDetail!} autoStart={writeNow} finished={written} openOutline={() => openView("outline")} />
+        </div>
+      )}
+      {(detail.draft || autoStart) && (
+        <div hidden={view !== "main"} inert={heldByAi} className={`flex flex-col gap-10 ${heldByAi ? "opacity-50" : ""}`}>
+          <div id={PAGE_PARTS.article} className="page-part">
+            <DraftEditor key={generation} detail={detail} autoStart={autoStart} replace={replace} saved={draftSaved} patch={patch} checksRequest={checksRequest} onProgress={setProgress} comparison={draftComparison} />
+          </div>
+          {detail.draft && progress === null && (
+            <ExportTab
+              detail={detail}
+              patch={patch}
+              visible={view === "main"}
+              settle={settle}
+              openChecks={() => openChecks(false)}
+              group={group}
+              groupRequired={Boolean(detail.variantGroupId)}
+              onGroupConflict={writing.showConflict}
+              onGroupApproved={async () => { await writing.reloadGroup(); }}
+              overview={<WritingOverview detail={detail} openChecks={() => openChecks(false)} />}
+            />
+          )}
+        </div>
       )}
       {history && <VersionsDrawer articleId={detail.id} close={() => setHistory(false)} restored={replace} />}
     </div>

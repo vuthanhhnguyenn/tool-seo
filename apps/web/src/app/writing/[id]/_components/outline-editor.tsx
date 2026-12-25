@@ -2,11 +2,12 @@
 
 import { type FindingDto, OutlineSavedSchema, RuleReportSchema, type ArticleDetail, type OutlineDoc, type RuleReportDto } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
 import { useStream } from "@/lib/use-stream";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
+import { SlidingTabs } from "../../../_components/sliding-tabs";
 import { StyleFields } from "../../_components/style-fields";
 import { ModelPicker, readStoredAiModel } from "../../_components/model-picker";
 import { UsualTime } from "./usual-time";
@@ -31,7 +32,7 @@ type Props = {
   approved: (next: ArticleDetail) => void;
 };
 
-export function OutlineEditor({ detail, replace, patch, saved, approved }: Props) {
+export const OutlineEditor = memo(function OutlineEditor({ detail, replace, patch, saved, approved }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.outline);
   const [report, setReport] = useState(detail.outlineReport);
@@ -69,10 +70,9 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   }
 
   /** One SSE run of an outline step: status lines, then the whole article back. */
-  const runOutline = useCallback(async (path: string, start: string, autoApproveAfter = false) => {
+  const runOutline = useCallback(async (path: string, start: string) => {
     setError(null);
     setMessage(start);
-    let generated: ArticleDetail | null = null;
     const aiModel = readStoredAiModel();
     await stream.run(`${base}/${path}`, aiModel ? { aiModel } : {}, (name, data) => {
       const payload = data as { message?: string; detail?: unknown };
@@ -81,8 +81,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       if (name !== "done") return;
       const d = ArticleDetailSchema.safeParse(payload.detail);
       if (d.success) {
-        generated = d.data;
-        if (!autoApproveAfter) replace(d.data);
+        replace(d.data);
         return;
       }
       // A step that only saves a version still leaves the article readable.
@@ -90,36 +89,13 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
         .then(replace)
         .catch(() => setError("Dữ liệu dàn ý từ máy chủ không hợp lệ. Hãy tải lại trang."));
     }, base);
-    if (autoApproveAfter && generated) {
-      const ready: ArticleDetail = generated;
-      const blockers = openBlocking(ready.outlineReport, ready.skips);
-      if (blockers.length === 0) {
-        setMessage("Dàn ý đã đạt — đang tự động duyệt và chuyển sang viết bài…");
-        try {
-          const next = await callBe(ArticleDetailSchema, `${base}/outline/approve`, { method: "POST" });
-          if (typeof window !== "undefined") {
-            window.sessionStorage.setItem(`pipeline-auto-export-${detail.id}`, "1");
-          }
-          setMessage("");
-          approved(next);
-          return;
-        } catch (cause) {
-          setError(errorMessage(cause));
-          replace(ready);
-        }
-      } else {
-        replace(ready);
-        setError(`Dàn ý có ${blockers.length} lỗi chặn — hãy xử lý trước khi chuyển sang viết bài.`);
-      }
-    }
     setMessage("");
-  }, [approved, base, replace, stream]);
+  }, [base, replace, stream]);
 
   useEffect(() => {
     if (doc || autoStarted.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    const mode = params.get("autostart");
-    if (mode !== "outline" && mode !== "draft") return;
+    if (params.get("autostart") !== "outline") return;
     const timer = setTimeout(() => {
       if (autoStarted.current) return;
       autoStarted.current = true;
@@ -127,11 +103,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       current.delete("autostart");
       const nextUrl = `${window.location.pathname}${current.toString() ? `?${current.toString()}` : ""}${window.location.hash}`;
       window.history.replaceState(null, "", nextUrl);
-      void runOutline(
-        "outline/generate",
-        mode === "draft" ? "Đang tạo dàn ý (sẽ tự động viết bài sau khi xong)…" : "Đang tạo dàn ý…",
-        mode === "draft",
-      );
+      void runOutline("outline/generate", "Đang tạo dàn ý…");
     }, 0);
     return () => clearTimeout(timer);
   }, [doc, runOutline]);
@@ -168,6 +140,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
   }
 
   async function approve() {
+    if (detail.draft && !window.confirm("Viết lại cả bài theo dàn ý này? Bản hiện tại vẫn còn trong lịch sử.")) return;
     setApproving(true);
     setError(null);
     try {
@@ -237,8 +210,8 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
             {stream.busy ? message || "AI đang xử lý…" : doc ? "Tạo lại dàn ý" : "Tạo dàn ý"}
           </button>
           {doc && (
-            <button type="button" className={primary} disabled={stream.busy || approving || blocked} onClick={approve}>
-              Duyệt dàn ý và viết bài
+            <button type="button" className={detail.draft ? button : primary} disabled={stream.busy || approving || blocked} onClick={approve}>
+              {detail.draft ? "Viết lại bài theo dàn ý này" : "Viết bài theo dàn ý này"}
             </button>
           )}
           {doc && blocked && (
@@ -262,7 +235,7 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
         {stream.busy && (
           <TaskLoading label={message || "Đang tạo dàn ý…"} detail={<UsualTime />} />
         )}
-        {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa hoặc cho qua các lỗi đó rồi mới duyệt được.</p>}
+        {blocked && <p className="hint">Dàn ý còn lỗi mức chặn. Sửa hoặc cho qua các lỗi đó rồi mới viết được.</p>}
         {error && <Problem message={error} />}
         <details open={!doc && !stream.busy}>
           <summary className="cursor-pointer text-sm font-semibold">Giọng văn và khung bài (áp dụng khi tạo dàn ý)</summary>
@@ -329,17 +302,10 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
             </div>
 
             <aside className="rail-panel outline-rail">
-              <div role="tablist" aria-label="Trợ lý và kiểm tra dàn ý" className="segmented">
-                <button type="button" role="tab" aria-selected={rightTab === "chat"} onClick={() => setRightTab("chat")}>Trợ lý</button>
-                <button type="button" role="tab" aria-selected={rightTab === "rules"} onClick={() => setRightTab("rules")}>
-                  Kiểm tra
-                  {totalFindings > 0 && (
-                    <span className={`tabular-nums ${blockingCount > 0 ? "text-danger" : "text-muted"}`}>
-                      {blockingCount > 0 ? `${blockingCount} lỗi chặn` : totalFindings}
-                    </span>
-                  )}
-                </button>
-              </div>
+              <SlidingTabs label="Trợ lý và kiểm tra dàn ý" value={rightTab} onChange={setRightTab} tabs={[
+                { id: "chat", label: "Trợ lý" },
+                { id: "rules", label: "Kiểm tra", badge: totalFindings || undefined, badgeLabel: blockingCount ? `${blockingCount} lỗi chặn` : `${totalFindings} gợi ý` },
+              ]} />
               <div className={rightTab === "chat" ? "contents" : "hidden"}>
                 <AiPrompt articleId={detail.id} doc={doc} target={target} setTarget={setTarget} before={autosave.flush} accept={change} />
               </div>
@@ -354,4 +320,4 @@ export function OutlineEditor({ detail, replace, patch, saved, approved }: Props
       </fieldset>
     </div>
   );
-}
+});

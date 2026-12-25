@@ -1,13 +1,15 @@
 "use client"; // a person approves one version, then copies it into WordPress and Rank Math
 
 import { approveWritingArticle, type WritingGroup } from "../../_utils/group-contract";
-import { flushPendingAutosaves } from "../_utils/use-autosave";
+import { MAIN_SLOT } from "./article-header";
+import { PAGE_PARTS, scrollToPart } from "./page-tabs";
 import { DEFAULT_CLAUDE_MODEL, ExportPackageSchema, FoundImagesSchema, type ArticleDetail, type ExportPackage, type FoundImages } from "@seo/shared";
 import { ArticleDetailSchema } from "../../_utils/article-contract";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { button, field, primary, Problem, TaskLoading } from "../../../_components/ui";
+import { SlidingTabs } from "../../../_components/sliding-tabs";
 import { ModelPicker, useMyClaude } from "../../_components/model-picker";
 import { myClaude } from "@/lib/my-claude";
 import { ImageCandidates } from "./image-candidates";
@@ -66,7 +68,11 @@ type Props = {
   detail: ArticleDetail;
   /** The report, approval or images changed. */
   patch: (part: Partial<ArticleDetail>) => void;
-  openDraft: () => void;
+  /** The reading page is on screen, so its main button belongs in the bar. */
+  visible: boolean;
+  /** Saves what is still being typed; null when that failed, else the version to approve. */
+  settle: () => Promise<number | null>;
+  openChecks: () => void;
   overview?: ReactNode;
   group?: WritingGroup;
   groupRequired?: boolean;
@@ -74,9 +80,11 @@ type Props = {
   onGroupApproved?: () => Promise<void>;
 };
 
-export function ExportTab({ detail, patch, openDraft, overview, group, groupRequired, onGroupConflict, onGroupApproved }: Props) {
+export function ExportTab({ detail, patch, visible, settle, openChecks, overview, group, groupRequired, onGroupConflict, onGroupApproved }: Props) {
   const base = `writing/articles/${detail.id}`;
-  const [pack, setPack] = useState<ExportPackage | null>(null);
+  const [loadedPack, setPack] = useState<{ versionId: number | null; data: ExportPackage } | null>(null);
+  const pack = loadedPack?.versionId === detail.draftVersionId ? loadedPack.data : null;
+  const [toast, setToast] = useState<Toast | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [imageJobs, setImageJobs] = useState<string[]>(() => jobsOf(detail.id));
@@ -92,10 +100,6 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
-  const autoSuggestedImages = useRef(false);
-  const autoApproved = useRef(false);
-  const imagesRef = useRef<() => Promise<void>>(async () => {});
-  const approveRef = useRef<() => Promise<void>>(async () => {});
   const focusTokens = tokens(detail.focusKeyword);
   const altHasKeyword = (text: string) => focusTokens.length > 0 && occurrences(tokens(text), focusTokens) > 0;
   const withoutPicture = detail.images.flatMap((image, i) =>
@@ -109,9 +113,6 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     && group.approvedVersionId === detail.draftVersionId
     : !groupRequired && detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
 
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
-
   useEffect(() => {
     if (zoomIndex === null) return;
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setZoomIndex(null); };
@@ -122,18 +123,14 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
   const report = detail.draftReport;
   const open = openBlocking(report, detail.skips);
   const incomplete = detail.draft?.incomplete.length ?? 0;
-  const checks = [
-    { ok: incomplete === 0, label: incomplete ? `Còn ${incomplete} mục chưa viết xong` : "Mọi mục đã viết xong" },
-    { ok: report !== null && open.length === 0, label: !report ? "Sẽ kiểm tra khi duyệt" : open.length ? `Còn ${open.length} lỗi chặn` : "Đã xử lý hết lỗi chặn" },
-  ];
-
   const load = useCallback(async () => {
     try {
-      setPack(await callBe(ExportPackageSchema, `${base}/export`));
+      const data = await callBe(ExportPackageSchema, `${base}/export`);
+      setPack({ versionId: detail.draftVersionId, data });
     } catch (cause) {
       setError(errorMessage(cause));
     }
-  }, [base]);
+  }, [base, detail.draftVersionId]);
 
   useEffect(() => {
     if (!approved) return;
@@ -361,17 +358,12 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
   }
 
+  /** Approves the version on screen. Throws with the reason when it could not. */
   async function approve() {
-    if (approvalLock.current || busy || !groupSelected) return;
-    approvalLock.current = true;
-    setBusy("approve");
-    setError(null);
+    const versionId = await settle();
+    if (versionId === null) throw new Error("Chưa lưu được bài. Hãy thử lưu lại.");
     try {
-      if (group && !(await flushPendingAutosaves())) {
-        setError("Chưa lưu được bài. Hãy thử lưu lại.");
-        return;
-      }
-      const updated = await approveWritingArticle(detail.id, detail.draftVersionId, group?.revision);
+      const updated = await approveWritingArticle(detail.id, versionId, group?.revision);
       if (group) {
         patch({ status: updated.status, approvedVersionId: updated.approvedVersionId, draftReport: updated.draftReport, images: updated.images });
         await onGroupApproved?.();
@@ -379,15 +371,42 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         await reread();
       }
     } catch (cause) {
-      if (group) {
-        try { await onGroupConflict?.(cause); }
-        catch (resolved) { setError(errorMessage(resolved)); return; }
-        setError(errorMessage(cause));
-      } else {
-        // A refusal can come with a fresh report.
-        setError(errorMessage(cause));
-        await reread().catch(() => undefined);
+      if (group) await onGroupConflict?.(cause);
+      // A refusal can come with a fresh report.
+      else await reread().catch(() => undefined);
+      throw cause;
+    }
+  }
+
+  /** The one main button. The clipboard is opened inside the click, because browsers refuse it later. */
+  async function approveAndCopy() {
+    if (approvalLock.current || busy || !groupSelected) return;
+    approvalLock.current = true;
+    setBusy("approve");
+    setError(null);
+    setToast(null);
+    let approvedNow = approved;
+    let missing = 0;
+    const content = (async () => {
+      if (!approvedNow) {
+        await approve();
+        approvedNow = true;
       }
+      const data = await callBe(ExportPackageSchema, `${base}/export`);
+      const built = await richHtml(detail.id, data, detail.draft?.draft.sections ?? []);
+      missing = built.missing;
+      return { data, html: built.html };
+    })();
+    try {
+      await copyRich(content.then(({ html }) => html));
+      const { data } = await content;
+      setToast(copiedToast(data, missing));
+    } catch (cause) {
+      // Approving and copying can fail apart: say which one did.
+      setToast(await content.then(
+        () => ({ ok: false, text: "Bài đã duyệt nhưng trình duyệt chưa cho copy. Bấm Copy bài một lần nữa." }),
+        () => ({ ok: false, text: approvedNow ? `Bài đã duyệt nhưng chưa lấy được bản copy: ${errorMessage(cause)}` : errorMessage(cause) }),
+      ));
     } finally {
       approvalLock.current = false;
       setBusy("");
@@ -412,97 +431,41 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
     }
   }
 
-  useEffect(() => {
-    imagesRef.current = images;
-    approveRef.current = approve;
-  });
+  const uploadButton = (index: number) => (
+    <label className={`${button} btn-sm cursor-pointer`} title="PNG, JPEG hoặc WebP, tối đa 5 MB">
+      {busy === `upload-${index}` ? "Đang tải…" : "Tải ảnh lên"}
+      <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={busy !== ""}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void uploadRealImage(index, file);
+          e.target.value = "";
+        }} />
+    </label>
+  );
 
-  useEffect(() => {
-    if (incomplete > 0 || detail.images.length > 0 || imageJobs.length > 0 || autoSuggestedImages.current) return;
-    const timer = setTimeout(() => {
-      if (autoSuggestedImages.current) return;
-      autoSuggestedImages.current = true;
-      void imagesRef.current();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [incomplete, detail.images.length, imageJobs.length]);
-
-  // Auto-approve standalone clean articles (0 blocking findings) so WordPress export is ready immediately
-  useEffect(() => {
-    if (
-      autoApproved.current ||
-      approved ||
-      group ||
-      groupRequired ||
-      busy !== "" ||
-      incomplete > 0 ||
-      report === null ||
-      open.length > 0 ||
-      detail.draftVersionId === null
-    ) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      if (autoApproved.current) return;
-      autoApproved.current = true;
-      void approveRef.current();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [approved, group, groupRequired, busy, incomplete, report, open.length, detail.draftVersionId]);
+  const slot = useSyncExternalStore(() => () => {}, () => document.getElementById(MAIN_SLOT), () => null);
+  const mainButton = open.length > 0
+    ? { label: `Xem ${open.length} chỗ cần sửa`, run: openChecks, disabled: false }
+    : { label: busy === "approve" ? "Đang chuẩn bị…" : approved ? "Copy bài" : "Duyệt và copy", run: () => void approveAndCopy(), disabled: !groupSelected || busy !== "" || incomplete > 0 };
 
   return (
-    <div className="reading-export-grid">
-      <section className="card flex flex-col gap-3">
-        <h2 ref={heading} tabIndex={-1} className="font-semibold">Duyệt bài</h2>
-        <ul className="flex flex-col gap-1 text-sm">
-          {checks.map((c) => (
-            <li key={c.label} className="flex gap-2">
-              <span aria-hidden="true" className={c.ok ? "text-accent" : "text-muted"}>
-                {c.ok ? "✓" : "•"}
-              </span>
-              {c.label}
-            </li>
-          ))}
-        </ul>
-        {approved ? (
-          <p className="hint">Bản này đã duyệt. Sửa bài sẽ bỏ trạng thái duyệt.</p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={primary}
-              disabled={!groupSelected || busy !== "" || incomplete > 0 || open.length > 0}
-              title={open.length > 0 ? `Còn ${open.length} lỗi chặn chưa xử lý` : undefined}
-              onClick={approve}
-            >
-              {busy === "approve" ? "Đang duyệt…" : "Duyệt bản này"}
-            </button>
-            <button type="button" className={button} onClick={openDraft}>
-              Về tab Bài viết để sửa
-            </button>
-          </div>
-        )}
-        {!groupSelected && <p className="hint">{group ? "Chọn bản này trước khi duyệt." : "Chưa xác nhận được trạng thái nhóm."}</p>}
-        {!approved && open.length > 0 && <p className="hint">Sửa hoặc cho qua lỗi ở tab Bài viết trước khi duyệt.</p>}
-        {overview && (
-          <details className="border-t border-line pt-2 text-sm">
-            <summary className="cursor-pointer font-medium">Tổng quan SEO</summary>
-            <div className="mt-2">{overview}</div>
-          </details>
-        )}
-        {error && <Problem message={error} />}
-      </section>
+    <>
+      {visible && slot && createPortal(
+        <button type="button" className={`${primary} btn-sm main-action`} disabled={mainButton.disabled} onClick={mainButton.run}
+          title={incomplete > 0 ? `Còn ${incomplete} mục chưa viết xong` : !groupSelected ? "Chọn bản này trước khi duyệt" : undefined}>
+          {busy === "approve" && <span className="spinner" aria-hidden="true" />}
+          {mainButton.label}
+        </button>, slot)}
+      {visible && toast && <ToastView toast={toast} close={() => setToast(null)} />}
 
-      <section className="card flex flex-col gap-3">
+      <section id={PAGE_PARTS.images} className="page-part card flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Ảnh cho bài</h2>
-          <div className="segmented max-sm:w-full" role="group" aria-label="Cách thêm ảnh">
-            <button type="button" aria-pressed={mode === "find"} onClick={() => setMode("find")}>{finder} tìm ảnh</button>
-            <button type="button" aria-pressed={mode === "make"} onClick={() => setMode("make")}>Tạo ảnh AI</button>
-          </div>
+          <h2 className="part-title">Ảnh cho bài</h2>
+          <SlidingTabs as="links" className="max-sm:w-full" label="Cách thêm ảnh" value={mode} onChange={setMode}
+            tabs={[{ id: "find", label: `${finder} tìm ảnh` }, { id: "make", label: "Tạo ảnh AI" }]} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="hint min-w-0 flex-1 basis-60">
+          <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
             {mode === "find"
               ? `${finder} tìm ảnh trên website Hupuna và các kho ảnh được phép dùng lại. Bạn chọn ảnh nào thì ảnh đó mới vào bài.`
               : "AI vẽ ảnh theo cảnh đã ghi, có tốn phí. Ảnh chờ bạn duyệt rồi mới vào bài."}
@@ -510,17 +473,17 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
           <div className="flex flex-wrap items-center gap-2">
             {mode === "find" && <ModelPicker compact disabled={busy !== ""} />}
             {mode === "find" && proposals.size > 0 && (
-              <button type="button" className={primary} disabled={busy !== ""} onClick={() => void takeProposals([...proposals.keys()])}>
+              <button type="button" className={button} disabled={busy !== ""} onClick={() => void takeProposals([...proposals.keys()])}>
                 {busy === "images-use" ? "Đang thêm ảnh…" : `Dùng ${proposals.size} ảnh đang chọn`}
               </button>
             )}
             {mode === "find" && proposals.size === 0 && withoutPicture.length > 0 && (
-              <button type="button" className={primary} disabled={busy !== ""} onClick={() => void findImages(withoutPicture)}>
+              <button type="button" className={button} disabled={busy !== ""} onClick={() => void findImages(withoutPicture)}>
                 Tìm {withoutPicture.length} ảnh
               </button>
             )}
             {mode === "make" && withoutPicture.length > 0 && (
-              <button type="button" className={primary} disabled={busy !== "" || imageJobs.length > 0 || makerDown} onClick={() => void generateImages(withoutPicture)}>
+              <button type="button" className={button} disabled={busy !== "" || imageJobs.length > 0 || makerDown} onClick={() => void generateImages(withoutPicture)}>
                 Tạo {withoutPicture.length} ảnh AI
               </button>
             )}
@@ -558,7 +521,7 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
             Đang tạo gợi ý ảnh và alt…
           </div>
         )}
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="picture-grid">
           {detail.images.map((image, i) => {
             const sections = detail.draft?.draft.sections ?? [];
             const wpReady = Boolean(image.publishedUrl || image.referenceUrl);
@@ -567,8 +530,8 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
             const options = mode === "find" ? proposals.get(i) : undefined;
             const look = looking[i] ?? 0;
             return (
-              <li key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-raised">
-                <div className="relative aspect-[4/3] overflow-hidden bg-raised">
+              <li key={i} className="picture-card">
+                <div className="picture-frame">
                   {image.selected === false ? (
                     <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
                       <span>Đã bỏ chọn ảnh</span>
@@ -577,34 +540,37 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                   ) : pictureUrl(detail.id, image) ? (
                     <button type="button" className="group relative block h-full w-full cursor-zoom-in text-left" title={image.alt}
                       aria-label={`Phóng to ảnh ${i + 1}: ${image.alt}`} onClick={() => setZoomIndex(i)}>
-                      <img className="h-full w-full object-cover" src={pictureUrl(detail.id, image)} alt={image.alt} onLoad={(event) => {
+                      <img className="picture" loading="lazy" src={pictureUrl(detail.id, image)} alt={image.alt} onLoad={(event) => {
                         const entries = performance.getEntriesByName(event.currentTarget.currentSrc, "resource");
                         const entry = entries.at(-1) as PerformanceResourceTiming | undefined;
                         console.info("[image-timing] download", { imageId: image.generatedImageId, downloadMs: entry ? Math.round(entry.duration) : null, bytes: entry?.transferSize ?? null });
                       }} />
                       {image.pending && (
-                        <span className="absolute top-1.5 right-1.5 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-warn">Chờ duyệt</span>
+                        <span className="picture-tag text-warn">Chờ duyệt</span>
                       )}
                       {wpReady && !image.pending && (
-                        <span className="absolute top-1.5 right-1.5 rounded-full bg-ok px-2 py-0.5 text-xs font-semibold text-on-accent">
+                        <span className="picture-tag text-ok">
                           {image.publishedUrl ? "Đã lên WP" : "Ảnh trên website"}
                         </span>
                       )}
-                      <span className="absolute inset-x-0 bottom-0 bg-black/70 p-2 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{image.alt}</span>
                     </button>
                   ) : options ? (
                     <>
-                      <img className="h-full w-full object-cover" src={options[look].previewUrl} alt={options[look].title || image.alt} />
-                      <span className="absolute top-1.5 right-1.5 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-accent">Ảnh đề xuất</span>
+                      <img className="picture" src={options[look].previewUrl} alt={options[look].title || image.alt} />
+                      <span className="picture-tag text-accent">Ảnh đề xuất</span>
                     </>
                   ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 p-2 text-sm text-muted">
-                      <span>{imageJobs.length ? "Đang tạo ảnh…" : busy === "images-find" ? "Đang tìm ảnh…" : "Chưa có ảnh"}</span>
+                    <div className="picture-empty">
+                      {imageJobs.length > 0 || busy === "images-find" ? <span className="spinner" aria-hidden="true" /> : (
+                        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3" /><circle cx="8.5" cy="10" r="1.6" /><path d="M3.5 17l5-4.5 3.5 3 3.5-3.5 5 4.5" /></svg>
+                      )}
+                      <p className="line-clamp-3" title={image.shot}>{imageJobs.length ? "Đang tạo ảnh…" : busy === "images-find" ? "Đang tìm ảnh…" : image.shot}</p>
                       {!imageJobs.length && (
-                        <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-center gap-2">
                           {mode === "find"
-                            ? <button type="button" className={button} disabled={busy !== ""} onClick={() => void findImages([i])}>Tìm ảnh</button>
-                            : <button type="button" className={button} disabled={busy !== "" || makerDown} onClick={() => void generateImages([i])}>Tạo ảnh AI</button>}
+                            ? <button type="button" className={`${button} btn-sm`} disabled={busy !== ""} onClick={() => void findImages([i])}>Tìm ảnh</button>
+                            : <button type="button" className={`${button} btn-sm`} disabled={busy !== "" || makerDown} onClick={() => void generateImages([i])}>Tạo ảnh AI</button>}
+                          {uploadButton(i)}
                         </div>
                       )}
                     </div>
@@ -622,101 +588,47 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
                   </div>
                 )}
                 {image.selected !== false && (
-                  <div className="flex flex-col gap-1.5 border-t border-line bg-surface p-2 text-xs">
+                  <div className="flex flex-1 flex-col gap-2 p-3 text-sm">
+                    <p className="line-clamp-2" title={image.alt}>{image.alt || "Chưa có mô tả ảnh"}</p>
                     <Credit image={image} />
-                    <select
-                      aria-label={`Vị trí mục cho ảnh ${i + 1}`}
-                      className="field"
-                      disabled={busy !== ""}
-                      value={secVal}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        const nextSec = raw === "" ? undefined : Number(raw);
-                        void updateImagePlacement(i, nextSec, placeVal);
-                      }}
-                    >
-                      <option value="">Không chèn bài</option>
-                      <option value="-1">Ảnh đại diện</option>
-                      {sections.map((sec, idx) => (
-                        <option key={idx} value={String(idx)}>
-                          Mục {idx + 1}: {sec.heading}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex items-center justify-between gap-1.5">
-                      {image.sectionIndex !== undefined && image.sectionIndex >= 0 ? (
-                        <select
-                          aria-label={`Đặt đầu hay cuối mục cho ảnh ${i + 1}`}
-                          className="field min-w-0 flex-1"
-                          disabled={busy !== ""}
-                          value={placeVal}
-                          onChange={(e) => void updateImagePlacement(i, image.sectionIndex, e.target.value as "top" | "bottom")}
-                        >
-                          <option value="top">Đầu mục</option>
-                          <option value="bottom">Cuối mục</option>
+                    <details className="picture-more">
+                      <summary>
+                        {image.sectionIndex === undefined || image.sectionIndex >= sections.length ? "Không chèn vào bài" : image.sectionIndex < 0 ? "Ảnh đại diện" : `Mục ${image.sectionIndex + 1}`}
+                        <span>Tùy chỉnh</span>
+                      </summary>
+                      <div className="flex flex-col gap-2 pt-2">
+                        <select aria-label={`Vị trí mục cho ảnh ${i + 1}`} className="field" disabled={busy !== ""} value={secVal}
+                          onChange={(e) => void updateImagePlacement(i, e.target.value === "" ? undefined : Number(e.target.value), placeVal)}>
+                          <option value="">Không chèn vào bài</option>
+                          <option value="-1">Ảnh đại diện</option>
+                          {sections.map((sec, idx) => <option key={idx} value={String(idx)}>Mục {idx + 1}: {sec.heading}</option>)}
                         </select>
-                      ) : (
-                        <span className="text-xs text-muted">
-                          {image.sectionIndex === -1 ? "Sau đoạn mở bài" : "Chỉ lưu tham khảo"}
-                        </span>
-                      )}
-                      <label
-                        className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded border border-line bg-raised px-2 text-xs font-medium text-text hover:border-accent hover:text-accent"
-                        title="Tải ảnh có sẵn từ máy (PNG/JPEG/WebP, tối đa 5 MB)"
-                      >
-                        {busy === `upload-${i}` ? "Đang tải…" : "Tải ảnh lên"}
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          className="sr-only"
-                          disabled={busy !== ""}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) void uploadRealImage(i, file);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
-                    </div>
-                    <div className="flex items-center justify-between gap-1.5 border-t border-line/70 pt-1.5">
-                      <span
-                        className={`truncate text-xs ${altHasKeyword(image.alt) ? "text-ok" : "text-warn"}`}
-                        title={image.alt ? `Alt: ${image.alt}` : "Chưa có alt"}
-                      >
-                        {altHasKeyword(image.alt) ? "✓ Alt có từ khóa" : "• Alt thiếu từ khóa"}
-                      </span>
-                      <button
-                        type="button"
-                        className="shrink-0 text-xs font-medium text-accent hover:underline"
-                        disabled={busy !== ""}
-                        onClick={() => setEditingImage({ index: i, alt: image.alt, caption: image.caption ?? "" })}
-                      >
-                        Sửa alt / chú thích
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-1.5 border-t border-line/50 pt-1 text-xs text-muted">
-                      <span
-                        className="truncate font-mono"
-                        title={`Tên file SEO đề xuất: ${seoImageFilename(image.alt, detail.focusKeyword, i)}`}
-                      >
-                        {seoImageFilename(image.alt, detail.focusKeyword, i)}
-                      </span>
-                      {image.generatedImageId && (
-                        <a
-                          href={`/api/be/writing/articles/${detail.id}/images/generated/${encodeURIComponent(image.generatedImageId)}`}
-                          download={seoImageFilename(image.alt, detail.focusKeyword, i)}
-                          className="shrink-0 font-medium text-accent hover:underline"
-                        >
-                          Tải về
-                        </a>
-                      )}
-                    </div>
+                        {image.sectionIndex !== undefined && image.sectionIndex >= 0 && (
+                          <select aria-label={`Đặt đầu hay cuối mục cho ảnh ${i + 1}`} className="field" disabled={busy !== ""} value={placeVal}
+                            onChange={(e) => void updateImagePlacement(i, image.sectionIndex, e.target.value as "top" | "bottom")}>
+                            <option value="top">Đầu mục</option>
+                            <option value="bottom">Cuối mục</option>
+                          </select>
+                        )}
+                        <p className={`text-xs ${altHasKeyword(image.alt) ? "text-ok" : "text-warn"}`}>
+                          {altHasKeyword(image.alt) ? "Mô tả ảnh có từ khóa chính" : "Mô tả ảnh chưa có từ khóa chính"}
+                        </p>
+                        <p className="truncate font-mono text-xs text-muted" title="Tên file nên dùng khi đăng">{seoImageFilename(image.alt, detail.focusKeyword, i)}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" className={`${button} btn-sm`} disabled={busy !== ""}
+                            onClick={() => setEditingImage({ index: i, alt: image.alt, caption: image.caption ?? "" })}>Sửa mô tả</button>
+                          {pictureUrl(detail.id, image) && uploadButton(i)}
+                          {image.generatedImageId && (
+                            <a className={`${button} btn-sm`} href={pictureUrl(detail.id, image)} download={seoImageFilename(image.alt, detail.focusKeyword, i)}>Tải về</a>
+                          )}
+                        </div>
+                      </div>
+                    </details>
                   </div>
                 )}
               </li>
             );
           })}
-
         </ul>
       </section>
 
@@ -828,12 +740,75 @@ export function ExportTab({ detail, patch, openDraft, overview, group, groupRequ
         document.body,
       )}
 
-      {approved && (pack ? <Package articleId={detail.id} pack={pack} sections={detail.draft?.draft.sections ?? []} /> : !error && <p role="status" className="hint">Đang tải bản xuất…</p>)}
-    </div>
+      <section id={PAGE_PARTS.publish} className="page-part card flex min-w-0 flex-col gap-4">
+        <h2 className="part-title">Đăng bài</h2>
+        {!groupSelected && <p className="hint">{group ? "Chọn bản này trước khi duyệt." : "Chưa xác nhận được trạng thái nhóm."}</p>}
+        {error && <Problem message={error} retry={approved ? () => { setError(null); void load(); } : undefined} />}
+        {!approved && (
+          <p className="max-w-[70ch] text-sm text-muted">
+            {incomplete > 0 ? "Bài còn phần chưa viết. Viết nốt rồi mới duyệt được."
+              : open.length > 0 ? "Xử lý các chỗ cần sửa rồi bấm Duyệt và copy ở thanh trên cùng."
+              : "Bấm Duyệt và copy ở thanh trên cùng, rồi dán vào WordPress. Tiêu đề, meta và slug cho Rank Math sẽ hiện ở đây."}
+          </p>
+        )}
+        {approved && pack && <Package articleId={detail.id} pack={pack} sections={detail.draft?.draft.sections ?? []} copy={() => void approveAndCopy()} busy={busy !== ""} />}
+        {approved && !pack && !error && <div role="status" aria-label="Đang tải bản xuất" className="skeleton h-24 w-full" />}
+        {overview && (
+          <details className="review-more">
+            <summary>Tổng quan SEO</summary>
+            <div className="pt-3">{overview}</div>
+          </details>
+        )}
+      </section>
+    </>
   );
 }
 
-function Package({ articleId, pack, sections }: { articleId: number; pack: ExportPackage; sections: { heading: string }[] }) {
+type Toast = { ok: boolean; text: string };
+
+/** The article body with its pictures inside, ready for the visual editor of WordPress. */
+async function richHtml(articleId: number, pack: ExportPackage, sections: { heading: string }[]) {
+  const { dataUrls, missing } = await fetchImageDataUrls(articleId, pack.images);
+  const faq = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
+  return { html: `${insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls, sections)}${faq}`, missing };
+}
+
+/** Takes a promise: the browser only allows the clipboard at the moment of the click. */
+async function copyRich(html: Promise<string>) {
+  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) return navigator.clipboard.writeText(await html);
+  const as = (type: string) => html.then((text) => new Blob([text], { type }));
+  await navigator.clipboard.write([new ClipboardItem({ "text/html": as("text/html"), "text/plain": as("text/plain") })]);
+}
+
+function copiedToast(pack: ExportPackage, missing: number): Toast {
+  if (missing) return { ok: false, text: `Đã copy bài nhưng thiếu ${missing} ảnh không tải được. Hãy copy lại trước khi dán vào WordPress.` };
+  const has = packContents(pack);
+  return { ok: true, text: `Đã copy bài kèm ${has.internal} link nội bộ, ${has.external} link ngoài, ${has.images} ảnh. Dán bằng Ctrl+V vào tab Trực quan của WordPress; Ctrl+Shift+V sẽ làm mất link.` };
+}
+
+const TOAST_MS = 9000;
+
+function ToastView({ toast, close }: { toast: Toast; close: () => void }) {
+  const closing = useRef(close);
+  useEffect(() => { closing.current = close; });
+  useEffect(() => {
+    if (!toast.ok) return;
+    const timer = setTimeout(() => closing.current(), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  return createPortal(
+    <div className="toast" role={toast.ok ? "status" : "alert"} data-ok={toast.ok || undefined}>
+      <p className="min-w-0 flex-1">{toast.text}</p>
+      {toast.ok && <button type="button" className="text-link" onClick={() => { close(); scrollToPart("publish"); }}>Lấy tiêu đề, meta</button>}
+      <button type="button" className="toast-close" aria-label="Đóng thông báo" onClick={close}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>, document.body);
+}
+
+type PackageProps = { articleId: number; pack: ExportPackage; sections: { heading: string }[]; copy: () => void; busy: boolean };
+
+function Package({ articleId, pack, sections, copy, busy }: PackageProps) {
   const [richBusy, setRichBusy] = useState(false);
   const [richStatus, setRichStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const contents = packContents(pack);
@@ -849,51 +824,18 @@ function Package({ articleId, pack, sections }: { articleId: number; pack: Expor
     ...(pack.faqSchema ? ([["FAQ schema (không bắt buộc, dán vào khối HTML)", pack.faqSchema, 6]] as [string, string, number][]) : []),
   ];
 
-  async function buildHtmlWithImages(): Promise<{ html: string; missing: number }> {
-    const { dataUrls, missing } = await fetchImageDataUrls(articleId, pack.images);
-    return { html: insertLocalImagesIntoHtml(pack.html, pack.images, dataUrls, sections), missing };
-  }
-
-  async function copyRichWithImages() {
-    setRichBusy(true);
-    setRichStatus(null);
-    try {
-      const { html: bodyWithImages, missing } = await buildHtmlWithImages();
-      const faqBlock = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
-      const fullRich = `${bodyWithImages}${faqBlock}`;
-      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/html": new Blob([fullRich], { type: "text/html" }),
-            "text/plain": new Blob([fullRich], { type: "text/plain" }),
-          }),
-        ]);
-      } else {
-        await navigator.clipboard.writeText(fullRich);
-      }
-      setRichStatus(missing
-        ? { ok: false, text: `Đã copy bài nhưng thiếu ${missing} ảnh không tải được. Hãy thử lại trước khi dán vào WordPress.` }
-        : { ok: true, text: `Đã copy bài kèm ${contents.internal} link nội bộ, ${contents.external} link ngoài, ${contents.images} ảnh. Dán bằng Ctrl+V vào tab Trực quan của WordPress; Ctrl+Shift+V sẽ làm mất link.` });
-    } catch {
-      setRichStatus({ ok: false, text: "Không copy được vào clipboard, hãy dùng nút Tải file .html" });
-    } finally {
-      setRichBusy(false);
-    }
-  }
-
   async function download() {
     setRichBusy(true);
     setRichStatus(null);
     try {
       const esc = (s: string) =>
         s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      const { html: bodyWithImages, missing } = await buildHtmlWithImages();
+      const { html: body, missing } = await richHtml(articleId, pack, sections);
       const metaTag = pack.meta.trim()
         ? `\n<meta name="description" content="${esc(pack.meta.trim())}">`
         : "";
-      const faqBlock = pack.faqHtml.trim() ? `\n${pack.faqHtml.trim()}` : "";
       const schemaBlock = pack.faqSchema.trim() ? `\n${pack.faqSchema.trim()}` : "";
-      const html = `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>${metaTag}${schemaBlock}\n</head>\n<body>\n<h1>${esc(h1)}</h1>\n${bodyWithImages}${faqBlock}\n</body>\n</html>\n`;
+      const html = `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<title>${esc(pack.title)}</title>${metaTag}${schemaBlock}\n</head>\n<body>\n<h1>${esc(h1)}</h1>\n${body}\n</body>\n</html>\n`;
       const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
       const link = Object.assign(document.createElement("a"), { href: url, download: `${pack.slug || "bai-viet"}.html` });
       link.click();
@@ -907,17 +849,10 @@ function Package({ articleId, pack, sections }: { articleId: number; pack: Expor
   }
 
   return (
-    <section className="card flex min-w-0 flex-col gap-4 reading-export-package">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Dán vào WordPress và Rank Math</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={primary} disabled={richBusy} onClick={() => void copyRichWithImages()}>
-            {richBusy ? "Đang chuẩn bị ảnh…" : "Copy bài có ảnh (tab Trực quan)"}
-          </button>
-          <button type="button" className={button} disabled={richBusy} onClick={() => void download()}>
-            Tải file .html
-          </button>
-        </div>
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={button} disabled={busy || richBusy} onClick={copy}>Copy bài có ảnh</button>
+        <button type="button" className={button} disabled={richBusy} onClick={() => void download()}>{richBusy ? "Đang chuẩn bị…" : "Tải file .html"}</button>
       </div>
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Bản copy này có">
         {[
@@ -940,7 +875,7 @@ function Package({ articleId, pack, sections }: { articleId: number; pack: Expor
           </div>
         ))}
       </div>
-    </section>
+    </div>
   );
 }
 

@@ -10,7 +10,9 @@ from writer.claude_cli import with_images
 from writer.export_service import ExportService
 from writer.llm import LlmError, stream_with_model, use_model
 from writer.models import ArticleDetail, Camel, DraftAiEdit, DraftChatRequest, DraftDoc, DraftLink, ExportPackage, FindingTarget, GenerateOptions, VersionSummary
-from writer.routes_articles import User, _held
+from writer.outline_service import current_outline
+from writer.routes_articles import User, _held, _outlines
+from writer.series_service import write_article
 from writer.sse import locked_sse, sse
 
 router = APIRouter(prefix="/writing/articles/{article_id}")
@@ -28,6 +30,38 @@ def _drafts(request: Request) -> DraftService:
 def approve_outline(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _drafts(request).approve_outline(article_id))
     return views.detail(request.app.state.store, article_id)
+
+
+@router.post("/write")
+def write(
+    request: Request,
+    article_id: int,
+    body: GenerateOptions | None = Body(default=None),
+    user: str = User,
+):
+    """Một nút "Viết bài": lập dàn ý nếu chưa có, tự sửa và duyệt, rồi viết cả bài. Chạy tiếp khi trang đã đóng."""
+    store = request.app.state.store
+    article = views.require_article(store, article_id)
+    if article["draft_version_id"]:
+        raise ApiError(409, "HAS_DRAFT", "Bài đã có nội dung. Tải lại trang để xem.")
+    ai_model = body.ai_model if body else None
+    outlines, drafts = _outlines(request), _drafts(request)
+
+    def planned() -> dict:
+        outline = current_outline(store, views.require_article(store, article_id))["content"]["outline"]
+        return {"title": outline.get("h1") or outline["titles"][0],
+                "sections": [{"heading": s["heading"], "level": s["level"]} for s in outline["sections"]]}
+
+    return locked_sse(store, article_id, lambda: stream_with_model(
+        ai_model.provider_id if ai_model else None, ai_model.model if ai_model else None,
+        write_article(
+            None if article["outline_version_id"] else outlines.generate(article_id, user),
+            lambda: drafts.approve_outline(article_id),
+            lambda: drafts.generate(article_id, user),
+            lambda: outlines.fix(article_id, user),
+            planned,
+        ),
+    ))
 
 
 @router.post("/draft/generate")

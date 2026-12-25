@@ -24,6 +24,8 @@ export function TitleMeta({ articleId, doc, change, before }: Props) {
         {titles.map((title, i) => {
           const index = i as 0 | 1 | 2;
           const active = doc.chosenTitle === index;
+          // The same words twice are no choice: show them once.
+          if (!active && title.trim() && titles.some((other, n) => other.trim() === title.trim() && (n < i || n === doc.chosenTitle))) return null;
           return (
             <div key={i} className="flex items-center gap-2">
               <input

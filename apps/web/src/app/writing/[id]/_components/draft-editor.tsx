@@ -10,7 +10,7 @@ import {
 } from "@seo/shared";
 import { ArticleDetailSchema, type ArticleDetail } from "../../_utils/article-contract";
 import { trackWait } from "../../_utils/article-form";
-import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { jsonBody } from "@/lib/use-load";
@@ -36,6 +36,9 @@ import { LinkPanel } from "./link-panel";
 import type { EditAction, Preview } from "./selection-menu";
 import { SectionNav, type NavId, type NavItem } from "./section-nav";
 import { appendFact, factLine, samePlaceholders, sentenceAround } from "../_utils/fill";
+import { ReviewPoints } from "./review-points";
+import { reviewPoints } from "../_utils/review-points";
+import { SlidingTabs } from "../../../_components/sliding-tabs";
 import { ScorePanel } from "./score-panel";
 import { SidePanel } from "../../../research/[id]/_components/side-panel";
 import { SkipActions } from "./skip-actions";
@@ -81,6 +84,8 @@ function clearPendingReview(articleId: number, versionId: number | null) {
   if (reviewPending(articleId, versionId)) pendingReview = null;
 }
 
+export type ChecksRequest = { count: number; detailed: boolean };
+
 type Props = {
   detail: ArticleDetail;
   comparison?: {
@@ -93,13 +98,13 @@ type Props = {
   replace: (next: ArticleDetail, notice?: string) => void;
   saved: (draft: DraftDoc, report: RuleReportDto, versionId: number) => void;
   patch: (part: Partial<ArticleDetail>) => void;
-  /** Goes up each time the user asks to see the checks (step bar, header reminder). */
-  checksRequest: number;
+  /** `count` goes up each time the user asks to see the checks; `detailed` also opens the full list. */
+  checksRequest: ChecksRequest;
   /** Tells the header card how far the AI has got (null when it is not writing). */
   onProgress: (progress: WriteProgress | null) => void;
 };
 
-export function DraftEditor({ detail, comparison, autoStart, replace, saved, patch, checksRequest, onProgress }: Props) {
+export const DraftEditor = memo(function DraftEditor({ detail, comparison, autoStart, replace, saved, patch, checksRequest, onProgress }: Props) {
   const base = `writing/articles/${detail.id}`;
   const [doc, setDoc] = useState(detail.draft);
   const [liveReport, setLiveReport] = useState<RuleReportDto | null>(null);
@@ -113,7 +118,8 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
   /** The block last jumped to from the list on the left (the whole article stays on the page). */
   const [selected, setSelected] = useState<NavId>("head");
   const [checksOpen, setChecksOpen] = useState(false);
-  const [railTab, setRailTab] = useState<"chat" | "checks">("chat");
+  const [railTab, setRailTab] = useState<"chat" | "checks">("checks");
+  const [detailed, setDetailed] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [currentFinding, setCurrentFinding] = useState<FindingDto>();
@@ -121,24 +127,25 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
   const [showChoices, setShowChoices] = useState(false);
   const [hitIndex, setHitIndex] = useState(0);
   const [returnPoint, setReturnPoint] = useState<{ y: number; focus: HTMLElement | null; part: NavId } | null>(null);
-  const lastRequest = useRef(checksRequest);
+  const lastRequest = useRef(checksRequest.count);
+  const firstPoint = useRef(() => {});
   const hasDraft = doc !== null;
   useEffect(() => {
-    if (!checksRequest || checksRequest === lastRequest.current || !panel.current) return;
-    lastRequest.current = checksRequest;
+    if (!checksRequest.count || checksRequest.count === lastRequest.current || !panel.current) return;
+    lastRequest.current = checksRequest.count;
     const el = panel.current;
     if (!el.getClientRects().length) {
       const frame = requestAnimationFrame(() => {
         setRailTab("checks");
+        if (checksRequest.detailed) setDetailed(true);
         setChecksOpen(true);
       });
       return () => { cancelAnimationFrame(frame); lastRequest.current = 0; };
     }
     const frame = requestAnimationFrame(() => {
       setRailTab("checks");
-      const group = el.querySelector("details");
-      if (group && !group.open) group.open = true;
-      el.scrollTop = 0;
+      if (!checksRequest.detailed) return firstPoint.current();
+      setDetailed(true);
       el.scrollIntoView({ block: "nearest" });
       el.focus({ preventScroll: true });
     });
@@ -678,14 +685,14 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
 
   // Once the draft is written the page becomes a workspace: the list, the whole article, the score column.
   const workspace = Boolean(doc) && !drafting;
-  const seoItems = doc
+  const seoItems = () => doc
     ? seoCheck(doc, doc.draft.focusKeyword, {
         terms: detail.outline?.outline.sections.map((s) => s.terms),
         longTail: detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword),
         images: detail.images,
       })
     : [];
-  const keywords = doc
+  const keywords = () => doc
     ? keywordUsage(doc, doc.draft.focusKeyword, detail.outline?.outline.sections ?? [], detail.outline?.brief.keywordSet.longTail.map((k) => k.keyword) ?? [])
     : [];
   const jump = (id: NavId) => {
@@ -809,6 +816,9 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
     }
   }
 
+  const fixAll = () => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null, expectedVersionId: detail.draftVersionId }, "fix");
+  const dropMissing = () => runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop");
+
   function part(index: number) {
     const section = index === INTRO ? null : sections[index];
     const livePart = live[index];
@@ -889,27 +899,45 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
       <button type="button" className="link" onClick={() => setFillOffer(null)}>Thôi</button>
     </div>
   );
-  const openFindingCount = (report?.findings ?? []).filter((f) => !detail.skips.some((s) => sameSkip(f, s, report?.findings))).length;
-  const scorePanel = doc && (
-    <ScorePanel autoFixed={doc.autoFixed} controls={controls} items={seoItems} report={report} skips={detail.skips}
+  const points = reviewPoints(report, detail.skips);
+  const mustCount = points.filter((p) => p.kind !== "check").length;
+  useEffect(() => {
+    firstPoint.current = () => { if (points[0] && points[0].kind !== "check") navigate(points[0].finding); };
+  });
+  const adviceCount = (report?.findings ?? []).filter((f) => f.level === "W" && !detail.skips.some((s) => sameSkip(f, s, report?.findings))).length;
+  const aiIdle = autosave.state === "saved" && !stream.busy && !anyFix;
+  const scorePanel = () => doc && (
+    <ScorePanel autoFixed={doc.autoFixed} controls={controls} items={seoItems()} report={report} skips={detail.skips}
       words={draftStats(doc)?.words ?? 0}
       plannedWords={(detail.outline?.outline.sections ?? []).reduce((n, s) => n + s.targetWords, 0)}
-      keywords={keywords} jump={(id) => { setChecksOpen(false); requestAnimationFrame(() => jump(id)); }}
+      keywords={keywords()} jump={(id) => { setChecksOpen(false); requestAnimationFrame(() => jump(id)); }}
       sections={sections.length} judge={() => checkDraft(true)} actions={actions} />
   );
   const railPanel = doc && (
     <div className="rail-panel">
-      <div role="tablist" aria-label="Bên cạnh bài viết" className="segmented">
-        <button type="button" role="tab" aria-selected={railTab === "chat"} onClick={() => setRailTab("chat")}>Trợ lý</button>
-        <button type="button" role="tab" aria-selected={railTab === "checks"} onClick={() => setRailTab("checks")}>
-          Kiểm tra{openFindingCount > 0 && <span className="tabular-nums text-muted">{openFindingCount}</span>}
-        </button>
-      </div>
+      <SlidingTabs label="Bên cạnh bài viết" value={railTab} onChange={setRailTab} tabs={[
+        { id: "checks", label: "Cần xem", badge: points.length || undefined, badgeLabel: `${points.length} chỗ cần xem` },
+        { id: "chat", label: "Trợ lý AI" },
+      ]} />
       {/* Stays mounted, so an answer on its way is not lost when looking at the checks. */}
       <div className={railTab === "chat" ? "contents" : "hidden"}>
         <DraftChat articleId={detail.id} doc={doc} disabled={stream.busy || anyFix} before={autosave.flush} accept={change} />
       </div>
-      {railTab === "checks" && <div data-rail-scroll="" className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{scorePanel}</div>}
+      {railTab === "checks" && (
+        <div data-rail-scroll="" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto [scrollbar-width:thin]">
+          <ReviewPoints articleId={detail.id} points={points} active={active === currentFinding ? active : undefined} navigate={navigate} actions={actions} choices={controls.choices} />
+          {(fixN > 0 || missing > 0) && (
+            <div className="flex flex-wrap gap-2">
+              {fixN > 0 && <button type="button" className={`${button} btn-sm`} disabled={!aiIdle} onClick={() => fixAll()}>AI sửa {fixN} lỗi</button>}
+              {missing > 0 && <button type="button" className={`${button} btn-sm`} disabled={!aiIdle} onClick={() => dropMissing()}>AI viết lại, bỏ {missing} chỗ thiếu</button>}
+            </div>
+          )}
+          <details className="review-more" open={detailed} onToggle={(e) => setDetailed(e.currentTarget.open)}>
+            <summary>Kiểm tra chi tiết{adviceCount > 0 && <span>{adviceCount} gợi ý, không bắt buộc</span>}</summary>
+            {detailed && <div className="pt-3">{scorePanel()}</div>}
+          </details>
+        </div>
+      )}
     </div>
   );
 
@@ -947,11 +975,6 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
       {slot &&
         createPortal(
           <>
-            {doc && fixN > 0 && (
-              <button type="button" className={`${primary} bulk-fix whitespace-nowrap`} disabled={autosave.state !== "saved" || stream.busy || anyFix} onClick={() => runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null, expectedVersionId: detail.draftVersionId }, "fix")}>
-                AI sửa lỗi chặn ({fixN})
-              </button>
-            )}
             {stream.busy && (
               <button type="button" className={`${button} whitespace-nowrap`} onClick={proposal ? cancelEdit : stream.abort}>
                 Dừng
@@ -959,7 +982,7 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
             )}
             {doc && (
               <details className="menu">
-                <summary className={`${button} whitespace-nowrap`}>Thêm ▾</summary>
+                <summary className={`${button} btn-sm whitespace-nowrap`}>Nhờ AI làm lại</summary>
                 <div>
                   <button
                     type="button"
@@ -972,10 +995,6 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
                     <span className="font-medium">Rà lại cả bài</span>
                     <span className="text-muted">AI đọc cả bài và đề xuất sửa</span>
                   </button>
-                  {fixN > 0 && <button type="button" disabled={autosave.state !== "saved" || stream.busy || anyFix}
-                    onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void runFixStream(`${base}/draft/fix`, { ruleId: null, quote: null, expectedVersionId: detail.draftVersionId }, "fix"); }}>
-                    AI sửa {fixN} lỗi chặn
-                  </button>}
                   <button
                     type="button"
                     disabled={stream.busy}
@@ -987,19 +1006,6 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
                     <span className="font-medium">Viết lại cả bài</span>
                     <span className="text-muted">Bản hiện tại vẫn còn trong lịch sử</span>
                   </button>
-                  {missing > 0 && (
-                    <button
-                      type="button"
-                      disabled={stream.busy || anyFix}
-                      onClick={(e) => {
-                        e.currentTarget.closest("details")?.removeAttribute("open");
-                        runFixStream(`${base}/draft/drop-missing`, { quote: null }, "drop");
-                      }}
-                    >
-                      <span className="font-medium">AI bỏ các chỗ thiếu ({missing})</span>
-                      <span className="text-muted">Viết lại câu để không cần thông tin còn thiếu</span>
-                    </button>
-                  )}
                 </div>
               </details>
             )}
@@ -1007,7 +1013,6 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
           slot,
         )}
       <section className="flex flex-col gap-3 empty:hidden">
-        {missing > 0 && <p className="text-sm text-muted">Còn {missing} chỗ [CẦN BỔ SUNG] bạn tự điền.</p>}
         {fixStream.busy && (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
@@ -1040,8 +1045,10 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
 
       {workspace && !checksOpen && (
         <div className="draft-mobile-jumps">
-          <button type="button" className="link text-sm" onClick={() => { setRailTab("chat"); setChecksOpen(true); }}>Trợ lý AI</button>
-          <button type="button" className="link text-sm" onClick={() => { setRailTab("checks"); setChecksOpen(true); }}>Kiểm tra SEO</button>
+          <button type="button" className="btn btn-sm" data-review-trigger="" onClick={() => { setRailTab("checks"); setChecksOpen(true); }}>
+            Cần xem{points.length > 0 && <span className={`tabular-nums ${mustCount ? "text-danger" : "text-muted"}`}>{points.length}</span>}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => { setRailTab("chat"); setChecksOpen(true); }}>Trợ lý AI</button>
           {returnPoint && navigation}
         </div>
       )}
@@ -1180,10 +1187,10 @@ export function DraftEditor({ detail, comparison, autoStart, replace, saved, pat
         )}
       </div>
       {checksOpen && doc && !drafting && (
-        <SidePanel title={railTab === "chat" ? "Trợ lý AI bài viết" : "Kiểm tra & SEO"} close={() => setChecksOpen(false)}>
+        <SidePanel title={railTab === "chat" ? "Trợ lý AI" : "Cần xem trước khi duyệt"} close={() => setChecksOpen(false)}>
           {railPanel}
         </SidePanel>
       )}
     </div>
   );
-}
+});

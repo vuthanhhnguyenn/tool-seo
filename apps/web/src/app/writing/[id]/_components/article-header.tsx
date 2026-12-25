@@ -12,37 +12,40 @@ import { StatusBadge } from "../../../_components/status";
 import { statusInfo } from "../../../_utils/status.util";
 import { flushPendingAutosaves } from "../_utils/use-autosave";
 import { openBlocking } from "../_utils/draft-stream";
-import { articleSteps, draftStats, WRITING_STEPS, type Tab, type WriteProgress } from "../_utils/steps";
+import { articleSteps, draftStats, WRITING_STEPS, type View, type WriteProgress } from "../_utils/steps";
+import { PageTabs } from "./page-tabs";
 
 /** Portal targets for draft tools and the live save indicator. */
 export const ACTION_SLOT = "article-bar-actions";
 export const SAVE_SLOT = "article-bar-save";
+/** Where the reading page puts its one main button. */
+export const MAIN_SLOT = "article-bar-main";
 
 type Props = {
   detail: ArticleDetail;
   comparison?: ReactNode;
   mockDraft?: boolean;
-  tab: Tab;
+  view: View;
   notice: string;
   /** Set while the AI writes the whole article. */
   progress: WriteProgress | null;
-  openStep: (index: number) => void;
+  openView: (view: View) => void;
+  openChecks: () => void;
   openHistory: () => void;
   patch: (part: Partial<ArticleDetail>) => void;
   backHref?: string;
   backLabel?: string;
 };
 
-export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, progress, openStep, openHistory, patch, backHref = "/writing", backLabel = "Về danh sách bài viết" }: Props) {
+export function ArticleHeader({ detail, comparison, mockDraft, view, notice, progress, openView, openChecks, openHistory, patch, backHref = "/writing", backLabel = "Về danh sách bài viết" }: Props) {
   const blockers = openBlocking(detail.draftReport, detail.skips).length;
   const stats = draftStats(detail.draft);
-  const steps = articleSteps({
-    tab,
-    hasDraft: detail.draft !== null,
-    outlineApproved: detail.status !== "new" && detail.status !== "outline_review",
-    blockers,
-    approved: detail.approvedVersionId !== null,
-  });
+  const hasDraft = detail.draft !== null;
+  const reading = hasDraft && view === "main";
+  const approved = detail.status === "approved" && detail.approvedVersionId === detail.draftVersionId;
+  const steps = articleSteps({ hasDraft, approved });
+  const usedImages = detail.images.filter((image) => image.selected !== false);
+  const readyImages = usedImages.filter((image) => image.generatedImageId || image.publishedUrl || image.referenceUrl).length;
 
   const title =
     detail.draft?.draft.h1?.trim() ||
@@ -61,7 +64,9 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
     <>
       <header className="reading-topbar">
         <div className="reading-bar-inner">
-          <Link href={backHref} aria-label={backLabel} title={backLabel} className="reading-back">←</Link>
+          <Link href={backHref} aria-label={backLabel} title={backLabel} className="reading-back">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          </Link>
           {backHref.startsWith("/pipeline/") && (
             <Link href={backHref} className="btn btn-sm whitespace-nowrap shrink-0">
               Quy trình SEO
@@ -71,12 +76,9 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
           {(mockDraft || detail.mode === "mock" || detail.draft?.generationMode === "mock") && (
             <span className="badge badge-warn shrink-0" title="Bản nháp dùng dữ liệu giả">Giả lập</span>
           )}
-          <div id={SAVE_SLOT} className="reading-save-slot" hidden={tab !== "draft"} />
-          {detail.draft && tab !== "export" && (
-            <button type="button" onClick={() => openStep(3)} className="btn btn-sm btn-primary whitespace-nowrap">
-              <span>Duyệt<span className="reading-export-label"> và xuất</span></span>
-            </button>
-          )}
+          {reading && !progress && <PageTabs images={usedImages.length ? `${readyImages}/${usedImages.length}` : ""} />}
+          <div id={SAVE_SLOT} className="reading-save-slot" hidden={!reading} />
+          <div id={MAIN_SLOT} className="contents" />
           <details
             ref={tools}
             className="reading-tools"
@@ -92,7 +94,7 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
             }}
           >
             <summary ref={trigger} className="btn btn-sm" aria-label="Công cụ bài viết">
-              <span aria-hidden="true">⋯</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
             </summary>
             <div className="reading-tools-panel">
               <div className="reading-article-info">
@@ -104,18 +106,21 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
                   <span>{detail.intents.map((i) => INTENT_SHORT[i]).join(" + ")} {detail.intents.length > 1 && (detail.intentLayout === "mixed" ? "(trộn đều)" : "(chia khối)")}</span>
                 </div>
               </div>
-              <div className="reading-tool-actions">
-                <button type="button" className="btn btn-sm" onClick={() => { closeTools(true); openHistory(); }}>Lịch sử phiên bản</button>
-                {detail.draft && (
-                  <button type="button" className="btn btn-sm" onClick={() => { closeTools(true); openStep(2); }}>
-                    {blockers ? `Kiểm tra · ${blockers} lỗi chặn` : "Kiểm tra SEO"}
+              <div className="reading-tool-actions" role="group" aria-label="Nâng cao">
+                <button type="button" className="btn btn-sm" onClick={() => { closeTools(true); openView(view === "outline" ? "main" : "outline"); }}>
+                  {view === "outline" ? (hasDraft ? "Về bài viết" : "Đóng dàn ý") : "Dàn ý"}
+                </button>
+                {reading && (
+                  <button type="button" className="btn btn-sm" onClick={() => { closeTools(true); openChecks(); }}>
+                    {blockers ? `Kiểm tra chi tiết · ${blockers} lỗi chặn` : "Kiểm tra chi tiết"}
                   </button>
                 )}
+                <button type="button" className="btn btn-sm" onClick={() => { closeTools(true); openHistory(); }}>Lịch sử phiên bản</button>
                 {detail.sourceUrl && isHttpUrl(detail.sourceUrl) && (
                   <a className="btn btn-sm" href={detail.sourceUrl} target="_blank" rel="noreferrer">Mở bài nguồn</a>
                 )}
               </div>
-              <div id={ACTION_SLOT} className="reading-draft-actions" hidden={tab !== "draft"} />
+              <div id={ACTION_SLOT} className="reading-draft-actions" hidden={!reading} />
               <details className="reading-settings">
                 <summary className="cursor-pointer font-medium">Thiết lập bài viết</summary>
                 <ArticleTypeSummary detail={detail} patch={patch} />
@@ -126,22 +131,24 @@ export function ArticleHeader({ detail, comparison, mockDraft, tab, notice, prog
         {comparison && <div className="border-t border-line px-3 py-2">{comparison}</div>}
       </header>
       <section className="reading-workflow">
-        <ol className="steps" aria-label="Các bước viết bài">
-          {steps.map((step, i) => (
-            <li key={WRITING_STEPS[i]} data-state={step.state} aria-current={step.state === "active" ? "step" : undefined}>
-              <button
-                type="button"
-                disabled={!step.enabled}
-                data-review-trigger={i === 2 ? "" : undefined}
-                className="inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => openStep(i)}
-              >
-                <span>{step.state === "done" ? "✓" : i + 1}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+          <ol className="flow-steps" aria-label="Các bước viết bài">
+            {steps.map((state, i) => (
+              <li key={WRITING_STEPS[i]} data-state={state} aria-current={state === "active" ? "step" : undefined}>
+                <span className="flow-mark" aria-hidden="true">
+                  {state === "done"
+                    ? <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path className="step-draw" pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    : i + 1}
+                </span>
                 {WRITING_STEPS[i]}
-              </button>
-            </li>
-          ))}
-        </ol>
+              </li>
+            ))}
+          </ol>
+          {view === "outline"
+            ? <button type="button" className="text-link" onClick={() => openView("main")}>{hasDraft ? "Về bài viết" : "Đóng dàn ý"}</button>
+            : approved ? <StatusBadge tone="done" label="Đã duyệt" />
+            : stats && !progress && <span className="text-sm text-muted tabular-nums">{stats.words.toLocaleString("vi-VN")} từ</span>}
+        </div>
         {progress && (
           <div className="flex flex-col gap-1">
             <p className="flex justify-between gap-3 text-sm">
