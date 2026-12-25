@@ -55,6 +55,22 @@ def ends_midway(text: str) -> bool:
     return last[-1].isalnum() or last[-1] in ",;"
 
 
+_DIGIT = r"(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười|mươi|trăm|nghìn|ngàn|linh|lẻ)"
+_SPELLED = re.compile(
+    rf"\b{_DIGIT}(?: {_DIGIT})* phần trăm\b"
+    rf"|\bngày (?:mùng )?{_DIGIT}(?: {_DIGIT})* tháng {_DIGIT}\b"
+    rf"|\bnăm hai(?: {_DIGIT}){{2,}}",
+    re.IGNORECASE,
+)
+
+
+def spelled_figures(text: str) -> str:
+    """The first percentage, date or year written out in words, or nothing. Gemini does it now and then,
+    and gets the figure wrong on the way ("hai nghìn không mươi" for 2030)."""
+    found = _SPELLED.search(text)
+    return found.group(0) if found else ""
+
+
 def make_part(index: int, raw: str, complete: bool, others: set[str] = frozenset()) -> Part:
     text = clean_text(_without_headings(raw, others))
     return Part(index, text, complete and bool(text))

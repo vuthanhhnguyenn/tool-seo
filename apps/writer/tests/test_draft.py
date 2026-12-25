@@ -8,6 +8,7 @@ from fakes import HEADERS, FakeLlm, events, outline, report, section
 from writer import draft_service
 from writer.draft_service import DraftService
 from writer.llm import LlmError, LlmIncomplete
+from writer.parts import spelled_figures
 
 
 @pytest.fixture(autouse=True)
@@ -628,3 +629,27 @@ def test_no_findings_means_no_loi_block(client, llm, store, be):
     llm.answers = [{"edits": []}]
     run_refine(llm, store, be, article)
     assert "<loi>" not in next(u for t, u, _ in llm.asked if t == "refine")
+
+
+def test_figures_written_in_words_are_asked_again_in_digits(client, llm, store, be):
+    article = ready(client, llm, store)
+    llm.streams = [["Mục một."], ["Từ năm hai nghìn không mươi, sáu mươi phần trăm."], ["Mở."], ["Từ năm 2030, 60%."]]
+    llm.streams[2], llm.streams[3] = llm.streams[3], llm.streams[2]
+    content = generate(client, article)[-1][1]["detail"]["draft"]
+    assert content["draft"]["sections"][1]["text"] == "Từ năm 2030, 60%."
+    assert "chữ số" in llm.asked[2][1]
+
+    llm.streams = [["Ngày bốn tháng mười."], ["Ngày 4/10."]]
+    got = events(client.post(f"/writing/articles/{article}/draft/sections/0/regenerate", headers=HEADERS))
+    assert got[-1][1]["detail"]["draft"]["draft"]["sections"][0]["text"] == "Ngày 4/10."
+
+
+@pytest.mark.parametrize("text,found", [
+    ("ít nhất sáu mươi phần trăm người mua", "sáu mươi phần trăm"),
+    ("từ ngày mười hai tháng tám năm hai nghìn", "ngày mười hai tháng tám"),
+    ("đến năm hai mươi ba mươi yêu cầu", "năm hai mươi ba mươi"),
+    ("chia làm ba phần, hạn dùng mười hai đến hai mươi bốn tháng", ""),
+    ("Trong năm, hai bên ký năm hai hợp đồng; giảm 60% từ ngày 1/1/2024", ""),
+])
+def test_only_figures_in_words_are_found(text, found):
+    assert spelled_figures(text) == found

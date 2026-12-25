@@ -33,7 +33,7 @@ from writer.reading import reading_facts, reading_of, reading_packet
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.outside import add_outside_link, external_targets
-from writer.parts import INTRO, Part, assemble, clean_text, ends_midway, heading_of, make_part, other_headings, parts_of
+from writer.parts import INTRO, Part, assemble, clean_text, ends_midway, heading_of, make_part, other_headings, parts_of, spelled_figures
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.sse import event
 from writer.store import Store
@@ -180,6 +180,11 @@ def _focus_line(doc: dict, index: int) -> list[str]:
     return [f'Từ khóa chính trong mục này: viết nguyên văn "{focus}" khoảng {uses} lần, mỗi lần ở một đoạn khác nhau'] if uses else []
 
 
+def digits_note(spelled: str) -> str:
+    return (f'\n\nBản trước viết số thành chữ ("{spelled}") nên khó đọc và dễ sai. Viết lại mục này, chép mọi số, '
+            'phần trăm, ngày tháng, năm và số hiệu văn bản bằng chữ số đúng như trong "Phải nói", ví dụ 60%, 12/8/2026, năm 2030.')
+
+
 def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = ()) -> str:
     """Việc của riêng một phần, kèm phạm vi các mục khác để không viết lấn."""
     sections = doc["outline"]["sections"]
@@ -215,6 +220,8 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *(["Mục khác biệt: viết kỹ nhất, góc riêng, không diễn đạt lại bài đối thủ"] if s.get("differentiator") else []),
         "Phải nói:",
         *[f"- {idea}" for idea in s.get("mustCover") or []],
+        *(["Số, phần trăm, ngày tháng và số hiệu ở trên chép nguyên bằng chữ số, không đổi thành chữ."]
+          if re.search(r"\d", " ".join(s.get("mustCover") or [])) else []),
         *_focus_line(doc, index),
         f"Từ khóa phụ dùng khi phù hợp: {'; '.join(s.get('secondary') or []) or '(không có)'}",
         f"Cụm gợi ý, ưu tiên cách nói tự nhiên: {'; '.join(s.get('terms') or []) or '(không có)'}",
@@ -435,9 +442,10 @@ class DraftService:
             ordered, report = candidate, checked
         return ordered, report
 
-    def _stream(self, doc: dict, index: int, cached: list[str], written: Sequence[tuple[str, str]] = ()) -> Iterator[str]:
+    def _stream(self, doc: dict, index: int, cached: list[str], written: Sequence[tuple[str, str]] = (), note: str = "") -> Iterator[str]:
         task, limit = self._request(doc, index)
-        return self.llm.stream_text(task, load_prompt("writer", task=task), cached, section_packet(doc, index, written), limit)
+        packet = section_packet(doc, index, written) + note
+        return self.llm.stream_text(task, load_prompt("writer", task=task), cached, packet, limit)
 
     def _write_part(self, doc: dict, index: int, cached: list[str], events: queue.Queue, stop: threading.Event,
                     written: Sequence[tuple[str, str]] = ()) -> None:
@@ -445,15 +453,19 @@ class DraftService:
         if stop.is_set():
             return
         events.put(("start", index))
-        raw, complete, error = "", True, None
+        raw, complete, error, note = "", True, None, ""
         for attempt in (1, 2):
             try:
-                for chunk in self._stream(doc, index, cached, written):
+                for chunk in self._stream(doc, index, cached, written, note):
                     if stop.is_set():
                         return
                     raw += chunk
                     events.put(("delta", index, chunk))
                 error = None
+                if attempt == 1 and (spelled := spelled_figures(raw)):
+                    raw, note = "", digits_note(spelled)
+                    events.put(("start", index))
+                    continue
             except LlmIncomplete as failure:
                 complete = False
                 error = failure if failure.stops else None
@@ -896,17 +908,24 @@ class DraftService:
                        if i != index and parts[i + 1].text]
             if index != INTRO and parts[0].text:
                 written.append((heading_of(doc, INTRO), parts[0].text))
-            raw, complete = "", True
-            try:
-                for chunk in self._stream(doc, index, cached, written):
-                    raw += chunk
-                    yield event("delta", {"index": index, "text": chunk.replace("⟦", "").replace("⟧", "")})
-            except LlmIncomplete:
-                complete = False
-            except LlmError:
-                if not raw:
-                    raise
-                complete = False
+            raw, complete, note = "", True, ""
+            for _ in range(2):
+                try:
+                    for chunk in self._stream(doc, index, cached, written, note):
+                        raw += chunk
+                        yield event("delta", {"index": index, "text": chunk.replace("⟦", "").replace("⟧", "")})
+                except LlmIncomplete:
+                    complete = False
+                except LlmError:
+                    if not raw:
+                        raise
+                    complete = False
+                spelled = spelled_figures(raw)
+                if note or not complete or not spelled:
+                    break
+                raw, note = "", digits_note(spelled)
+                yield event("section_start", {"index": index, "heading": heading_of(doc, index)})
+            complete = complete and not ends_midway(raw)
             part = make_part(index, raw, complete, other_headings(doc, index))
             yield event("section_end", {"index": index, "complete": part.complete})
             parts[index + 1] = part
