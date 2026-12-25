@@ -4,7 +4,6 @@ import {
   ClusterHandoffSchema,
   ArticleSeriesResultSchema,
   ProductGroupSchema,
-  TopicSnapshotTargetSchema,
   RewritePreviewSchema,
   WritingStyleSchema,
   type Intent,
@@ -278,36 +277,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     return () => window.clearTimeout(timer);
   }, [shouldRestore, fromArticleId]);
 
-  const linkQuery = style.addLinks && focusKeyword.trim() ? JSON.stringify({
-    focusKeyword: focusKeyword.trim(),
-    secondaryKeywords: parseLines(secondaryText),
-    sourceUrl: pageType === "rewrite" ? sourceUrl.trim() : null,
-  }) : "";
-  const [excludedLinks] = useState<{ focus: string; urls: string[] }>({ focus: "", urls: [] });
-  const excluded = excludedLinks.focus === focusKeyword.trim() ? excludedLinks.urls : [];
-  const [linkPlan, setLinkPlan] = useState<{
-    query: string;
-    targets: Array<ReturnType<typeof TopicSnapshotTargetSchema.parse>>;
-    error?: string;
-  }>();
-  const currentPlan = linkQuery && linkPlan?.query === linkQuery ? linkPlan : undefined;
-  const selectedLinks = currentPlan?.targets.map(target => target.url).filter(url => !excluded.includes(url));
-  useEffect(() => {
-    if (!linkQuery) return;
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      try {
-        const targets = await callBe(TopicSnapshotTargetSchema.array(), "writing/articles/idea-links", {
-          method: "POST", headers: { "content-type": "application/json" }, body: linkQuery,
-        });
-        if (active) setLinkPlan({ query: linkQuery, targets });
-      } catch (cause) {
-        if (active) setLinkPlan({ query: linkQuery, targets: [], error: errorMessage(cause) });
-      }
-    }, 400);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [linkQuery]);
-
   const productModeNote =
     pageType === "product"
       ? productMode === "in_stock"
@@ -357,10 +326,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     if (submitLock.current || busy) return;
     writeDirectly.current = askedDirect.current;
     askedDirect.current = false;
-    if (linkQuery && excluded.length && (!currentPlan || currentPlan.error)) {
-      setError("Chờ tải xong danh sách liên kết hoặc tắt chọn liên kết để tạo bài.");
-      return;
-    }
     if (!prepared.ok) {
       if (prepared.field === "sourceUrl") setSourceError(prepared.message);
       setError(prepared.message);
@@ -432,7 +397,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       setError(null);
       try {
         const made = await callBe(ArticleSeriesResultSchema, "writing/articles/series", jsonBody("POST", {
-          article: { ...article, ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks },
+          article,
           count,
         }));
         saveFormDraft();
@@ -460,10 +425,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     setBusy(true);
     setError(null);
     try {
-      const detail = await callBe(ArticleDetailSchema, "writing/articles", jsonBody("POST", {
-        ...article,
-        ideaLinkUrls: currentPlan?.error ? undefined : selectedLinks,
-      }));
+      const detail = await callBe(ArticleDetailSchema, "writing/articles", jsonBody("POST", article));
       saveFormDraft();
       if (!mounted.current) return;
       if (detail.similarTitles.length > 0) {
