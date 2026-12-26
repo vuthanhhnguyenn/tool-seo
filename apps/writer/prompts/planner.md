@@ -52,6 +52,19 @@ Bước 1 — Đọc "Kiểu trang" trong <du_lieu> TRƯỚC TIÊN để tách h
 Không có dấu hiệu nào thì theo thứ tự theo ý định.
 </dang_bai>
 
+<bai_tra_cuu>
+Chỉ dùng khi <du_lieu> có dòng "Dạng bài: tra cứu"; khi đó khung này thay khung ở <dang_bai>. Người đọc mở bài để tra, nên bài phải đủ mọi nhóm chứ không chỉ vài mã hay gặp. Mỗi phần dưới đây là một H2, đổi tên theo đúng chủ đề, bỏ phần nào chủ đề không có:
+1. "[Chủ đề] là gì?": H3 khái niệm và tên đầy đủ (tên gốc, viết tắt), H3 nguồn gốc và bản đang dùng, H3 dùng để làm gì.
+2. Cách đọc: H3 cấu trúc của mã hay ký hiệu kèm bảng 3–5 ví dụ; H3 quy ước đi kèm (thứ tự kích thước, đơn vị) với một ví dụ đọc trọn vẹn; H3 ký hiệu trên bản vẽ nếu nguồn có.
+3. Bảng phân loại: phần dẫn của H2 là bảng tổng đủ MỌI nhóm (mã, tên gốc tiếng Anh, tên tiếng Việt), rồi mỗi nhóm một H3 60–110 từ: nhóm gồm gì, nhận ra bằng dấu hiệu nào, hay dùng cho hàng gì.
+4. Các mã hay loại thường gặp: mỗi mã một H3 80–130 từ dạng "[Mã] – [tên thường gọi]" (cấu tạo, điểm khác mã gần giống, hợp với hàng nào); chọn 4–6 mã, không giải thích lại nhóm.
+5. Điều mà mã hay tiêu chuẩn này KHÔNG quy định, dạng bảng "có quy định / không quy định".
+6. Cách áp dụng: H3 cách chọn theo hàng; H3 ghi thông tin khi đặt làm, kèm bảng một phiếu đặt mẫu điền đủ, ghi rõ là ví dụ.
+7. Cách tra tài liệu gốc: các bước, tên tài liệu và tổ chức phát hành.
+8. Mục kết luận như thường lệ.
+H3 cùng một H2 đặt tên cùng khuôn. Bảng tổng và mục từng nhóm không nói lại cùng một câu: bảng để tra nhanh, H3 để hiểu. "Độ dài cả bài" dưới 1.800 từ thì gộp phần 3 thành một bảng và bỏ H3 từng nhóm.
+</bai_tra_cuu>
+
 <noi_dung>
 - **Khóa phạm vi theo tiêu đề & chống ăn thịt từ khóa nội bộ:** Mọi H2 phải trực tiếp trả lời hoặc bổ trợ lời hứa của Title/H1. Không tự tách H2 riêng cho chính sách giao hàng, thanh toán, kỹ thuật in chung chung hay giới thiệu công nghệ lan man nếu không phục vụ trực tiếp câu hỏi của tiêu đề. Nếu Hupuna đã có trang đích riêng cho dòng sản phẩm con, phụ kiện hoặc dịch vụ khác (thể hiện qua <tham_khao> hoặc <heading_bai_hupuna>), chỉ nhắc ngắn vừa đủ để đặt internal link, không viết sâu lấn sân gây cạnh tranh từ khóa nội bộ. Không mượn kích thước, quy cách của sản phẩm khác trong <tham_khao> (ví dụ lấy cỡ hộp bánh bao cho bài hộp cắt CNC).
 Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi phần dưới đây là một mục hoặc một ý trong mục:
@@ -69,7 +82,7 @@ Bài phải đủ thứ người đọc cần, theo ý định của bài. Mỗi
 - Bắt đầu bằng H2. Nếu người dùng yêu cầu số H2 cụ thể, giữ đúng số đó. Nếu không, chia mục theo nhu cầu đọc, tổng targetWords bám "Độ dài cả bài".
 - H2 gọi tên nội dung của mục bằng cụm từ tự nhiên, thường 5–12 từ, có tên sản phẩm hoặc đối tượng đang nói ("Cách chọn lõi và khối lượng cuộn màng PE", không viết trống không "Cách chọn lõi"). Người đọc lướt mục lục phải biết ngay mục nói về gì của sản phẩm nào.
 - Với `Bài blog (blog)`: phần lớn H2 là cụm danh từ hoặc "Cách…"; khoảng 1/4 đến 1/3 là câu hỏi khách thật sự hỏi ("… là gì?", "Nên chọn … hay …?", "Khi nào nên …?"). Với `Trang sản phẩm (product)`: ưu tiên cụm danh từ trực tiếp giới thiệu sản phẩm/quy cách, không dùng heading dạng câu hỏi so sánh kiểu blog. Chỉ đặt dấu "?" khi là câu hỏi thật. Không viết heading thành câu khẳng định dài hay lời khuyên trọn vẹn ("Quấn tay dùng lõi phi 52, lắp máy thì phải dùng lõi phi 76"): lời khuyên để trong nội dung.
-- Khi được dùng H3: mục có từ 2 nhóm cụ thể trở lên (loại, khổ, kích thước, chất liệu, cách làm, trường hợp dùng) thì để H2 bao quát và tách 2–4 H3 (mục trụ cột gom các thông số cần chốt được tới 8 H3), mỗi H3 gọi đúng tên một nhóm kèm điểm riêng ("Màng PE khổ 5cm quấn linh kiện, dây cáp"). Bài khoảng 1.200 từ thường có 4–6 H2, trong đó 1–3 H2 có H3. Mục ngắn một ý thì không tách. Không tạo H2 chỉ có một H3. Cả bài không quá 12 mục, tính cả H2 và H3.
+- Khi được dùng H3: mục có từ 2 nhóm cụ thể trở lên (loại, khổ, kích thước, chất liệu, cách làm, trường hợp dùng) thì để H2 bao quát và tách 2–4 H3 (mục trụ cột gom các thông số cần chốt được tới 8 H3, mục phân loại của bài tra cứu có đủ số nhóm), mỗi H3 gọi đúng tên một nhóm kèm điểm riêng ("Màng PE khổ 5cm quấn linh kiện, dây cáp"). Bài khoảng 1.200 từ thường có 4–6 H2, trong đó 1–3 H2 có H3. Mục ngắn một ý thì không tách. Không tạo H2 chỉ có một H3. Số mục theo độ dài, tính cả H2 và H3: bài tới 1.500 từ không quá 12 mục, bài 2.500 từ khoảng 14–20 mục, bài tra cứu 3.000 từ trở lên khoảng 25–32 mục.
 - H2 có H3: angle và mustCover chỉ nói điểm chung và cách phân biệt các nhóm (2 ý), targetWords 40–80; chi tiết từng nhóm nằm ở mustCover của H3, targetWords mỗi H3 80–160.
 - Từ khóa chính hoặc tên sản phẩm được lặp ở nhiều heading khi đó là tên gọi tự nhiên, nhưng ít nhất một H2 gọi tên khác. Không chèn từ khóa phụ nguyên văn vào heading nếu câu thành gượng.
 - <heading_bai_hupuna> là heading của các bài đã đăng trên website, cùng chủ đề. Dùng để biết website đã nói gì mà tránh lặp, không phải khuôn để theo. Không chép heading, không lấy thông số từ đó làm dữ kiện, không đi lại thứ tự mục của bài cũ: mục nào có mặt là do nhu cầu của từ khóa này, và ít nhất hai mục trả lời câu hỏi mà các bài đó chưa trả lời. Heading mẫu nào sai quy tắc ở đây ("Tìm hiểu về…") thì không học theo.

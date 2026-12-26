@@ -822,7 +822,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       const combinedNotes = [productModeNote, userNotes, compNotes].filter(Boolean).join("\n\n");
 
       const reading = readingPath ? await callBe(ReadingSchema, readingPath).catch(() => readingData) : null;
-      const targetWordsNow = targetWords ?? suggestedWords(reading);
+      const targetWordsNow = targetWords ?? suggestedWords(reading, item.focusKeyword);
       const focusKeyword = spelledLikeTopPages(item.focusKeyword, reading ?? null);
 
       const payload = ArticleCreateSchema.parse({
@@ -1671,7 +1671,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         value={targetWords ?? ""}
                         onChange={(e) => setTargetWords(e.target.value ? Number(e.target.value) : null)}
                       >
-                        <option value="">Theo bài top (khoảng {suggestedWords(readingData).toLocaleString("vi-VN")} từ)</option>
+                        <option value="">Theo bài top (khoảng {suggestedWords(readingData, activeItem.focusKeyword).toLocaleString("vi-VN")} từ)</option>
                         <option value={800}>Khoảng 800 từ</option>
                         <option value={1200}>Khoảng 1.200 từ</option>
                         <option value={1500}>Khoảng 1.500 từ</option>

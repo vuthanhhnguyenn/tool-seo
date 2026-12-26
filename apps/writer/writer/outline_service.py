@@ -36,11 +36,11 @@ from writer.research_service import (
     validate_topic_snapshot,
     verified_evidence_records,
 )
-from writer.style import shape_findings, style_of
+from writer.style import is_lookup, shape_findings, style_of
 from writer.source_reader import SourceReader, SourceReadError
 
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
-MAX_TOKENS = 5000
+MAX_TOKENS = 12000  # Bài tra cứu có tới khoảng 30 mục.
 MAX_PRODUCT_LINKS = 3
 MAX_THINGS = 5
 # Dòng gửi lại đúng một lần khi câu trả lời bị cắt (đặc tả §6.3).
@@ -56,7 +56,7 @@ def fixable(report: dict) -> list[dict]:
     return [f for f in blocking(report) if not f["message"].startswith("CHECK_ERROR")]
 
 
-AUTO_FIX_OUTLINE = {"OL-28", "OL-29", "ST-05"}
+AUTO_FIX_OUTLINE = {"OL-28", "OL-29", "ST-05", "ST-06"}
 
 
 def auto_fixable(report: dict, rule_ids: set[str]) -> list[dict]:
@@ -312,7 +312,8 @@ class OutlineService:
             "catalogText": catalog_text, "useJudge": judge,
         })
         # The shape the user chose is checked here: the core rules know nothing about it.
-        shape = shape_findings(doc["outline"], style_of(article["style"]))
+        shape = shape_findings(doc["outline"], style_of(article["style"]),
+                               (article.get("page_type") or "blog") != "product" and is_lookup(article["focus_keyword"]))
         if not shape:
             return report
         passed = report["passed"] and not any(f["level"] in ("H", "B") for f in shape)

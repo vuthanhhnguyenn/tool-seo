@@ -88,7 +88,7 @@ export async function planFromReading(runId: number, typed: string, ownSecondary
   // A mistyped keyword was searched as typed, so it comes back as a candidate.
   const candidatesFound = topCandidates(keyword, candidates?.items ?? [], reading).map((item) => effective(item.keyword)).filter((found) => !sameKeyword(found, typed));
   const found = candidatesFound.length > 0 ? candidatesFound : (reading?.relatedKeywords ?? []).filter((related) => !sameKeyword(related, typed));
-  return { keyword, words: suggestedWords(reading), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
+  return { keyword, words: suggestedWords(reading, keyword), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
 }
 
 class ReadingFailed extends Error {

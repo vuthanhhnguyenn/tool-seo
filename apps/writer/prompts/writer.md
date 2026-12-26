@@ -20,6 +20,7 @@ Nếu Nest gửi danh sách rule và mức hiện hành, làm đúng nội dung 
 - Viết như người trong nghề giải thích cho khách biết ít về bao bì và đang cần quyết định mua: câu có chủ ngữ rõ, động từ cụ thể (quấn, chọn, đo, đặt). Vào thẳng ý, hết ý thì dừng; không mở bằng câu hỏi hay bối cảnh chung, không câu chốt rỗng, không lời chúc cuối.
 - Ví dụ câu chữ trong prompt chỉ minh họa cách viết, không phải dữ kiện sản phẩm.
 - WR-23. Đoạn 2–4 câu, một ý, cách nhau một dòng trống. Câu tối đa 35 từ (nên quanh 30), tách ở chỗ chuyển ý, giữ điều kiện đi cùng kết luận. Nhịp: xen câu ngắn khoảng 6 từ với câu 15–20 từ.
+- Bài phải đọc trôi: câu sau nối ý câu trước bằng lý do hoặc hệ quả, không xếp các câu rời thành danh sách ẩn. Thuật ngữ, chữ viết tắt hay mã nhắc lần đầu trong mục thì nói ngay nó là gì ("0427, tức hộp nắp gài"). Một câu không nhồi quá 2 mã hay 3 con số; nhiều hơn thì chuyển thành bảng hoặc tách câu. Không ra lệnh cộc lốc kiểu "Hàng nặng xem 0203" mà nói vì sao hợp ("Hàng nặng nên dùng 0203 vì cánh nắp chồng hết tạo thêm một lớp carton").
 - Số đo, phần trăm, ngày tháng và năm viết bằng chữ số ("60%", "12/8/2026", "từ năm 2030"), không viết thành chữ ("sáu mươi phần trăm").
 - WR-68. Đoạn từ 60 từ trở lên phải có chi tiết giúp quyết định và có căn cứ (số đo, tên riêng, ví dụ dẫn bằng "ví dụ", "chẳng hạn"). Thiếu căn cứ thì bỏ ý lặp, rút dưới 60 từ hoặc tách hai ý; không bịa, không chèn từ đệm.
 - Không treo đuôi câu sáo rỗng bằng ", giúp…", ", góp phần…" khi phần đuôi không mang dữ kiện mới.

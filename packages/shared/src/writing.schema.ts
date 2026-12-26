@@ -25,12 +25,16 @@ export const ArticleStatusSchema = z.enum(["new", "outline_review", "writing", "
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 
 /** Tone and outline shape chosen for one article. */
+/** Từ khóa người ta gõ để tra: mã, ký hiệu, tiêu chuẩn, bảng phân loại. Trùng với `is_lookup` của Writer. */
+const LOOKUP = /(?<!\p{L})(?:mã(?! (?:vạch|qr|giảm))|bảng|ký hiệu|tiêu chuẩn|quy chuẩn|phân loại|thuật ngữ|các (?:loại|kiểu|dạng))(?!\p{L})/iu;
+export const isLookupKeyword = (keyword: string): boolean => LOOKUP.test(keyword.normalize("NFC"));
+
 export const WritingStyleSchema = z.object({
   tone: z.enum(["tu_van", "chuyen_gia", "than_thien", "thuyet_phuc"]).default("tu_van"),
   toneNote: z.string().max(300).default(""),
   h2Count: z.number().int().min(1).max(8).nullable().default(null),
   allowH3: z.boolean().default(true),
-  targetWords: z.number().int().min(500).max(3000).default(1200),
+  targetWords: z.number().int().min(500).max(4000).default(1200),
   /** Off: the outline plans no links. Asking the AI for links in one section still works. */
   addLinks: z.boolean().default(true),
 });
