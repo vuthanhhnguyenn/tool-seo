@@ -916,6 +916,7 @@ export const ACTION_GROUPS: ActionGroup[] = [
         risk: 'write',
         route: ['PATCH', '/writing/articles/{id}/images/{index}'],
         body: z.object({
+          shot: z.string().min(1).max(1000).optional(),
           alt: z.string().optional(),
           caption: z.string().nullable().optional(),
           sectionIndex: z.number().int().nullable().optional(),
@@ -944,6 +945,14 @@ export const ACTION_GROUPS: ActionGroup[] = [
         hint: 'freeImageId là id từ images_find_free. Sau đó sửa alt cho đúng ảnh bằng article_images_edit.',
         route: ['POST', '/writing/articles/{id}/images/{index}/use-free'],
         body: z.object({ freeImageId: z.string().min(3).max(80) }),
+      },
+      {
+        id: 'article_images_use_version',
+        title: 'Đổi về một bản ảnh trước',
+        risk: 'write',
+        hint: 'imageId là generatedImageId trong versions của ảnh.',
+        route: ['POST', '/writing/articles/{id}/images/{index}/use-version'],
+        body: z.object({ imageId: z.string().length(32) }),
       },
       {
         id: 'images_suggest',
@@ -985,10 +994,11 @@ export const ACTION_GROUPS: ActionGroup[] = [
       },
       {
         id: 'article_images_text',
-        title: 'Viết alt và chú thích ảnh bằng AI của tool',
+        title: 'Vẽ ảnh theo cảnh đã ghi, hoặc sửa ảnh đang có',
         risk: 'paid',
+        hint: 'Có change (lời yêu cầu sửa) thì chỉ sửa điểm đó trên ảnh đang có, không có thì vẽ mới. Ảnh chờ người dùng duyệt.',
         route: ['POST', '/writing/articles/{id}/images/{index}/generate-text'],
-        body: preview,
+        body: preview.extend({ change: z.string().min(1).max(1000).optional() }),
       },
       {
         id: 'article_images_generate',

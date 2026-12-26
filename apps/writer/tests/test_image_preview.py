@@ -7,6 +7,7 @@ import mongomock
 import pytest
 from PIL import Image
 
+from tests.fakes import FakeLlm, NoLlm
 from writer.errors import ApiError
 from writer.images import service as image_module
 from writer.models import ImageIdea
@@ -24,14 +25,16 @@ PNG = _png()
 
 @pytest.mark.parametrize("provider", ["muse2api", "hhtech"])
 def test_suggested_image_can_generate_before_approval(monkeypatch, tmp_path, provider):
-    article = {"draft_version_id": 3, "status": "draft", "images": [
+    article = {"focus_keyword": "hộp", "draft_version_id": 3, "status": "draft", "images": [
         {"shot": "A cardboard box on a table", "alt": "Thùng carton trên bàn"},
     ]}
     monkeypatch.setattr(image_module.views, "require_article", lambda store, article_id: article)
+    monkeypatch.setattr(image_module.templates, "sheets_for", lambda store, keyword: [])
     monkeypatch.setattr(image_module, "generate_muse2api_image", lambda *args, **kwargs: (PNG, "image/png"))
     monkeypatch.setattr(image_module, "generate_hhtech_image", lambda *args, **kwargs: (PNG, "image/png"))
     saved = []
     service = image_module.ImageService.__new__(image_module.ImageService)
+    service.llm = NoLlm()
     service.store = SimpleNamespace(save_image_file=lambda *args: None, set_generated_image=lambda *args, **kwargs: saved.append(args) or True)
     service.image_settings = SimpleNamespace(text_image_provider=provider, muse2api_api_key="key",
                                              muse2api_base_url="http://localhost:18610/v1",
@@ -58,8 +61,9 @@ def test_suggested_image_rejects_stale_draft(monkeypatch):
 
 @pytest.mark.parametrize("source", image_module.IMAGE_SOURCES)
 def test_one_random_source_creates_one_image_per_idea(monkeypatch, tmp_path, source):
-    article = {"draft_version_id": 3, "images": [{"shot": "A box", "alt": "Thùng carton"}]}
+    article = {"focus_keyword": "hộp", "draft_version_id": 3, "images": [{"shot": "A box", "alt": "Thùng carton"}]}
     monkeypatch.setattr(image_module.views, "require_article", lambda store, article_id: article)
+    monkeypatch.setattr(image_module.templates, "sheets_for", lambda store, keyword: [])
     monkeypatch.setattr(image_module, "choice", lambda sources: source)
     calls = []
 
@@ -80,6 +84,7 @@ def test_one_random_source_creates_one_image_per_idea(monkeypatch, tmp_path, sou
     monkeypatch.setattr(image_module, "generate_hhtech_image", hhtech)
     monkeypatch.setattr(image_module, "generate_muse2api_image", muse)
     service = image_module.ImageService.__new__(image_module.ImageService)
+    service.llm = NoLlm()
     service.store = SimpleNamespace(save_image_file=lambda *args: None, set_generated_image=lambda *args, **kwargs: saved.append(args) or True)
     service.image_settings = SimpleNamespace(text_image_provider="hhtech", hhtech_image_api_key="hh-key",
                                              hhtech_image_base_url="https://hhtechapi.com/v1",
@@ -110,6 +115,7 @@ def test_parallel_image_jobs_keep_both_results(monkeypatch, tmp_path):
     monkeypatch.setattr(image_module, "generate_hhtech_image", generate)
     service = image_module.ImageService.__new__(image_module.ImageService)
     service.store = store
+    service.llm = NoLlm()
     service.image_settings = SimpleNamespace(text_image_provider="hhtech", hhtech_image_api_key="key",
                                              hhtech_image_base_url="https://hhtechapi.com/v1", muse2api_api_key="key")
     service.http = None
@@ -132,6 +138,7 @@ def _service(tmp_path, images, sections=2, **settings):
     store.update_article(article_id, draft_version_id=version)
     service = image_module.ImageService.__new__(image_module.ImageService)
     service.store = store
+    service.llm = NoLlm()
     service.settings = SimpleNamespace(site_url="")
     service.image_settings = SimpleNamespace(**settings)
     service.http = None
@@ -195,6 +202,7 @@ def test_editing_a_library_image_starts_from_the_picture_without_logo(tmp_path, 
         return (_png("red") if reference else PNG), "image/png"
 
     monkeypatch.setattr(image_module, "generate_muse2api_image", generate)
+    service.llm = NoLlm()
     first = service.generate_standalone("hộp carton")
     second = service.edit_standalone(first["id"], "đổi nền")
     service.edit_standalone(second["id"], "sáng hơn")
@@ -226,3 +234,85 @@ def test_failed_wordpress_upload_keeps_the_urls_already_uploaded(tmp_path, monke
     service.publish_to_wordpress(article_id)
     assert sent == ids
     assert all(image["publishedUrl"] for image in service.store.get_article(article_id)["images"])
+
+
+EDITOR = dict(text_image_provider="muse2api", image_provider="muse2api", muse2api_api_key="key", muse2api_base_url="http://localhost/v1")
+SCENE = "A kraft paper bag with two twisted paper handles glued inside the mouth"
+
+
+def _maker(monkeypatch, colors):
+    asked = []
+
+    def generate(key, base_url, prompt, reference=None, mime=None, client=None):
+        asked.append((prompt, reference))
+        return _png(colors[len(asked) - 1]), "image/png"
+
+    monkeypatch.setattr(image_module, "generate_muse2api_image", generate)
+    return asked
+
+
+def test_the_ai_describes_the_product_before_the_picture_is_made(tmp_path, monkeypatch):
+    service, article_id, version = _service(tmp_path, [{"shot": "Túi giấy", "alt": "a", "sectionIndex": 1}], **EDITOR)
+    asked = _maker(monkeypatch, ["red"])
+    service.llm = FakeLlm()
+    service.llm.answers = [{"prompt": SCENE}]
+    service.generate_text(article_id, 0, version)
+    task, told, _ = service.llm.asked[0]
+    assert task == "image-brief" and "Túi giấy" in told and "Mục: 1" in told and "Bài viết về: hộp" in told
+    assert SCENE in asked[0][0] and "Túi giấy" not in asked[0][0]
+
+
+def test_an_approved_picture_is_changed_at_one_point_and_the_old_one_can_come_back(tmp_path, monkeypatch):
+    service, article_id, version = _service(tmp_path, [{"shot": "Túi giấy", "alt": "a"}], **EDITOR)
+    asked = _maker(monkeypatch, ["red", "green", "blue"])
+    service.llm = FakeLlm()
+    service.llm.answers = [{"prompt": SCENE}, {"change": "Move both handles inside the bag", "keep": "the wooden table"}, {"prompt": SCENE}]
+    now = lambda: service.store.get_article(article_id)["images"][0]
+    service.generate_text(article_id, 0, version, accept=True)
+    first = now()["generatedImageId"]
+    service.mark_published(article_id, first, "https://hupuna.com/a.webp", 1200, 800)
+
+    service.generate_text(article_id, 0, version, change="quai phải ở trong")
+    edited = now()
+    prompt, reference = asked[1]
+    assert Image.open(BytesIO(reference)).getpixel((190, 10))[2] < 40, "the picture without the logo goes to the maker"
+    assert "Move both handles inside the bag" in prompt and "the wooden table" in prompt and "Hupuna mark" not in prompt
+    assert "quai phải ở trong" in service.llm.asked[1][1]
+    assert edited["pending"] and edited["change"] == "quai phải ở trong"
+    assert not {"publishedUrl", "publishedWidth", "publishedHeight"} & edited.keys()
+    assert [v["generatedImageId"] for v in edited["versions"]] == [first]
+    assert service.file(article_id, first)[0].is_file()
+
+    service.use_version(article_id, 0, first)
+    back = now()
+    assert back["generatedImageId"] == first and back["publishedUrl"] == "https://hupuna.com/a.webp"
+    assert "pending" not in back and "change" not in back
+    assert [v["generatedImageId"] for v in back["versions"]] == [edited["generatedImageId"]]
+
+    service.generate_text(article_id, 0, version)
+    assert "change" not in now() and len(now()["versions"]) == 2
+    with pytest.raises(ApiError):
+        service.use_version(article_id, 0, "0" * 32)
+
+
+def test_a_picture_made_before_originals_were_kept_has_its_logo_taken_off(tmp_path, monkeypatch):
+    service, article_id, version = _service(tmp_path, [{"shot": "Túi", "alt": "a", "generatedImageId": "a" * 32}], **EDITOR)
+    service._keep("a" * 32, article_id, PNG)
+    asked = _maker(monkeypatch, ["red"])
+    service.llm = NoLlm()
+    service.generate_text(article_id, 0, version, change="đổi nền trắng")
+    assert "Hupuna mark" in asked[0][0] and "đổi nền trắng" in asked[0][0] and asked[0][1]
+
+
+def test_only_the_last_versions_are_kept_and_others_photos_are_not_altered(tmp_path, monkeypatch):
+    credit = {"id": "x", "title": "", "creator": "An", "license": "CC BY-ND", "licenseUrl": "", "sourceUrl": ""}
+    service, article_id, version = _service(tmp_path, [
+        {"shot": "Túi", "alt": "a"}, {"shot": "B", "alt": "b", "generatedImageId": "b" * 32, "credit": credit}], **EDITOR)
+    service.llm = NoLlm()
+    _maker(monkeypatch, ["red"] * 8)
+    for _ in range(8):
+        service.generate_text(article_id, 0, version)
+    assert len(service.store.get_article(article_id)["images"][0]["versions"]) == image_module.MAX_VERSIONS
+    with pytest.raises(ApiError) as error:
+        service.generate_text(article_id, 1, version, change="đổi nền")
+    assert error.value.code == "IMAGE_NOT_EDITABLE"

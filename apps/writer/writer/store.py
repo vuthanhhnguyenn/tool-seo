@@ -229,12 +229,20 @@ class Store:
         self.articles.update_one({"_id": article_id}, {"$set": _fields(fields) | {"updated_at": now()}})
 
     def set_generated_image(self, article_id: int, index: int, draft_version_id: int, shot: str,
-                            image_id: str, model: str | None, pending: bool = True) -> bool:
+                            image_id: str, model: str | None, pending: bool = True,
+                            change: str | None = None, versions: list[dict] | None = None) -> bool:
         prefix = f"images.{index}"
         values = {f"{prefix}.generatedImageId": image_id, "updated_at": now()}
         if model:
             values[f"{prefix}.generatedModel"] = model
-        removed = {f"{prefix}.referenceUrl": "", f"{prefix}.publishedUrl": "", f"{prefix}.credit": ""}
+        removed = {f"{prefix}.referenceUrl": "", f"{prefix}.publishedUrl": "", f"{prefix}.publishedWidth": "",
+                   f"{prefix}.publishedHeight": "", f"{prefix}.credit": ""}
+        if versions:
+            values[f"{prefix}.versions"] = _plain(versions)
+        if change:
+            values[f"{prefix}.change"] = change
+        else:
+            removed[f"{prefix}.change"] = ""
         if not model:
             removed[f"{prefix}.generatedModel"] = ""
         if pending:

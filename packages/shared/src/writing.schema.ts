@@ -244,6 +244,17 @@ export const ImageCreditSchema = z.object({
   sourceUrl: z.string(),
 });
 export type ImageCredit = z.infer<typeof ImageCreditSchema>;
+/** A picture this place had before; the person can go back to it. */
+export const ImageVersionSchema = z.object({
+  generatedImageId: z.string(),
+  generatedModel: z.string().optional(),
+  referenceUrl: z.string().optional(),
+  publishedUrl: z.string().optional(),
+  publishedWidth: z.number().int().optional(),
+  publishedHeight: z.number().int().optional(),
+  credit: ImageCreditSchema.optional(),
+  change: z.string().optional(),
+});
 export const ImageIdeaSchema = z.object({
   shot: z.string(),
   alt: z.string(),
@@ -261,6 +272,10 @@ export const ImageIdeaSchema = z.object({
   credit: ImageCreditSchema.optional(),
   /** Made by AI and not yet accepted by a person: left out of the article until then. */
   pending: z.boolean().optional(),
+  /** What the person asked to change to get this picture. */
+  change: z.string().optional(),
+  /** Newest first. */
+  versions: z.array(ImageVersionSchema).optional(),
   selected: z.boolean().optional(),
 });
 

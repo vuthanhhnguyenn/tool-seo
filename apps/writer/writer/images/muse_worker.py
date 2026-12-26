@@ -13,7 +13,7 @@ from pymongo import ReturnDocument
 from writer.errors import ApiError
 from writer.images.muse2api import _image_mime
 
-WAIT = 290.0  # The API gives up on the Writer after 330 s.
+WAIT = 270.0  # The API gives up on the Writer after 330 s; writing the request comes first.
 SEEN_WITHIN = 30.0
 MAX_BYTES = 12_000_000  # One database document holds at most 16 MB.
 _WORKER = "worker"

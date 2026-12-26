@@ -392,8 +392,21 @@ class ImageCredit(Camel):
     source_url: str
 
 
+class ImageVersion(Camel):
+    """A picture this place had before, kept so the person can go back to it."""
+    omit_when_none = ("generated_model", "reference_url", "published_url", "published_width", "published_height", "credit", "change")
+    generated_image_id: str
+    generated_model: str | None = None
+    reference_url: str | None = None
+    published_url: str | None = None
+    published_width: int | None = None
+    published_height: int | None = None
+    credit: ImageCredit | None = None
+    change: str | None = None
+
+
 class ImageIdea(Camel):
-    omit_when_none = ("caption", "filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url", "published_width", "published_height", "credit", "pending")
+    omit_when_none = ("caption", "filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url", "published_width", "published_height", "credit", "pending", "change", "versions")
     shot: str
     alt: str
     caption: str | None = None
@@ -410,6 +423,10 @@ class ImageIdea(Camel):
     credit: ImageCredit | None = None
     # Made by AI and not yet accepted by a person: left out of the article until then.
     pending: bool | None = None
+    # What the person asked to change to get this picture, in their own words.
+    change: str | None = None
+    # Newest first.
+    versions: list[ImageVersion] | None = None
     selected: bool = True
 
 

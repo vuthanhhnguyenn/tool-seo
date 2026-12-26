@@ -63,10 +63,10 @@ export function useImageJobs({ articleId, onDone, onProblem }: Options) {
     return () => { left = true; clearInterval(timer); };
   }, [jobs, drop]);
 
-  /** Paid: only ever called from a button. */
-  async function start(draftVersionId: number, indexes: number[], accept: boolean) {
+  /** Paid: only ever called from a button. `change` alters the present picture instead of making a new one. */
+  async function start(draftVersionId: number, indexes: number[], accept: boolean, change?: string) {
     const started = await Promise.allSettled(indexes.map(async (index) =>
-      ({ index, ...(await callBe(JobSchema, "article-image-jobs", post({ articleId, draftVersionId, index, accept }))) })));
+      ({ index, ...(await callBe(JobSchema, "article-image-jobs", post({ articleId, draftVersionId, index, accept, change }))) })));
     setJobs((all) => [...all, ...started.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))]);
     const failed = started.find((result) => result.status === "rejected");
     if (failed?.status === "rejected") onProblem(errorMessage(failed.reason));

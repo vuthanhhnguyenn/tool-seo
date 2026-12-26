@@ -1,4 +1,5 @@
 from writer.be_client import BeError
+from writer.llm import LlmError
 
 KEY = "k" * 32
 HEADERS = {"x-internal-key": KEY, "x-user-email": "u@x"}
@@ -117,6 +118,12 @@ class FakeLlm:
             if isinstance(chunk, Exception):
                 raise chunk
             yield chunk
+
+
+class NoLlm:
+    """The AI is down: whatever has a fallback must use it."""
+    def json_call(self, *args):
+        raise LlmError("AI đang lỗi")
 
 
 def sent(call):
