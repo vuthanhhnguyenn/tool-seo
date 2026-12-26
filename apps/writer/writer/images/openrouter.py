@@ -70,8 +70,13 @@ def check_key(key: str, client: httpx.Client) -> dict:
             return {"status": "unauthorized", "message": "OpenRouter từ chối khóa. Kiểm tra lại khóa ở trang Cài đặt AI."}
         response.raise_for_status()
         left = response.json()["data"].get("limit_remaining")
+        account = client.get(f"{BASE_URL}/credits", headers={"Authorization": f"Bearer {key}"})
+        money = account.json()["data"] if account.is_success else None
+        broke = money is not None and money["total_credits"] - money["total_usage"] <= 0
     except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError):
         return {"status": "error", "message": "Chưa kiểm tra được khóa OpenRouter, hãy thử lại."}
+    if broke:
+        return {"status": "not_ready", "message": "Tài khoản OpenRouter hết tiền. Nạp thêm tại openrouter.ai/settings/credits."}
     if left is not None and left <= 0:
         return {"status": "not_ready", "message": "Khóa OpenRouter đã dùng hết hạn mức. Tăng hạn mức tại openrouter.ai."}
     return {"status": "ready", "message": "Muse đã sẵn sàng tạo ảnh qua OpenRouter."}

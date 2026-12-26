@@ -112,7 +112,19 @@ def test_status_without_a_key_blocks_the_button(tmp_path):
 ])
 def test_checks_the_key_without_making_a_picture(answer, status):
     def respond(request):
+        if request.url.path == "/api/v1/credits":
+            return httpx.Response(403)  # Some keys may not read the balance.
         assert request.url.path == "/api/v1/key"
         return answer
+
+    assert check_key("k", _client(respond))["status"] == status
+
+
+@pytest.mark.parametrize(("bought", "status"), [(0, "not_ready"), (5, "ready")])
+def test_an_account_without_money_is_not_ready(bought, status):
+    def respond(request):
+        if request.url.path == "/api/v1/credits":
+            return httpx.Response(200, json={"data": {"total_credits": bought, "total_usage": 0.02}})
+        return httpx.Response(200, json={"data": {"limit_remaining": 1}})
 
     assert check_key("k", _client(respond))["status"] == status
