@@ -393,7 +393,7 @@ class ImageCredit(Camel):
 
 
 class ImageIdea(Camel):
-    omit_when_none = ("caption", "filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url", "credit", "pending")
+    omit_when_none = ("caption", "filename", "section_index", "placement", "generated_image_id", "generated_model", "reference_url", "references", "published_url", "published_width", "published_height", "credit", "pending")
     shot: str
     alt: str
     caption: str | None = None
@@ -404,6 +404,9 @@ class ImageIdea(Camel):
     generated_model: str | None = None
     reference_url: str | None = None
     published_url: str | None = None
+    # Pixels of the file at published_url, so a page keeps the place free while it loads.
+    published_width: int | None = None
+    published_height: int | None = None
     credit: ImageCredit | None = None
     # Made by AI and not yet accepted by a person: left out of the article until then.
     pending: bool | None = None

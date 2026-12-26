@@ -253,6 +253,9 @@ export const ImageIdeaSchema = z.object({
   generatedModel: z.string().optional(),
   referenceUrl: z.string().optional(),
   publishedUrl: z.string().optional(),
+  /** Pixels of the file at `publishedUrl`, so a page keeps the place free while it loads. */
+  publishedWidth: z.number().int().optional(),
+  publishedHeight: z.number().int().optional(),
   credit: ImageCreditSchema.optional(),
   /** Made by AI and not yet accepted by a person: left out of the article until then. */
   pending: z.boolean().optional(),

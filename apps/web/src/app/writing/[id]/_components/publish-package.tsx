@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { errorMessage } from "@/lib/be-client";
 import { button, field } from "../../../_components/ui";
 import { fetchImageDataUrls, insertLocalImagesIntoHtml } from "../_utils/embed-images";
-import { closingHtml, focusKeywords, fullHtml, RANK_MATH_OUTSIDE, rankMathChecks } from "../_utils/pack-contents";
+import { closingHtml, focusKeywords, RANK_MATH_OUTSIDE, rankMathChecks } from "../_utils/pack-contents";
 
 /** The article body with its pictures inside, ready for the visual editor of WordPress. */
 export async function richHtml(articleId: number, pack: ExportPackage, sections: { heading: string }[]) {
@@ -74,11 +74,10 @@ export function PublishPackage({ articleId, pack, sections, copy, busy }: Props)
 
       <Step number={2} title="Nội dung">
         <p className="max-w-[70ch] text-sm text-muted">
-          Cách nhanh nhất là copy bài có ảnh rồi dán bằng Ctrl+V vào tab Trực quan. HTML đầy đủ dán vào tab Văn bản, đã gồm câu hỏi thường gặp, bài liên quan, nguồn và schema, nhưng không kèm ảnh.
+          Trong WordPress, mở tab Mã (có nơi ghi là Văn bản) rồi dán bằng Ctrl+V. Tab này giữ đủ ảnh đã có trên website, bảng, câu hỏi thường gặp, nguồn và schema. Tab Trực quan có thể làm mất ảnh và bảng.
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={button} disabled={busy || preparing} onClick={copy}>Copy bài có ảnh</button>
-          <Copy text={fullHtml(pack)} label="Copy HTML đầy đủ" />
+          <button type="button" className={button} disabled={busy || preparing} onClick={copy}>Copy bài</button>
           <button type="button" className={button} disabled={preparing} onClick={() => void download()}>{preparing ? "Đang chuẩn bị…" : "Tải file .html"}</button>
         </div>
         {problem && <p role="status" className="text-sm text-warn">{problem}</p>}
@@ -99,7 +98,7 @@ export function PublishPackage({ articleId, pack, sections, copy, busy }: Props)
       {pack.faqSchema.trim() && (
         <Step number={4} title="Schema câu hỏi thường gặp">
           <p className="max-w-[70ch] text-sm text-muted">
-            Chỉ cần khi bạn dán bằng tab Trực quan. Mở tab Văn bản, dán vào cuối bài rồi đăng luôn. Tài khoản WordPress phải là quản trị hoặc biên tập, nếu không WordPress sẽ tự xóa đoạn này.
+            Chỉ cần khi bạn dán bằng tab Trực quan. Mở tab Mã, dán vào cuối bài rồi đăng luôn. Tài khoản WordPress phải là quản trị hoặc biên tập, nếu không WordPress sẽ tự xóa đoạn này.
           </p>
           <div><Copy text={pack.faqSchema} label="Copy schema" /></div>
         </Step>

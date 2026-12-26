@@ -9,7 +9,7 @@ from PIL import Image
 
 from writer.be_client import BeError
 from writer.errors import ApiError
-from writer.export_service import to_html
+from writer.export_service import _figure_html, to_html
 from writer.images import service as image_module
 from writer.store import Store
 
@@ -43,6 +43,23 @@ def service(tmp_path):
         service.be = SimpleNamespace(site_image_listed=lambda url: listed, free_image=free_image)
         return service
     return make
+
+
+def test_uploaded_picture_points_to_the_website_until_it_is_replaced(service):
+    images = service()
+    images.use_free_image(7, 1, "commons:1")
+    kept = _images(images)[1]["generatedImageId"]
+    images.mark_published(7, kept, SITE_IMAGE, 1200, 800)
+    published = _images(images)[1] | {"sectionIndex": -1}
+    assert published["publishedUrl"] == SITE_IMAGE
+    assert 'width="800" height="533"' in _figure_html(published)
+    assert "publishedUrl" not in _images(images)[0]
+    with pytest.raises(ApiError, match="Chỉ nhận URL"):
+        images.mark_published(7, kept, "https://example.org/a.webp", 1200, 800)
+    images.use_free_image(7, 1, "commons:1")
+    assert "publishedUrl" not in _images(images)[1]
+    with pytest.raises(ApiError, match="đã được thay"):
+        images.mark_published(7, kept, SITE_IMAGE, 1200, 800)
 
 
 def _images(service):

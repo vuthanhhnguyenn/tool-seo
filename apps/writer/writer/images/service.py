@@ -183,14 +183,7 @@ class ImageService(DraftService):
         images = [ImageIdea.model_validate(image) for image in article["images"]]
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
-        try:
-            parsed = urlsplit(reference_url)
-            port = parsed.port
-        except ValueError:
-            raise ApiError(400, "INVALID_REFERENCE", "URL ảnh không hợp lệ") from None
-        if (parsed.scheme != "https" or parsed.hostname not in ("hupuna.com", "www.hupuna.com")
-                or parsed.username or parsed.password or port):
-            raise ApiError(400, "INVALID_REFERENCE", "Chỉ nhận URL ảnh HTTPS trên website Hupuna")
+        self._require_site_url(reference_url)
         try:
             if self.http is None:
                 with httpx.Client(timeout=20, follow_redirects=False) as client:
@@ -203,6 +196,25 @@ class ImageService(DraftService):
                 raise
         self._set_image(article_id, index, images[index].shot, generated_image_id=None, generated_model=None,
                         reference_url=reference_url, published_url=None, credit=None, pending=None)
+
+    @staticmethod
+    def _require_site_url(url: str) -> None:
+        try:
+            parsed = urlsplit(url)
+            port = parsed.port
+        except ValueError:
+            raise ApiError(400, "INVALID_REFERENCE", "URL ảnh không hợp lệ") from None
+        if (parsed.scheme != "https" or parsed.hostname not in ("hupuna.com", "www.hupuna.com")
+                or parsed.username or parsed.password or port):
+            raise ApiError(400, "INVALID_REFERENCE", "Chỉ nhận URL ảnh HTTPS trên website Hupuna")
+
+    def mark_published(self, article_id: int, image_id: str, url: str, width: int, height: int) -> None:
+        """The user put this file into the website's library; from now on the export points there."""
+        self._require_site_url(url)
+        images = views.require_article(self.store, article_id)["images"]
+        if not any(image.get("generatedImageId") == image_id for image in images):
+            raise ApiError(409, "IMAGE_CHANGED", "Ảnh này đã được thay; hãy tải lại trang")
+        self._set_published(article_id, image_id, url, width, height)
 
     def use_free_image(self, article_id: int, index: int, free_image_id: str) -> None:
         images = views.require_article(self.store, article_id)["images"]
@@ -296,7 +308,8 @@ class ImageService(DraftService):
 
     def replace(self, article_id: int, incoming: list[ImageIdea]) -> None:
         """Saves the list sent by the client; which file an image points to is only decided here."""
-        kept = ("generated_image_id", "generated_model", "reference_url", "published_url", "credit", "pending")
+        kept = ("generated_image_id", "generated_model", "reference_url", "published_url", "published_width",
+                "published_height", "credit", "pending")
         self._validate(incoming, self._section_count(article_id))
 
         def change(current: list[ImageIdea]) -> list[ImageIdea]:
@@ -524,11 +537,14 @@ class ImageService(DraftService):
         if not uploaded and not any(img.selected and (img.published_url or img.reference_url) for img in images):
             raise ApiError(400, "NO_IMAGES_TO_PUBLISH", "Chưa có ảnh AI nào được tạo và chọn để tải lên WordPress.")
 
-    def _set_published(self, article_id: int, image_id: str, url: str) -> None:
+    def _set_published(self, article_id: int, image_id: str, url: str,
+                       width: int | None = None, height: int | None = None) -> None:
         def change(images: list[ImageIdea]) -> list[ImageIdea]:
             for image in images:
                 if image.generated_image_id == image_id:
                     image.published_url = url
+                    image.published_width = width
+                    image.published_height = height
             return images
 
         self._update_images(article_id, change)
@@ -619,7 +635,7 @@ class ImageService(DraftService):
         (folder / f"{image_id}.{suffix}").write_bytes(generated)
         self._keep(image_id, article_id, generated)
         self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
-                        reference_url=reference_url, credit=None, pending=True)
+                        reference_url=reference_url, published_url=None, credit=None, pending=True)
 
     @staticmethod
     def _validate_reference(client: httpx.Client, reference_url: str) -> None:

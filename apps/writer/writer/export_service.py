@@ -53,16 +53,25 @@ def _credit_html(credit: dict | None) -> str:
     return f' (Ảnh: {author}, {link(credit["licenseUrl"], credit["license"])})'
 
 
+# Pictures already on hupuna.com are shown 800 px wide; same number as MAX_WIDTH in embed-images.ts.
+MAX_WIDTH = 800
+
+
 def _figure_html(image: dict) -> str:
     url = str(image.get("publishedUrl") or image.get("referenceUrl") or "").strip()
     if not url.startswith(("https://", "http://")):
         return ""
     alt = str(image.get("alt") or "").strip()
     caption_text = str(image.get("caption") or "").strip() or alt
+    width, height = image.get("publishedWidth"), image.get("publishedHeight")
+    size = ""
+    if image.get("publishedUrl") and width and height:
+        shown = min(width, MAX_WIDTH)
+        size = f' width="{shown}" height="{round(height * shown / width)}"'
     img = (
         f'<p class="has-text-align-center text-center" align="center" style="text-align: center;">'
-        f'<img class="aligncenter" align="middle" src="{escape(url, quote=True)}" alt="{escape(alt, quote=True)}" '
-        f'style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>'
+        f'<img class="aligncenter" align="middle" src="{escape(url, quote=True)}" alt="{escape(alt, quote=True)}"{size} '
+        f'style="display: block; margin: 0 auto; max-width: min(100%, {MAX_WIDTH}px); height: auto;" /></p>'
     )
     caption = (
         f'\n<p class="has-text-align-center text-center" align="center" style="text-align: center;">'

@@ -999,6 +999,19 @@ export const ACTION_GROUPS: ActionGroup[] = [
         body: imagePlace,
       },
       {
+        id: 'article_images_published',
+        title: 'Ghi địa chỉ trên website cho ảnh đã tải lên WordPress',
+        risk: 'write',
+        hint: 'Chỉ ghi vào tool, không tải gì lên website. imageId là generatedImageId của ảnh, url là địa chỉ của đúng ảnh đó trên hupuna.com.',
+        route: ['POST', '/writing/articles/{id}/images/published'],
+        body: z.object({
+          imageId: z.string(),
+          url: z.url(),
+          width: z.number().int().positive(),
+          height: z.number().int().positive(),
+        }),
+      },
+      {
         id: 'article_images_publish',
         title: 'Đẩy ảnh của bài lên WordPress',
         risk: 'danger',
@@ -1414,6 +1427,8 @@ export const ACTIONS: Action[] = ACTION_GROUPS.flatMap((g) => g.actions);
  * with every route of the API and the Writer, so a new route cannot be forgotten.
  */
 export const NOT_OFFERED: Record<string, string> = {
+  'POST /images/worker/claim': 'Máy chạy Muse gọi, có khóa riêng',
+  'POST /images/worker/{}/result': 'Máy chạy Muse gọi, có khóa riêng',
   'GET /health': 'Kiểm tra máy chủ, không phải chức năng',
   'POST /jobs/demo': 'Việc chạy thử của lập trình viên',
   'ALL /ai-settings':

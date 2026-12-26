@@ -31,7 +31,7 @@ const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&(?:amp|l
 export const closingHtml = (pack: Pick<ExportPackage, "faqHtml" | "sourcesHtml">) =>
   [pack.faqHtml, pack.sourcesHtml].map((part) => part.trim()).filter(Boolean).join("\n");
 
-/** One paste for the Văn bản tab of WordPress, FAQ schema included. */
+/** One paste for the Mã tab of WordPress, FAQ schema included. */
 export const fullHtml = (pack: Pick<ExportPackage, "html" | "faqHtml" | "sourcesHtml" | "faqSchema">) =>
   [pack.html.trim(), closingHtml(pack), pack.faqSchema.trim()].filter(Boolean).join("\n");
 

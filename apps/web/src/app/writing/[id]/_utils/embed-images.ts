@@ -20,10 +20,13 @@ function creditHtml(credit: ImageItem["credit"]): string {
   return ` (Ảnh: ${link(credit.sourceUrl, credit.creator || credit.title || "nguồn")}, ${link(credit.licenseUrl, credit.license)})`;
 }
 
+/** Pictures already on hupuna.com are shown this wide; same number as MAX_WIDTH in the Writer's export_service.py. */
+const MAX_WIDTH = 800;
+
 function buildFigure(src: string, alt: string, caption?: string, credit?: ImageItem["credit"]): string {
   const cleanAlt = alt.trim();
   const cleanCaption = (caption ?? "").trim() || cleanAlt;
-  const img = `<p class="has-text-align-center text-center" align="center" style="text-align: center;"><img class="aligncenter" align="middle" src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" /></p>`;
+  const img = `<p class="has-text-align-center text-center" align="center" style="text-align: center;"><img class="aligncenter" align="middle" src="${escapeAttr(src)}" alt="${escapeAttr(cleanAlt)}" style="display: block; margin: 0 auto; max-width: min(100%, ${MAX_WIDTH}px); height: auto;" /></p>`;
   const captionHtml = cleanCaption
     ? `\n<p class="has-text-align-center text-center" align="center" style="text-align: center;"><em>${escapeAttr(cleanCaption)}${creditHtml(credit)}</em></p>`
     : "";

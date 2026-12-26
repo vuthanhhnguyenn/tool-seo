@@ -261,6 +261,20 @@ async def upload_real_image(request: Request, article_id: int, index: int, user:
     return views.detail(request.app.state.store, article_id)
 
 
+class PublishedImage(Camel):
+    image_id: str
+    url: str
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+
+
+@router.post("/images/published")
+def mark_image_published(request: Request, article_id: int, body: PublishedImage, user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).mark_published(
+        article_id, body.image_id, body.url, body.width, body.height))
+    return views.detail(request.app.state.store, article_id)
+
+
 @router.post("/images/publish-wp")
 def publish_images_to_wp(request: Request, article_id: int, user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _images(request).publish_to_wordpress(article_id))

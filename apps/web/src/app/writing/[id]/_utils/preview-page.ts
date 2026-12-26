@@ -13,7 +13,7 @@ img { border-radius: 6px; } a { color: #0066cc; }
 table { display: block; overflow-x: auto; border-collapse: collapse; } th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; vertical-align: top; }
 `;
 
-/** The same body that "Copy bài có ảnh" pastes, with the pictures read by address instead of copied in. */
+/** The same body that "Copy bài" pastes, with the pictures read by address instead of copied in. */
 export function previewPage(articleId: number, pack: ExportPackage, sections: { heading: string }[]): string {
   const addresses = Object.fromEntries(pack.images.flatMap(({ generatedImageId: id }) =>
     id ? [[id, `/api/be/writing/articles/${articleId}/images/generated/${encodeURIComponent(id)}`]] : []));

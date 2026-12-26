@@ -17,8 +17,10 @@ import { ImageCandidates } from "./image-candidates";
 import { WebReferences } from "./web-references";
 import { SiteImageSync } from "./site-image-sync";
 import { PublishPackage, richHtml } from "./publish-package";
+import { WebsiteImages } from "./website-images";
 import { openBlocking } from "../_utils/draft-stream";
-import { packContents } from "../_utils/pack-contents";
+import { fullHtml, packContents } from "../_utils/pack-contents";
+import { downloadPicture, notOnWebsite, uploadStem } from "../_utils/website-images";
 import { shrinkImage } from "../_utils/shrink-image";
 import { occurrences, tokens } from "../_utils/seo-check";
 import { z } from "zod";
@@ -52,19 +54,6 @@ function Credit({ image }: { image: Picture }) {
       Ảnh: <a className="text-accent hover:underline" href={sourceUrl} target="_blank" rel="noopener noreferrer">{creator || title || "nguồn"}</a>, {license}
     </p>
   );
-}
-
-/** Generates a clean ASCII SEO filename (e.g. `hop-carton-3-lop-nap-gai.webp`) from image alt/focus keyword. */
-function seoImageFilename(alt: string, focusKeyword: string, index: number): string {
-  const base = (alt.trim() || focusKeyword.trim() || `anh-${index + 1}`)
-    .toLowerCase()
-    .replace(/đ/g, "d")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  const slug = base.length > 64 ? base.slice(0, 64).replace(/-[^-]*$/, "") : base;
-  return `${slug || `anh-${index + 1}`}.webp`;
 }
 
 type Props = {
@@ -363,6 +352,15 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
     }
   }
 
+  async function savePicture(index: number) {
+    setImageError(null);
+    try {
+      await downloadPicture(detail.id, detail.images[index], uploadStem(detail.images[index], detail.focusKeyword, index));
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    }
+  }
+
   /** Approves the version on screen. Throws with the reason when it could not. */
   async function approve(versionId: number) {
     try {
@@ -402,10 +400,10 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
       const data = await callBe(ExportPackageSchema, `${base}/export`);
       const built = await richHtml(detail.id, data, detail.draft?.draft.sections ?? []);
       missing = built.missing;
-      return { data, html: built.html };
+      return { html: built.html, text: fullHtml(data), data };
     })();
     try {
-      await copyRich(content.then(({ html }) => html));
+      await copyRich(content);
       const { data } = await content;
       setToast(copiedToast(data, missing));
     } catch (cause) {
@@ -627,13 +625,13 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
                         <p className={`text-xs ${altHasKeyword(image.alt) ? "text-ok" : "text-warn"}`}>
                           {altHasKeyword(image.alt) ? "Mô tả ảnh có từ khóa chính" : "Mô tả ảnh chưa có từ khóa chính"}
                         </p>
-                        <p className="truncate font-mono text-xs text-muted" title="Tên file nên dùng khi đăng">{seoImageFilename(image.alt, detail.focusKeyword, i)}</p>
+                        <p className="truncate font-mono text-xs text-muted" title="Tên file nên dùng khi đăng">{uploadStem(image, detail.focusKeyword, i)}</p>
                         <div className="flex flex-wrap gap-2">
                           <button type="button" className={`${button} btn-sm`} disabled={busy !== ""}
                             onClick={() => setEditingImage({ index: i, alt: image.alt, caption: image.caption ?? "" })}>Sửa mô tả</button>
                           {pictureUrl(detail.id, image) && uploadButton(i)}
                           {image.generatedImageId && (
-                            <a className={`${button} btn-sm`} href={pictureUrl(detail.id, image)} download={seoImageFilename(image.alt, detail.focusKeyword, i)}>Tải về</a>
+                            <button type="button" className={`${button} btn-sm`} onClick={() => void savePicture(i)}>Tải về</button>
                           )}
                         </div>
                       </div>
@@ -663,13 +661,9 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
               >
                 Sửa alt / chú thích
               </button>
-              <a
-                href={pictureUrl(detail.id, detail.images[zoomIndex])}
-                download={seoImageFilename(detail.images[zoomIndex].alt, detail.focusKeyword, zoomIndex)}
-                className={button}
-              >
-                Tải ảnh chuẩn SEO
-              </a>
+              {detail.images[zoomIndex].generatedImageId && (
+                <button type="button" className={button} onClick={() => void savePicture(zoomIndex)}>Tải ảnh chuẩn SEO</button>
+              )}
               <label className={`${button} cursor-pointer`}>
                 {busy === `upload-${zoomIndex}` ? "Đang tải…" : "Đổi ảnh từ máy"}
                 <input
@@ -770,6 +764,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
               : "Bấm Duyệt và copy ở thanh trên cùng, rồi dán vào WordPress. Tiêu đề, meta và slug cho Rank Math sẽ hiện ở đây."}
           </p>
         )}
+        {approved && <WebsiteImages articleId={detail.id} images={detail.images} focusKeyword={detail.focusKeyword} disabled={busy !== ""} onImages={(images) => patch({ images })} />}
         {approved && pack && <PublishPackage articleId={detail.id} pack={pack} sections={detail.draft?.draft.sections ?? []} copy={() => void approveAndCopy()} busy={busy !== ""} />}
         {approved && !pack && !error && <div role="status" aria-label="Đang tải bản xuất" className="skeleton h-24 w-full" />}
         {overview && (
@@ -785,17 +780,22 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
 
 type Toast = { ok: boolean; text: string };
 
-/** Takes a promise: the browser only allows the clipboard at the moment of the click. */
-async function copyRich(html: Promise<string>) {
-  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) return navigator.clipboard.writeText(await html);
-  const as = (type: string) => html.then((text) => new Blob([text], { type }));
-  await navigator.clipboard.write([new ClipboardItem({ "text/html": as("text/html"), "text/plain": as("text/plain") })]);
+/**
+ * `text` is the HTML code, which is what the Mã tab of WordPress takes; `html` is for visual editors.
+ * Takes a promise: the browser only allows the clipboard at the moment of the click.
+ */
+async function copyRich(content: Promise<{ html: string; text: string }>) {
+  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) return navigator.clipboard.writeText((await content).text);
+  const as = (type: string, part: "html" | "text") => content.then((both) => new Blob([both[part]], { type }));
+  await navigator.clipboard.write([new ClipboardItem({ "text/html": as("text/html", "html"), "text/plain": as("text/plain", "text") })]);
 }
 
 function copiedToast(pack: ExportPackage, missing: number): Toast {
   if (missing) return { ok: false, text: `Đã copy bài nhưng thiếu ${missing} ảnh không tải được. Hãy copy lại trước khi dán vào WordPress.` };
+  const waiting = notOnWebsite(pack.images).length;
+  if (waiting) return { ok: false, text: `Đã copy bài, nhưng ${waiting} ảnh chưa có trên website nên dán vào WordPress sẽ không thấy. Đưa ảnh lên website ở phần Đăng bài rồi copy lại.` };
   const has = packContents(pack);
-  return { ok: true, text: `Đã copy bài kèm ${has.internal} link nội bộ, ${has.external} link ngoài, ${has.images} ảnh. Dán bằng Ctrl+V vào tab Trực quan của WordPress; Ctrl+Shift+V sẽ làm mất link.` };
+  return { ok: true, text: `Đã copy bài kèm ${has.internal} link nội bộ, ${has.external} link ngoài, ${has.images} ảnh. Dán vào tab Mã của WordPress để giữ đủ ảnh và bảng.` };
 }
 
 const TOAST_MS = 9000;
