@@ -106,7 +106,6 @@ const WORKSPACES: ToolWorkspace[] = [
           { href: "/writing", label: "Bài viết", icon: "M6 4h12M6 8h12M6 12h8M6 16h12M4 4h.01M4 8h.01M4 12h.01M4 16h.01" },
           { href: "/templates", label: "Khung bài & Phiếu", icon: "M4 4h16v5H4zM4 13h7v7H4zM15 13h5M15 17h5" },
           { href: "/writing/batches", label: "Viết theo lô", icon: "M4 6h16M4 12h16M4 18h16" },
-          { href: "/wordpress", label: "Quản lý WordPress", icon: "M12 3a9 9 0 100 18 9 9 0 000-18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18" },
           { href: "/my-assistant", label: "Trợ lý riêng", icon: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5" },
         ],
       },
@@ -114,6 +113,7 @@ const WORKSPACES: ToolWorkspace[] = [
         label: "Hệ thống",
         items: [
           { href: "/data", label: "Website & Dữ liệu", icon: "M4 20V10m6 10V4m6 16v-7m4 7H2" },
+          { href: "/wordpress", label: "Quản lý WordPress", icon: "M12 3a9 9 0 100 18 9 9 0 000-18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18" },
           { href: "/ai-settings", label: "Quản trị AI", icon: "M15 7a4 4 0 11-3.9 5H8v3H5v3H2v-3l7.2-7.2A4 4 0 0115 7zm0 3h.01" },
           { href: "/rules", label: "Quản lý Rule", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 013 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
         ],
