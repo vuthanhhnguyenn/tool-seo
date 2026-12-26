@@ -168,11 +168,21 @@ def auto_preview(request: Request, article_id: int, body: PreviewRequest, user: 
     return views.detail(request.app.state.store, article_id)
 
 
+class GenerateTextRequest(PreviewRequest):
+    accept: bool = False
+    request_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
 @router.post("/images/{index}/generate-text")
-def generate_text(request: Request, article_id: int, index: int, body: PreviewRequest,
+def generate_text(request: Request, article_id: int, index: int, body: GenerateTextRequest,
                   user: str = User) -> ArticleDetail:
-    _images(request).generate_text(article_id, index, body.draft_version_id)
+    _images(request).generate_text(article_id, index, body.draft_version_id, body.accept, body.request_id)
     return views.detail(request.app.state.store, article_id)
+
+
+@standalone_router.post("/requests/{request_id}/cancel", status_code=204)
+def cancel_image_request(request: Request, request_id: str, user: str = User) -> None:
+    request.app.state.store.cancel_image_request(request_id)
 
 
 @router.put("/images")

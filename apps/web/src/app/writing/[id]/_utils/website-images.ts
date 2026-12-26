@@ -1,6 +1,7 @@
 // Pictures made in the tool must be on the website before WordPress can show them: it drops pasted files.
 import type { ArticleDetail } from "@seo/shared";
 import { z } from "zod";
+import { callWebsite, type WebsiteLogin } from "./website-login";
 
 type Picture = ArticleDetail["images"][number];
 
@@ -48,21 +49,37 @@ async function lighter(blob: Blob): Promise<Blob> {
 /** WordPress checks that the ending fits the file. */
 const ENDINGS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg" };
 
-/** Saves one picture to the user's computer, ready for the website: light, and named for search engines. */
-export async function downloadPicture(articleId: number, image: Picture, stem: string): Promise<void> {
+/** The file for the website: light, and named for search engines. */
+async function websiteFile(articleId: number, image: Picture, stem: string): Promise<File> {
   const res = await fetch(`/api/be/writing/articles/${articleId}/images/generated/${encodeURIComponent(image.generatedImageId!)}`);
   if (!res.ok) throw new Error("Có ảnh chưa tải được. Hãy thử lại.");
   const file = await lighter(await res.blob());
+  return new File([file], `${stem}.${ENDINGS[file.type] ?? "webp"}`, { type: file.type });
+}
+
+/** Saves one picture to the user's computer. */
+export async function downloadPicture(articleId: number, image: Picture, stem: string): Promise<void> {
+  const file = await websiteFile(articleId, image, stem);
   const url = URL.createObjectURL(file);
-  Object.assign(document.createElement("a"), { href: url, download: `${stem}.${ENDINGS[file.type] ?? "webp"}` }).click();
+  Object.assign(document.createElement("a"), { href: url, download: file.name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-const MediaSchema = z.array(z.object({
+const PictureSchema = z.object({
   source_url: z.string(),
   media_details: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
-}).transform((media) => ({ url: media.source_url, ...media.media_details })));
-export type WebsitePicture = z.infer<typeof MediaSchema>[number];
+}).transform((media) => ({ url: media.source_url, ...media.media_details }));
+const MediaSchema = z.array(PictureSchema);
+export type WebsitePicture = z.infer<typeof PictureSchema>;
+
+/** Adds one picture to the website's media library, with its alt and title filled in. */
+export async function uploadPicture(login: WebsiteLogin, articleId: number, image: Picture, stem: string): Promise<WebsitePicture> {
+  const form = new FormData();
+  form.set("file", await websiteFile(articleId, image, stem));
+  form.set("title", image.alt);
+  form.set("alt_text", image.alt);
+  return PictureSchema.parse(await callWebsite(login, "/wp-json/wp/v2/media", { method: "POST", body: form }));
+}
 
 /** The newest uploads. The website answers every search with nothing, so the list itself is read. */
 export async function newestOnWebsite(siteUrl: string): Promise<WebsitePicture[]> {

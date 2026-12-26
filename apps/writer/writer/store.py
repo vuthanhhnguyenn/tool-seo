@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from pymongo import DESCENDING, MongoClient, ReturnDocument
@@ -61,6 +62,7 @@ class Store:
         self.ai_calls = db["writer_ai_calls"]
         self.standalone_images = db["writer_standalone_images"]
         self.image_files = db["writer_image_files"]
+        self.image_cancels = db["writer_image_cancels"]
         self.counters = db["writer_counters"]
         self.product_notes = db["writer_product_notes"]
         self.clear_keywords = db["writer_clear_keywords"]
@@ -214,19 +216,31 @@ class Store:
         self.articles.update_one({"_id": article_id}, {"$set": _fields(fields) | {"updated_at": now()}})
 
     def set_generated_image(self, article_id: int, index: int, draft_version_id: int, shot: str,
-                            image_id: str, model: str | None) -> bool:
+                            image_id: str, model: str | None, pending: bool = True) -> bool:
         prefix = f"images.{index}"
-        values = {f"{prefix}.generatedImageId": image_id, f"{prefix}.pending": True, "updated_at": now()}
+        values = {f"{prefix}.generatedImageId": image_id, "updated_at": now()}
         if model:
             values[f"{prefix}.generatedModel"] = model
         removed = {f"{prefix}.referenceUrl": "", f"{prefix}.publishedUrl": "", f"{prefix}.credit": ""}
         if not model:
             removed[f"{prefix}.generatedModel"] = ""
+        if pending:
+            values[f"{prefix}.pending"] = True
+        else:
+            removed[f"{prefix}.pending"] = ""
         result = self.articles.update_one(
             {"_id": article_id, "draft_version_id": draft_version_id, f"{prefix}.shot": shot},
             {"$set": values, "$unset": removed},
         )
         return result.matched_count == 1
+
+    def cancel_image_request(self, request_id: str) -> None:
+        """Remembered in the database, because the thread that is waiting for the picture is another one."""
+        self.image_cancels.delete_many({"at": {"$lt": time.time() - 3600}})
+        self.image_cancels.replace_one({"_id": request_id}, {"at": time.time()}, upsert=True)
+
+    def image_request_cancelled(self, request_id: str) -> bool:
+        return self.image_cancels.find_one({"_id": request_id}) is not None
 
     def replace_images(self, article_id: int, before: list[dict], after: list[dict]) -> bool:
         """Saves the list only while it is still the one that was read, so a job finishing meanwhile is kept."""

@@ -16,6 +16,7 @@ from writer.config import Settings
 from writer.errors import ApiError
 from writer.images.config import ImageSettings
 from writer.images.muse_worker import MuseJobs
+from writer.images.service import ImageService
 from writer.main import create_app
 from writer.store import Store
 
@@ -101,3 +102,64 @@ def test_worker_script_keeps_office_hours():
     assert not script.is_open(False, datetime(2026, 12, 26, 19, 0))
     assert not script.is_open(False, datetime(2026, 12, 27, 10, 0))
     assert script.is_open(True, datetime(2026, 12, 27, 3, 0))
+
+
+def _article(client):
+    client.app.state.store.articles.insert_one({"_id": 7, "draft_version_id": 3, "images": [
+        {"shot": "A box", "alt": "a"}, {"shot": "A lid", "alt": "b"}]})
+    return lambda: client.app.state.store.articles.find_one({"_id": 7})["images"]
+
+
+def _ask(client, index, **body):
+    """Asks for one picture of the article on another thread, as the queue does."""
+    state, problems = client.app.state, []
+
+    def run():
+        try:
+            ImageService(state.store, state.be, state.llm, state.settings, state.image_settings).generate_text(7, index, 3, **body)
+        except ApiError as error:
+            problems.append(error.code)
+    client.post("/images/worker/claim", headers=WORKER, json={"ready": True})
+    asking = threading.Thread(target=run)
+    asking.start()
+    return asking, problems
+
+
+def _claim(client):
+    for _ in range(100):
+        job = client.post("/images/worker/claim", headers=WORKER, json={"ready": True}).json()
+        if job:
+            return job
+        time.sleep(0.05)
+    raise AssertionError("no job")
+
+
+@pytest.mark.parametrize("taken", [False, True])
+def test_a_cancelled_picture_never_reaches_the_article(client, monkeypatch, taken):
+    monkeypatch.setattr("writer.images.service.views.require_article", lambda store, id: store.articles.find_one({"_id": id}))
+    images = _article(client)
+    asking, problems = _ask(client, 0, request_id="41")
+    job = _claim(client) if taken else None
+    assert client.post("/images/requests/41/cancel", headers=HEADERS).status_code == 204
+    asking.join(10)
+    assert problems == ["IMAGE_CANCELLED"] and "generatedImageId" not in images()[0]
+    if job:
+        late = client.post(f"/images/worker/{job['id']}/result", headers=WORKER, json={"dataBase64": base64.b64encode(PNG).decode()})
+        assert late.json() == {"kept": False}
+    # Nothing is left for the computer to draw, and other pictures are not touched.
+    assert client.post("/images/worker/claim", headers=WORKER, json={"ready": True}).json() == {}
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_new_picture_waits_for_a_look_unless_the_user_chose_otherwise(client, monkeypatch, accept):
+    monkeypatch.setattr("writer.images.service.views.require_article", lambda store, id: store.articles.find_one({"_id": id}))
+    images = _article(client)
+    asking, problems = _ask(client, 1, accept=accept, request_id="42")
+    client.post(f"/images/worker/{_claim(client)['id']}/result", headers=WORKER, json={"dataBase64": base64.b64encode(PNG).decode()})
+    asking.join(10)
+    assert problems == [] and images()[1]["generatedImageId"]
+    assert images()[1].get("pending", False) is not accept
+
+
+def test_only_the_tool_may_cancel(client):
+    assert client.post("/images/requests/1/cancel").status_code in (401, 403)
