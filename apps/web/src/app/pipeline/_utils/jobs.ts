@@ -1,4 +1,4 @@
-import { isLookupKeyword, type CompetitorReading, type PipelineAuto, type PipelineItem } from "@seo/shared";
+import { frameFor, type CompetitorReading, type PipelineAuto, type PipelineItem } from "@seo/shared";
 
 export type PipelineJob = {
   id: string;
@@ -44,15 +44,15 @@ export function autoStep(auto: PipelineAuto | null, item: PipelineItem | null): 
 
 /**
  * Words for the new article: the middle length of the full Vietnamese articles, within what readers finish.
- * A lookup article explains every group of codes, so it needs more room than the short pages that rank today.
+ * Each kind of article has its own room: a lookup article explains every group of codes, a page for one product stays short.
  */
-export function suggestedWords(reading: CompetitorReading | null, keyword = ""): number {
-  const [least, most] = isLookupKeyword(keyword) ? [3000, 3500] : [1200, 2500];
+export function suggestedWords(reading: CompetitorReading | null, keyword = "", pageType = "blog", frame?: string): number {
+  const [least, most] = frameFor(keyword, pageType, frame).words;
   const counts = (reading?.sources ?? [])
     .filter((s) => s.origin === "vn" && s.points.length > 0 && (s.wordCount ?? 0) >= 500)
     .map((s) => s.wordCount!)
     .sort((a, b) => a - b);
-  if (counts.length === 0) return Math.max(1500, least);
+  if (counts.length === 0) return Math.min(most, Math.max(1500, least));
   return Math.min(most, Math.max(least, Math.round(counts[Math.floor(counts.length / 2)] / 100) * 100));
 }
 

@@ -14,6 +14,7 @@ Các trang (chữ trong ngoặc nhọn thay bằng giá trị thật):
 | /writing | Bài viết | Danh sách bài theo trạng thái |
 | /writing/{số} | Một bài | Sửa dàn ý, nội dung, link, ảnh, chấm lỗi, duyệt, lấy HTML |
 | /writing/new | Viết bài mới | Biểu mẫu viết bài. Điền sẵn được: /writing/new?focus={từ khóa chính}&secondary={từ khóa phụ}&groupId={số nhóm sản phẩm}; secondary lặp lại được, giá trị phải mã hóa URL |
+| /templates | Khung bài & Phiếu sản phẩm | Các phần của từng kiểu bài, điều phải nêu và không được viết sai về từng loại hàng |
 | /writing/batches | Viết theo lô | Các lô và tiến độ |
 | /writing/batches/new | Tạo lô mới | Viết nhiều chủ đề cùng lúc |
 | /writing/batches/{mã lô} | Một lô | Từng bài trong lô |

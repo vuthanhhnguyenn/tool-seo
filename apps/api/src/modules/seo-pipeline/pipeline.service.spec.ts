@@ -108,7 +108,12 @@ describe('SeoPipelineService', () => {
         focusKeyword: 'tiêu chuẩn fefco',
         keywords: ['mã fefco'],
         competitorRunId: null,
-        auto: { until: 'outline', pageType: 'blog', facts: 'Giao 2 ngày' },
+        auto: {
+          until: 'outline',
+          pageType: 'blog',
+          frame: 'auto',
+          facts: 'Giao 2 ngày',
+        },
       },
       'intern@hupuna.local',
     );
@@ -116,6 +121,7 @@ describe('SeoPipelineService', () => {
     expect(created.auto).toEqual({
       until: 'outline',
       pageType: 'blog',
+      frame: 'auto',
       facts: 'Giao 2 ngày',
     });
     expect(created.items).toMatchObject([
@@ -137,7 +143,7 @@ describe('SeoPipelineService', () => {
         focusKeyword: 'tiêu chuẩn fefco',
         keywords: [],
         competitorRunId: 9,
-        auto: { until: 'draft', pageType: 'blog', facts: '' },
+        auto: { until: 'draft', pageType: 'blog', frame: 'auto', facts: '' },
       },
       'intern@hupuna.local',
     );

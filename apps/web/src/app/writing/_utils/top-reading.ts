@@ -79,7 +79,7 @@ export function spelledLikeTopPages(keyword: string, reading: CompetitorReading 
 }
 
 /** What the top pages say about the article itself: how its keyword is spelled, how long it should be and which other keywords it should answer. */
-export async function planFromReading(runId: number, typed: string, ownSecondary: string[]): Promise<{ keyword: string; words: number; secondary: string[] }> {
+export async function planFromReading(runId: number, typed: string, ownSecondary: string[], pageType = "blog", frame?: string): Promise<{ keyword: string; words: number; secondary: string[] }> {
   const [reading, candidates] = await Promise.all([
     callBe(ReadingSchema, `competitors/runs/${runId}/reading`).catch(() => null),
     callBe(CandidateListSchema, `competitors/runs/${runId}/candidates?limit=200&offset=0`).catch(() => null),
@@ -88,7 +88,7 @@ export async function planFromReading(runId: number, typed: string, ownSecondary
   // A mistyped keyword was searched as typed, so it comes back as a candidate.
   const candidatesFound = topCandidates(keyword, candidates?.items ?? [], reading).map((item) => effective(item.keyword)).filter((found) => !sameKeyword(found, typed));
   const found = candidatesFound.length > 0 ? candidatesFound : (reading?.relatedKeywords ?? []).filter((related) => !sameKeyword(related, typed));
-  return { keyword, words: suggestedWords(reading, keyword), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
+  return { keyword, words: suggestedWords(reading, keyword, pageType, frame), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
 }
 
 class ReadingFailed extends Error {

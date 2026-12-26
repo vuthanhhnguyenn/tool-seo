@@ -53,7 +53,7 @@ describe("pipeline.schema", () => {
   it("accepts one researched keyword instead of a research run, and old pipelines without auto", () => {
     expect(
       CreatePipelineSchema.parse({ name: "a", focusKeyword: " mã fefco ", auto: { until: "draft" } }),
-    ).toEqual({ name: "a", focusKeyword: "mã fefco", keywords: [], competitorRunId: null, auto: { until: "draft", pageType: "blog", facts: "" } });
+    ).toEqual({ name: "a", focusKeyword: "mã fefco", keywords: [], competitorRunId: null, auto: { until: "draft", pageType: "blog", frame: "auto", facts: "" } });
     expect(CreatePipelineSchema.safeParse({ name: "a" }).success).toBe(false);
     expect(
       SeoPipelineSchema.parse({ id: "p", name: "a", researchRunId: 3, createdBy: "", createdAt: "", updatedAt: "" }).auto,

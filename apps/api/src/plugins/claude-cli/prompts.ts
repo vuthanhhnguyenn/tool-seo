@@ -243,6 +243,8 @@ export function writePrompt(
     knowledge: extra.knowledge ?? '',
     sense: extra.topic?.sense ?? '',
     confirmed: extra.topic?.confirmed ?? '',
+    frame: extra.topic?.frame ?? '',
+    sheet: extra.topic?.sheet ?? '',
     notes: brief.notes,
     facts,
     products,

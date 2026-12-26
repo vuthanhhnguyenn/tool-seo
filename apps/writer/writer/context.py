@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from writer.site_products import render_products_section
 from writer.store import Store
-from writer.style import is_lookup, style_lines, style_of
+from writer.style import style_lines, style_of
 
 
 def safe(text: str) -> str:
@@ -89,7 +89,6 @@ def request_data(article: dict, brief: dict) -> str:
         f"Gợi ý câu hỏi (tham khảo, không bắt buộc): {'; '.join(article['questions']) or '(không có)'}",
         f"Ý định tìm kiếm: {intent_line(article)}",
         f"Kiểu trang: {PAGE_TYPES.get(page_type, page_type)}",
-        *(["Dạng bài: tra cứu"] if page_type != "product" and is_lookup(article["focus_keyword"]) else []),
         f"Ghi chú của người biên tập: {article['notes'] or '(không có)'}",
         f"Kênh liên hệ: {'có' if brief['hasContactChannel'] else 'chưa có'}",
         f"Heading bắt buộc giữ: {'; '.join(brief['lockedHeadings']) or '(không có)'}",
