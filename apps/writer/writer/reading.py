@@ -5,6 +5,7 @@ from html import escape
 from urllib.parse import urlsplit
 
 from writer.context import tagged
+from writer.encyclopedia import is_encyclopedia
 from writer.keywords import deaccent
 from writer.knowledge import fold
 from writer.models import Outline, OutlineSection
@@ -175,7 +176,7 @@ def cited_sources(reading: dict | None) -> list[dict]:
     Nguồn chuẩn đứng đầu, rồi tới nguồn của các điểm mới."""
     if not reading:
         return []
-    good = [s for s in reading["sources"] if s["points"] and s["kind"] != "shop"
+    good = [s for s in reading["sources"] if not is_encyclopedia(s["url"]) and s["points"] and s["kind"] != "shop"
             and (s["authoritative"] or (s["origin"] == "foreign" and s["kind"] in CITABLE))]
     behind_news = {url for t in (reading.get("synthesis") or {}).get("updates") or [] for url in t["sourceUrls"]}
     good.sort(key=lambda s: (not s["authoritative"], s["url"] not in behind_news))

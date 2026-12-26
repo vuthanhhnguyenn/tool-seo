@@ -69,7 +69,7 @@ it("takes keywords and length from the pages that were read, after the user's ow
   vi.mocked(callBe).mockImplementation((async (_schema: unknown, path: string) => path.includes("candidates")
     ? { items: [keyword("thùng 0201"), keyword("mã fefco"), keyword("bài lạc đề", "loai")] }
     : { sources: [{ origin: "vn", points: ["a"], wordCount: 1830 }] }) as never);
-  expect(await planFromReading(7, "mã fefco", ["của tôi"])).toEqual({ keyword: "mã fefco", words: 1800, secondary: ["của tôi", "thùng 0201"] });
+  expect(await planFromReading(7, "mã fefco", ["của tôi"])).toEqual({ keyword: "mã fefco", words: 3000, secondary: ["của tôi", "thùng 0201"] });
 });
 
 it("spells the keyword the way the Vietnamese top pages do", async () => {

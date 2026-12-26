@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AUTO_FRAME,
   ClusterHandoffSchema,
   ArticleSeriesResultSchema,
   ProductGroupSchema,
@@ -31,6 +32,7 @@ import { planFromReading, readTopPages } from "../_utils/top-reading";
 import { PastReadingChoice, ReadingCostHint, usePastReading } from "./past-reading";
 import { ArticleWait } from "./article-wait";
 import { SeriesStarted } from "./series-started";
+import { FrameField, SheetHint } from "./frame-field";
 import { ToneField, TONES } from "./style-fields";
 import { ClaudeWriting, type ClaudeJob } from "./claude-writing";
 import { ModelPicker, useMyClaude } from "./model-picker";
@@ -71,7 +73,8 @@ export function NewArticle() {
     const timer = window.setTimeout(() => {
       try {
         const saved = WritingStyleSchema.safeParse(JSON.parse(localStorage.getItem(STYLE_KEY) ?? "null"));
-        if (saved.success) setStyle(saved.data);
+        // The frame belongs to one article, not to the person's habits.
+        if (saved.success) setStyle({ ...saved.data, frame: AUTO_FRAME });
       } catch { /* Storage may be disabled. */ }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -179,7 +182,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
   const currentGroup = groupStillExists ? groupId : null;
   const [intentLayout, setIntentLayout] = useState<IntentLayout>("blocks");
   const [pageType, setPageType] = useState<PageType>("blog");
-  const [productMode, setProductMode] = useState<"in_stock" | "custom">("in_stock");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourcePreview, setSourcePreview] = useState<{ url: string; data: RewritePreview } | null>(null);
@@ -262,14 +264,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     return () => window.clearTimeout(timer);
   }, [shouldRestore, fromArticleId]);
 
-  const productModeNote =
-    pageType === "product"
-      ? productMode === "in_stock"
-        ? "Định hướng trang sản phẩm: Danh mục hàng có sẵn — ưu tiên bảng kích thước & giá tham khảo có sẵn, phân loại, hướng dẫn chọn mua; gộp gọn kiến thức kỹ thuật, không viết lan man sang dịch vụ sản xuất theo yêu cầu."
-        : "Định hướng trang sản phẩm: Dịch vụ sản xuất / gia công theo yêu cầu — tập trung phạm vi gia công, thông số cần chốt, quy trình làm mẫu, các yếu tố ảnh hưởng báo giá và cách gửi yêu cầu."
-      : "";
-  const effectiveNotes = [productModeNote, notes.trim()].filter(Boolean).join("\n\n");
-
   const form: ArticleForm = {
     focusKeyword,
     secondaryKeywords: parseLines(secondaryText),
@@ -280,7 +274,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
     pageType,
     sourceUrl,
     researchMode,
-    notes: effectiveNotes,
+    notes: notes.trim(),
     facts,
     competitorRunId: null,
     style,
@@ -356,7 +350,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         if (competitorRunId) {
           if (!known) pastReading.remember(keyword, competitorRunId);
           setReading("Đang lấy từ khóa phụ và độ dài từ bài top");
-          const plan = await planFromReading(competitorRunId, keyword, prepared.data.secondaryKeywords);
+          const plan = await planFromReading(competitorRunId, keyword, prepared.data.secondaryKeywords, pageType, style.frame);
           secondaryKeywords = plan.secondary;
           finalKeyword = plan.keyword;
           if (followsTop) targetWords = plan.words;
@@ -545,7 +539,12 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
       }} />}
 
       {/* 2. Các ô luôn cần xem, phần còn lại có sẵn giá trị trong Nâng cao */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <FrameField keyword={focusKeyword} pageType={pageType} value={style.frame} disabled={busy} onChange={(frame, type) => {
+          onStyleChange({ ...style, frame });
+          if (type && type !== (pageType === "product" ? "product" : "blog")) changePageType(type);
+        }} />
+
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Độ dài bài</span>
           <select
@@ -574,6 +573,7 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         {readsTop && <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top" />}
       </div>
 
+      <SheetHint keyword={focusKeyword} />
       {readsTop && <ReadingCostHint />}
       {pageType !== "rewrite" && (
         <label className="flex items-start gap-2 text-sm">
@@ -585,11 +585,6 @@ function ArticleFormView({ onClaude, query, style, onStyleChange, onReset }: {
         </label>
       )}
       <PastReadingChoice reading={pastReading} disabled={busy} />
-
-      {pageType === "product" && (
-        <SlidingTabs as="links" className="w-full sm:max-w-md" label="Hàng của trang sản phẩm" value={productMode} onChange={setProductMode}
-          tabs={[{ id: "in_stock", label: "Hàng có sẵn" }, { id: "custom", label: "Sản xuất theo yêu cầu" }]} />
-      )}
 
       {pageType === "rewrite" && (
         <section className="grid gap-2 rounded-xl border border-line bg-raised/40 p-3.5">

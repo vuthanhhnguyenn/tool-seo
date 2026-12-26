@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WritingStyleSchema } from "./writing.schema";
 
 export const PipelineItemStageSchema = z.enum([
   "picked",
@@ -29,6 +30,8 @@ export const PipelineAutoSchema = z.object({
   /** `outline` stops at the outline for a person to review; `draft` writes the whole article. */
   until: z.enum(["outline", "draft"]),
   pageType: z.enum(["blog", "product"]).default("blog"),
+  /** The kind of article, see ARTICLE_FRAMES. */
+  frame: WritingStyleSchema.shape.frame,
   /** What only Hupuna knows, typed with the keyword. Goes into the article as its own facts. */
   facts: z.string().trim().max(2000).default(""),
 });

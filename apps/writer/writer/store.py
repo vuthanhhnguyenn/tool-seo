@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo import DESCENDING, MongoClient, ReturnDocument
 
+from writer.encyclopedia import without_encyclopedia
 from writer.line_breaks import with_real_breaks
 
 # An AI job signs every 20 seconds; this long without a sign means that its server is gone.
@@ -66,6 +67,7 @@ class Store:
         self.counters = db["writer_counters"]
         self.product_notes = db["writer_product_notes"]
         self.clear_keywords = db["writer_clear_keywords"]
+        self.templates = db["writer_templates"]
         self._busy: set[int] = set()
         self.runs: dict = {}  # the last AI job of each article, see sse.py
         self._guard = threading.Lock()
@@ -138,6 +140,18 @@ class Store:
 
     def delete_product_note(self, key: str) -> bool:
         return self.product_notes.delete_one({"_id": key}).deleted_count == 1
+
+    def list_templates(self, kind: str) -> list[dict]:
+        """Khung bài ("frame") hoặc phiếu sản phẩm ("sheet") người dùng đã sửa hay thêm."""
+        return [{**doc["fields"], "id": doc["key"]} for doc in self.templates.find({"kind": kind}).sort("created_at", 1)]
+
+    def save_template(self, kind: str, key: str, fields: dict, user: str) -> None:
+        self.templates.update_one({"_id": f"{kind}:{key}"}, {
+            "$set": {"kind": kind, "key": key, "fields": _plain(fields), "updated_by": user, "updated_at": now()},
+            "$setOnInsert": {"created_at": now()}}, upsert=True)
+
+    def delete_template(self, kind: str, key: str) -> bool:
+        return self.templates.delete_one({"_id": f"{kind}:{key}"}).deleted_count == 1
 
     def is_clear_keyword(self, keyword: str) -> bool:
         """AI đã đọc từ khóa này gần đây và không có gì phải hỏi."""
@@ -293,8 +307,9 @@ class Store:
         if not doc:
             return None
         row = _row(doc)
-        # Articles saved before the check above existed are put right on the way out.
-        return row | {"content": with_real_breaks(row["content"])} if row["kind"] == "draft" else row
+        # Articles saved before the check above and the rule on Wikipedia existed are put right on the way out.
+        content = with_real_breaks(row["content"]) if row["kind"] == "draft" else row["content"]
+        return row | {"content": without_encyclopedia(content)}
 
     def save_topic_snapshot(self, snapshot: dict) -> dict:
         snapshot_id, digest = snapshot["snapshotId"], snapshot["digest"]

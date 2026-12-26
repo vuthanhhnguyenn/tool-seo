@@ -1,4 +1,4 @@
-import type { CompetitorReading, PipelineAuto, PipelineItem } from "@seo/shared";
+import { frameFor, type CompetitorReading, type PipelineAuto, type PipelineItem } from "@seo/shared";
 
 export type PipelineJob = {
   id: string;
@@ -42,14 +42,18 @@ export function autoStep(auto: PipelineAuto | null, item: PipelineItem | null): 
   return item.stage === "competitor_ready" ? "write" : null;
 }
 
-/** Words for the new article: the middle length of the full Vietnamese articles, within what readers finish. */
-export function suggestedWords(reading: CompetitorReading | null): number {
+/**
+ * Words for the new article: the middle length of the full Vietnamese articles, within what readers finish.
+ * Each kind of article has its own room: a lookup article explains every group of codes, a page for one product stays short.
+ */
+export function suggestedWords(reading: CompetitorReading | null, keyword = "", pageType = "blog", frame?: string): number {
+  const [least, most] = frameFor(keyword, pageType, frame).words;
   const counts = (reading?.sources ?? [])
     .filter((s) => s.origin === "vn" && s.points.length > 0 && (s.wordCount ?? 0) >= 500)
     .map((s) => s.wordCount!)
     .sort((a, b) => a - b);
-  if (counts.length === 0) return 1500;
-  return Math.min(2500, Math.max(1200, Math.round(counts[Math.floor(counts.length / 2)] / 100) * 100));
+  if (counts.length === 0) return Math.min(most, Math.max(1500, least));
+  return Math.min(most, Math.max(least, Math.round(counts[Math.floor(counts.length / 2)] / 100) * 100));
 }
 
 /** Items whose cluster disappeared when the research was clustered again (clusters get new ids). */

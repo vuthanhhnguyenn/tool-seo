@@ -4,6 +4,8 @@ from pathlib import Path
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from writer.encyclopedia import is_encyclopedia
+
 
 def _fallback_api_env(key: str) -> str:
     """Read GEMINI_API_KEY / GROQ_API_KEY from sibling apps/api/.env if not set in apps/writer/.env."""
@@ -86,8 +88,8 @@ class Settings(BaseSettings):
             own = json.loads(self.external_links or "[]")
         except ValueError:
             own = []
-        own = own if isinstance(own, list) else []
-        urls = {item.get("url") for item in own if isinstance(item, dict)}
+        own = [item for item in own if isinstance(item, dict) and not is_encyclopedia(str(item.get("url")))] if isinstance(own, list) else []
+        urls = {item.get("url") for item in own}
         known = json.loads(_EXTERNAL_LINKS.read_text(encoding="utf-8"))
         self.external_links = json.dumps(own + [item for item in known if item["url"] not in urls], ensure_ascii=False)
         return self

@@ -14,6 +14,7 @@ from writer.knowledge import KEYWORD_PREFIX, MAX_CHARS
 from writer.product_notes import note_key
 from writer.product_profile import product_profile
 from writer.site_products import selected_products
+from writer.templates import frame_of, frame_text, sheets_for, sheets_text
 from writer.term_sense import sense_doc
 from writer.understanding import understand
 
@@ -32,6 +33,8 @@ class KnowledgePayload(BaseModel):
 class TopicQuestion(BaseModel):
     keyword: str = Field(min_length=1, max_length=200)
     secondary: list[str] = Field(default_factory=list, max_length=50)
+    pageType: Literal["blog", "product"] = "blog"
+    frame: str = "auto"
 
 
 class ProductNote(BaseModel):
@@ -97,8 +100,11 @@ def read_topic(body: TopicQuestion, request: Request) -> dict:
     """What a keyword really names: pages that explain the thing, and the products that are that thing."""
     be = request.app.state.be
     article = {"focus_keyword": body.keyword, "secondary": body.secondary}
-    profile = product_profile(be, article, request.app.state.store)
+    store = request.app.state.store
+    profile = product_profile(be, article, store)
+    frame = frame_of(store, article | {"page_type": body.pageType, "style": {"frame": body.frame}})
     return {"listed": profile["listed"], "profile": profile["text"], "prices": profile["prices"], "confirmed": profile["confirmed"], "sense": (sense_doc(be, body.keyword) or {}).get("text", ""),
+            "frame": frame_text(frame), "sheet": sheets_text(sheets_for(store, body.keyword)),
             "productUrls": [product["url"] for product in selected_products(be, article) if product.get("url")]}
 
 

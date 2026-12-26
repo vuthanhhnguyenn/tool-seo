@@ -11,6 +11,9 @@ WORDS_TOLERANCE = 0.25
 CUT_OFF = 0.4
 # Below this length an article needs no sub-sections.
 SHORT_ARTICLE = 700
+# Bài ngắn hơn thì gộp các nhóm vào một bảng.
+MANY_H3_WORDS = 1800
+FORMAT_NAMES = {"bang": "bảng", "cac_buoc": "các bước"}
 
 
 @lru_cache(maxsize=1)
@@ -36,7 +39,7 @@ def style_lines(style: dict) -> str:
     return "\n".join(lines)
 
 
-def shape_findings(outline: dict, style: dict) -> list[dict]:
+def shape_findings(outline: dict, style: dict, frame: dict | None = None) -> list[dict]:
     sections = outline["sections"]
     found = []
 
@@ -61,4 +64,11 @@ def shape_findings(outline: dict, style: dict) -> list[dict]:
         add("ST-05", "Chưa có H2 nào được chia thành các H3. Chọn 1 đến 3 H2 nói về nhiều loại, khổ, kích thước, chất liệu "
             "hoặc trường hợp dùng, tách mỗi nhóm thành một mục H3 (level 3) đứng ngay sau H2 đó, mỗi H2 có 2 đến 4 H3. "
             "Giữ nguyên các H2 còn lại.", "W")
+    frame = frame or {}
+    h3 = len(sections) - h2
+    if style["allowH3"] and wanted >= MANY_H3_WORDS and h3 < frame.get("minH3", 0):
+        add("ST-06", f"Bài kiểu {frame['name']} mới có {h3} H3. Làm theo <khung_bai>: tách mỗi nhóm trong bảng phân loại "
+            "thành một H3 và 4–6 mã hay loại thường gặp thành từng H3, đủ các phần còn lại của khung.", "W")
+    if (needed := frame.get("format")) and not any(s.get("format") == needed for s in sections):
+        add("ST-07", f"Bài kiểu {frame['name']} cần ít nhất một mục viết dạng {FORMAT_NAMES[needed]} (format \"{needed}\").", "W")
     return found

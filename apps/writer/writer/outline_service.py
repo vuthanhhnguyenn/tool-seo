@@ -37,10 +37,11 @@ from writer.research_service import (
     verified_evidence_records,
 )
 from writer.style import shape_findings, style_of
+from writer.templates import frame_of, frame_text
 from writer.source_reader import SourceReader, SourceReadError
 
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
-MAX_TOKENS = 5000
+MAX_TOKENS = 12000  # Bài tra cứu có tới khoảng 30 mục.
 MAX_PRODUCT_LINKS = 3
 MAX_THINGS = 5
 # Dòng gửi lại đúng một lần khi câu trả lời bị cắt (đặc tả §6.3).
@@ -56,7 +57,7 @@ def fixable(report: dict) -> list[dict]:
     return [f for f in blocking(report) if not f["message"].startswith("CHECK_ERROR")]
 
 
-AUTO_FIX_OUTLINE = {"OL-28", "OL-29", "ST-05"}
+AUTO_FIX_OUTLINE = {"OL-28", "OL-29", "ST-05", "ST-06", "ST-07"}
 
 
 def auto_fixable(report: dict, rule_ids: set[str]) -> list[dict]:
@@ -190,7 +191,7 @@ class OutlineService:
         return brief, facts, catalog_text, cached, competitor_insights, frozen_evidence
 
     def _question(self, article: dict, brief: dict, competitor_insights: CompetitorOutlineHandoff | None = None) -> str:
-        parts = [request_data(article, brief)]
+        parts = [request_data(article, brief), tagged("khung_bai", frame_text(frame_of(self.store, article)))]
         frames = []
         for recent in self.store.list_articles(None, None):
             if recent["id"] == article["id"] or recent["group_id"] != article["group_id"]:
@@ -312,7 +313,7 @@ class OutlineService:
             "catalogText": catalog_text, "useJudge": judge,
         })
         # The shape the user chose is checked here: the core rules know nothing about it.
-        shape = shape_findings(doc["outline"], style_of(article["style"]))
+        shape = shape_findings(doc["outline"], style_of(article["style"]), frame_of(self.store, article))
         if not shape:
             return report
         passed = report["passed"] and not any(f["level"] in ("H", "B") for f in shape)

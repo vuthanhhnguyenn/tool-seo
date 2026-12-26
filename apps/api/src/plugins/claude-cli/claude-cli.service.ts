@@ -170,7 +170,10 @@ export class ClaudeCliService implements OnModuleDestroy {
       const [skills, knowledge, topic] = await Promise.all([
         this.skills.list(),
         this.knowledge.about([brief.keyword, ...brief.secondary]),
-        this.knowledge.topic(brief.keyword, brief.secondary),
+        this.knowledge.topic(brief.keyword, brief.secondary, {
+          pageType: brief.pageType,
+          frame: brief.style?.frame,
+        }),
       ]);
       // Nothing in the tool describes this product, so Claude reads about it before writing.
       web ||= topic?.listed === false;

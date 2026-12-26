@@ -111,14 +111,14 @@ def test_brief_when_handoff_404_or_409(store, be, knowledge):
 def test_references_come_from_matching_files(store, be, knowledge):
     # Tài liệu được chọn theo từ khóa chính và phụ; không có tài liệu khớp thì không có gì để tham khảo.
     brief, docs, text, _ = build_brief(store, be, article(), [], knowledge)
-    assert brief["references"] == ["hop-carton"]
-    assert docs == [{"name": "hop-carton", "text": "Thùng carton 3 lớp, dày 3 mm."}]
-    assert text == "hop-carton\nThùng carton 3 lớp, dày 3 mm."
+    assert brief["references"] == ["Phiếu sản phẩm", "hop-carton"]
+    assert docs[1] == {"name": "hop-carton", "text": "Thùng carton 3 lớp, dày 3 mm."}
+    assert text.endswith("hop-carton\nThùng carton 3 lớp, dày 3 mm.")
 
     brief, _, _, _ = build_brief(store, be, article(focus_keyword="băng keo", secondary=["băng dính"]), [], knowledge)
-    assert brief["references"] == ["bang-keo"]
+    assert brief["references"] == ["Phiếu sản phẩm", "bang-keo"]
 
-    brief, docs, text, _ = build_brief(store, be, article(focus_keyword="xốp nổ"), [], knowledge)
+    brief, docs, text, _ = build_brief(store, be, article(focus_keyword="pallet gỗ"), [], knowledge)
     assert brief["references"] == [] and docs == [] and text == ""
     assert OutlineBrief.model_validate(brief)
 
