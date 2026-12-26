@@ -23,6 +23,9 @@ class ImageSettings(BaseSettings):
     hhtech_image_api_key: str = ''
     hhtech_image_base_url: str = 'https://hhtechapi.com/v1'
     text_image_provider: str = 'opencode'
+    # Muse Image through OpenRouter; without a key here, the one on the AI settings page is used.
+    openrouter_api_key: str = ''
+    openrouter_image_model: str = 'meta/muse-image'
     wp_base_url: str = ''
     wp_username: str = ''
     wp_app_password: str = ''

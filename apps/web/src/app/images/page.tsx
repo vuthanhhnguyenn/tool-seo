@@ -22,6 +22,7 @@ const ImageListSchema = z.object({
 const MuseStatusSchema = z.object({
   status: z.enum(["ready", "connected", "not_ready", "disconnected", "unauthorized", "not_configured", "error"]),
   message: z.string(),
+  provider: z.string().optional(),
 });
 const CreatedJobsSchema = z.object({ jobIds: z.array(z.string()) });
 const ImageSuggestionsSchema = z.object({
@@ -208,19 +209,19 @@ export default function ImagesPage() {
   return (
     <Shell title="Thư viện ảnh AI" description="Tạo và lưu ảnh độc lập; có thể liên kết với bài viết sau.">
       {error && <Problem message={error} />}
-      <Card title="Kết nối Muse gateway">
+      <Card title="Kết nối Muse">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className={museStatus?.status === "ready" || museStatus?.status === "connected" ? "text-sm text-ok" : "text-sm text-danger"}>
               {checkingMuse ? "Đang kiểm tra kết nối…" : museStatus?.message ?? "Chưa kiểm tra kết nối Muse."}
             </p>
-            <p className="mt-1 text-xs text-muted">Kiểm tra trạng thái gateway và account pool; không tạo ảnh hay gọi model tạo ảnh.</p>
+            <p className="mt-1 text-xs text-muted">Chỉ kiểm tra kết nối, không tạo ảnh và không tốn tiền.</p>
           </div>
           <button className={button} type="button" disabled={checkingMuse} onClick={() => void checkMuseStatus()}>
             Kiểm tra lại
           </button>
         </div>
-        {(museStatus?.status === "disconnected" || museStatus?.status === "not_ready") && (
+        {museStatus?.provider !== "muse" && (museStatus?.status === "disconnected" || museStatus?.status === "not_ready") && (
           <details className="text-sm">
             <summary className="link w-fit cursor-pointer">Cách bật lại gateway</summary>
             <p className="mt-2">Mở terminal trên máy chạy gateway rồi gõ:</p>

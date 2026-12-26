@@ -1,13 +1,18 @@
+import logging
 from collections.abc import Callable
+from io import BytesIO
 from pathlib import Path
 from random import choice
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
+from PIL import Image
 from pydantic import Field
+from pymongo.errors import PyMongoError
 
 from writer import views
+from writer.be_client import BeError
 from writer.context import tagged
 from writer.draft_service import DraftService, current_draft
 from writer.errors import ApiError
@@ -18,8 +23,9 @@ from writer.images.gemini import generate_image
 from writer.images.ideas import suggest_ideas
 from writer.images.hhtech import generate_image as generate_hhtech_image
 from writer.images.muapi import generate_image as generate_muapi_image
-from writer.images.muse2api import generate_image as generate_muse2api_image
+from writer.images.muse2api import _image_mime, generate_image as generate_muse2api_image
 from writer.images.openai import generate_image as generate_openai_image
+from writer.images import openrouter
 from writer.images.opencode import generate_image as generate_opencode_image
 from writer.images.wordpress import safe_seo_filename, upload_to_wordpress
 from writer.llm import LlmError
@@ -27,6 +33,8 @@ from writer.models import Camel, ImageIdea
 from writer.outline_service import current_outline, dump
 from writer.prompts import load_prompt
 
+
+log = logging.getLogger(__name__)
 
 IMAGE_SOURCES = ("gpt-image-2", "grok-imagine-image", "muse")
 
@@ -62,6 +70,57 @@ class ImageService(DraftService):
                 "IMAGE_WATERMARK_FAILED",
                 "Không thể đóng logo Hupuna lên ảnh được tạo",
             ) from error
+
+    def _openrouter_key(self) -> str:
+        """The key set for this server, else the one on the AI settings page."""
+        if self.image_settings.openrouter_api_key.strip():
+            return self.image_settings.openrouter_api_key.strip()
+        try:
+            providers = self.be.ai_providers()
+        except BeError as error:
+            raise ApiError(502, "MUSE_KEY_UNAVAILABLE", "Chưa đọc được khóa OpenRouter từ trang Cài đặt AI, hãy thử lại") from error
+        return next((p["apiKey"] for p in providers if openrouter.is_openrouter(p.get("baseUrl") or "")), "")
+
+    def _muse(self, prompt: str, reference: bytes | None = None, mime: str = "image/png") -> tuple[bytes, str]:
+        return openrouter.generate_image(self._openrouter_key(), self.image_settings.openrouter_image_model,
+                                         prompt, reference, mime, self.http)
+
+    def _keep(self, name: str, article_id: int | None, image: bytes) -> None:
+        """Copies a picture to the database. Losing the copy must not lose a picture already paid for."""
+        try:
+            with Image.open(BytesIO(image)) as opened:
+                copy = opened.convert("RGB")
+            copy.thumbnail((1600, 3200))
+            out = BytesIO()
+            copy.save(out, format="WEBP", quality=85)
+            self.store.save_image_file(name, article_id, out.getvalue())
+        except (OSError, ValueError, PyMongoError):
+            log.warning("Không lưu được bản sao ảnh %s", name, exc_info=True)
+
+    def _restored(self, name: str, folder: Path) -> Path | None:
+        data = self.store.image_file(name)
+        if data is None:
+            return None
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{name}.webp"
+        path.write_bytes(data)
+        return path
+
+    def muse_status(self) -> dict:
+        """`required`: new pictures cannot be made without this service."""
+        provider = self.image_settings.text_image_provider.lower()
+        if provider != "muse":
+            return self.muse_gateway_status() | {"required": provider == "muse2api"}
+        about = {"required": True, "provider": provider}
+        try:
+            key = self._openrouter_key()
+        except ApiError as error:
+            return {"status": "error", "message": error.message} | about
+        if not key:
+            return {"status": "not_configured",
+                    "message": "Chưa có khóa OpenRouter. Thêm khóa ở trang Cài đặt AI để tạo ảnh bằng Muse."} | about
+        with httpx.Client(timeout=4) as client:
+            return openrouter.check_key(key, client) | about
 
     def muse_gateway_status(self) -> dict:
         key = self.image_settings.muse2api_api_key
@@ -175,6 +234,7 @@ class ImageService(DraftService):
         folder = self.image_dir / str(article_id)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{image_id}.{suffix}").write_bytes(data)
+        self._keep(image_id, article_id, data)
         self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
                         reference_url=None, published_url=None, credit=None, pending=None)
 
@@ -301,6 +361,7 @@ class ImageService(DraftService):
                                               image_id, selected_source):
             path.unlink()
             raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
+        self._keep(image_id, article_id, image)
 
     def generate_standalone(self, prompt: str) -> dict:
         image, mime, model = self._generate_from_prompt(_image_prompt(prompt))
@@ -318,6 +379,8 @@ class ImageService(DraftService):
         try:
             original_path.write_bytes(original)
             path.write_bytes(branded)
+            self._keep(image_id, None, branded)
+            self._keep(f"{image_id}.original", None, original)
             return self.store.add_standalone_image(image_id, prompt, mime, model)
         except Exception:
             path.unlink(missing_ok=True)
@@ -333,9 +396,15 @@ class ImageService(DraftService):
             raise ApiError(400, "IMAGE_EDIT_FORMAT_UNSUPPORTED", "Ảnh cần chỉnh phải là PNG, JPEG hoặc WebP")
         original_path = source_path.with_name(f"{image_id}.original{source_path.suffix}")
         # Pictures made before originals were kept only have the version with the logo.
-        reference = (original_path if original_path.is_file() else source_path).read_bytes()
+        if not original_path.is_file():
+            original_path = self._restored(f"{image_id}.original", source_path.parent) or source_path
+        reference = original_path.read_bytes()
+        source_mime = _image_mime(reference) or source_mime
         provider = self.image_settings.image_provider.lower()
-        if provider == "gemini":
+        if provider == "muse":
+            image, mime = self._muse(prompt, reference, source_mime)
+            model = self.image_settings.openrouter_image_model
+        elif provider == "gemini":
             image, mime = generate_image(self.image_settings.gemini_api_key,
                                          self.image_settings.gemini_image_model, reference, source_mime,
                                          prompt, self.http)
@@ -356,7 +425,7 @@ class ImageService(DraftService):
                                                  source_mime, prompt, self.http)
             model = self.image_settings.openai_image_model
         else:
-            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là gemini, muapi, openai hoặc muse2api")
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là muse, gemini, muapi, openai hoặc muse2api")
 
         return self._save_standalone(image, mime, prompt, model)
 
@@ -368,14 +437,19 @@ class ImageService(DraftService):
         if not suffix:
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh")
         path = self.image_dir / "standalone" / f"{image_id}.{suffix}"
-        if not path.is_file():
-            raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh")
-        return path, record["mime"]
+        if path.is_file():
+            return path, record["mime"]
+        kept = path.with_suffix(".webp")
+        if kept.is_file() or self._restored(image_id, path.parent):
+            return kept, "image/webp"
+        raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh")
 
     def _generate_from_prompt(self, prompt: str) -> tuple[bytes, str, str | None]:
         text_provider = self.image_settings.text_image_provider.lower()
-        if text_provider not in ("opencode", "muse2api", "hhtech"):
-            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là opencode, muse2api hoặc hhtech")
+        if text_provider not in ("muse", "opencode", "muse2api", "hhtech"):
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là muse, opencode, muse2api hoặc hhtech")
+        if text_provider == "muse":
+            return *self._muse(prompt), self.image_settings.openrouter_image_model
         selected_source = None
         if text_provider == "hhtech":
             if not self.image_settings.hhtech_image_api_key or not self.image_settings.muse2api_api_key:
@@ -464,7 +538,7 @@ class ImageService(DraftService):
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
         provider = self.image_settings.image_provider.lower()
-        if provider not in ("gemini", "muapi", "openai", "muse2api", "real", "url"):
+        if provider not in ("muse", "gemini", "muapi", "openai", "muse2api", "real", "url"):
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là gemini, muapi, openai hoặc real")
         if provider in ("real", "url"):
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "Ảnh thật cần dùng endpoint use-real")
@@ -513,16 +587,15 @@ class ImageService(DraftService):
                 self.image_settings.openai_api_key, self.image_settings.openai_image_model,
                 bytes(content), mime, images[index].shot, self.http,
             )
-        elif provider == "muse2api":
+        elif provider in ("muse", "muse2api"):
             prompt = (
                 "Create a realistic product marketing image using the attached real Hupuna product photo. "
                 "Preserve its shape, color, texture, printed text and logo. Change the background "
                 "and lighting to fit this scene: " + images[index].shot
             )
-            generated, generated_mime = generate_muse2api_image(
-                self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
-                prompt, bytes(content), mime, self.http,
-            )
+            generated, generated_mime = self._muse(prompt, bytes(content), mime) if provider == "muse" else (
+                generate_muse2api_image(self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
+                                        prompt, bytes(content), mime, self.http))
         else:
             generated, generated_mime = generate_image(
                 self.image_settings.gemini_api_key, self.image_settings.gemini_image_model,
@@ -536,6 +609,7 @@ class ImageService(DraftService):
         folder.mkdir(parents=True, exist_ok=True)
         suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[generated_mime]
         (folder / f"{image_id}.{suffix}").write_bytes(generated)
+        self._keep(image_id, article_id, generated)
         self._set_image(article_id, index, images[index].shot, generated_image_id=image_id, generated_model=None,
                         reference_url=reference_url, credit=None, pending=True)
 
@@ -583,6 +657,9 @@ class ImageService(DraftService):
         if image.get("credit"):
             _, data = fetch_free_image(self.be, image["credit"]["id"])
             return self._write_free(article_id, image_id, data), "image/webp"
+        restored = self._restored(image_id, folder)
+        if restored:
+            return restored, "image/webp"
         raise ApiError(404, "IMAGE_NOT_FOUND", "File ảnh không còn trên máy writer")
 
     def inline_data(self, article_id: int, image_id: str) -> str:

@@ -10,10 +10,21 @@ Hai biến chọn hai luồng khác nhau:
 
 | Biến | Dùng cho | Giá trị hỗ trợ |
 | --- | --- | --- |
-| `TEXT_IMAGE_PROVIDER` | Tạo ảnh từ mô tả của từng gợi ý trong tab **Duyệt và xuất** | `muse2api`, `hhtech`, `opencode` |
-| `IMAGE_PROVIDER` | Chỉnh ảnh dựa trên URL ảnh sản phẩm Hupuna qua API Writer | `muse2api`, `gemini`, `muapi`, `openai` |
+| `TEXT_IMAGE_PROVIDER` | Tạo ảnh từ mô tả của từng gợi ý trong tab **Duyệt và xuất** | `muse`, `muse2api`, `hhtech`, `opencode` |
+| `IMAGE_PROVIDER` | Chỉnh ảnh dựa trên URL ảnh sản phẩm Hupuna qua API Writer | `muse`, `muse2api`, `gemini`, `muapi`, `openai` |
 
 **Không điền URL vào `TEXT_IMAGE_PROVIDER`.** Biến này nhận tên provider. URL của HH Tech đặt ở `HHTECH_IMAGE_BASE_URL`; URL gateway Muse đặt ở `MUSE2API_BASE_URL`.
+
+### Muse qua OpenRouter (nên dùng, chạy được trên Render)
+
+```env
+TEXT_IMAGE_PROVIDER=muse
+IMAGE_PROVIDER=muse
+```
+
+Gọi model `meta/muse-image` của Meta qua OpenRouter, không cần gateway hay máy cá nhân bật sẵn. Khóa lấy từ nhà cung cấp OpenRouter đang bật ở trang Cài đặt AI; muốn dùng khóa riêng thì đặt `OPENROUTER_API_KEY`. Tài khoản OpenRouter cần có tiền (khoảng 0,01 USD một ảnh, xem 2026-12-26).
+
+Ảnh AI và ảnh tải lên được lưu thêm một bản WebP trong MongoDB (`writer_image_files`), vì ổ đĩa của Render bị xóa mỗi lần deploy.
 
 ### Chỉ tạo ảnh bằng Muse qua muse2api
 
@@ -62,7 +73,7 @@ Nếu tạo ảnh lỗi, khung gợi ý có nút **Tạo ảnh AI** để thử 
 - `MUSE2API_UPSTREAM_ERROR`: xem HTTP status Muse trả về; 401/403 thường liên quan key hoặc quyền, 429/503 là giới hạn hoặc dịch vụ tạm thời không sẵn sàng.
 - `MUSE2API_TIMEOUT`, `MUSE2API_CONNECTION_FAILED` hoặc `MUSE2API_RESPONSE_INVALID`: kiểm tra gateway, tài khoản Muse và `MUSE2API_BASE_URL`.
 - `HHTECH_ACCESS_DENIED`, `HHTECH_QUOTA` hoặc `HHTECH_UPSTREAM_ERROR`: kiểm tra key, quyền dùng model, credit và phản hồi HTTP từ HH Tech.
-- Ảnh có ID nhưng không mở được: file ảnh nằm trên ổ đĩa của máy Writer. Nếu chuyển máy hoặc xóa `apps/writer/data/generated-images/`, cần tạo lại ảnh.
+- Ảnh có ID nhưng không mở được: ảnh tạo trước 2026-12-26 chỉ nằm trên ổ đĩa của máy Writer, cần tạo lại. Ảnh mới có bản sao trong MongoDB.
 
 Không dán API key hoặc cookie tài khoản vào log, ảnh chụp màn hình hay commit Git.
 

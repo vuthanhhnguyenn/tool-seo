@@ -60,6 +60,7 @@ class Store:
         self.snapshots = db["writer_topic_snapshots"]
         self.ai_calls = db["writer_ai_calls"]
         self.standalone_images = db["writer_standalone_images"]
+        self.image_files = db["writer_image_files"]
         self.counters = db["writer_counters"]
         self.product_notes = db["writer_product_notes"]
         self.clear_keywords = db["writer_clear_keywords"]
@@ -76,6 +77,14 @@ class Store:
         doc = {"_id": image_id, "prompt": prompt, "mime": mime, "model": model, "created_at": now()}
         self.standalone_images.insert_one(doc)
         return {"id": image_id, "prompt": prompt, "mime": mime, "model": model, "createdAt": doc["created_at"]}
+
+    def save_image_file(self, name: str, article_id: int | None, data: bytes) -> None:
+        """WebP copy of a picture: the server's own disk is emptied at every deploy."""
+        self.image_files.replace_one({"_id": name}, {"article_id": article_id, "data": data}, upsert=True)
+
+    def image_file(self, name: str) -> bytes | None:
+        doc = self.image_files.find_one({"_id": name})
+        return bytes(doc["data"]) if doc else None
 
     def list_standalone_images(self, limit: int = 50) -> list[dict]:
         docs = self.standalone_images.find().sort("created_at", DESCENDING).limit(limit)
@@ -245,6 +254,7 @@ class Store:
     def delete_article(self, article_id: int) -> None:
         self.articles.delete_one({"_id": article_id})
         self.versions.delete_many({"article_id": article_id})
+        self.image_files.delete_many({"article_id": article_id})
 
     def add_version(self, article_id: int, kind: str, content: dict, report: dict | None, author: str, note: str,
                     user: str, job_output_id: str | None = None) -> int:

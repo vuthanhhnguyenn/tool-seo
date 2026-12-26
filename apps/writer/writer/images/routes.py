@@ -40,9 +40,7 @@ def list_standalone_images(
 
 @standalone_router.get("/muse-status")
 def standalone_muse_status(request: Request, user: str = User) -> dict:
-    """`required`: new pictures cannot be made without this gateway."""
-    required = request.app.state.image_settings.text_image_provider.lower() == "muse2api"
-    return _images(request).muse_gateway_status() | {"required": required}
+    return _images(request).muse_status()
 
 
 class StandaloneGenerateRequest(Camel):

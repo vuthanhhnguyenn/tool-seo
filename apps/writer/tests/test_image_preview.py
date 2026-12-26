@@ -32,7 +32,7 @@ def test_suggested_image_can_generate_before_approval(monkeypatch, tmp_path, pro
     monkeypatch.setattr(image_module, "generate_hhtech_image", lambda *args, **kwargs: (PNG, "image/png"))
     saved = []
     service = image_module.ImageService.__new__(image_module.ImageService)
-    service.store = SimpleNamespace(set_generated_image=lambda *args: saved.append(args) or True)
+    service.store = SimpleNamespace(save_image_file=lambda *args: None, set_generated_image=lambda *args: saved.append(args) or True)
     service.image_settings = SimpleNamespace(text_image_provider=provider, muse2api_api_key="key",
                                              muse2api_base_url="http://localhost:18610/v1",
                                              hhtech_image_api_key="key", hhtech_image_base_url="https://hhtechapi.com/v1",
@@ -80,7 +80,7 @@ def test_one_random_source_creates_one_image_per_idea(monkeypatch, tmp_path, sou
     monkeypatch.setattr(image_module, "generate_hhtech_image", hhtech)
     monkeypatch.setattr(image_module, "generate_muse2api_image", muse)
     service = image_module.ImageService.__new__(image_module.ImageService)
-    service.store = SimpleNamespace(set_generated_image=lambda *args: saved.append(args) or True)
+    service.store = SimpleNamespace(save_image_file=lambda *args: None, set_generated_image=lambda *args: saved.append(args) or True)
     service.image_settings = SimpleNamespace(text_image_provider="hhtech", hhtech_image_api_key="hh-key",
                                              hhtech_image_base_url="https://hhtechapi.com/v1",
                                              muse2api_api_key="muse-key", muse2api_base_url="http://localhost:18610/v1")

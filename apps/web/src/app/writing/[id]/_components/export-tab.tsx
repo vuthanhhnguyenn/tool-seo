@@ -33,7 +33,7 @@ const jobsOf = (articleId: number) => [...runningJobs].filter(([, job]) => job.a
 const suggestingFor = new Set<number>();
 /** Pictures found but not yet picked, by article: reopening the tab must not search again. */
 const foundFor = new Map<number, FoundImages>();
-const MuseStatusSchema = z.object({ status: z.string(), required: z.boolean().optional() });
+const MuseStatusSchema = z.object({ status: z.string(), required: z.boolean().optional(), message: z.string().optional() });
 type ImageMode = "find" | "make";
 
 type Picture = ArticleDetail["images"][number];
@@ -95,7 +95,8 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
   const [found, setFound] = useState<FoundImages | null>(() => foundFor.get(detail.id) ?? null);
   /** Which proposed picture is being looked at, by place. */
   const [looking, setLooking] = useState<Record<number, number>>({});
-  const [makerDown, setMakerDown] = useState(false);
+  const [makerProblem, setMakerProblem] = useState("");
+  const makerDown = makerProblem !== "";
   /** Places whose search failed, to offer it again with the owner's Claude. */
   const [failedFind, setFailedFind] = useState<number[]>([]);
   const finder = useMyClaude("writing") ? "Claude" : "AI";
@@ -262,7 +263,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
     if (mode !== "make") return;
     let left = false;
     callBe(MuseStatusSchema, "images/muse-status")
-      .then((state) => { if (!left) setMakerDown(Boolean(state.required) && !["ready", "connected"].includes(state.status)); })
+      .then((state) => { if (!left) setMakerProblem(state.required && !["ready", "connected"].includes(state.status) ? state.message || "Dịch vụ tạo ảnh AI đang mất kết nối." : ""); })
       .catch(() => undefined);
     return () => { left = true; };
   }, [mode]);
@@ -501,7 +502,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
         {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
         {busy === "images-find" && <TaskLoading label={`${finder} đang tìm ảnh và chọn ảnh hợp từng mục…`} />}
         {mode === "make" && makerDown && (
-          <p role="status" className="rounded-lg bg-warn/8 p-3 text-sm text-warn">Dịch vụ tạo ảnh AI đang mất kết nối nên chưa tạo ảnh mới được. Bạn dùng cách tìm ảnh hoặc tải ảnh lên.</p>
+          <p role="status" className="rounded-lg bg-warn/8 p-3 text-sm text-warn">{makerProblem} Trong lúc đó bạn dùng cách tìm ảnh hoặc tải ảnh lên.</p>
         )}
         {mode === "find" && found && busy === "" && withoutPicture.some((i) => !proposals.has(i)) && (
           <p role="status" className="hint">
