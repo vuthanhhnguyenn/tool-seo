@@ -26,6 +26,8 @@ class ImageSettings(BaseSettings):
     # Muse Image through OpenRouter; without a key here, the one on the AI settings page is used.
     openrouter_api_key: str = ''
     openrouter_image_model: str = 'meta/muse-image'
+    # Lets the computer that runs muse2api take jobs; opens nothing else.
+    muse_worker_key: str = ''
     wp_base_url: str = ''
     wp_username: str = ''
     wp_app_password: str = ''

@@ -221,7 +221,7 @@ export default function ImagesPage() {
             Kiểm tra lại
           </button>
         </div>
-        {museStatus?.provider !== "muse" && (museStatus?.status === "disconnected" || museStatus?.status === "not_ready") && (
+        {!museStatus?.provider && (museStatus?.status === "disconnected" || museStatus?.status === "not_ready") && (
           <details className="text-sm">
             <summary className="link w-fit cursor-pointer">Cách bật lại gateway</summary>
             <p className="mt-2">Mở terminal trên máy chạy gateway rồi gõ:</p>

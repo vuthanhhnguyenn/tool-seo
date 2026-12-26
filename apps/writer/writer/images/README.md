@@ -10,12 +10,22 @@ Hai biến chọn hai luồng khác nhau:
 
 | Biến | Dùng cho | Giá trị hỗ trợ |
 | --- | --- | --- |
-| `TEXT_IMAGE_PROVIDER` | Tạo ảnh từ mô tả của từng gợi ý trong tab **Duyệt và xuất** | `muse`, `muse2api`, `hhtech`, `opencode` |
-| `IMAGE_PROVIDER` | Chỉnh ảnh dựa trên URL ảnh sản phẩm Hupuna qua API Writer | `muse`, `muse2api`, `gemini`, `muapi`, `openai` |
+| `TEXT_IMAGE_PROVIDER` | Tạo ảnh từ mô tả của từng gợi ý trong tab **Duyệt và xuất** | `muse`, `muse_worker`, `muse2api`, `hhtech`, `opencode` |
+| `IMAGE_PROVIDER` | Chỉnh ảnh dựa trên URL ảnh sản phẩm Hupuna qua API Writer | `muse`, `muse_worker`, `muse2api`, `gemini`, `muapi`, `openai` |
 
 **Không điền URL vào `TEXT_IMAGE_PROVIDER`.** Biến này nhận tên provider. URL của HH Tech đặt ở `HHTECH_IMAGE_BASE_URL`; URL gateway Muse đặt ở `MUSE2API_BASE_URL`.
 
-### Muse qua OpenRouter (nên dùng, chạy được trên Render)
+### Muse miễn phí trên máy cá nhân (`muse_worker`)
+
+```env
+TEXT_IMAGE_PROVIDER=muse_worker
+IMAGE_PROVIDER=muse_worker
+MUSE_WORKER_KEY=<chuỗi ngẫu nhiên>
+```
+
+Writer để việc vào MongoDB, máy chạy muse2api tự hỏi việc, vẽ rồi gửi ảnh về ([scripts/muse-worker](../../../../scripts/muse-worker/README.md)). Không mở cổng hay đường hầm nào vào máy đó. **Không đưa cổng 18610 của muse2api ra internet:** bản 71ecaef nhận mọi khóa bắt đầu bằng `LLM_`, nên ai biết địa chỉ cũng dùng được tài khoản Muse.
+
+### Muse qua OpenRouter (trả phí, không cần máy bật sẵn)
 
 ```env
 TEXT_IMAGE_PROVIDER=muse

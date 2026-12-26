@@ -22,6 +22,7 @@ from writer.images.free import fetch_free_image
 from writer.images.gemini import generate_image
 from writer.images.ideas import suggest_ideas
 from writer.images.hhtech import generate_image as generate_hhtech_image
+from writer.images.muse_worker import MuseJobs
 from writer.images.muapi import generate_image as generate_muapi_image
 from writer.images.muse2api import _image_mime, generate_image as generate_muse2api_image
 from writer.images.openai import generate_image as generate_openai_image
@@ -81,7 +82,12 @@ class ImageService(DraftService):
             raise ApiError(502, "MUSE_KEY_UNAVAILABLE", "Chưa đọc được khóa OpenRouter từ trang Cài đặt AI, hãy thử lại") from error
         return next((p["apiKey"] for p in providers if openrouter.is_openrouter(p.get("baseUrl") or "")), "")
 
+    def muse_jobs(self) -> MuseJobs:
+        return MuseJobs(self.store.articles.database)
+
     def _muse(self, prompt: str, reference: bytes | None = None, mime: str = "image/png") -> tuple[bytes, str]:
+        if "muse_worker" == (self.image_settings.image_provider if reference else self.image_settings.text_image_provider).lower():
+            return self.muse_jobs().generate(prompt, reference, mime)
         return openrouter.generate_image(self._openrouter_key(), self.image_settings.openrouter_image_model,
                                          prompt, reference, mime, self.http)
 
@@ -109,6 +115,8 @@ class ImageService(DraftService):
     def muse_status(self) -> dict:
         """`required`: new pictures cannot be made without this service."""
         provider = self.image_settings.text_image_provider.lower()
+        if provider == "muse_worker":
+            return self.muse_jobs().status() | {"required": True, "provider": provider}
         if provider != "muse":
             return self.muse_gateway_status() | {"required": provider == "muse2api"}
         about = {"required": True, "provider": provider}
@@ -401,7 +409,7 @@ class ImageService(DraftService):
         reference = original_path.read_bytes()
         source_mime = _image_mime(reference) or source_mime
         provider = self.image_settings.image_provider.lower()
-        if provider == "muse":
+        if provider in ("muse", "muse_worker"):
             image, mime = self._muse(prompt, reference, source_mime)
             model = self.image_settings.openrouter_image_model
         elif provider == "gemini":
@@ -425,7 +433,7 @@ class ImageService(DraftService):
                                                  source_mime, prompt, self.http)
             model = self.image_settings.openai_image_model
         else:
-            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là muse, gemini, muapi, openai hoặc muse2api")
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là muse, muse_worker, gemini, muapi, openai hoặc muse2api")
 
         return self._save_standalone(image, mime, prompt, model)
 
@@ -446,9 +454,9 @@ class ImageService(DraftService):
 
     def _generate_from_prompt(self, prompt: str) -> tuple[bytes, str, str | None]:
         text_provider = self.image_settings.text_image_provider.lower()
-        if text_provider not in ("muse", "opencode", "muse2api", "hhtech"):
-            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là muse, opencode, muse2api hoặc hhtech")
-        if text_provider == "muse":
+        if text_provider not in ("muse", "muse_worker", "opencode", "muse2api", "hhtech"):
+            raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là muse, muse_worker, opencode, muse2api hoặc hhtech")
+        if text_provider in ("muse", "muse_worker"):
             return *self._muse(prompt), self.image_settings.openrouter_image_model
         selected_source = None
         if text_provider == "hhtech":
@@ -538,7 +546,7 @@ class ImageService(DraftService):
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
         provider = self.image_settings.image_provider.lower()
-        if provider not in ("muse", "gemini", "muapi", "openai", "muse2api", "real", "url"):
+        if provider not in ("muse", "muse_worker", "gemini", "muapi", "openai", "muse2api", "real", "url"):
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là gemini, muapi, openai hoặc real")
         if provider in ("real", "url"):
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "Ảnh thật cần dùng endpoint use-real")
@@ -587,13 +595,13 @@ class ImageService(DraftService):
                 self.image_settings.openai_api_key, self.image_settings.openai_image_model,
                 bytes(content), mime, images[index].shot, self.http,
             )
-        elif provider in ("muse", "muse2api"):
+        elif provider in ("muse", "muse_worker", "muse2api"):
             prompt = (
                 "Create a realistic product marketing image using the attached real Hupuna product photo. "
                 "Preserve its shape, color, texture, printed text and logo. Change the background "
                 "and lighting to fit this scene: " + images[index].shot
             )
-            generated, generated_mime = self._muse(prompt, bytes(content), mime) if provider == "muse" else (
+            generated, generated_mime = self._muse(prompt, bytes(content), mime) if provider != "muse2api" else (
                 generate_muse2api_image(self.image_settings.muse2api_api_key, self.image_settings.muse2api_base_url,
                                         prompt, bytes(content), mime, self.http))
         else:

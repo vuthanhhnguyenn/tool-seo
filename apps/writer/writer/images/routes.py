@@ -1,9 +1,10 @@
 import base64
 import binascii
+import hmac
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import Field
 
@@ -11,6 +12,8 @@ from writer import views
 from writer.context import tagged
 from writer.errors import ApiError
 from writer.images.find import FoundImages
+from writer.images.muse2api import _image_mime
+from writer.images.muse_worker import MAX_BYTES
 from writer.images.service import ImageService
 from writer.llm import LlmError
 from writer.models import ArticleDetail, Camel, ImageIdea
@@ -98,6 +101,47 @@ def edit_standalone_image(request: Request, image_id: str, body: StandaloneEditR
 def read_standalone_image(request: Request, image_id: str, user: str = User) -> FileResponse:
     path, mime = _images(request).standalone_file(image_id)
     return FileResponse(path, media_type=mime)
+
+
+def _worker_only(request: Request, authorization: str = Header(default="")) -> None:
+    key = request.app.state.image_settings.muse_worker_key
+    if not key or not hmac.compare_digest(authorization.encode(), f"Bearer {key}".encode()):
+        raise HTTPException(status_code=401, detail="Invalid worker key")
+
+
+class WorkerReady(Camel):
+    ready: bool
+    busy: bool = False
+
+
+@standalone_router.post("/worker/claim", dependencies=[Depends(_worker_only)])
+def claim_muse_job(request: Request, body: WorkerReady) -> dict:
+    job = _images(request).muse_jobs().claim(body.ready, body.busy)
+    if not job:
+        return {}
+    reference = job["reference"]
+    return {"id": job["_id"], "prompt": job["prompt"], "reference": reference and
+            f"data:{job['mime']};base64,{base64.b64encode(reference).decode()}"}
+
+
+class WorkerResult(Camel):
+    data_base64: str | None = None
+    error: str | None = Field(default=None, max_length=300)
+
+
+@standalone_router.post("/worker/{job_id}/result", dependencies=[Depends(_worker_only)])
+def finish_muse_job(request: Request, job_id: str, body: WorkerResult) -> dict:
+    image = None
+    if body.data_base64:
+        if len(body.data_base64) > MAX_BYTES * 4 // 3 + 4:
+            raise ApiError(400, "IMAGE_TOO_LARGE", "Ảnh lớn quá 12 MB")
+        try:
+            image = base64.b64decode(body.data_base64, validate=True)
+        except binascii.Error:
+            raise ApiError(400, "INVALID_IMAGE", "Dữ liệu ảnh không hợp lệ") from None
+        if not _image_mime(image):
+            raise ApiError(400, "INVALID_IMAGE", "Chỉ nhận ảnh PNG, JPEG hoặc WebP")
+    return {"kept": _images(request).muse_jobs().finish(job_id, image, body.error or "không rõ lý do")}
 
 
 @router.post("/images")
