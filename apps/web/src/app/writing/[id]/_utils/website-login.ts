@@ -56,11 +56,21 @@ function authorization({ user, password }: WebsiteLogin): string {
 }
 
 /** One call to the website as this user. */
-export async function callWebsite(login: WebsiteLogin, path: string, init: { method?: string; body?: FormData } = {}): Promise<unknown> {
+export async function callWebsite(
+  login: WebsiteLogin,
+  path: string,
+  init: { method?: string; body?: FormData | string; headers?: Record<string, string> } = {},
+): Promise<unknown> {
   const url = new URL(path, login.siteUrl);
   if (url.protocol !== "https:") throw new Error("Website phải dùng HTTPS.");
-  const res = await fetch(url, { ...init, credentials: "omit", cache: "no-store", headers: { authorization: authorization(login) }, signal: AbortSignal.timeout(60_000) })
-    .catch(() => { throw new Error(`Chưa kết nối được với ${url.hostname}. Hãy thử lại sau ít phút.`); });
+  const res = await fetch(url, {
+    ...init,
+    credentials: "omit",
+    cache: "no-store",
+    headers: { authorization: authorization(login), ...init.headers },
+    signal: AbortSignal.timeout(60_000),
+  })
+    .catch(() => { throw new Error(`Chưa kết nối được với ${url.hostname}. Hãy kiểm tra plugin Hupuna SEO Tool Bridge đã bật (để mở CORS) rồi thử lại.`); });
   if (res.status === 401) throw new Error("WordPress không nhận tên đăng nhập hoặc mật khẩu ứng dụng. Hãy kiểm tra và kết nối lại.");
   if (res.status === 403) throw new Error("WordPress từ chối: tài khoản này không có quyền, hoặc website đang chặn.");
   if (res.status === 413) throw new Error("Website báo file ảnh quá lớn.");

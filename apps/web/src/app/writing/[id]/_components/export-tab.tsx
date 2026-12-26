@@ -19,6 +19,7 @@ import { SiteImageSync } from "./site-image-sync";
 import { PictureEditor, type PictureOrder } from "./picture-editor";
 import { PublishPackage, richHtml } from "./publish-package";
 import { WebsiteImages } from "./website-images";
+import { WpPublish } from "./wp-publish";
 import { openBlocking } from "../_utils/draft-stream";
 import { fullHtml, packContents } from "../_utils/pack-contents";
 import { useAutoAccept } from "../_utils/auto-accept";
@@ -804,6 +805,15 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
               : open.length > 0 ? "Xử lý các chỗ cần sửa rồi bấm Duyệt và copy ở thanh trên cùng."
               : "Bấm Duyệt và copy ở thanh trên cùng, rồi dán vào WordPress. Tiêu đề, meta và slug cho Rank Math sẽ hiện ở đây."}
           </p>
+        )}
+        {approved && pack && (
+          <WpPublish
+            articleId={detail.id}
+            pack={pack}
+            images={detail.images}
+            sections={detail.draft?.draft.sections ?? []}
+            disabled={busy !== ""}
+          />
         )}
         {approved && <WebsiteImages articleId={detail.id} images={detail.images} focusKeyword={detail.focusKeyword} disabled={busy !== ""} onImages={(images) => patch({ images })} />}
         {approved && pack && <PublishPackage articleId={detail.id} pack={pack} sections={detail.draft?.draft.sections ?? []} copy={() => void approveAndCopy()} busy={busy !== ""} />}
