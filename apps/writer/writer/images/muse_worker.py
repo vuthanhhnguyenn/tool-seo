@@ -5,6 +5,7 @@ has the local muse2api draw it, and sends the picture back.
 """
 
 import time
+from collections.abc import Callable
 from uuid import uuid4
 
 from pymongo import ReturnDocument
@@ -17,6 +18,7 @@ SEEN_WITHIN = 30.0
 MAX_BYTES = 12_000_000  # One database document holds at most 16 MB.
 _WORKER = "worker"
 
+CANCELLED = "Đã hủy tạo ảnh."
 OFFLINE = "Máy chạy Muse đang tắt hoặc chưa mở file chay-muse.bat."
 
 
@@ -47,7 +49,8 @@ class MuseJobs:
         return self.jobs.update_one({"_id": job_id, "state": "running"}, {"$set": change}).matched_count == 1
 
     def generate(self, prompt: str, reference: bytes | None = None, mime: str = "image/png",
-                 wait: float = WAIT, pause: float = 1.5) -> tuple[bytes, str]:
+                 wait: float = WAIT, pause: float = 1.5,
+                 cancelled: Callable[[], bool] = lambda: False) -> tuple[bytes, str]:
         status = self.status()
         if status["status"] != "ready":
             raise ApiError(503, "MUSE_OFFLINE", status["message"])
@@ -59,6 +62,8 @@ class MuseJobs:
                               "reference": reference, "mime": mime})
         try:
             while time.time() - now < wait:
+                if cancelled():
+                    raise ApiError(409, "IMAGE_CANCELLED", CANCELLED)
                 job = self.jobs.find_one({"_id": job_id, "state": {"$in": ["done", "failed"]}})
                 if job and job["state"] == "failed":
                     raise ApiError(502, "MUSE_FAILED", f"Muse không tạo được ảnh: {job['error']}")

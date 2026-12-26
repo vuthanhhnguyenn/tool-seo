@@ -1427,6 +1427,8 @@ export const ACTIONS: Action[] = ACTION_GROUPS.flatMap((g) => g.actions);
  * with every route of the API and the Writer, so a new route cannot be forgotten.
  */
 export const NOT_OFFERED: Record<string, string> = {
+  'POST /images/requests/{}/cancel':
+    'Hủy ảnh trang web đang tạo; ảnh Claude nhờ tạo không có mã tác vụ',
   'POST /images/worker/claim': 'Máy chạy Muse gọi, có khóa riêng',
   'POST /images/worker/{}/result': 'Máy chạy Muse gọi, có khóa riêng',
   'GET /health': 'Kiểm tra máy chủ, không phải chức năng',

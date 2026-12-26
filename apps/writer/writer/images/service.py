@@ -22,7 +22,7 @@ from writer.images.free import fetch_free_image
 from writer.images.gemini import generate_image
 from writer.images.ideas import suggest_ideas
 from writer.images.hhtech import generate_image as generate_hhtech_image
-from writer.images.muse_worker import MuseJobs
+from writer.images.muse_worker import CANCELLED, MuseJobs
 from writer.images.muapi import generate_image as generate_muapi_image
 from writer.images.muse2api import _image_mime, generate_image as generate_muse2api_image
 from writer.images.openai import generate_image as generate_openai_image
@@ -85,9 +85,10 @@ class ImageService(DraftService):
     def muse_jobs(self) -> MuseJobs:
         return MuseJobs(self.store.articles.database)
 
-    def _muse(self, prompt: str, reference: bytes | None = None, mime: str = "image/png") -> tuple[bytes, str]:
+    def _muse(self, prompt: str, reference: bytes | None = None, mime: str = "image/png",
+              cancelled: Callable[[], bool] = lambda: False) -> tuple[bytes, str]:
         if "muse_worker" == (self.image_settings.image_provider if reference else self.image_settings.text_image_provider).lower():
-            return self.muse_jobs().generate(prompt, reference, mime)
+            return self.muse_jobs().generate(prompt, reference, mime, cancelled=cancelled)
         return openrouter.generate_image(self._openrouter_key(), self.image_settings.openrouter_image_model,
                                          prompt, reference, mime, self.http)
 
@@ -356,7 +357,12 @@ class ImageService(DraftService):
         if article["images"] and not article["images"][0].get("generatedImageId"):
             self.generate_text(article_id, 0, draft_version_id)
 
-    def generate_text(self, article_id: int, index: int, draft_version_id: int) -> None:
+    def generate_text(self, article_id: int, index: int, draft_version_id: int,
+                      accept: bool = False, request_id: str | None = None) -> None:
+        """`accept`: the user chose to let new pictures into the article without looking first."""
+        def cancelled() -> bool:
+            return request_id is not None and self.store.image_request_cancelled(request_id)
+
         article = views.require_article(self.store, article_id)
         if article["draft_version_id"] != draft_version_id:
             raise ApiError(409, "IMAGE_CHANGED", "Bản bài viết đã thay đổi; hãy tạo lại gợi ý ảnh")
@@ -364,7 +370,10 @@ class ImageService(DraftService):
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
         prompt = _image_prompt(images[index].shot)
-        image, mime, model = self._generate_from_prompt(prompt)
+        image, mime, model = self._generate_from_prompt(prompt, cancelled)
+        # Most providers cannot be stopped half way: what they send is thrown away instead.
+        if cancelled():
+            raise ApiError(409, "IMAGE_CANCELLED", CANCELLED)
         image = self._brand_generated_image(image, mime)
         selected_source = model if self.image_settings.text_image_provider.lower() == "hhtech" else None
         latest = views.require_article(self.store, article_id)
@@ -379,7 +388,7 @@ class ImageService(DraftService):
         path = folder / f"{image_id}.{suffix}"
         path.write_bytes(image)
         if not self.store.set_generated_image(article_id, index, draft_version_id, images[index].shot,
-                                              image_id, selected_source):
+                                              image_id, selected_source, pending=not accept):
             path.unlink()
             raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
         self._keep(image_id, article_id, image)
@@ -465,12 +474,13 @@ class ImageService(DraftService):
             return kept, "image/webp"
         raise ApiError(404, "IMAGE_NOT_FOUND", "Không tìm thấy ảnh")
 
-    def _generate_from_prompt(self, prompt: str) -> tuple[bytes, str, str | None]:
+    def _generate_from_prompt(self, prompt: str,
+                              cancelled: Callable[[], bool] = lambda: False) -> tuple[bytes, str, str | None]:
         text_provider = self.image_settings.text_image_provider.lower()
         if text_provider not in ("muse", "muse_worker", "opencode", "muse2api", "hhtech"):
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "TEXT_IMAGE_PROVIDER cần là muse, muse_worker, opencode, muse2api hoặc hhtech")
         if text_provider in ("muse", "muse_worker"):
-            return *self._muse(prompt), self.image_settings.openrouter_image_model
+            return *self._muse(prompt, cancelled=cancelled), self.image_settings.openrouter_image_model
         selected_source = None
         if text_provider == "hhtech":
             if not self.image_settings.hhtech_image_api_key or not self.image_settings.muse2api_api_key:

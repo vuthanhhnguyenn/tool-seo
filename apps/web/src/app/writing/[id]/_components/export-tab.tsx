@@ -20,18 +20,13 @@ import { PublishPackage, richHtml } from "./publish-package";
 import { WebsiteImages } from "./website-images";
 import { openBlocking } from "../_utils/draft-stream";
 import { fullHtml, packContents } from "../_utils/pack-contents";
+import { useAutoAccept } from "../_utils/auto-accept";
+import { useImageJobs } from "../_utils/use-image-jobs";
 import { downloadPicture, notOnWebsite, uploadStem } from "../_utils/website-images";
 import { shrinkImage } from "../_utils/shrink-image";
 import { occurrences, tokens } from "../_utils/seo-check";
 import { z } from "zod";
 
-const ImageJobSchema = z.object({ jobId: z.string() });
-const ImageJobStatusSchema = z.object({ jobId: z.string(), state: z.string(), error: z.string().nullable(), queueMs: z.number().nullable(), generationMs: z.number().nullable() });
-const ImageJobStatusesSchema = z.array(ImageJobStatusSchema);
-
-/** Image jobs still running and when they started. Kept outside the tab: leaving it must not lose paid jobs. */
-const runningJobs = new Map<string, { articleId: number; startedAt: number }>();
-const jobsOf = (articleId: number) => [...runningJobs].filter(([, job]) => job.articleId === articleId).map(([id]) => id);
 /** Articles whose image ideas are being asked for, so reopening the tab does not ask twice. */
 const suggestingFor = new Set<number>();
 /** Pictures found but not yet picked, by article: reopening the tab must not search again. */
@@ -79,8 +74,8 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
   const [toast, setToast] = useState<Toast | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [imageJobs, setImageJobs] = useState<string[]>(() => jobsOf(detail.id));
   const [imageError, setImageError] = useState<string | null>(null);
+  const autoAccept = useAutoAccept();
   const [mode, setMode] = useState<ImageMode>("find");
   const [found, setFound] = useState<FoundImages | null>(() => foundFor.get(detail.id) ?? null);
   /** Which proposed picture is being looked at, by place. */
@@ -137,66 +132,45 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
     patch({ status: next.status, approvedVersionId: next.approvedVersionId, draftReport: next.draftReport, images: next.images });
   }
 
-  useEffect(() => {
-    if (imageJobs.length === 0) return;
-    let checking = false;
-    const stop = (ids: string[]) => {
-      ids.forEach((id) => runningJobs.delete(id));
-      setImageJobs((current) => current.filter((id) => !ids.includes(id)));
-    };
-    const timer = setInterval(async () => {
-      if (checking) return;
-      checking = true;
-      try {
-        const now = Date.now();
-        const expired = imageJobs.filter((id) => now - (runningJobs.get(id)?.startedAt ?? 0) >= 360_000);
-        if (expired.length) {
-          setImageError("Tạo ảnh quá 6 phút chưa xong. Job đã ngừng kiểm tra; hãy thử lại ảnh bị treo.");
-          stop(expired);
-          return;
-        }
-        const results = await callBe(ImageJobStatusesSchema, "article-image-jobs/status", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ jobIds: imageJobs }),
-        });
-        const finished = results.filter((result) => result.state === "completed" || result.state === "failed");
-        for (const result of finished) {
-          if (result.state === "failed") setImageError(result.error || "Không tạo được ảnh. Hãy thử lại.");
-          else console.info("[image-timing] job", { jobId: result.jobId, queueMs: result.queueMs, generationMs: result.generationMs });
-        }
-        if (finished.some((result) => result.state === "completed")) await reread();
-        if (finished.length) stop(finished.map((result) => result.jobId));
-      } catch {
-        // The jobs go on in the backend: a lost request only means asking again at the next tick.
-      } finally {
-        checking = false;
-      }
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [imageJobs, base]);
-
-  async function startImage(index: number, draftVersionId: number) {
-    const job = await callBe(ImageJobSchema, "article-image-jobs", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ articleId: detail.id, draftVersionId, index }),
-    });
-    runningJobs.set(job.jobId, { articleId: detail.id, startedAt: Date.now() });
-    return job.jobId;
-  }
+  const { jobs: imageJobs, start: startImages, cancel: cancelImages } = useImageJobs({ articleId: detail.id, onDone: reread, onProblem: setImageError });
+  const jobAt = (index: number) => imageJobs.find((job) => job.index === index);
+  const toMake = withoutPicture.filter((index) => !jobAt(index));
+  const pending = detail.images.flatMap((image, i) => (image.pending && image.selected !== false && !jobAt(i) ? [i] : []));
 
   /** Paid: only ever called from a button. */
   async function generateImages(indexes: number[]) {
-    const version = detail.draftVersionId;
-    if (version === null) return;
+    if (detail.draftVersionId === null) return;
     setBusy("images-generate");
     setImageError(null);
-    const started = await Promise.allSettled(indexes.map((index) => startImage(index, version)));
-    setImageJobs(jobsOf(detail.id));
-    const failed = started.find((result) => result.status === "rejected");
-    if (failed?.status === "rejected") setImageError(errorMessage(failed.reason));
+    await startImages(detail.draftVersionId, indexes, autoAccept.on);
     setBusy("");
+  }
+
+  async function stopImages(ids: string[]) {
+    setBusy("images-cancel");
+    setImageError(null);
+    await cancelImages(ids);
+    setBusy("");
+  }
+
+  async function acceptPending() {
+    setBusy("images-accept");
+    setImageError(null);
+    try {
+      // One after the other: each answer carries the whole list.
+      for (const index of pending) {
+        const next = await callBe(ArticleDetailSchema, `${base}/images/${index}/selection`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ selected: true }),
+        });
+        patch({ images: next.images });
+      }
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
   }
 
   function keepFound(next: FoundImages | null) {
@@ -474,7 +448,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
           <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
             {mode === "find"
               ? `${finder} tìm ảnh trên website Hupuna, các kho ảnh được phép dùng lại và toàn mạng. Bạn chọn ảnh nào thì ảnh đó mới vào bài.`
-              : "AI vẽ ảnh theo cảnh đã ghi, có thể tốn phí. Ảnh chờ bạn duyệt rồi mới vào bài."}
+              : `AI vẽ ảnh theo cảnh đã ghi, có thể tốn phí. ${autoAccept.on ? "Ảnh tạo xong vào thẳng bài." : "Ảnh chờ bạn duyệt rồi mới vào bài."}`}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {mode === "find" && <ModelPicker compact disabled={busy !== ""} />}
@@ -488,9 +462,14 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
                 Tìm {withoutPicture.length} ảnh
               </button>
             )}
-            {mode === "make" && withoutPicture.length > 0 && (
-              <button type="button" className={button} disabled={busy !== "" || imageJobs.length > 0 || makerDown} onClick={() => void generateImages(withoutPicture)}>
-                Tạo {withoutPicture.length} ảnh AI
+            {mode === "make" && toMake.length > 0 && (
+              <button type="button" className={button} disabled={busy !== "" || makerDown} onClick={() => void generateImages(toMake)}>
+                Tạo {toMake.length} ảnh AI
+              </button>
+            )}
+            {pending.length > 0 && (
+              <button type="button" className={button} disabled={busy !== ""} onClick={() => void acceptPending()}>
+                {busy === "images-accept" ? "Đang duyệt…" : pending.length > 1 ? `Duyệt cả ${pending.length} ảnh` : "Duyệt 1 ảnh"}
               </button>
             )}
             <button type="button" className={button} disabled={busy !== "" || imageJobs.length > 0} onClick={images}>
@@ -499,6 +478,12 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
             </button>
           </div>
         </div>
+        {mode === "make" && (
+          <label className="flex items-start gap-2 self-start text-sm">
+            <input type="checkbox" className="mt-1" checked={autoAccept.on} onChange={(event) => autoAccept.set(event.target.checked)} />
+            Ảnh tạo xong tự vào bài, không cần duyệt
+          </label>
+        )}
         {mode === "find" && <SiteImageSync disabled={busy !== ""} onDone={() => keepFound(null)} />}
         {busy === "images" && <TaskLoading label="AI đang gợi ý ảnh cho bài viết…" />}
         {busy === "images-find" && <TaskLoading label={`${finder} đang tìm ảnh và chọn ảnh hợp từng mục…`} />}
@@ -522,7 +507,14 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
           <Problem message={imageError} retryLabel="Dùng Claude của bạn"
             retry={mode === "find" && finder === "AI" && failedFind.length > 0 ? () => { myClaude.set(DEFAULT_CLAUDE_MODEL); void findImages(failedFind); } : undefined} />
         )}
-        {imageJobs.length > 0 && <p role="status" className="hint">Đang tạo {imageJobs.length} ảnh AI. Ảnh sẽ hiện khi tạo xong…</p>}
+        {imageJobs.length > 0 && (
+          <div className="hint flex flex-wrap items-center justify-between gap-2">
+            <p role="status">Đang tạo {imageJobs.length} ảnh AI. Bạn có thể rời trang, ảnh vẫn tạo tiếp.</p>
+            <button type="button" className={`${button} btn-sm`} disabled={busy !== ""} onClick={() => void stopImages(imageJobs.map((job) => job.jobId))}>
+              {busy === "images-cancel" ? "Đang hủy…" : "Hủy tạo ảnh"}
+            </button>
+          </div>
+        )}
         {imageJobs.length > 0 && detail.images.length === 0 && (
           <div className="flex h-28 w-40 items-center justify-center rounded-md border border-line bg-raised px-2 text-center text-xs text-muted">
             Đang tạo gợi ý ảnh và alt…
@@ -570,11 +562,11 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
                     </>
                   ) : (
                     <div className="picture-empty">
-                      {imageJobs.length > 0 || busy === "images-find" ? <span className="spinner" aria-hidden="true" /> : (
+                      {jobAt(i) || busy === "images-find" ? <span className="spinner" aria-hidden="true" /> : (
                         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3" /><circle cx="8.5" cy="10" r="1.6" /><path d="M3.5 17l5-4.5 3.5 3 3.5-3.5 5 4.5" /></svg>
                       )}
-                      <p className="line-clamp-3" title={image.shot}>{imageJobs.length ? "Đang tạo ảnh…" : busy === "images-find" ? "Đang tìm ảnh…" : image.shot}</p>
-                      {!imageJobs.length && (
+                      <p className="line-clamp-3" title={image.shot}>{jobAt(i) ? "Đang tạo ảnh…" : busy === "images-find" ? "Đang tìm ảnh…" : image.shot}</p>
+                      {!jobAt(i) && (
                         <div className="flex flex-wrap items-center justify-center gap-2">
                           {mode === "find"
                             ? <button type="button" className={`${button} btn-sm`} disabled={busy !== ""} onClick={() => void findImages([i])}>Tìm ảnh</button>
@@ -594,7 +586,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
                 {image.selected !== false && image.pending && (
                   <div className="flex flex-wrap gap-2 border-t border-line bg-surface p-2">
                     <button type="button" className={`${button} btn-sm`} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Duyệt ảnh</button>
-                    <button type="button" className={`${button} btn-sm`} disabled={busy !== "" || imageJobs.length > 0} onClick={() => void generateImages([i])}>Tạo lại</button>
+                    <button type="button" className={`${button} btn-sm`} disabled={busy !== "" || jobAt(i) !== undefined || makerDown} onClick={() => void generateImages([i])}>{jobAt(i) ? "Đang tạo lại…" : "Tạo lại"}</button>
                   </div>
                 )}
                 {image.selected !== false && (

@@ -6,7 +6,7 @@ Context cho Claude Code khi làm việc trong repo này. Đọc hết file trư�
 
 Tool SEO nội bộ cho Hupuna (công ty bán bao bì: hộp carton, băng keo, màng PE...). Người dùng là team marketing. Tool đi từ vài từ khóa gốc tới danh sách bài nên viết, rồi tới từng bài viết chuẩn SEO.
 
-- Tool CHỈ hỗ trợ viết bài. KHÔNG đăng bài, KHÔNG ghi gì vào WordPress. Bài được xuất ra để marketing tự dán vào WordPress.
+- Tool CHỈ hỗ trợ viết bài. KHÔNG đăng bài, KHÔNG sửa bài trên WordPress. Ngoại lệ 2026-12-26: khi người dùng bấm nút, tool thêm ảnh của bài vào Thư viện WordPress, gửi thẳng từ trình duyệt bằng mật khẩu ứng dụng của họ (chỉ lưu ở trình duyệt, không qua máy chủ của tool). Bài được xuất ra để marketing tự dán vào WordPress.
 - Website công ty chạy WordPress + plugin Rank Math.
 - Hiện là dự án cá nhân của một intern, làm để trình bày. Ưu tiên ra được bài viết chuẩn SEO trước, các phần khác sau.
 - Ngôn ngữ nội dung: tiếng Việt. Thị trường: Google Việt Nam (gl=vn, hl=vi). Bước đọc bài top tra thêm Google tiếng Anh để đọc nguồn nước ngoài (2026-12-25); bài viết ra vẫn là tiếng Việt.
@@ -115,7 +115,7 @@ Hai chế độ chạy: chạy một mạch A tới C (AI tự quyết ở bư�
 
 ## Ngoài phạm vi phase 1 (đừng làm trừ khi được yêu cầu)
 
-- Đăng bài hoặc ghi bất cứ gì vào WordPress
+- Đăng bài hoặc ghi vào WordPress, trừ thêm ảnh vào Thư viện khi người dùng bấm nút
 - Theo dõi thứ hạng hằng tuần, content decay
 - Topical map, sitemap
 - Backlink về website (offsite). Gợi ý link nội bộ và link ngoài trong bài đã nằm trong phạm vi từ 2026-12-11: sau khi viết, tool gắn sẵn link nội bộ chắc chắn đúng, người dùng nhận hoặc bỏ từng đề xuất còn lại; link lưu riêng cạnh bài (`DraftDoc.links`), chỉ ghép vào HTML khi xuất. Link ngoài chỉ lấy từ `EXTERNAL_LINKS`. Ngoại lệ 2026-12-25: khối "Nguồn tham khảo" cuối bài tự lấy từ các nguồn đã đọc (nofollow, mở tab mới)
