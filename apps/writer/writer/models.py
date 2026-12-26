@@ -423,7 +423,9 @@ class WritingStyle(Camel):
     tone_note: str = Field(default="", max_length=300)
     h2_count: int | None = Field(default=None, ge=1, le=8)
     allow_h3: bool = True
-    target_words: int = Field(default=1200, ge=500, le=3000)
+    target_words: int = Field(default=1200, ge=500, le=4000)
+    # "auto": theo từ khóa, xem templates.py.
+    frame: str = Field(default="auto", pattern=r"^[a-z0-9_-]{1,80}$")
     # Off: the outline plans no links.
     add_links: bool = True
 

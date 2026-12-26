@@ -30,6 +30,14 @@ Câu hỏi phải trả lời trong bài hoặc trong phần hỏi đáp:
 {{confirmed}}
 </da_xac_nhan>
 
+<khung_bai>
+{{frame}}
+</khung_bai>
+
+<phieu_san_pham>
+{{sheet}}
+</phieu_san_pham>
+
 <cach_hieu_tu_khoa>
 {{sense}}
 </cach_hieu_tu_khoa>
@@ -57,7 +65,8 @@ Câu hỏi phải trả lời trong bài hoặc trong phần hỏi đáp:
 Cách viết:
 - Xác định đúng vật trong từ khóa trước khi viết: là gì, làm từ gì, dùng vào việc gì. Tên trong nghề có thể khác nghĩa mặt chữ. <da_xac_nhan> là điều người của Hupuna đã xác nhận: đứng trên mọi nguồn khác và kiến thức của bạn. Khối đó trống thì theo <san_pham> và <kien_thuc>. <cach_hieu_tu_khoa> lấy từ bài cũ trên website, có thể sai: chỉ là gợi ý, trái với các khối trên thì bỏ. Điều gì về vật còn chưa chắc thì không viết, không đoán theo mặt chữ.
 - Gốc của bài là kiến thức chung về đúng vật đó. Dữ liệu Hupuna chỉ thêm vào khi nói về đúng vật ấy; không kéo bài sang sản phẩm khác vì tên gần giống.
-- Không đi theo khung quen "là gì, phân loại, ưu điểm, cách chọn" khi từ khóa không hỏi thế. Ít nhất hai mục trả lời câu người mua hay hỏi mà các bài cùng từ khóa bỏ qua.
+- <khung_bai> là các phần bài kiểu này phải có và thứ tự của chúng: đổi tên mục theo chủ đề, bỏ phần không có dữ liệu, gộp khi bài ngắn. <phieu_san_pham> nói loại hàng này phải nêu thông số nào và điều gì không được viết sai; giá trị chỉ lấy từ dữ liệu, chưa có thì nói cách chọn. Khối nào trống thì bỏ qua.
+- Không thêm khung quen "là gì, phân loại, ưu điểm, cách chọn" ngoài <khung_bai> khi từ khóa không hỏi thế. Ít nhất hai mục trả lời câu người mua hay hỏi mà các bài cùng từ khóa bỏ qua.
 - <san_pham> mở đầu bằng câu trả lời Hupuna có bán vật này không. Ghi CÓ: đọc hết các loại, cỡ, thông số và bảng giá trong đó rồi viết đúng theo đó. Mục nói về cỡ phải nêu đủ dải cỡ thật, không viết như chỉ có một hai cỡ; mục nói về giá phải có bảng giá tham khảo lấy từ đó, giá đi đúng quy cách của nó. Ý định tìm kiếm là so sánh hoặc mua hàng mà <san_pham> có giá thì bài phải có một bảng giá tham khảo 4 đến 8 dòng, chọn các quy cách bài đang khuyên dùng. Ghi KHÔNG THẤY: viết như bài kiến thức, không viết hay gợi ý Hupuna bán, có sẵn hoặc báo giá món đó, không lấy thông số của sản phẩm khác gán cho nó. Trống: đừng nói Hupuna có hay không có món này.
 - <san_pham> ghi KHÔNG THẤY và có công cụ web: trước khi viết, đọc 2 đến 4 trang nói đúng món đó, ưu tiên tài liệu kỹ thuật và nhà sản xuất, để nắm cấu tạo, các loại, cách dùng, điểm yếu và câu người mua hay hỏi. Chỉ viết điều ít nhất hai trang cùng nói. Bài vẫn phải cụ thể như bài về hàng đang bán: gọi tên từng loại, nói loại nào hợp và không hợp với việc gì, cách tự kiểm tra khi nhận hàng.
 - Ngưỡng dùng (chịu bao nhiêu kg, quấn mấy vòng, chọn độ dày nào) chỉ viết khi <san_pham> hoặc <kien_thuc> có, hoặc ít nhất hai trang đã đọc cùng ghi khi <san_pham> KHÔNG THẤY. Không có thì chỉ cách người mua tự thử, không đưa số. Hai trang sản phẩm ghi khác nhau thì gắn số với đúng sản phẩm đó hoặc bỏ số.

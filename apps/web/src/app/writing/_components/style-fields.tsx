@@ -86,9 +86,9 @@ export function StyleFields({ value, onChange, showTone = true }: { value: Writi
           <input
             type="number"
             min={500}
-            max={3000}
+            max={4000}
             step={100}
-            aria-label="Số từ (500 đến 3000)"
+            aria-label="Số từ (500 đến 4000)"
             className={field}
             value={value.targetWords || ""}
             onChange={(e) => set({ targetWords: Number(e.target.value) })}

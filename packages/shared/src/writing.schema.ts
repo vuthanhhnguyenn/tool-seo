@@ -30,7 +30,9 @@ export const WritingStyleSchema = z.object({
   toneNote: z.string().max(300).default(""),
   h2Count: z.number().int().min(1).max(8).nullable().default(null),
   allowH3: z.boolean().default(true),
-  targetWords: z.number().int().min(500).max(3000).default(1200),
+  targetWords: z.number().int().min(500).max(4000).default(1200),
+  /** An id from ARTICLE_FRAMES or of a frame someone added; "auto" lets the keyword decide. */
+  frame: z.string().regex(/^[a-z0-9_-]{1,80}$/).default("auto"),
   /** Off: the outline plans no links. Asking the AI for links in one section still works. */
   addLinks: z.boolean().default(true),
 });

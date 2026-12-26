@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AUTO_FRAME,
   CreateRunResultSchema,
   type CreatePipeline,
   ProductGroupSchema,
@@ -15,6 +16,7 @@ import { z } from "zod";
 import { callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useList } from "@/lib/use-load";
 import { button, Card, field, Pagination, primary, Problem, Spinner } from "../../_components/ui";
+import { FrameField, SheetHint } from "../../writing/_components/frame-field";
 import { ModelPicker } from "../../writing/_components/model-picker";
 import { PastReadingChoice, ReadingCostHint, usePastReading } from "../../writing/_components/past-reading";
 
@@ -80,6 +82,7 @@ export function PipelineList() {
   const pastReading = usePastReading(focus, mode === "ready");
   const [until, setUntil] = useState<"outline" | "draft">("outline");
   const [pageType, setPageType] = useState<"blog" | "product">("blog");
+  const [frame, setFrame] = useState<string>(AUTO_FRAME);
   const [seedInput, setSeedInput] = useState("");
   const [groupIdOverride, setGroupIdOverride] = useState<number | null>(null);
   const [selectedRunId, setSelectedRunId] = useState("");
@@ -119,7 +122,7 @@ export function PipelineList() {
     setError(null);
     try {
       const competitorRunId = await pastReading.use(focusKeyword);
-      await openNew({ name: focusKeyword, focusKeyword, keywords, competitorRunId, auto: { until, pageType, facts } });
+      await openNew({ name: focusKeyword, focusKeyword, keywords, competitorRunId, auto: { until, pageType, frame, facts } });
     } catch (cause) {
       setError(errorMessage(cause));
       setBusy(false);
@@ -247,7 +250,7 @@ export function PipelineList() {
         <form onSubmit={onSubmit} className="grid gap-4">
           {mode === "ready" ? (
             <>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.2fr_1.4fr_1fr]">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.2fr_1.4fr_1fr_1fr]">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-medium">Từ khóa chính</span>
                   <input
@@ -283,7 +286,12 @@ export function PipelineList() {
                     <option value="product">Trang sản phẩm, danh mục</option>
                   </select>
                 </label>
+                <FrameField keyword={focus} pageType={pageType} value={frame} disabled={busy} onChange={(next, type) => {
+                  setFrame(next);
+                  if (type) setPageType(type);
+                }} />
               </div>
+              <SheetHint keyword={focus} />
               <div className="grid gap-4 md:grid-cols-2">
                 <ModelPicker flow="competitors" disabled={busy} label="AI đọc bài top và nguồn nước ngoài" />
                 <ModelPicker disabled={busy} label="AI lập dàn ý và viết bài" />

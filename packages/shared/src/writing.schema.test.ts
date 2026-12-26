@@ -69,7 +69,7 @@ describe("writing contract", () => {
   });
 
   it("gives a new article the default tone and shape, within limits", () => {
-    expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 }).style).toEqual({ tone: "tu_van", toneNote: "", h2Count: null, allowH3: true, targetWords: 1200, addLinks: true });
+    expect(ArticleCreateSchema.parse({ focusKeyword: "a", groupId: 1 }).style).toEqual({ tone: "tu_van", toneNote: "", h2Count: null, allowH3: true, targetWords: 1200, addLinks: true, frame: "auto" });
     expect(WritingStyleSchema.safeParse({ h2Count: 9 }).success).toBe(false);
     expect(WritingStyleSchema.safeParse({ targetWords: 400 }).success).toBe(false);
   });

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from writer import routes_articles, routes_assistant, routes_draft, routes_groups, routes_jobs, routes_knowledge, routes_topic_prepare
+from writer import routes_articles, routes_assistant, routes_draft, routes_groups, routes_jobs, routes_knowledge, routes_templates, routes_topic_prepare
 from writer.assistant_service import AssistantService
 from writer.auth import require_internal_key
 from writer.be_client import BeClient, make_be_client
@@ -45,7 +45,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
         app.state.store, app.state.group_repository, settings, app.state.be, app.state.llm,
     )
     app.state.writing_jobs.ensure_indexes()
-    app.state.assistant = AssistantService(app.state.store, settings)
+    app.state.assistant = AssistantService(app.state.store, settings, llm=app.state.llm)
     app.state.topic_prepare = TopicPrepareService(app.state.store, app.state.be, app.state.llm, settings)
 
     @app.exception_handler(ApiError)
@@ -73,4 +73,5 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
     app.include_router(routes_topic_prepare.router)
     app.include_router(routes_assistant.router)
     app.include_router(routes_knowledge.router)
+    app.include_router(routes_templates.router)
     return app

@@ -12,6 +12,7 @@ export * from "./writing-batch.schema";
 export * from "./pipeline.schema";
 export * from "./ai-settings.schema";
 export * from "./article-markdown";
+export * from "./article-frames";
 export * from "./external-links";
 export * from "./claude-cli.schema";
 export * from "./claude-skill.schema";

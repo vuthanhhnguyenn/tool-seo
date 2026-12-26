@@ -96,8 +96,35 @@ def page_titles(doc: dict, index: int) -> list[str]:
     return [t["title"] for t in doc["outline"]["sections"][index].get("linkTargets") or [] if t.get("kind") != "external"]
 
 
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=\S)")
+
+
+def drop_said_twice(text: str) -> str:
+    """Hai câu trong một đoạn nói y một ý, câu sau chỉ dài hơn hoặc ngắn hơn: giữ câu đủ ý hơn."""
+    def words(sentence: str) -> set[str]:
+        return set(re.findall(r"\w+", sentence.lower()))
+
+    paragraphs = text.split("\n")
+    for at, paragraph in enumerate(paragraphs):
+        if re.match(r"\s*(?:\||[-*+]\s|\d+[.)]\s)", paragraph):
+            continue
+        kept: list[str] = []
+        for sentence in _SENTENCE.split(paragraph):
+            own = words(sentence)
+            # Phải chứa trọn nhau: khác một chữ ("cánh trong", "cánh ngoài", "0201", "không") là đã khác ý.
+            twin = next((i for i, other in enumerate(kept) if min(len(own), len(words(other))) >= 8
+                         and (own <= words(other) or words(other) <= own)), None)
+            if twin is None:
+                kept.append(sentence)
+            elif len(own) > len(words(kept[twin])):
+                kept[twin] = sentence
+        if len(kept) < len(_SENTENCE.split(paragraph)):
+            paragraphs[at] = " ".join(kept)
+    return "\n".join(paragraphs)
+
+
 def make_part(index: int, raw: str, complete: bool, others: set[str] = frozenset(), pages: Sequence[str] = ()) -> Part:
-    text = unwrap_page_names(clean_text(_without_headings(raw, others)), pages)
+    text = drop_said_twice(unwrap_page_names(clean_text(_without_headings(raw, others)), pages))
     return Part(index, text, complete and bool(text))
 
 

@@ -44,7 +44,7 @@ TASK_KIND = {
     "intro": "writing", "section": "writing", "section-fix": "polish", "drop-missing": "polish", "edit": "polish", "review": "polish",
     "refine": "editing", "complete": "editing", "factcheck": "editing", "understand": "planning", "outline-chat": "editing", "draft-chat": "editing",
     "angles": "planning", "title-ideas": "writing", "meta-ideas": "writing", "sapo-ideas": "writing",
-    "faq": "light", "images": "light", "standalone-images": "light", "image-queries": "light", "image-pick": "light", "links": "light",
+    "faq": "light", "images": "light", "standalone-images": "light", "image-queries": "light", "image-pick": "light", "links": "light", "assistant": "light",
 }
 
 

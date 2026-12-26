@@ -1298,6 +1298,55 @@ export const ACTION_GROUPS: ActionGroup[] = [
         route: ['DELETE', '/writing/knowledge/products/{id:text}'],
       },
       {
+        id: 'templates_list',
+        title: 'Xem khung của từng kiểu bài và phiếu của từng loại hàng',
+        risk: 'read',
+        route: ['GET', '/writing/templates'],
+      },
+      {
+        id: 'sheets_match',
+        title: 'Xem từ khóa dùng phiếu sản phẩm nào',
+        risk: 'read',
+        route: ['GET', '/writing/templates/sheets/match'],
+        query: { keyword: z.string().max(200) },
+      },
+      {
+        id: 'frame_save',
+        title: 'Thêm hoặc sửa khung bài',
+        risk: 'write',
+        hint: 'Có id là sửa, không có id là thêm. Mỗi dòng đánh số trong body là một phần bài phải có.',
+        route: ['POST', '/writing/templates/frames'],
+        body: z.object({
+          id: z.string().max(60).optional(),
+          name: z.string().min(1).max(80),
+          pageType: z.enum(['blog', 'product']).default('blog'),
+          example: z.string().max(120).default(''),
+          body: z.string().min(20).max(6000),
+        }),
+      },
+      {
+        id: 'sheet_save',
+        title: 'Thêm hoặc sửa phiếu sản phẩm',
+        risk: 'write',
+        hint: 'Có id là sửa, không có id là thêm. specs là tên thông số phải nêu, không phải giá trị của một sản phẩm.',
+        route: ['POST', '/writing/templates/sheets'],
+        body: z.object({
+          id: z.string().max(60).optional(),
+          name: z.string().min(1).max(80),
+          aliases: z.array(z.string().min(1).max(300)).max(20).default([]),
+          specs: z.array(z.string().min(1).max(300)).max(15).default([]),
+          questions: z.array(z.string().min(1).max(300)).max(15).default([]),
+          mistakes: z.array(z.string().min(1).max(300)).max(15).default([]),
+        }),
+      },
+      {
+        id: 'template_delete',
+        title: 'Xóa khung hoặc phiếu tự thêm, đưa mục có sẵn về bản gốc',
+        risk: 'danger',
+        hint: 'kind là frames hoặc sheets.',
+        route: ['DELETE', '/writing/templates/{kind:text}/{id:text}'],
+      },
+      {
         id: 'knowledge_save',
         title: 'Thêm hoặc sửa tài liệu',
         risk: 'write',
@@ -1460,6 +1509,8 @@ export const NOT_OFFERED: Record<string, string> = {
     'Nhờ AI khác sửa, Claude tự làm được',
   'POST /writing/articles/import':
     'Claude dùng articles_save_written, có kiểm tra link',
+  'POST /writing/templates/sheets/generate':
+    'Nhờ AI khác soạn nháp, Claude tự làm được',
   'POST /writing/articles/{}/outline/ai-edit':
     'Nhờ AI khác sửa, Claude tự làm được',
   'POST /writing/articles/{}/outline/chat':

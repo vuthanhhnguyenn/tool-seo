@@ -108,6 +108,7 @@ export function ManyTopics() {
               <span className="font-medium">Yêu cầu thêm</span>
               <textarea rows={2} maxLength={2000} className={field} value={notes} onChange={(event) => setNotes(event.target.value)} />
             </label>
+            <p className="text-muted md:col-span-2">Khung bài tự chọn theo từng từ khóa.</p>
             <StyleFields value={style} onChange={setStyle} />
           </div>
         </details>

@@ -9,14 +9,15 @@ from collections.abc import Iterator
 import httpx
 
 from writer.config import Settings
+from writer.llm import Llm, LlmError
 from writer.prompts import load_prompt
 from writer.sse import event
 from writer.store import Store
 
 
 class AssistantService:
-    def __init__(self, store: Store, settings: Settings, http: httpx.Client | None = None):
-        self.store, self.settings = store, settings
+    def __init__(self, store: Store, settings: Settings, http: httpx.Client | None = None, llm: Llm | None = None):
+        self.store, self.settings, self.llm = store, settings, llm
         self.http = http or httpx.Client(timeout=settings.assistant_timeout)
         self._requests: dict[str, deque[float]] = defaultdict(deque)
         self._guard = threading.Lock()
@@ -46,6 +47,9 @@ class AssistantService:
                 messages.append({"role": item["role"], "content": text})
         context = (f"Trang đang mở (chỉ để hiểu ngữ cảnh): {page[:100]}\n" if page else "")
         messages.append({"role": "user", "content": context + question.strip()})
+        if self.llm is not None:
+            yield from self._ask_via_llm(prompt, messages)
+            return
         body = {
             "model": model,
             "instructions": prompt.text,
@@ -106,6 +110,28 @@ class AssistantService:
             except (httpx.HTTPError, ValueError, json.JSONDecodeError) as fallback_error:
                 self._log(prompt, model, False, str(fallback_error), started)
                 yield event("error", {"message": "Không tra cứu được lúc này, hãy thử lại."})
+
+    def _ask_via_llm(self, prompt, messages: list[dict]) -> Iterator[str]:
+        if len(messages) > 1:
+            prior = "\n".join(
+                f"{'Người dùng' if m['role'] == 'user' else 'Trợ lý'}: {m['content']}"
+                for m in messages[:-1]
+            )
+            user_text = f"Lịch sử hội thoại gần nhất:\n{prior}\n\nCâu hỏi hiện tại:\n{messages[-1]['content']}"
+        else:
+            user_text = messages[-1]["content"]
+        text = ""
+        try:
+            for chunk in self.llm.stream_text("assistant", prompt, [], user_text, self.settings.assistant_max_tokens):
+                if chunk:
+                    text += chunk
+                    yield event("delta", {"text": chunk})
+            if not text.strip():
+                yield event("error", {"message": "AI không trả về nội dung, hãy thử lại."})
+                return
+            yield event("done", {"sources": [], "usedWeb": False})
+        except LlmError as error:
+            yield event("error", {"message": str(error) or "Không tra cứu được lúc này, hãy thử lại."})
 
     def _log(self, prompt, model, ok, error, started):
         self.store.log_call("assistant", model, prompt.version, None, None, None, None,

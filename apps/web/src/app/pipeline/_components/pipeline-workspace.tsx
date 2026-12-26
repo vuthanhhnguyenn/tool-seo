@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AUTO_FRAME,
   AddManualCandidatesResultSchema,
   ArticleCreateSchema,
   ArticleDetailSchema,
@@ -34,6 +35,7 @@ import { BeHttpError, callBe, errorMessage } from "@/lib/be-client";
 import { anything, jsonBody, useList, useLoad } from "@/lib/use-load";
 import { button, Card, field, primary, Problem, Spinner, TaskLoading } from "../../_components/ui";
 import { ReviewModelPicker } from "../../_components/review-model-picker";
+import { FrameField } from "../../writing/_components/frame-field";
 import { ModelPicker } from "../../writing/_components/model-picker";
 import { INTENT } from "../../research/_components/labels";
 import { ResearchProgress } from "../../research/_components/research-progress";
@@ -168,7 +170,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
   const [intentsOverride, setIntentsOverride] = useState<Intent[] | null>(null);
   const [intentLayout, setIntentLayout] = useState<"blocks" | "mixed">("blocks");
   const [pageTypeOverride, setPageTypeOverride] = useState<ArticleCreate["pageType"] | "auto">("auto");
-  const [productMode, setProductMode] = useState<"in_stock" | "custom">("in_stock");
+  /** Null: the kind chosen when the pipeline was made. */
+  const [frameOverride, setFrameOverride] = useState<string | null>(null);
   const [useCompetitorData, setUseCompetitorData] = useState(true);
   const [includeOutline, setIncludeOutline] = useState(true);
   const [autoWriteChoice, setAutoWriteFull] = useState<boolean | null>(null);
@@ -281,6 +284,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
     }
     return "blog";
   }, [pageTypeOverride, activeItem, selectedOption, auto]);
+
+  const frame = frameOverride ?? auto?.frame ?? AUTO_FRAME;
 
   const resolvedIntents: Intent[] = useMemo(() => {
     if (intentsOverride && intentsOverride.length > 0) return intentsOverride;
@@ -812,17 +817,11 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         .map((s) => s.heading.trim())
         .filter(Boolean);
       const questions = [...new Set([...userQuestions, ...compQuestions])].slice(0, 10);
-      const productModeNote =
-        resolvedPageType === "product"
-          ? productMode === "in_stock"
-            ? "Định hướng trang sản phẩm: Danh mục hàng có sẵn — ưu tiên bảng kích thước & giá tham khảo có sẵn, phân loại, hướng dẫn chọn mua; gộp gọn kiến thức kỹ thuật, không viết lan man sang dịch vụ sản xuất theo yêu cầu."
-            : "Định hướng trang sản phẩm: Dịch vụ sản xuất / gia công theo yêu cầu — tập trung phạm vi gia công, thông số cần chốt, quy trình làm mẫu, các yếu tố ảnh hưởng báo giá và cách gửi yêu cầu."
-          : "";
       const compNotes = effectiveUseCompetitor ? buildCompetitorNotes(selectedOption, readablePages) : "";
-      const combinedNotes = [productModeNote, userNotes, compNotes].filter(Boolean).join("\n\n");
+      const combinedNotes = [userNotes, compNotes].filter(Boolean).join("\n\n");
 
       const reading = readingPath ? await callBe(ReadingSchema, readingPath).catch(() => readingData) : null;
-      const targetWordsNow = targetWords ?? suggestedWords(reading);
+      const targetWordsNow = targetWords ?? suggestedWords(reading, item.focusKeyword, resolvedPageType, frame);
       const focusKeyword = spelledLikeTopPages(item.focusKeyword, reading ?? null);
 
       const payload = ArticleCreateSchema.parse({
@@ -838,7 +837,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
         notes: combinedNotes,
         facts: userFacts,
         competitorRunId: effectiveUseCompetitor ? item.competitorRunId : null,
-        style: WritingStyleSchema.parse({ tone, targetWords: targetWordsNow }),
+        style: WritingStyleSchema.parse({ tone, frame, targetWords: targetWordsNow }),
       });
 
       const created = await callBe(
@@ -1637,6 +1636,10 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         {activeItem.sourceUrl && <option value="rewrite">Viết lại bài cũ</option>}
                       </select>
                     </label>
+                    <FrameField keyword={activeItem.focusKeyword} pageType={resolvedPageType} value={frame} disabled={busy !== ""} onChange={(next, type) => {
+                      setFrameOverride(next);
+                      if (type && type !== (resolvedPageType === "product" ? "product" : "blog")) setPageTypeOverride(type);
+                    }} />
                     <label className="flex flex-col gap-1 text-sm">
                       <span className="font-medium">Nhóm sản phẩm <span className="text-danger">*</span></span>
                       <select
@@ -1671,7 +1674,7 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         value={targetWords ?? ""}
                         onChange={(e) => setTargetWords(e.target.value ? Number(e.target.value) : null)}
                       >
-                        <option value="">Theo bài top (khoảng {suggestedWords(readingData).toLocaleString("vi-VN")} từ)</option>
+                        <option value="">Theo bài top (khoảng {suggestedWords(readingData, activeItem.focusKeyword, resolvedPageType, frame).toLocaleString("vi-VN")} từ)</option>
                         <option value={800}>Khoảng 800 từ</option>
                         <option value={1200}>Khoảng 1.200 từ</option>
                         <option value={1500}>Khoảng 1.500 từ</option>
@@ -1687,34 +1690,6 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
                         ? `✓ Tự khớp nhóm sản phẩm theo từ khóa: ${autoGroupMatch.groupName}`
                         : "Sản phẩm mới / chưa khớp nhóm cụ thể — dùng nhóm chung để không gắn nhầm quy cách"}
                     </span>
-                  )}
-
-                  {resolvedPageType === "product" && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/40 px-3.5 py-2.5 text-xs">
-                      <span className="font-semibold text-text">Định hướng trang sản phẩm:</span>
-                      <button
-                        type="button"
-                        onClick={() => setProductMode("in_stock")}
-                        className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
-                          productMode === "in_stock"
-                            ? "border-accent bg-accent/8 text-accent"
-                            : "border-line bg-surface text-muted hover:text-text"
-                        }`}
-                      >
-                        Hàng có sẵn (danh mục sản phẩm)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProductMode("custom")}
-                        className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
-                          productMode === "custom"
-                            ? "border-accent bg-accent/8 text-accent"
-                            : "border-line bg-surface text-muted hover:text-text"
-                        }`}
-                      >
-                        Sản xuất / Gia công theo yêu cầu
-                      </button>
-                    </div>
                   )}
 
                   <div className="flex flex-col gap-2 text-sm">

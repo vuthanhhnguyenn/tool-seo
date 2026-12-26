@@ -25,8 +25,12 @@ const Topic = z.object({
   prices: z.string().default(''),
   /** What a person at Hupuna confirmed about the product: stands above every other source. */
   confirmed: z.string().default(''),
+  /** The parts this kind of article must have, and what must be right about this kind of product. */
+  frame: z.string().default(''),
+  sheet: z.string().default(''),
 });
 export type Topic = z.infer<typeof Topic>;
+export type ArticleKind = { pageType?: 'blog' | 'product'; frame?: string };
 
 /** Lowercase, no accents, words between single spaces. */
 const plain = (text: string) =>
@@ -59,11 +63,15 @@ export class WriterKnowledge {
   }
 
   /** What the keyword really names, decided by the Writer; null when it cannot say, so the article goes on without it. */
-  async topic(keyword: string, secondary: string[]): Promise<Topic | null> {
+  async topic(
+    keyword: string,
+    secondary: string[],
+    kind: ArticleKind = {},
+  ): Promise<Topic | null> {
     // A sleeping Writer often misses the first call, and an article without product data gets facts wrong.
     return (
-      (await this.loadTopic(keyword, secondary)) ??
-      (await this.loadTopic(keyword, secondary))
+      (await this.loadTopic(keyword, secondary, kind)) ??
+      (await this.loadTopic(keyword, secondary, kind))
     );
   }
 
@@ -90,6 +98,7 @@ export class WriterKnowledge {
   private async loadTopic(
     keyword: string,
     secondary: string[],
+    kind: ArticleKind,
   ): Promise<Topic | null> {
     try {
       const response = await fetch(
@@ -100,7 +109,7 @@ export class WriterKnowledge {
             'x-internal-key': this.env.API_KEY,
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ keyword, secondary }),
+          body: JSON.stringify({ keyword, secondary, ...kind }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         },
       );

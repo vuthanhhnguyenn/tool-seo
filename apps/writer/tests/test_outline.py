@@ -201,7 +201,7 @@ def test_outline_keeps_original_when_auto_fix_fails(client, be, llm):
     assert detail["outlineReport"]["passed"] is False
     # Tối đa một lượt tự sửa, giữ bản gốc nếu lượt sửa lỗi.
     assert [t for t, _, _ in llm.asked] == ["outline", "outline-fix"]
-    assert llm.budgets == [("outline", 5000), ("outline-fix", 5000)]
+    assert llm.budgets == [("outline", 12000), ("outline-fix", 12000)]
     body = be.outline_calls[-1]
     assert body["useJudge"] is False
     assert "sources" not in body

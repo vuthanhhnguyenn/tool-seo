@@ -19,6 +19,7 @@ from writer.product_notes import DOC_NAME as NOTES_NAME, confirmed_sells, notes_
 from writer.product_profile import STATUS_NAME, family_doc, priced_products, status_text
 from writer.research_service import evidence_snapshot, fact_text_supported
 from writer.site_products import render_product_doc, selected_products
+from writer.templates import SHEET_DOC, sheets_for, sheets_text
 from writer.term_sense import sense_doc
 
 COMPETITOR_HEADINGS_LIMIT = 40
@@ -132,6 +133,9 @@ def reference(be, article: dict, knowledge_dir: str, store=None) -> tuple[list[d
             docs.insert(0, {"name": STATUS_NAME, "text": status})
     except BeError:
         pass
+    # Không vào `text`: phiếu nói cần nêu thông số nào, không phải số liệu của sản phẩm.
+    if found := sheets_for(store, article["focus_keyword"]):
+        docs.insert(0, {"name": SHEET_DOC, "text": sheets_text(found)})
     if confirmed:
         docs.insert(0, confirmed)
     facts = render_facts(article, be.company(), priced_products(be, article))

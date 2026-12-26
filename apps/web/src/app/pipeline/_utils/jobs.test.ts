@@ -25,7 +25,7 @@ describe("pipeline jobs", () => {
 });
 
 describe("autoStep", () => {
-  const auto = { until: "outline", pageType: "blog", facts: "" } as const;
+  const auto = { until: "outline", pageType: "blog", frame: "auto", facts: "" } as const;
   const one = (more: Partial<PipelineItem> = {}) =>
     ({
       clusterId: 1, focusKeyword: "tiêu chuẩn fefco", clusterKeywords: [], targetKind: "new", sourceUrl: null,
@@ -49,5 +49,7 @@ describe("suggestedWords", () => {
     expect(suggestedWords(reading([1430, 1840, 9000]))).toBe(1800);
     expect(suggestedWords(reading([100, 600]))).toBe(1200);
     expect(suggestedWords(reading([5000]))).toBe(2500);
+    expect(suggestedWords(reading([900]), "mã FEFCO")).toBe(3000);
+    expect(suggestedWords(reading([900]), "thùng carton 5 lớp")).toBe(1200);
   });
 });

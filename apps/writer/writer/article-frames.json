@@ -1,0 +1,18 @@
+[
+  {"id": "bao_gia", "name": "Báo giá", "example": "giá thùng carton", "pageType": "product", "words": [1200, 1800], "format": "bang",
+   "pattern": "báo giá|bảng giá|giá(?! (?:rẻ|tốt|đỡ|kệ|trị|treo))|chi phí|bao nhiêu tiền"},
+  {"id": "dat_san_xuat", "name": "Đặt sản xuất, in ấn", "example": "in hộp giấy theo yêu cầu", "pageType": "product", "words": [1400, 2000],
+   "pattern": "in|sản xuất|gia công|theo yêu cầu|xưởng|thiết kế|đặt (?:làm|may)"},
+  {"id": "san_pham", "name": "Một sản phẩm", "example": "hộp carton 20x15x10", "pageType": "product", "words": [1000, 1600],
+   "pattern": "\\d+x\\d+\\w*|\\d+ ?(?:cm|mm|kg|micron)"},
+  {"id": "danh_muc", "name": "Danh mục", "example": "hộp nắp gài", "pageType": "product", "words": [1600, 2500], "format": "bang", "pattern": ""},
+  {"id": "so_sanh", "name": "So sánh", "example": "sóng B hay sóng E", "pageType": "blog", "words": [1200, 2000], "format": "bang",
+   "pattern": "so sánh|vs|hay(?= (?!gặp|dùng|bị|hỏi|nhất))|khác (?:nhau|gì|với)|phân biệt"},
+  {"id": "tra_cuu", "name": "Tra cứu", "example": "mã FEFCO", "pageType": "blog", "words": [3000, 3500], "minH3": 8,
+   "pattern": "mã(?! (?:vạch|qr|giảm))|bảng(?! giá)|ký hiệu|tiêu chuẩn|quy chuẩn|phân loại|thuật ngữ|các (?:loại|kiểu|dạng)"},
+  {"id": "huong_dan", "name": "Hướng dẫn", "example": "cách đo thùng carton", "pageType": "blog", "words": [1200, 2000], "format": "cac_buoc",
+   "pattern": "cách|hướng dẫn|làm sao|làm thế nào|các bước|quy trình|mẹo|tự làm"},
+  {"id": "ung_dung", "name": "Ứng dụng theo ngành", "example": "thùng đựng nông sản", "pageType": "blog", "words": [1400, 2200],
+   "pattern": "đựng(?! .*là gì)|ứng dụng|đóng gói|chuyển nhà|cho (?:ngành|shop|xưởng|kho|cửa hàng)|vận chuyển"},
+  {"id": "kien_thuc", "name": "Kiến thức", "example": "màng PE là gì", "pageType": "blog", "words": [1200, 2500], "pattern": ""}
+]
