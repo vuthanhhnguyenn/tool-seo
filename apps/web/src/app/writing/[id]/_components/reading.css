@@ -364,7 +364,7 @@
   align-content: center;
   row-gap: 0.375rem;
 }
-.reading-editor .page-tabs { flex: none; width: 21rem; margin-inline: 0.5rem; }
+.reading-editor .page-tabs { flex: none; width: 27rem; margin-inline: 0.5rem; }
 .reading-editor[data-compact="true"] .page-tabs { order: 9; width: 100%; margin-inline: 0; }
 .reading-editor[data-compact="true"] .reading-title { flex-basis: 4rem; }
 

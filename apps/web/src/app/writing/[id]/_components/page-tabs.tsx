@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { SlidingTabs } from "../../../_components/sliding-tabs";
 
-export const PAGE_PARTS = { article: "part-of-page-article", images: "part-of-page-images", publish: "part-of-page-publish" } as const;
+export const PAGE_PARTS = { article: "part-of-page-article", images: "part-of-page-images", preview: "part-of-page-preview", publish: "part-of-page-publish" } as const;
 export type PagePart = keyof typeof PAGE_PARTS;
 
-const ORDER: PagePart[] = ["article", "images", "publish"];
+const ORDER: PagePart[] = ["article", "images", "preview", "publish"];
 /** A part counts as reached once its top is in the upper third of the window. */
 const REACHED = 0.35;
 
@@ -46,7 +46,7 @@ export function PageTabs({ images }: { images: string }) {
       className="page-tabs"
       label="Các phần của trang"
       value={part}
-      tabs={[{ id: "article", label: "Bài viết" }, { id: "images", label: "Ảnh", badge: images || undefined }, { id: "publish", label: "Đăng bài" }]}
+      tabs={[{ id: "article", label: "Bài viết" }, { id: "images", label: "Ảnh", badge: images || undefined }, { id: "preview", label: "Xem trước" }, { id: "publish", label: "Đăng bài" }]}
       onChange={(next) => {
         // The thumb goes straight to the chosen part, not through the ones passed on the way.
         jumping.current = Date.now() + 1200;

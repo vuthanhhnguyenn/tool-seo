@@ -90,7 +90,6 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
   /** Places whose search failed, to offer it again with the owner's Claude. */
   const [failedFind, setFailedFind] = useState<number[]>([]);
   const finder = useMyClaude("writing") ? "Claude" : "AI";
-  const [previewing, setPreviewing] = useState(false);
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
@@ -467,7 +466,6 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="part-title">Ảnh cho bài</h2>
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-            {detail.draft && <button type="button" className={`${button} max-sm:w-full`} onClick={() => setPreviewing(true)}>Xem trước cả bài</button>}
             <SlidingTabs as="links" className="max-sm:w-full" label="Cách thêm ảnh" value={mode} onChange={setMode}
               tabs={[{ id: "find", label: `${finder} tìm ảnh` }, { id: "make", label: "Tạo ảnh AI" }]} />
           </div>
@@ -644,8 +642,6 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
         </ul>
       </section>
 
-      {previewing && <ArticlePreview articleId={detail.id} sections={detail.draft?.draft.sections ?? []} settle={settle} onClose={() => setPreviewing(false)} />}
-
       {zoomIndex !== null && pictureUrl(detail.id, detail.images[zoomIndex]) && detail.images[zoomIndex].selected !== false && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
           <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
@@ -750,11 +746,10 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
         document.body,
       )}
 
+      {detail.draft && <ArticlePreview detail={detail} settle={settle} />}
+
       <section id={PAGE_PARTS.publish} className="page-part card flex min-w-0 flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="part-title">Đăng bài</h2>
-          {detail.draft && <button type="button" className={button} onClick={() => setPreviewing(true)}>Xem trước cả bài</button>}
-        </div>
+        <h2 className="part-title">Đăng bài</h2>
         {!groupSelected && <p className="hint">{group ? "Chọn bản này trước khi duyệt." : "Chưa xác nhận được trạng thái nhóm."}</p>}
         {error && <Problem message={error} retry={approved ? () => { setError(null); void load(); } : undefined} />}
         {!approved && (
