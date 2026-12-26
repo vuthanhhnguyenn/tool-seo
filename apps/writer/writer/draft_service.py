@@ -33,7 +33,7 @@ from writer.reading import reading_facts, reading_of, reading_packet, reading_te
 from writer.refine import apply_edits
 from writer.outline_service import current_outline, dump
 from writer.outside import add_outside_link, external_targets
-from writer.parts import INTRO, Part, assemble, clean_text, ends_midway, heading_of, make_part, other_headings, parts_of, spelled_figures
+from writer.parts import INTRO, Part, assemble, clean_text, ends_midway, heading_of, make_part, other_headings, page_titles, parts_of, spelled_figures
 from writer.prompts import load_prompt, writing_rule_packet
 from writer.site_pages import SitePages
 from writer.sse import event
@@ -238,7 +238,7 @@ def section_packet(doc: dict, index: int, written: Sequence[tuple[str, str]] = (
         *[f'{"Sản phẩm của Hupuna" if t["kind"] == "product" else "Trang của website"} hợp với mục này: "{page_name(t["title"])}". '
           f'{"Trong một câu nói về lúc người đọc cần tới món này" if t["kind"] == "product" else "Trong một câu đang nói đúng ý đó"}, dùng một lần một cụm '
           '3 đến 7 từ chép liền nhau từ tên trang, không trùng y hệt từ khóa chính, để gắn link. Không viết "xem thêm", '
-          '"bài viết", không chèn URL. Không có câu hợp thì bỏ qua.'
+          '"bài viết", không chèn URL, không đặt tên trang trong ngoặc vuông. Không có câu hợp thì bỏ qua.'
           for t in s.get("linkTargets") or [] if t.get("kind") != "external"],
         *[f'Trang "{page_name(t["title"])}" đang viết như sau; nói về trang hay món đó thì chỉ dùng điều có ở đây, không viết trái, '
           f'không chép nguyên câu, không thêm lời khen:\n{notes}'
@@ -461,7 +461,7 @@ class DraftService:
             complete = False
         except LlmError:
             return None
-        return make_part(index, raw, complete, other_headings(doc, index))
+        return make_part(index, raw, complete, other_headings(doc, index), page_titles(doc, index))
 
     def _fill_thin_sections(self, article: dict, doc: dict, ordered: list[Part], faq: list[dict],
                             report: dict, cached: list[str]) -> tuple[list[Part], dict]:
@@ -610,7 +610,7 @@ class DraftService:
                 error, complete = LlmError(f"Lỗi khi viết: {type(failure).__name__}"), False
             break
         complete = complete and not ends_midway(raw)
-        events.put(("end", index, make_part(index, raw, complete, other_headings(doc, index)), error))
+        events.put(("end", index, make_part(index, raw, complete, other_headings(doc, index), page_titles(doc, index)), error))
 
     def _faq(self, doc: dict, cached: list[str], written: Sequence[tuple[str, str]] = (),
              failures: list[Exception] | None = None) -> list[dict]:
@@ -1075,7 +1075,7 @@ class DraftService:
                 raw, note = "", digits_note(spelled)
                 yield event("section_start", {"index": index, "heading": heading_of(doc, index)})
             complete = complete and not ends_midway(raw)
-            part = make_part(index, raw, complete, other_headings(doc, index))
+            part = make_part(index, raw, complete, other_headings(doc, index), page_titles(doc, index))
             yield event("section_end", {"index": index, "complete": part.complete})
             parts[index + 1] = part
             draft_doc = assemble(doc, parts, old["faq"], old["draft"], old.get("links"))

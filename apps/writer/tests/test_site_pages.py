@@ -6,6 +6,7 @@ from fakes import FakeBe
 
 from writer.draft_service import section_packet
 from writer.outline_service import OutlineService
+from writer.parts import unwrap_page_names
 from writer.site_pages import SitePages, notes_of
 from writer.site_products import is_near_product, names_other_season, names_other_use
 
@@ -39,6 +40,14 @@ def test_products_come_first_but_leave_room_for_posts():
     be.targets += [{"id": f"product:{i}", "title": f"Túi bóng khí loại {i}", "url": f"https://hupuna.com/p{i}", "kind": "product"} for i in range(5)]
     kinds = [t["kind"] for t in OutlineService(None, be, None).idea_links("túi khí chèn hàng", [])]
     assert kinds == ["product", "product", "post", "post", "post"]
+
+
+def test_many_secondary_keywords_do_not_hide_the_page_of_the_main_one():
+    be = FakeBe()
+    other = {"id": "post:9", "title": "Cách chọn thùng giấy", "url": "https://hupuna.com/thung", "kind": "post"}
+    be.link_targets = lambda terms: [{**BAG, "id": "product:1"}] if len(terms) == 1 else [other]
+    found = OutlineService(None, be, None).idea_links("túi khí chèn hàng", ["túi khí giấy kraft", "cách chọn túi khí"])
+    assert [t["targetId"] for t in found] == ["product:1"]
 
 
 def test_an_outline_with_enough_posts_still_gets_one_product():
@@ -76,3 +85,9 @@ def test_the_section_is_told_what_the_linked_product_page_says():
         {"heading": "Chọn túi", "targetWords": 100, "mustCover": [], "linkTargets": [{**BAG, "targetId": "product:1"}]}]}}
     packet = section_packet(doc, 0, pages={BAG["url"]: "Cấu tạo | 2 lớp"})
     assert "Sản phẩm của Hupuna hợp với mục này" in packet and "Cấu tạo | 2 lớp" in packet
+
+
+def test_a_page_name_is_not_a_missing_fact():
+    title = "Túi chống sốc gói hàng nhiều kích thước, tiện lợi khi đóng hàng"
+    text = "Xem các dòng [CẦN BỔ SUNG: Túi chống sốc gói hàng nhiều kích thước] cho phụ kiện, giá [CẦN BỔ SUNG: giá túi]."
+    assert unwrap_page_names(text, [title]) == "Xem các dòng túi chống sốc gói hàng nhiều kích thước cho phụ kiện, giá [CẦN BỔ SUNG: giá túi]."

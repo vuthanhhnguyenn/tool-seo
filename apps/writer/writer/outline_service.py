@@ -470,7 +470,11 @@ class OutlineService:
 
     def idea_links(self, focus: str, secondary: list[str], source_url: str | None = None,
                    skip: frozenset[str] = frozenset()) -> list[dict]:
-        candidates = self._link_candidates([focus, *secondary], [], source_url)
+        # Hỏi riêng từ khóa chính trước: hơn chục từ khóa phụ hỏi chung thì trang trùng nhiều chữ lặt vặt lấn mất trang đúng món.
+        candidates = self._link_candidates([focus], [], source_url)
+        if secondary:
+            known = {t["url"] for t in candidates}
+            candidates += [t for t in self._link_candidates([focus, *secondary], [], source_url) if t["url"] not in known]
         thing = bare_name(product_name(focus))
 
         def fits(t: dict) -> bool:
@@ -494,7 +498,7 @@ class OutlineService:
 
         for target in sorted(candidates, key=order):
             external = target["kind"] == "external"
-            if external and topic_overlap(topic, target["title"]) < 2:
+            if external and topic_overlap(focus, target["title"]) < 2:
                 continue
             if target["kind"] in ("post", "page") and not same_topic(target["title"], [focus, *secondary]):
                 continue

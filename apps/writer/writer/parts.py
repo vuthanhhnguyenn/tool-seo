@@ -1,6 +1,7 @@
 """Một phần của bài (mở bài hoặc một mục) và cách ghép các phần thành bài."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from writer.line_breaks import real_breaks
@@ -73,8 +74,30 @@ def spelled_figures(text: str) -> str:
     return found.group(0) if found else ""
 
 
-def make_part(index: int, raw: str, complete: bool, others: set[str] = frozenset()) -> Part:
-    text = clean_text(_without_headings(raw, others))
+_NAMED_GAP = re.compile(r"\[CẦN BỔ SUNG:\s*([^\]]+?)\s*\]")
+
+
+def unwrap_page_names(text: str, titles: Sequence[str]) -> str:
+    """AI đôi khi đặt tên trang cần nhắc vào ngoặc [CẦN BỔ SUNG]: đó không phải chỗ thiếu, nên giữ lại chữ, bỏ ngoặc."""
+    known = [" ".join(title.casefold().split()) for title in titles]
+
+    def plain(match: re.Match) -> str:
+        name = " ".join(match.group(1).casefold().split())
+        if len(name.split()) < 3 or not any(name in title for title in known):
+            return match.group(0)
+        return match.group(1)[0].lower() + match.group(1)[1:]
+
+    return _NAMED_GAP.sub(plain, text)
+
+
+def page_titles(doc: dict, index: int) -> list[str]:
+    if index == INTRO:
+        return []
+    return [t["title"] for t in doc["outline"]["sections"][index].get("linkTargets") or [] if t.get("kind") != "external"]
+
+
+def make_part(index: int, raw: str, complete: bool, others: set[str] = frozenset(), pages: Sequence[str] = ()) -> Part:
+    text = unwrap_page_names(clean_text(_without_headings(raw, others)), pages)
     return Part(index, text, complete and bool(text))
 
 

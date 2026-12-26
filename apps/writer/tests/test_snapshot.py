@@ -118,7 +118,7 @@ def test_freeze_is_reused_for_another_voice_after_sources_change(store, be, llm,
     assert reused["status"] == "ready"
     assert reused["snapshotId"] == original_id
     assert reused["snapshot"] == frozen
-    assert len(be.link_calls) == 1
+    assert be.link_calls == [["thùng carton"], ["thùng carton", "hộp carton"]]
     assert len(llm.asked) == 1
 
 
@@ -139,7 +139,7 @@ def test_catalog_database_is_the_link_target_fallback(store, be, llm, settings):
     assert target["targetId"] == "product:7"
     assert target["summary"] == "Mô tả trong catalog."
     assert target["purpose"] == "Đóng gói hàng hóa"
-    assert len(be.link_calls) == 1
+    assert be.link_calls == [["thùng carton"], ["thùng carton", "hộp carton"]]
 
 
 def test_site_product_prices_are_frozen_in_the_company_evidence_without_site_copy(store, be, llm, settings):
@@ -263,4 +263,4 @@ def test_targets_are_kept_on_the_matching_sections(store, be, llm, settings):
     assert [[item["targetId"] for item in section["targets"]] for section in sections] == [
         ["product:7"], ["post:21"],
     ]
-    assert len(be.link_calls) == 1
+    assert be.link_calls == [["thùng carton"], ["thùng carton", "hộp carton"]]
