@@ -703,11 +703,11 @@ class ToolPages {
         });
         const { links } = sent[1].body.draft as { links: { url: string }[] };
         // Known pages of the website and approved outside pages stay; a competitor's page does not.
-        expect(links.map((l) => l.url)).toContain(EXTERNAL_LINKS[6].url);
+        expect(links.map((l) => l.url)).toContain(EXTERNAL_LINKS[0].url);
         expect(
           links.every(
             (l) =>
-              l.url === EXTERNAL_LINKS[6].url ||
+              l.url === EXTERNAL_LINKS[0].url ||
               l.url.startsWith('https://hupuna.com/mang-pe-17'),
           ),
         ).toBe(true);

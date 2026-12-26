@@ -11,6 +11,7 @@ from writer import views
 from writer.be_client import BeError
 from writer.context import tagged
 from writer.draft_service import DraftService, current_draft, same_finding, section_packet, skipped
+from writer.encyclopedia import is_encyclopedia
 from writer.errors import ApiError
 from writer.llm import LlmError, LlmIncomplete
 from writer.line_breaks import with_real_breaks
@@ -163,6 +164,8 @@ class EditService(DraftService):
             return left.get("sectionIndex") == right.get("sectionIndex")
 
         for model in links:
+            if is_encyclopedia(model.url):  # a page opened before the rule still sends its old link
+                continue
             raw = dump(model)
             previous = next((old for old in old_links
                              if same_section(old, raw)
@@ -180,7 +183,7 @@ class EditService(DraftService):
             if raw.get("versionId") is not None and raw["versionId"] != draft_version["id"]:
                 raise ApiError(409, "LINKS_STALE", "Bài đã đổi sau khi tạo gợi ý. Hãy tìm gợi ý mới.")
 
-            # Đích đã gắn ở mục này thì đổi chữ được; Wikipedia và nguồn đã tra của bài không cần dàn ý gán trước.
+            # Đích đã gắn ở mục này thì đổi chữ được; nguồn đã tra của bài không cần dàn ý gán trước.
             kept_target = any(same_section(old, raw) and all(old.get(key) == raw[key] for key in ("url", "kind")) for old in old_links)
             cited = raw["kind"] == "external" and raw["url"] not in allowed_external
             if planned is not None and not kept_target and not cited:

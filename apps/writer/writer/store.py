@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo import DESCENDING, MongoClient, ReturnDocument
 
+from writer.encyclopedia import without_encyclopedia
 from writer.line_breaks import with_real_breaks
 
 # An AI job signs every 20 seconds; this long without a sign means that its server is gone.
@@ -306,8 +307,9 @@ class Store:
         if not doc:
             return None
         row = _row(doc)
-        # Articles saved before the check above existed are put right on the way out.
-        return row | {"content": with_real_breaks(row["content"])} if row["kind"] == "draft" else row
+        # Articles saved before the check above and the rule on Wikipedia existed are put right on the way out.
+        content = with_real_breaks(row["content"]) if row["kind"] == "draft" else row["content"]
+        return row | {"content": without_encyclopedia(content)}
 
     def save_topic_snapshot(self, snapshot: dict) -> dict:
         snapshot_id, digest = snapshot["snapshotId"], snapshot["digest"]

@@ -11,7 +11,7 @@ Màng PE quấn pallet là lớp màng co giãn dùng để giữ các thùng h�
 
 ## Màng PE quấn pallet có mấy loại
 
-[Màng quấn hàng](https://en.wikipedia.org/wiki/Stretch_wrap) co lại sau khi kéo. Có hai loại chính là màng quấn tay và màng quấn máy. Bạn chọn theo số kiện phải quấn mỗi ngày.
+[Màng quấn hàng](https://ista.org/docs/2020_ISTA_Guidelines.pdf) co lại sau khi kéo. Có hai loại chính là màng quấn tay và màng quấn máy. Bạn chọn theo số kiện phải quấn mỗi ngày.
 
 | Loại | Độ dày thường gặp | Dùng khi |
 |---|---|---|
