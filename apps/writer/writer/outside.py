@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -43,9 +44,9 @@ def is_allowed(url: str, allowed: set[str], article: dict) -> bool:
     return bool(_TRUSTED.search(_host(url))) and any(s.get("url") == url for s in (article.get("research") or {}).get("sources") or [])
 
 
-def _get(url: str) -> httpx.Response | None:
+def _get(url: str, params: dict[str, Any] | None = None) -> httpx.Response | None:
     try:
-        response = httpx.get(url, timeout=8, headers={"User-Agent": "seo-tool/1.0 (link checker) python-httpx"})
+        response = httpx.get(url, params=params, timeout=8, headers={"User-Agent": "seo-tool/1.0 (link checker) python-httpx"})
         if response.status_code == 200:
             return response
         logging.getLogger(__name__).warning("Trang ngoài %s trả %s", _host(url), response.status_code)
