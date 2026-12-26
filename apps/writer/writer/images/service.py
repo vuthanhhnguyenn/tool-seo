@@ -11,11 +11,12 @@ from PIL import Image
 from pydantic import Field
 from pymongo.errors import PyMongoError
 
-from writer import views
+from writer import templates, views
 from writer.be_client import BeError
 from writer.context import tagged
 from writer.draft_service import DraftService, current_draft
 from writer.errors import ApiError
+from writer.images import brief
 from writer.images.branding import add_hupuna_watermark
 from writer.images.find import FoundImages, find_images
 from writer.images.free import fetch_free_image
@@ -30,26 +31,24 @@ from writer.images import openrouter
 from writer.images.opencode import generate_image as generate_opencode_image
 from writer.images.wordpress import safe_seo_filename, upload_to_wordpress
 from writer.llm import LlmError
-from writer.models import Camel, ImageIdea
+from writer.models import Camel, ImageIdea, ImageVersion
 from writer.outline_service import current_outline, dump
-from writer.prompts import load_prompt
 
 
 log = logging.getLogger(__name__)
 
+MAX_VERSIONS = 5
+
 IMAGE_SOURCES = ("gpt-image-2", "grok-imagine-image", "muse")
 
 
-def _image_prompt(shot: str) -> str:
-    return (
-        "Create a photorealistic commercial photograph for a Vietnamese packaging company's website. "
-        "Use a clean, restrained composition with one clear main subject, realistic material texture, "
-        "soft natural-looking light, balanced neutral colors, and a believable camera angle. "
-        "Keep the subject and scene faithful to the description. Do not invent Hupuna branding, logos, "
-        "printed words, labels, product specifications, certifications, machinery, or factory details. "
-        "Do not add text, watermarks, decorative graphics, or unrelated products. "
-        f" Scene: {shot.strip()}"
-    )
+def _versions(image: ImageIdea) -> list[ImageVersion] | None:
+    """The kept pictures once the present one is replaced too."""
+    kept = image.versions or []
+    if image.generated_image_id:
+        kept = [ImageVersion(**{name: getattr(image, name) for name in ImageVersion.model_fields}),
+                *(v for v in kept if v.generated_image_id != image.generated_image_id)]
+    return kept[:MAX_VERSIONS] or None
 
 
 class ImageService(DraftService):
@@ -301,8 +300,26 @@ class ImageService(DraftService):
         def change(images: list[ImageIdea]) -> list[ImageIdea]:
             if index >= len(images) or images[index].shot != shot:
                 raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tải lại trang")
+            if "generated_image_id" in fields:
+                images[index].versions = _versions(images[index])
+                images[index].change = None
             for name, value in fields.items():
                 setattr(images[index], name, value)
+            return images
+
+        self._update_images(article_id, change)
+
+    def use_version(self, article_id: int, index: int, image_id: str) -> None:
+        """Puts an earlier picture back. The person picked it by sight, so it needs no approval."""
+        def change(images: list[ImageIdea]) -> list[ImageIdea]:
+            image = images[index] if 0 <= index < len(images) else None
+            chosen = next((v for v in (image and image.versions) or [] if v.generated_image_id == image_id), None)
+            if chosen is None:
+                raise ApiError(404, "IMAGE_NOT_FOUND", "Không còn bản ảnh này, hãy tải lại trang")
+            image.versions = [v for v in _versions(image) if v.generated_image_id != image_id] or None
+            for name in ImageVersion.model_fields:
+                setattr(image, name, getattr(chosen, name))
+            image.pending = None
             return images
 
         self._update_images(article_id, change)
@@ -310,7 +327,7 @@ class ImageService(DraftService):
     def replace(self, article_id: int, incoming: list[ImageIdea]) -> None:
         """Saves the list sent by the client; which file an image points to is only decided here."""
         kept = ("generated_image_id", "generated_model", "reference_url", "published_url", "published_width",
-                "published_height", "credit", "pending")
+                "published_height", "credit", "pending", "change", "versions")
         self._validate(incoming, self._section_count(article_id))
 
         def change(current: list[ImageIdea]) -> list[ImageIdea]:
@@ -358,8 +375,9 @@ class ImageService(DraftService):
             self.generate_text(article_id, 0, draft_version_id)
 
     def generate_text(self, article_id: int, index: int, draft_version_id: int,
-                      accept: bool = False, request_id: str | None = None) -> None:
-        """`accept`: the user chose to let new pictures into the article without looking first."""
+                      accept: bool = False, request_id: str | None = None, change: str | None = None) -> None:
+        """`accept`: the user chose to let new pictures into the article without looking first.
+        `change`: starts from the present picture and alters only this."""
         def cancelled() -> bool:
             return request_id is not None and self.store.image_request_cancelled(request_id)
 
@@ -369,12 +387,15 @@ class ImageService(DraftService):
         images = [ImageIdea.model_validate(image) for image in article["images"]]
         if not 0 <= index < len(images):
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có gợi ý ảnh này")
-        prompt = _image_prompt(images[index].shot)
-        image, mime, model = self._generate_from_prompt(prompt, cancelled)
+        if change:
+            image, mime, model = self._edited(article_id, images[index], change, cancelled)
+        else:
+            prompt = brief.new_picture(self.llm, images[index].shot, self._about(article, images[index]))
+            image, mime, model = self._generate_from_prompt(prompt, cancelled)
         # Most providers cannot be stopped half way: what they send is thrown away instead.
         if cancelled():
             raise ApiError(409, "IMAGE_CANCELLED", CANCELLED)
-        image = self._brand_generated_image(image, mime)
+        original, image = image, self._brand_generated_image(image, mime)
         selected_source = model if self.image_settings.text_image_provider.lower() == "hhtech" else None
         latest = views.require_article(self.store, article_id)
         if latest["draft_version_id"] != draft_version_id or index >= len(latest["images"]):
@@ -388,13 +409,36 @@ class ImageService(DraftService):
         path = folder / f"{image_id}.{suffix}"
         path.write_bytes(image)
         if not self.store.set_generated_image(article_id, index, draft_version_id, images[index].shot,
-                                              image_id, selected_source, pending=not accept):
+                                              image_id, selected_source, pending=not accept, change=change,
+                                              versions=[dump(v) for v in _versions(ImageIdea.model_validate(latest["images"][index])) or []]):
             path.unlink()
             raise ApiError(409, "IMAGE_CHANGED", "Gợi ý ảnh đã thay đổi; hãy tạo lại từ bản mới")
         self._keep(image_id, article_id, image)
+        self._keep(f"{image_id}.original", article_id, original)
+
+    def _about(self, article: dict, image: ImageIdea) -> str:
+        """What the picture must fit: the article, its section and what is known about the product."""
+        lines = [f"Bài viết về: {article['focus_keyword']}", f"Mô tả ảnh: {image.alt}"]
+        index = image.section_index
+        if index is not None and index >= 0:
+            sections = current_draft(self.store, article)["content"]["draft"]["sections"]
+            if index < len(sections):
+                lines.append(f"Mục: {sections[index]['heading']}")
+        product = templates.sheets_text(templates.sheets_for(self.store, article["focus_keyword"]))
+        return tagged("bai_viet", "\n".join(lines)) + (f"\n\n{tagged('san_pham', product)}" if product else "")
+
+    def _edited(self, article_id: int, image: ImageIdea, change: str,
+                cancelled: Callable[[], bool]) -> tuple[bytes, str, str | None]:
+        if not image.generated_image_id or image.credit:
+            raise ApiError(400, "IMAGE_NOT_EDITABLE", "Ảnh này không sửa bằng AI được. Hãy vẽ lại ảnh mới.")
+        # Pictures made before originals were kept only have the version with the logo.
+        original = self.store.image_file(f"{image.generated_image_id}.original")
+        source = original or self.file(article_id, image.generated_image_id)[0].read_bytes()
+        prompt = brief.edited_picture(self.llm, image.shot, change, branded=original is None)
+        return self._edit_picture(prompt, source, _image_mime(source), cancelled)
 
     def generate_standalone(self, prompt: str) -> dict:
-        image, mime, model = self._generate_from_prompt(_image_prompt(prompt))
+        image, mime, model = self._generate_from_prompt(brief.new_picture(self.llm, prompt))
         return self._save_standalone(image, mime, prompt, model)
 
     def _save_standalone(self, original: bytes, mime: str, prompt: str, model: str | None) -> dict:
@@ -424,15 +468,23 @@ class ImageService(DraftService):
         source_path, source_mime = self.standalone_file(image_id)
         if source_mime not in ("image/png", "image/jpeg", "image/webp"):
             raise ApiError(400, "IMAGE_EDIT_FORMAT_UNSUPPORTED", "Ảnh cần chỉnh phải là PNG, JPEG hoặc WebP")
+        branded = False
         original_path = source_path.with_name(f"{image_id}.original{source_path.suffix}")
         # Pictures made before originals were kept only have the version with the logo.
         if not original_path.is_file():
             original_path = self._restored(f"{image_id}.original", source_path.parent) or source_path
+            branded = original_path == source_path
         reference = original_path.read_bytes()
         source_mime = _image_mime(reference) or source_mime
+        request = brief.edited_picture(self.llm, source["prompt"], prompt, branded)
+        image, mime, model = self._edit_picture(request, reference, source_mime)
+        return self._save_standalone(image, mime, prompt, model)
+
+    def _edit_picture(self, prompt: str, reference: bytes, source_mime: str,
+                      cancelled: Callable[[], bool] = lambda: False) -> tuple[bytes, str, str | None]:
         provider = self.image_settings.image_provider.lower()
         if provider in ("muse", "muse_worker"):
-            image, mime = self._muse(prompt, reference, source_mime)
+            image, mime = self._muse(prompt, reference, source_mime, cancelled)
             model = self.image_settings.openrouter_image_model
         elif provider == "gemini":
             image, mime = generate_image(self.image_settings.gemini_api_key,
@@ -456,8 +508,7 @@ class ImageService(DraftService):
             model = self.image_settings.openai_image_model
         else:
             raise ApiError(500, "IMAGE_PROVIDER_INVALID", "IMAGE_PROVIDER cần là muse, muse_worker, gemini, muapi, openai hoặc muse2api")
-
-        return self._save_standalone(image, mime, prompt, model)
+        return image, mime, model
 
     def standalone_file(self, image_id: str) -> tuple[Path, str]:
         record = self.store.get_standalone_image(image_id)
@@ -677,7 +728,8 @@ class ImageService(DraftService):
 
     def file(self, article_id: int, image_id: str) -> tuple[Path, str]:
         article = views.require_article(self.store, article_id)
-        image = next((i for i in article["images"] if i.get("generatedImageId") == image_id), None)
+        image = next((i for picture in article["images"] for i in (picture, *(picture.get("versions") or []))
+                      if i.get("generatedImageId") == image_id), None)
         if image is None:
             raise ApiError(404, "IMAGE_NOT_FOUND", "Không có ảnh này trong bài")
         if len(image_id) != 32 or any(char not in "0123456789abcdef" for char in image_id):

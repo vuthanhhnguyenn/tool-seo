@@ -171,12 +171,13 @@ def auto_preview(request: Request, article_id: int, body: PreviewRequest, user: 
 class GenerateTextRequest(PreviewRequest):
     accept: bool = False
     request_id: str | None = Field(default=None, min_length=1, max_length=100)
+    change: str | None = Field(default=None, min_length=1, max_length=1000)
 
 
 @router.post("/images/{index}/generate-text")
 def generate_text(request: Request, article_id: int, index: int, body: GenerateTextRequest,
                   user: str = User) -> ArticleDetail:
-    _images(request).generate_text(article_id, index, body.draft_version_id, body.accept, body.request_id)
+    _images(request).generate_text(article_id, index, body.draft_version_id, body.accept, body.request_id, body.change)
     return views.detail(request.app.state.store, article_id)
 
 
@@ -193,6 +194,7 @@ def save_images(request: Request, article_id: int, body: ImageSelection, user: s
 
 class ImageMeta(Camel):
     """Only the fields sent are changed; null clears the caption or the place."""
+    shot: str = Field(default="", max_length=1000)
     alt: str = ""
     caption: str | None = None
     section_index: int | None = None
@@ -210,6 +212,17 @@ def edit_image(request: Request, article_id: int, index: int, body: ImageMeta, u
 def select_image(request: Request, article_id: int, index: int, body: ImageSelected,
                  user: str = User) -> ArticleDetail:
     _held(request, article_id, lambda: _images(request).select(article_id, index, body.selected))
+    return views.detail(request.app.state.store, article_id)
+
+
+class EarlierImage(Camel):
+    image_id: str
+
+
+@router.post("/images/{index}/use-version")
+def use_image_version(request: Request, article_id: int, index: int, body: EarlierImage,
+                      user: str = User) -> ArticleDetail:
+    _held(request, article_id, lambda: _images(request).use_version(article_id, index, body.image_id))
     return views.detail(request.app.state.store, article_id)
 
 

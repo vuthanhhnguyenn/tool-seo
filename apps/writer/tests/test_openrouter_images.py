@@ -8,6 +8,7 @@ import mongomock
 import pytest
 from PIL import Image
 
+from tests.fakes import NoLlm
 from writer.errors import ApiError
 from writer.images.config import ImageSettings
 from writer.images.openrouter import check_key, generate_image
@@ -30,7 +31,7 @@ def _client(respond):
 
 def _service(tmp_path, client, providers=(), **settings):
     service = ImageService(
-        Store(mongomock.MongoClient().db), SimpleNamespace(ai_providers=lambda: list(providers)), None,
+        Store(mongomock.MongoClient().db), SimpleNamespace(ai_providers=lambda: list(providers)), NoLlm(),
         SimpleNamespace(writer_concurrency=1),
         ImageSettings(_env_file=None, **({"text_image_provider": "muse", "image_provider": "muse",
                                           "openrouter_api_key": ""} | settings)), client)

@@ -167,8 +167,8 @@ function Connect({ siteUrl, save }: { siteUrl: string; save: (login: WebsiteLogi
     <form className="flex max-w-xl flex-col gap-3 rounded-lg border border-line p-4" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
       <p className="text-sm font-medium">Kết nối {host} một lần để tool tự đưa ảnh lên</p>
       <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-muted">
-        <li><a className="text-accent hover:underline" href={createUrl.href} target="_blank" rel="noopener noreferrer">Mở trang tạo mật khẩu ứng dụng</a>, đăng nhập rồi bấm nút đồng ý.</li>
-        <li>Copy mật khẩu WordPress hiện ra và dán vào đây.</li>
+        <li><a className="text-accent hover:underline" href={createUrl.href} target="_blank" rel="noopener noreferrer">Mở trang tạo mật khẩu ứng dụng</a>, đăng nhập. Nếu ô tên còn trống thì gõ Tool SEO, rồi bấm nút đồng ý.</li>
+        <li>Copy mật khẩu WordPress hiện ra, gồm 6 nhóm 4 ký tự, và dán vào đây. Mật khẩu đăng nhập thường không dùng được.</li>
       </ol>
       <label className="flex flex-col gap-1 text-sm">
         Tên đăng nhập WordPress
@@ -176,7 +176,7 @@ function Connect({ siteUrl, save }: { siteUrl: string; save: (login: WebsiteLogi
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Mật khẩu ứng dụng
-        <input className={field} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" required />
+        <input className={field} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" required />
       </label>
       <p className="text-sm text-muted">Mật khẩu chỉ lưu trong trình duyệt này và chỉ gửi tới {host}. Đừng kết nối trên máy dùng chung.</p>
       <div><button type="submit" className={button} disabled={checking || !user.trim() || !password.trim()}>{checking ? "Đang kiểm tra…" : "Kết nối"}</button></div>

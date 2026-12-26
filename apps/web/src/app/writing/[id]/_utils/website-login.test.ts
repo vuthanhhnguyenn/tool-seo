@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { callWebsite, checkLogin, loginFrom } from "./website-login";
 
-const login = { siteUrl: "https://hupuna.com", user: "biên tập", password: "abcd efgh" };
+const login = { siteUrl: "https://hupuna.com", user: "biên tập", password: "abcd EFGH 1234 ijkl MNOP 5678" };
 const answer = (status: number, body: unknown = {}) => {
   const fetched = vi.fn(async (...sent: [URL, RequestInit]) => sent && Response.json(body, { status }));
   vi.stubGlobal("fetch", fetched);
@@ -24,12 +24,18 @@ describe("website login", () => {
     const [url, init] = fetched.mock.calls[0];
     expect(url.href).toBe("https://hupuna.com/wp-json/x");
     const encoded = (init.headers as Record<string, string>).authorization.replace("Basic ", "");
-    expect(Buffer.from(encoded, "base64").toString()).toBe("biên tập:abcd efgh");
+    expect(Buffer.from(encoded, "base64").toString()).toBe("biên tập:abcd EFGH 1234 ijkl MNOP 5678");
   });
 
   it("never sends the password without HTTPS", async () => {
     const fetched = answer(200);
     await expect(callWebsite({ ...login, siteUrl: "http://hupuna.com" }, "/x")).rejects.toThrow("HTTPS");
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("catches a login password before it is sent", async () => {
+    const fetched = answer(200);
+    await expect(checkLogin({ ...login, password: "mat-khau-thuong-123" })).rejects.toThrow("không phải mật khẩu ứng dụng");
     expect(fetched).not.toHaveBeenCalled();
   });
 

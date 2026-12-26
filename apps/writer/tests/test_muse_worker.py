@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from tests.fakes import HEADERS, KEY
+from tests.fakes import HEADERS, KEY, NoLlm
 from writer.config import Settings
 from writer.errors import ApiError
 from writer.images.config import ImageSettings
@@ -29,7 +29,7 @@ WORKER = {"authorization": "Bearer w"}
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr("writer.images.service.ImageService.image_dir", tmp_path)
-    app = create_app(Settings(_env_file=None, api_key=KEY), Store(mongomock.MongoClient().db), object(), object())
+    app = create_app(Settings(_env_file=None, api_key=KEY), Store(mongomock.MongoClient().db), object(), NoLlm())
     app.state.image_settings = ImageSettings(_env_file=None, text_image_provider="muse_worker",
                                              image_provider="muse_worker", muse_worker_key="w")
     return TestClient(app)
@@ -105,7 +105,7 @@ def test_worker_script_keeps_office_hours():
 
 
 def _article(client):
-    client.app.state.store.articles.insert_one({"_id": 7, "draft_version_id": 3, "images": [
+    client.app.state.store.articles.insert_one({"_id": 7, "focus_keyword": "hộp", "draft_version_id": 3, "images": [
         {"shot": "A box", "alt": "a"}, {"shot": "A lid", "alt": "b"}]})
     return lambda: client.app.state.store.articles.find_one({"_id": 7})["images"]
 

@@ -1,5 +1,5 @@
 Đề xuất 4–6 ảnh trong `images`, mỗi ảnh gồm:
-- `shot`: cảnh có thể tự chụp, địa điểm và góc chụp, một câu.
+- `shot`: cảnh có thể tự chụp, một hoặc hai câu: chủ thể kèm chất liệu, trạng thái (đóng, mở, gấp phẳng), chi tiết cấu tạo cần thấy rõ, mặt nền và góc chụp. Mỗi ảnh một ý, tối đa 3 sản phẩm. Tả bằng hình dáng nhìn thấy được, không dựa vào chữ, số, bảng hay mã ghi trên giấy. Các ảnh trong bài khác nhau về chủ thể hoặc góc chụp.
 - `alt`: mô tả đúng nội dung ảnh cho SEO, tối đa 125 ký tự; ưu tiên đặt từ khóa chính tự nhiên ở `alt` của ảnh đại diện (`sectionIndex: -1`) và tối đa 1 ảnh mục chính nếu hợp ngữ cảnh (không nhồi ở mọi ảnh).
 - `caption`: chú thích ngắn 1 câu hiển thị dưới ảnh giúp người đọc hiểu ngữ cảnh/chi tiết trong ảnh, diễn đạt tự nhiên và khác `alt`.
 - `filename`: tên file chuẩn SEO không dấu, chữ thường, nối bằng gạch nối, kết thúc bằng `.jpg`, phản ánh đúng ảnh.

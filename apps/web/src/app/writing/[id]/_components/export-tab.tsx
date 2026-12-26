@@ -16,6 +16,7 @@ import { ArticlePreview } from "./article-preview";
 import { ImageCandidates } from "./image-candidates";
 import { WebReferences } from "./web-references";
 import { SiteImageSync } from "./site-image-sync";
+import { PictureEditor, type PictureOrder } from "./picture-editor";
 import { PublishPackage, richHtml } from "./publish-package";
 import { WebsiteImages } from "./website-images";
 import { openBlocking } from "../_utils/draft-stream";
@@ -35,10 +36,11 @@ const MuseStatusSchema = z.object({ status: z.string(), required: z.boolean().op
 type ImageMode = "find" | "make";
 
 type Picture = ArticleDetail["images"][number];
+const fileUrl = (articleId: number, imageId: string) => `/api/be/writing/articles/${articleId}/images/generated/${encodeURIComponent(imageId)}`;
 /** The picture to show: a file kept by the tool, or one already on the website. */
 const pictureUrl = (articleId: number, image?: Picture) =>
   image?.generatedImageId
-    ? `/api/be/writing/articles/${articleId}/images/generated/${encodeURIComponent(image.generatedImageId)}`
+    ? fileUrl(articleId, image.generatedImageId)
     : image?.publishedUrl ?? image?.referenceUrl;
 
 function Credit({ image }: { image: Picture }) {
@@ -87,6 +89,8 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
   const finder = useMyClaude("writing") ? "Claude" : "AI";
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
+  /** The picture whose edit form is open, by place. */
+  const [changing, setChanging] = useState<number | null>(null);
   const approvalLock = useRef(false);
   const focusTokens = tokens(detail.focusKeyword);
   const altHasKeyword = (text: string) => focusTokens.length > 0 && occurrences(tokens(text), focusTokens) > 0;
@@ -144,6 +148,41 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
     setImageError(null);
     await startImages(detail.draftVersionId, indexes, autoAccept.on);
     setBusy("");
+  }
+
+  /** The new picture always waits for a look: it takes the place of one that was good enough so far. */
+  async function orderPicture(index: number, order: PictureOrder) {
+    if (detail.draftVersionId === null) return;
+    setChanging(null);
+    setZoomIndex(null);
+    setBusy("images-generate");
+    setImageError(null);
+    try {
+      if ("shot" in order && order.shot !== detail.images[index].shot) await editImage(index, { shot: order.shot });
+      await startImages(detail.draftVersionId, [index], false, "change" in order ? order.change : undefined);
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function takeVersion(index: number, imageId: string) {
+    setBusy("image-version");
+    setImageError(null);
+    try {
+      const next = await callBe(ArticleDetailSchema, `${base}/images/${index}/use-version`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ imageId }),
+      });
+      patch({ images: next.images });
+    } catch (cause) {
+      setImageError(errorMessage(cause));
+    } finally {
+      setChanging(null);
+      setBusy("");
+    }
   }
 
   async function stopImages(ids: string[]) {
@@ -223,14 +262,15 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
     }
   }
 
+  const formOpen = changing !== null;
   useEffect(() => {
-    if (mode !== "make") return;
+    if (mode !== "make" && !formOpen) return;
     let left = false;
     callBe(MuseStatusSchema, "images/muse-status")
       .then((state) => { if (!left) setMakerProblem(state.required && !["ready", "connected"].includes(state.status) ? state.message || "Dịch vụ tạo ảnh AI đang mất kết nối." : ""); })
       .catch(() => undefined);
     return () => { left = true; };
-  }, [mode]);
+  }, [mode, formOpen]);
 
   async function selectImage(index: number, selected: boolean) {
     setBusy("image-selection");
@@ -251,7 +291,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
   }
 
   /** Sends only what changed, so images finished meanwhile are kept. */
-  async function editImage(index: number, fields: { alt?: string; caption?: string | null; sectionIndex?: number | null; placement?: "top" | "bottom" | null }) {
+  async function editImage(index: number, fields: { shot?: string; alt?: string; caption?: string | null; sectionIndex?: number | null; placement?: "top" | "bottom" | null }) {
     const next = await callBe(ArticleDetailSchema, `${base}/images/${index}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -546,10 +586,9 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
                         const entry = entries.at(-1) as PerformanceResourceTiming | undefined;
                         console.info("[image-timing] download", { imageId: image.generatedImageId, downloadMs: entry ? Math.round(entry.duration) : null, bytes: entry?.transferSize ?? null });
                       }} />
-                      {image.pending && (
-                        <span className="picture-tag text-warn">Chờ duyệt</span>
-                      )}
-                      {wpReady && !image.pending && (
+                      {jobAt(i) ? <span className="picture-tag text-accent">Đang tạo ảnh mới…</span>
+                        : image.pending && <span className="picture-tag text-warn">Chờ duyệt</span>}
+                      {wpReady && !image.pending && !jobAt(i) && (
                         <span className="picture-tag text-ok">
                           {image.publishedUrl ? "Đã lên WP" : "Ảnh trên website"}
                         </span>
@@ -587,12 +626,19 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
                   <div className="flex flex-wrap gap-2 border-t border-line bg-surface p-2">
                     <button type="button" className={`${button} btn-sm`} disabled={busy !== ""} onClick={() => void selectImage(i, true)}>Duyệt ảnh</button>
                     <button type="button" className={`${button} btn-sm`} disabled={busy !== "" || jobAt(i) !== undefined || makerDown} onClick={() => void generateImages([i])}>{jobAt(i) ? "Đang tạo lại…" : "Tạo lại"}</button>
+                    {image.versions?.[0] && (
+                      <button type="button" className={`${button} btn-sm`} disabled={busy !== "" || jobAt(i) !== undefined} onClick={() => void takeVersion(i, image.versions![0].generatedImageId)}>Về bản trước</button>
+                    )}
                   </div>
                 )}
                 {image.selected !== false && (
                   <div className="flex flex-1 flex-col gap-2 p-3 text-sm">
                     <p className="line-clamp-2" title={image.alt}>{image.alt || "Chưa có mô tả ảnh"}</p>
+                    {image.pending && image.change && <p className="line-clamp-2 text-xs text-muted" title={image.change}>Đã sửa: {image.change}</p>}
                     <Credit image={image} />
+                    {pictureUrl(detail.id, image) && (
+                      <button type="button" className={`${button} btn-sm self-start`} disabled={busy !== "" || jobAt(i) !== undefined} onClick={() => setChanging(i)}>Sửa ảnh bằng AI</button>
+                    )}
                     <details className="picture-more">
                       <summary>
                         {image.sectionIndex === undefined || image.sectionIndex >= sections.length ? "Không chèn vào bài" : image.sectionIndex < 0 ? "Ảnh đại diện" : `Mục ${image.sectionIndex + 1}`}
@@ -637,7 +683,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
       {zoomIndex !== null && pictureUrl(detail.id, detail.images[zoomIndex]) && detail.images[zoomIndex].selected !== false && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
           <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 className={button}
@@ -649,6 +695,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
               >
                 Sửa alt / chú thích
               </button>
+              <button type="button" className={button} disabled={busy !== "" || jobAt(zoomIndex) !== undefined} onClick={() => setChanging(zoomIndex)}>Sửa ảnh bằng AI</button>
               {detail.images[zoomIndex].generatedImageId && (
                 <button type="button" className={button} onClick={() => void savePicture(zoomIndex)}>Tải ảnh chuẩn SEO</button>
               )}
@@ -676,6 +723,13 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
             </div>
           </div>
         </div>
+      )}
+
+      {changing !== null && detail.images[changing] && (
+        <PictureEditor key={detail.images[changing].generatedImageId} image={detail.images[changing]} number={changing + 1}
+          urlOf={(imageId) => fileUrl(detail.id, imageId)} current={pictureUrl(detail.id, detail.images[changing])}
+          busy={busy !== ""} makerProblem={makerProblem} onClose={() => setChanging(null)}
+          onOrder={(order) => void orderPicture(changing, order)} onUseVersion={(imageId) => void takeVersion(changing, imageId)} />
       )}
 
       {editingImage && typeof document !== "undefined" && createPortal(

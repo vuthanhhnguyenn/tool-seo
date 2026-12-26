@@ -4,7 +4,9 @@ import type { Queue } from 'bullmq';
 import { ENV, type Env } from '../../core/config/env';
 import { ARTICLE_IMAGES_QUEUE } from './queue';
 
-export type ImageJobData = { articleId: number; draftVersionId: number; index: number; accept?: boolean };
+export type ImageJobData = { articleId: number; draftVersionId: number; index: number; accept?: boolean; change?: string };
+
+const MAX_CHANGE = 1000;
 
 @Controller('article-image-jobs')
 export class ArticleImagesController {
@@ -18,7 +20,8 @@ export class ArticleImagesController {
     if (!Number.isInteger(body.articleId) || body.articleId < 1 ||
         !Number.isInteger(body.draftVersionId) || body.draftVersionId < 1 ||
         !Number.isInteger(body.index) || body.index < 0 || body.index > 5 ||
-        (body.accept !== undefined && typeof body.accept !== 'boolean')) {
+        (body.accept !== undefined && typeof body.accept !== 'boolean') ||
+        (body.change !== undefined && (typeof body.change !== 'string' || !body.change.trim() || body.change.length > MAX_CHANGE))) {
       throw new BadRequestException('Thông tin tạo ảnh không hợp lệ');
     }
     const job = await this.queue.add('generate', body, { removeOnComplete: { age: 86400 }, removeOnFail: { age: 86400 } });

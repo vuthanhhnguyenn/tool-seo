@@ -11,12 +11,12 @@ export class ArticleImagesProcessor extends WorkerHost {
   constructor(@Inject(ENV) private readonly env: Env) { super(); }
 
   async process(job: Job<ImageJobData>): Promise<void> {
-    const { articleId, draftVersionId, index, accept } = job.data;
+    const { articleId, draftVersionId, index, accept, change } = job.data;
     const route = `${index}/generate-text`;
     const response = await fetch(`${this.env.WRITER_URL}/writing/articles/${articleId}/images/${route}`, {
       method: 'POST',
       headers: { 'x-internal-key': this.env.API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({ draftVersionId, accept: accept === true, requestId: job.id }),
+      body: JSON.stringify({ draftVersionId, accept: accept === true, requestId: job.id, change: change?.trim() }),
       signal: AbortSignal.timeout(330000),
     });
     if (!response.ok) {
