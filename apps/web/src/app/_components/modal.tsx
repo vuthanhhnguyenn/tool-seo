@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 
 /** One dialog for the whole tool: opens above everything, Escape or a click outside closes it. */
-export function Modal({ title, description, wide, onClose, children }: { title: string; description?: React.ReactNode; wide?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, description, wide, full, onClose, children }: { title: string; description?: React.ReactNode; wide?: boolean; /** Fills most of the screen; the content scrolls by itself. */ full?: boolean; onClose: () => void; children: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -17,14 +17,14 @@ export function Modal({ title, description, wide, onClose, children }: { title: 
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
-      className={`modal ${wide ? "max-w-2xl" : "max-w-lg"}`}
+      className={`modal ${full ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-lg"}`}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <div className="p-6">
+      <div className={full ? "flex h-[calc(100dvh-4rem)] flex-col p-4 sm:p-6" : "p-6"}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={titleId} className="text-lg leading-snug">{title}</h2>

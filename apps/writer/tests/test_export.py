@@ -43,6 +43,8 @@ def test_export_needs_an_approval_of_the_current_version(client, llm, store, be)
     article = written(client, llm, store, be, final=report())
     get = lambda: client.get(f"/writing/articles/{article}/export", headers=HEADERS)
     assert get().json()["code"] == "NOT_APPROVED"
+    seen = client.get(f"/writing/articles/{article}/export?preview=true", headers=HEADERS).json()
+    assert "<h2>Một</h2>" in seen["html"] and read(client, article)["status"] == "draft"
     approve(client, article)
     package = get().json()
     assert package["title"] == "T1" and "<h2>Một</h2>" in package["html"]

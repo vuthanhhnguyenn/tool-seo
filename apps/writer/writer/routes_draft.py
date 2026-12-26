@@ -285,5 +285,5 @@ def closing(request: Request, article_id: int, user: str = User) -> ArticleClosi
 
 
 @router.get("/export")
-def export(request: Request, article_id: int, user: str = User) -> ExportPackage:
-    return _exports(request).export(article_id, request.app.state.settings.external_links)
+def export(request: Request, article_id: int, preview: bool = False, user: str = User) -> ExportPackage:
+    return _exports(request).export(article_id, request.app.state.settings.external_links, preview)

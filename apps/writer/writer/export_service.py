@@ -245,13 +245,15 @@ class ExportService(EditService):
                 found[key] = {"id": other["id"], "keyword": keyword, "approved": approved}
         return sorted(found.values(), key=lambda a: not a["approved"])[:MAX_CLUSTER]
 
-    def export(self, article_id: int, external_links: str = "[]") -> ExportPackage:
+    def export(self, article_id: int, external_links: str = "[]", preview: bool = False) -> ExportPackage:
+        """`preview`: the version on screen, approved or not, only to be looked at."""
         article = views.require_article(self.store, article_id)
-        if article["status"] != "approved" or article["approved_version_id"] != article["draft_version_id"]:
+        if not preview and (article["status"] != "approved"
+                            or article["approved_version_id"] != article["draft_version_id"]):
             raise ApiError(409, "NOT_APPROVED", "Hãy duyệt bản hiện tại trước khi xuất")
         version = current_draft(self.store, article)
         content = version["content"]
-        if self.groups.group_id_for_article(article_id) and not self.groups.approved_for_export(
+        if not preview and self.groups.group_id_for_article(article_id) and not self.groups.approved_for_export(
             article_id, version["id"], article["skips"], version["report"],
         ):
             raise ApiError(409, "NOT_APPROVED", "Nhóm không còn duyệt đúng phiên bản bài này")

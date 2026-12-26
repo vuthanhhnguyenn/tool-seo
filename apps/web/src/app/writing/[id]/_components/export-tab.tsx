@@ -12,6 +12,7 @@ import { button, field, primary, Problem, TaskLoading } from "../../../_componen
 import { SlidingTabs } from "../../../_components/sliding-tabs";
 import { ModelPicker, useMyClaude } from "../../_components/model-picker";
 import { myClaude } from "@/lib/my-claude";
+import { ArticlePreview } from "./article-preview";
 import { ImageCandidates } from "./image-candidates";
 import { WebReferences } from "./web-references";
 import { SiteImageSync } from "./site-image-sync";
@@ -100,6 +101,7 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
   /** Places whose search failed, to offer it again with the owner's Claude. */
   const [failedFind, setFailedFind] = useState<number[]>([]);
   const finder = useMyClaude("writing") ? "Claude" : "AI";
+  const [previewing, setPreviewing] = useState(false);
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [editingImage, setEditingImage] = useState<{ index: number; alt: string; caption: string } | null>(null);
   const approvalLock = useRef(false);
@@ -466,14 +468,17 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
       <section id={PAGE_PARTS.images} className="page-part card flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="part-title">Ảnh cho bài</h2>
-          <SlidingTabs as="links" className="max-sm:w-full" label="Cách thêm ảnh" value={mode} onChange={setMode}
-            tabs={[{ id: "find", label: `${finder} tìm ảnh` }, { id: "make", label: "Tạo ảnh AI" }]} />
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+            {detail.draft && <button type="button" className={`${button} max-sm:w-full`} onClick={() => setPreviewing(true)}>Xem trước cả bài</button>}
+            <SlidingTabs as="links" className="max-sm:w-full" label="Cách thêm ảnh" value={mode} onChange={setMode}
+              tabs={[{ id: "find", label: `${finder} tìm ảnh` }, { id: "make", label: "Tạo ảnh AI" }]} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
             {mode === "find"
               ? `${finder} tìm ảnh trên website Hupuna, các kho ảnh được phép dùng lại và toàn mạng. Bạn chọn ảnh nào thì ảnh đó mới vào bài.`
-              : "AI vẽ ảnh theo cảnh đã ghi, có tốn phí. Ảnh chờ bạn duyệt rồi mới vào bài."}
+              : "AI vẽ ảnh theo cảnh đã ghi, có thể tốn phí. Ảnh chờ bạn duyệt rồi mới vào bài."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {mode === "find" && <ModelPicker compact disabled={busy !== ""} />}
@@ -641,6 +646,8 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
         </ul>
       </section>
 
+      {previewing && <ArticlePreview articleId={detail.id} sections={detail.draft?.draft.sections ?? []} settle={settle} onClose={() => setPreviewing(false)} />}
+
       {zoomIndex !== null && pictureUrl(detail.id, detail.images[zoomIndex]) && detail.images[zoomIndex].selected !== false && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="presentation" onClick={() => setZoomIndex(null)}>
           <div className="flex max-h-full w-full max-w-5xl flex-col gap-3" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={(event) => event.stopPropagation()}>
@@ -750,7 +757,10 @@ export function ExportTab({ detail, patch, visible, settle, openChecks, overview
       )}
 
       <section id={PAGE_PARTS.publish} className="page-part card flex min-w-0 flex-col gap-4">
-        <h2 className="part-title">Đăng bài</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="part-title">Đăng bài</h2>
+          {detail.draft && <button type="button" className={button} onClick={() => setPreviewing(true)}>Xem trước cả bài</button>}
+        </div>
         {!groupSelected && <p className="hint">{group ? "Chọn bản này trước khi duyệt." : "Chưa xác nhận được trạng thái nhóm."}</p>}
         {error && <Problem message={error} retry={approved ? () => { setError(null); void load(); } : undefined} />}
         {!approved && (
