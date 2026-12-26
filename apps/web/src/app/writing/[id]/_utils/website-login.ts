@@ -70,8 +70,12 @@ export async function callWebsite(login: WebsiteLogin, path: string, init: { met
 
 const MeSchema = z.object({ name: z.string(), capabilities: z.record(z.string(), z.unknown()) });
 
-/** Refuses a login that could not upload pictures anyway. */
+/** WordPress makes them of 24 letters and digits, shown in groups of four. */
+const isApplicationPassword = (password: string) => /^[a-z0-9]{24}$/i.test(password.replace(/\s/g, ""));
+
+/** Refuses a login that could not upload pictures anyway. A login password is caught here, before it is sent anywhere. */
 export async function checkLogin(login: WebsiteLogin): Promise<void> {
+  if (!isApplicationPassword(login.password)) throw new Error("Đây không phải mật khẩu ứng dụng. Mật khẩu ứng dụng có 24 ký tự, WordPress tạo riêng cho tool, khác mật khẩu bạn dùng để đăng nhập.");
   const me = MeSchema.parse(await callWebsite(login, "/wp-json/wp/v2/users/me?context=edit&_fields=name,capabilities"));
   if (!me.capabilities.upload_files) throw new Error(`Tài khoản ${me.name} không có quyền tải ảnh. Hãy dùng tài khoản từ vai trò Tác giả trở lên.`);
 }
