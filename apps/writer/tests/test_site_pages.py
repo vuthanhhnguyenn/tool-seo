@@ -4,12 +4,14 @@ import httpx
 import pytest
 from fakes import FakeBe
 
+from writer import outside
 from writer.draft_service import section_packet
 from writer.outline_service import OutlineService
 from writer.parts import unwrap_page_names
 from writer.site_pages import SitePages, notes_of
 from writer.site_products import is_near_product, names_other_season, names_other_use, things_named
 
+REAL_GET = outside._get  # before conftest puts its stand-in there
 BAG = {"title": "Túi bóng khí 2 lớp chống sốc", "url": "https://hupuna.com/tui-bong-khi", "kind": "product"}
 
 
@@ -107,3 +109,17 @@ def test_a_keyword_without_a_page_links_to_the_things_its_headings_name():
     article = {"focus_keyword": "mã FEFCO", "style": None, "idea_links": []}
     OutlineService(None, be, None)._plan_outline_links(article, {"outline": {"sections": sections}})
     assert [[t["title"] for t in s["linkTargets"]] for s in sections] == [[], ["Hộp nắp gài 3 lớp"]]
+
+
+def test_a_post_is_really_asked_from_the_website(monkeypatch):
+    asked = []
+
+    def get(url, params=None, **_):
+        asked.append((url, params))
+        return httpx.Response(200, json=[{"content": {"rendered": "<p>Hộp giấy in offset dùng giấy Ivory hoặc Duplex, bồi thêm sóng E khi cần cứng hơn.</p>"}}])
+
+    monkeypatch.setattr(outside, "_get", REAL_GET)
+    monkeypatch.setattr(httpx, "get", get)
+    notes = SitePages(FakeBe(), "https://hupuna.com").notes({"url": "https://hupuna.com/hop-giay-in-offset", "kind": "post"})
+    assert "Ivory" in notes
+    assert asked == [("https://hupuna.com/wp-json/wp/v2/posts", {"slug": "hop-giay-in-offset", "_fields": "content"})]

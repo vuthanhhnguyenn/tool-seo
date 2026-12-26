@@ -255,10 +255,12 @@ def test_the_ai_describes_the_product_before_the_picture_is_made(tmp_path, monke
     service, article_id, version = _service(tmp_path, [{"shot": "Túi giấy", "alt": "a", "sectionIndex": 1}], **EDITOR)
     asked = _maker(monkeypatch, ["red"])
     service.llm = FakeLlm()
-    service.llm.answers = [{"prompt": SCENE}]
+    service.llm.answers = [{"prompt": SCENE, "structures": ["bag-twisted", "khong-co"]}]
     service.generate_text(article_id, 0, version)
     task, told, _ = service.llm.asked[0]
     assert task == "image-brief" and "Túi giấy" in told and "Mục: 1" in told and "Bài viết về: hộp" in told
+    assert "bag-twisted: Túi giấy Kraft quai giấy xoắn" in told
+    assert "Both legs of each handle disappear behind the mouth edge" in asked[0][0]
     assert SCENE in asked[0][0] and "Túi giấy" not in asked[0][0]
 
 
@@ -266,7 +268,7 @@ def test_an_approved_picture_is_changed_at_one_point_and_the_old_one_can_come_ba
     service, article_id, version = _service(tmp_path, [{"shot": "Túi giấy", "alt": "a"}], **EDITOR)
     asked = _maker(monkeypatch, ["red", "green", "blue"])
     service.llm = FakeLlm()
-    service.llm.answers = [{"prompt": SCENE}, {"change": "Move both handles inside the bag", "keep": "the wooden table"}, {"prompt": SCENE}]
+    service.llm.answers = [{"prompt": SCENE}, {"change": "Move both handles inside the bag", "keep": "the wooden table", "structures": []}, {"prompt": SCENE}]
     now = lambda: service.store.get_article(article_id)["images"][0]
     service.generate_text(article_id, 0, version, accept=True)
     first = now()["generatedImageId"]
@@ -316,3 +318,36 @@ def test_only_the_last_versions_are_kept_and_others_photos_are_not_altered(tmp_p
     with pytest.raises(ApiError) as error:
         service.generate_text(article_id, 1, version, change="đổi nền")
     assert error.value.code == "IMAGE_NOT_EDITABLE"
+
+
+def test_every_product_kind_says_how_it_is_built_and_what_is_wrong():
+    listed = image_module.brief.structures()
+    assert len(listed) >= 25
+    for item in listed.values():
+        assert item.keys() - {"not"} == {"id", "name", "build", "avoid", "group", "words", "usual"} and item["avoid"].startswith(("No", "The lid"))
+        assert 100 < len(item["build"]) < 1200
+
+
+@pytest.mark.parametrize(("scene", "kinds"), [
+    ("Cận cảnh góc đáy và chỗ gắn quai của túi Ivory quai dây có mắt cáo kim loại", ["bag-rope"]),
+    ("Một túi giấy đáy vuông Kraft nâu trên bàn gỗ", ["bag-twisted"]),
+    ("Ba túi giấy: túi quai giấy xoắn, túi không quai, túi có cửa sổ", ["bag-twisted", "bag-plain"]),
+    ("Hộp carton nắp gài mở nắp trên bàn gỗ", ["carton-mailer"]),
+    ("Hộp carton âm dương màu nâu", ["carton-telescope"]),
+    ("Hộp cứng âm dương màu đỏ", ["rigid-lid"]),
+    ("Thùng carton có vách ngăn chia 12 ô", ["carton-partition"]),
+    ("Công nhân quấn màng PE quanh pallet xếp thùng carton", ["stretch-pallet", "carton-rsc"]),
+    ("Khay giấy trong hộp giấy giữ ba lọ kem", ["tray-paper", "box-tuck"]),
+    ("Máy ảnh trên bàn", []),
+])
+def test_the_scene_itself_names_the_product_when_the_ai_is_down(scene, kinds):
+    assert image_module.brief._named(scene) == kinds
+    prompt = image_module.brief.new_picture(NoLlm(), scene)
+    assert scene in prompt
+    assert all(image_module.brief.structures()[kind]["build"] in prompt for kind in kinds)
+
+
+def test_only_a_change_to_the_product_brings_its_construction():
+    build = image_module.brief.structures()["bag-twisted"]["build"]
+    asked = lambda change: image_module.brief.edited_picture(NoLlm(), "Túi giấy Kraft trên bàn", change, False)
+    assert build in asked("Quai dán ở trong") and build not in asked("Nền sáng hơn")
