@@ -1,7 +1,7 @@
-Người đọc đang chọn trong một nhóm hàng. Không mở đầu bằng "X là gì?".
-1. Bảng kích thước và giá tham khảo tại Hupuna: chỉ dùng cỡ và giá có trong dữ liệu; chưa có giá thì bảng chỉ nêu cỡ và công dụng.
-2. Các dòng đang có: mỗi dòng một H3 (kiểu dáng, chất liệu hoặc màu), nêu điểm khác nhau và hợp với hàng nào.
-3. Đặc điểm và quy cách: gộp chất liệu, kết cấu, lợi ích khi dùng vào một H2, tách 2–3 H3.
-4. Ứng dụng theo loại hàng cần đóng gói.
-5. Cách chọn cỡ và loại: tiêu chí kèm số, một ví dụ đo món hàng rồi chọn cỡ.
-6. Đặt hàng tại Hupuna: thông tin cần gửi, số lượng, giao hàng; chỉ nêu điều có trong thông tin của Hupuna.
+Người đọc đang chọn mua trong một nhóm hàng. Không mở đầu bằng "X là gì?", giữ cấu trúc gọn khoảng 6 H2 và 2–3 H3 (tổng 8–10 mục, 1.200–1.600 từ).
+1. Bảng kích thước và giá tham khảo tại Hupuna (luôn đặt ở H2 đầu tiên): tách 2–3 H3 theo kiểu dáng chính (ví dụ nắp đối, nắp gài — KHÔNG tách vụn 4–5 H3 theo từng khoảng size như 8–12cm, 15–20cm…); mỗi H3 dùng bảng đầy đủ Dài × Rộng × Cao, loại sóng/quy cách, ứng dụng và giá tham khảo có trong dữ liệu (chưa có giá thì nêu cỡ và công dụng).
+2. Đặc điểm và thông số kỹ thuật: gộp gọn chất liệu, cấu tạo, độ dày/lợi ích sử dụng vào 1 H2 ngắn (150–200 từ), không tách H2 riêng so sánh ưu nhược điểm với dòng khác.
+3. Các dòng sản phẩm có sẵn tại Hupuna: giới thiệu gọn theo loại sóng, kiểu dáng và quy cách giấy thực tế đang bán (150–200 từ).
+4. Ứng dụng theo ngành hàng cần đóng gói (150–180 từ).
+5. Hướng dẫn chọn mua phù hợp với hàng hóa (180–220 từ): tiêu chí chọn theo kích thước lọt lòng cộng khoảng trống chèn lót chống sốc (không viết "vừa khít sản phẩm"), trọng lượng, loại sóng, kiểu dáng; gộp ngắn lưu ý tránh chọn sai, không tách H3 riêng "Lỗi thường gặp".
+6. Mua [sản phẩm] có sẵn tại Hupuna (150–200 từ): dùng heading thương mại gắn thương hiệu rõ ràng (tránh heading yếu chuyển đổi kiểu "Thông tin cần chuẩn bị khi đặt mua…"), nêu lợi thế hàng có sẵn, tư vấn chọn quy cách, số lượng và chính sách đặt/giao hàng dựa trên dữ liệu thật của Hupuna.
