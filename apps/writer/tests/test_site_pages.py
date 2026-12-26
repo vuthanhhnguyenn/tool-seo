@@ -8,7 +8,7 @@ from writer.draft_service import section_packet
 from writer.outline_service import OutlineService
 from writer.parts import unwrap_page_names
 from writer.site_pages import SitePages, notes_of
-from writer.site_products import is_near_product, names_other_season, names_other_use
+from writer.site_products import is_near_product, names_other_season, names_other_use, things_named
 
 BAG = {"title": "Túi bóng khí 2 lớp chống sốc", "url": "https://hupuna.com/tui-bong-khi", "kind": "product"}
 
@@ -91,3 +91,19 @@ def test_a_page_name_is_not_a_missing_fact():
     title = "Túi chống sốc gói hàng nhiều kích thước, tiện lợi khi đóng hàng"
     text = "Xem các dòng [CẦN BỔ SUNG: Túi chống sốc gói hàng nhiều kích thước] cho phụ kiện, giá [CẦN BỔ SUNG: giá túi]."
     assert unwrap_page_names(text, [title]) == "Xem các dòng túi chống sốc gói hàng nhiều kích thước cho phụ kiện, giá [CẦN BỔ SUNG: giá túi]."
+
+
+def test_headings_give_the_things_they_name():
+    assert things_named(["Mã FEFCO là gì?", "Hộp nắp gài 0427 và hộp âm dương nhóm 03", "Các mã FEFCO thùng, hộp carton hay gặp"]) == [
+        "hộp nắp gài", "hộp âm dương", "hộp carton"]
+
+
+def test_a_keyword_without_a_page_links_to_the_things_its_headings_name():
+    be = FakeBe()
+    pages = {"hộp nắp gài": [{"id": "product:1", "title": "Hộp nắp gài 3 lớp", "url": "https://hupuna.com/nap-gai", "kind": "product"}],
+             "hộp âm dương": [{"id": "post:2", "title": "File lịch âm dương 2027", "url": "https://hupuna.com/lich", "kind": "post"}]}
+    be.link_targets = lambda terms: pages.get(terms[0], [])
+    sections = [{"heading": h, "angle": "", "secondary": [], "targetWords": 200} for h in ("Mã FEFCO là gì?", "Hộp nắp gài 0427 và hộp âm dương nhóm 03")]
+    article = {"focus_keyword": "mã FEFCO", "style": None, "idea_links": []}
+    OutlineService(None, be, None)._plan_outline_links(article, {"outline": {"sections": sections}})
+    assert [[t["title"] for t in s["linkTargets"]] for s in sections] == [[], ["Hộp nắp gài 3 lớp"]]

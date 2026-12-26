@@ -86,7 +86,7 @@ export async function planFromReading(runId: number, typed: string, ownSecondary
   ]);
   const keyword = spelledLikeTopPages(typed, reading);
   // A mistyped keyword was searched as typed, so it comes back as a candidate.
-  const candidatesFound = topCandidates(keyword, candidates?.items ?? []).map((item) => effective(item.keyword)).filter((found) => !sameKeyword(found, typed));
+  const candidatesFound = topCandidates(keyword, candidates?.items ?? [], reading).map((item) => effective(item.keyword)).filter((found) => !sameKeyword(found, typed));
   const found = candidatesFound.length > 0 ? candidatesFound : (reading?.relatedKeywords ?? []).filter((related) => !sameKeyword(related, typed));
   return { keyword, words: suggestedWords(reading), secondary: mergeUniqueKeywords(keyword, [ownSecondary, found]) };
 }

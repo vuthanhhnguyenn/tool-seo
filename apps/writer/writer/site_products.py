@@ -63,6 +63,23 @@ def bare_name(name: str) -> str:
     return head if len(head.split()) >= 2 else name
 
 
+_THING = re.compile(r"(?<!\w)(?:hộp|thùng|túi|khay|cuộn|băng|màng|xốp|giấy|tem|decal)(?:\s+[^\W\d_]+){1,2}", re.IGNORECASE)
+_THING_ENDS = {"và", "hay", "hoặc", "với", "theo", "gửi", "kèm", "khác", "nhóm", "là", "có", "cho", "để", "khi", "từ", "ở", "của", "gặp",
+               "đúng", "nào", "gì", "loại", "mã", "đựng", "dùng", "tại", "trong", "sẵn", "này", "được", "không", "cần", "nên"}
+
+
+def things_named(texts: list[str]) -> list[str]:
+    """Các món được gọi tên trong heading: "Hộp nắp gài 0427 và hộp âm dương nhóm 03" → hộp nắp gài, hộp âm dương."""
+    found = []
+    for text in texts:
+        for match in _THING.finditer(text):
+            words = match.group().lower().split()
+            end = next((i for i, word in enumerate(words) if word in _THING_ENDS), len(words))
+            if end >= 2:
+                found.append(" ".join(words[:end]))
+    return list(dict.fromkeys(found))
+
+
 def names_place(text: str) -> bool:
     return bool(_PLACES.search(f" {text}"))
 

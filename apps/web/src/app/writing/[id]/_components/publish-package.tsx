@@ -74,7 +74,7 @@ export function PublishPackage({ articleId, pack, sections, copy, busy }: Props)
 
       <Step number={2} title="Nội dung">
         <p className="max-w-[70ch] text-sm text-muted">
-          Cách nhanh nhất là copy bài có ảnh rồi dán bằng Ctrl+V vào tab Trực quan. HTML đầy đủ dán vào tab Văn bản, đã gồm câu hỏi thường gặp, bài liên quan, nguồn và schema, nhưng không kèm ảnh.
+          Cách nhanh nhất là copy bài có ảnh rồi dán bằng Ctrl+V vào tab Trực quan. HTML đầy đủ dán vào tab Văn bản, đã gồm câu hỏi thường gặp, nguồn và schema, nhưng không kèm ảnh.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={button} disabled={busy || preparing} onClick={copy}>Copy bài có ảnh</button>
