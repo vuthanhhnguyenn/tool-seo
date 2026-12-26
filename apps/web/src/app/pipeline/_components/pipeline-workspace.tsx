@@ -259,8 +259,8 @@ export function PipelineWorkspace({ pipelineId }: { pipelineId: string }) {
       : null;
 
   const topCompetitorCandidates = useMemo(
-    () => (activeItem ? topCandidates(activeItem.focusKeyword, candidatesData?.items ?? []) : []),
-    [activeItem, candidatesData],
+    () => (activeItem ? topCandidates(activeItem.focusKeyword, candidatesData?.items ?? [], readingData) : []),
+    [activeItem, candidatesData, readingData],
   );
 
   const mergedSecondary = useMemo(() => {

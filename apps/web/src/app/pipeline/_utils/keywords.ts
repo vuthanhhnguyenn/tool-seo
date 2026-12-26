@@ -1,4 +1,4 @@
-import { effective, type CandidateListSchema } from "@seo/shared";
+import { effective, type CandidateListSchema, type CompetitorReading } from "@seo/shared";
 import type { z } from "zod";
 
 type Candidate = z.infer<typeof CandidateListSchema>["items"][number];
@@ -39,14 +39,31 @@ export function looksLikeKeyword(text: string): boolean {
   return value.split(/\s+/).length <= MAX_KEYWORD_WORDS && !/[:;.!?()|–—]/.test(value) && !/^(?:phần|bước|cách|mục|chương) (?:này|\d+)/i.test(value);
 }
 
+const wordsOf = (text: string) => text.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Gợi ý của Google cho một từ viết tắt hay lẫn chuyện khác: "mã FEFCO" ra cả "ăn mã là ăn gì", "mã cổ phiếu fecon".
+ * Giữ gợi ý chứa đủ từ khóa chính, hoặc chỉ gồm những chữ mà các bài đã đọc có dùng.
+ */
+export function onTopic(keyword: string, focus: string, reading: CompetitorReading | null | undefined): boolean {
+  const pages = (reading?.sources ?? []).filter((source) => source.points.length > 0);
+  if (pages.length === 0) return true;
+  const words = new Set(wordsOf(keyword));
+  if (wordsOf(focus).every((word) => words.has(word))) return true;
+  const known = new Set(pages.flatMap((page) => wordsOf([page.title, ...page.points, ...page.questions ?? []].join(" "))));
+  return [...words].every((word) => known.has(word));
+}
+
 /** Từ khóa của bài top đáng đưa vào bài: đã duyệt trước, rồi tới từ khóa nhiều đối thủ cùng nhắm. */
-export function topCandidates(focus: string, candidates: Candidate[], max = 15): Candidate[] {
+export function topCandidates(focus: string, candidates: Candidate[], reading?: CompetitorReading | null, max = 15): Candidate[] {
   const focusKey = normalizeText(focus);
   const all = candidates.filter((c) => {
     const dec = effective(c.decision);
     if (dec === "rejected") return false;
     if (normalizeText(effective(c.keyword)) === focusKey) return false;
     if (dec !== "approved" && (c.consensus?.label === "loai" || !looksLikeKeyword(effective(c.keyword)))) return false;
+    // Chữ lấy từ chính trang của đối thủ thì đã đúng chủ đề; chỉ gợi ý của Google mới cần xét.
+    if (dec !== "approved" && c.evidence.length > 0 && c.evidence.every((e) => !e.domain) && !onTopic(effective(c.keyword), focus, reading)) return false;
     return true;
   });
 

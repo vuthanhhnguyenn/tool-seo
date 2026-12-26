@@ -25,7 +25,7 @@ from writer.product_profile import priced_products, product_profile
 from writer.reading import ensure_conclusion, fill_faq, fill_ideas, fit_lengths, fix_formats, is_conclusion, reading_of, reading_packet
 from writer.site_products import (
     bare_name, is_named_by, is_near_product, match_products, names_other_season, names_other_use,
-    names_place, names_same_use, names_size,
+    names_place, names_same_use, names_size, things_named,
 )
 from writer.research_service import (
     ResearchError,
@@ -42,6 +42,7 @@ from writer.source_reader import SourceReader, SourceReadError
 # Giới hạn một lần gọi lập dàn ý: nhỏ để không bị cắt giữa chừng (đặc tả §6.3).
 MAX_TOKENS = 5000
 MAX_PRODUCT_LINKS = 3
+MAX_THINGS = 5
 # Dòng gửi lại đúng một lần khi câu trả lời bị cắt (đặc tả §6.3).
 SHORTER = "Viết ngắn hơn: angle 1 câu, mỗi ý mustCover dưới 12 từ"
 
@@ -523,6 +524,25 @@ class OutlineService:
             selected[target["url"]] = {"purpose": purpose, **target}
         return list(selected.values())
 
+    def _link_named_things(self, sections: list[dict], source_url: str | None) -> None:
+        """Từ khóa như "mã FEFCO" không phải món nào nên website không có trang trùng tên;
+        khi đó heading gọi tên món nào thì mục ấy dẫn tới trang của món đó."""
+        used: set[str] = set()
+        asked: set[str] = set()
+        for section in sections:
+            for thing in things_named([section["heading"]]):
+                if thing in asked or len(asked) == MAX_THINGS:
+                    continue
+                asked.add(thing)
+                words = set(thing.split())
+                page = next((t for t in self.idea_links(thing, [], source_url)
+                             if t["kind"] != "external" and t["url"] not in used and "đựng" not in t["title"].lower()
+                             and not self._different_layers(fold(section["heading"]), fold(t["title"]))
+                             and words <= set(re.findall(r"\w+", t["title"].lower()))), None)
+                if page and len(section.get("linkTargets") or []) < 2:
+                    section["linkTargets"] = [*(section.get("linkTargets") or []), page]
+                    used.add(page["url"])
+
     def _link_candidates(self, terms: list[str], evidence: list[dict], source_url: str | None) -> list[dict]:
         terms = list(dict.fromkeys(terms))
         try:
@@ -657,6 +677,8 @@ class OutlineService:
                 section["linkTargets"] = matches.get(index, [])
         if add_new:
             self._top_up_links(available or [], sections, previous)
+            if not any(target["kind"] != "external" for s in sections for target in s.get("linkTargets") or []):
+                self._link_named_things([s for s in sections if fold(s["heading"]) not in previous], article.get("source_url"))
         for section in sections:
             section.setdefault("linkTargets", [])
         return {index: section["linkTargets"] for index, section in enumerate(sections)}
