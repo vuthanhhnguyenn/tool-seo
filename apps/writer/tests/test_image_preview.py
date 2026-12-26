@@ -255,10 +255,12 @@ def test_the_ai_describes_the_product_before_the_picture_is_made(tmp_path, monke
     service, article_id, version = _service(tmp_path, [{"shot": "Túi giấy", "alt": "a", "sectionIndex": 1}], **EDITOR)
     asked = _maker(monkeypatch, ["red"])
     service.llm = FakeLlm()
-    service.llm.answers = [{"prompt": SCENE}]
+    service.llm.answers = [{"prompt": SCENE, "structures": ["bag-twisted", "khong-co"]}]
     service.generate_text(article_id, 0, version)
     task, told, _ = service.llm.asked[0]
     assert task == "image-brief" and "Túi giấy" in told and "Mục: 1" in told and "Bài viết về: hộp" in told
+    assert "bag-twisted: Túi giấy Kraft quai giấy xoắn" in told
+    assert "Both legs of each handle disappear behind the mouth edge" in asked[0][0]
     assert SCENE in asked[0][0] and "Túi giấy" not in asked[0][0]
 
 
@@ -266,7 +268,7 @@ def test_an_approved_picture_is_changed_at_one_point_and_the_old_one_can_come_ba
     service, article_id, version = _service(tmp_path, [{"shot": "Túi giấy", "alt": "a"}], **EDITOR)
     asked = _maker(monkeypatch, ["red", "green", "blue"])
     service.llm = FakeLlm()
-    service.llm.answers = [{"prompt": SCENE}, {"change": "Move both handles inside the bag", "keep": "the wooden table"}, {"prompt": SCENE}]
+    service.llm.answers = [{"prompt": SCENE}, {"change": "Move both handles inside the bag", "keep": "the wooden table", "structures": []}, {"prompt": SCENE}]
     now = lambda: service.store.get_article(article_id)["images"][0]
     service.generate_text(article_id, 0, version, accept=True)
     first = now()["generatedImageId"]
@@ -316,3 +318,11 @@ def test_only_the_last_versions_are_kept_and_others_photos_are_not_altered(tmp_p
     with pytest.raises(ApiError) as error:
         service.generate_text(article_id, 1, version, change="đổi nền")
     assert error.value.code == "IMAGE_NOT_EDITABLE"
+
+
+def test_every_product_kind_says_how_it_is_built_and_what_is_wrong():
+    listed = image_module.brief.structures()
+    assert len(listed) >= 25
+    for item in listed.values():
+        assert item.keys() == {"id", "name", "build", "avoid"} and item["avoid"].startswith(("No", "The lid"))
+        assert 100 < len(item["build"]) < 1200

@@ -1,3 +1,4 @@
 Người dùng xem một ảnh đã tạo và ghi điều muốn sửa trong <yeu_cau_sua>. <canh_chup> là cảnh ban đầu của ảnh. Mô hình tạo ảnh sẽ nhận chính ảnh đó cùng yêu cầu của bạn. Viết bằng tiếng Anh:
 - `change`: chỉ những điều người dùng muốn sửa, 20 đến 110 từ. Nói rõ vật nào, ở đâu trong ảnh, bây giờ sai thế nào và sau khi sửa phải trông ra sao. Yêu cầu về cấu tạo thì tả hình dáng đúng theo hiểu biết ở trên. Yêu cầu chung chung như "giống thật hơn" thì đổi thành việc cụ thể về chất liệu, ánh sáng, bóng đổ, nếp gấp. Không thêm thay đổi người dùng không nhắc tới.
 - `keep`: những phần phải giữ nguyên, 10 đến 60 từ, kể tên các vật và bối cảnh có trong <canh_chup> mà yêu cầu không đụng tới. Không liệt kê thứ người dùng đang muốn đổi.
+- `structures`: khi yêu cầu nói tới cấu tạo của món hàng thì ghi `id` đúng trong <kieu_san_pham>, tối đa 2; yêu cầu về nền, ánh sáng, màu, khung hình thì để trống.
