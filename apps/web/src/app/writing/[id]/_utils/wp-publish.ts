@@ -38,6 +38,7 @@ const PostResponseSchema = z.object({
 const SavedDraftSchema = z.object({
   siteUrl: z.string(),
   postId: z.number().int().positive(),
+  status: z.enum(["draft", "publish", "pending", "private", "future", "trash", "deleted"]).optional(),
   editUrl: z.string(),
   previewUrl: z.string().optional(),
   updatedAt: z.string(),
@@ -48,6 +49,7 @@ export type SavedWpDraft = z.infer<typeof SavedDraftSchema>;
 export type WpBridgeStatus = {
   pluginActive: boolean;
   enabled: boolean;
+  version: string | null;
   rankMath: boolean;
   forceDraft: boolean;
   defaultCategory: number;
@@ -142,6 +144,7 @@ export async function checkWpPublishLogin(login: WebsiteLogin): Promise<WpBridge
   }
   let pluginActive = false;
   let enabled = true;
+  let version: string | null = null;
   let rankMath = false;
   let forceDraft = false;
   let defaultCategory = 0;
@@ -149,13 +152,14 @@ export async function checkWpPublishLogin(login: WebsiteLogin): Promise<WpBridge
     const ping = PingSchema.parse(await callWebsite(login, "/wp-json/hupuna-seo/v1/ping"));
     pluginActive = true;
     enabled = ping.enabled ?? ping.ok;
+    version = ping.version ?? null;
     rankMath = Boolean(ping.rankMath) && ping.rankMathEnabled !== false;
     forceDraft = Boolean(ping.forceDraft);
     defaultCategory = ping.defaultCategory ?? 0;
   } catch {
     pluginActive = false;
   }
-  return { pluginActive, enabled, rankMath, forceDraft, defaultCategory, userName: me.name };
+  return { pluginActive, enabled, version, rankMath, forceDraft, defaultCategory, userName: me.name };
 }
 
 export async function fetchWpCategories(login: WebsiteLogin): Promise<WpCategory[]> {
@@ -307,9 +311,20 @@ export async function publishArticleToWordPress(params: {
     }),
   );
 
+  const createdStatus =
+    created.status === "publish" ||
+    created.status === "draft" ||
+    created.status === "pending" ||
+    created.status === "private" ||
+    created.status === "future" ||
+    created.status === "trash"
+      ? created.status
+      : status;
+
   return {
     siteUrl: targetOrigin,
     postId: created.id,
+    status: createdStatus,
     editUrl: `${targetOrigin}/wp-admin/post.php?post=${created.id}&action=edit`,
     previewUrl: created.link,
     updatedAt: new Date().toISOString(),

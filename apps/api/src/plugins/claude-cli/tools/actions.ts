@@ -17,6 +17,7 @@ import {
   CreateDirectCompetitorRunSchema,
   CreatePipelineSchema,
   CreateRunSchema,
+  CreateWpSiteSchema,
   DraftDocSchema,
   DraftLinkSchema,
   ImageIdeaSchema,
@@ -38,6 +39,8 @@ import {
   UpdateReferenceOutlineOptionSchema,
   UpdateRuleOverrideSchema,
   UpdateSemanticKeywordsSchema,
+  UpdateWpSiteSchema,
+  WpPostStatusSchema,
   WritingBatchCreateSchema,
   WritingBatchRetrySchema,
   WritingBatchSelectionSchema,
@@ -1459,6 +1462,67 @@ export const ACTION_GROUPS: ActionGroup[] = [
     ],
   },
   {
+    id: 'wordpress',
+    title: 'Quản lý WordPress',
+    actions: [
+      {
+        id: 'wordpress_sites_list',
+        title: 'Xem danh sách website WordPress (chính & vệ tinh)',
+        risk: 'read',
+        route: ['GET', '/wordpress/sites'],
+      },
+      {
+        id: 'wordpress_publishes_list',
+        title: 'Xem lịch sử bài viết đã đẩy lên WordPress',
+        risk: 'read',
+        route: ['GET', '/wordpress/publishes'],
+        query: {
+          ...page,
+          siteId: z.string().optional(),
+          status: WpPostStatusSchema.optional(),
+          q: search,
+          articleId: z.number().int().positive().optional(),
+        },
+      },
+      {
+        id: 'wordpress_publishes_check',
+        title: 'Kiểm tra bài hoặc từ khóa đã đẩy lên site nào chưa',
+        risk: 'read',
+        route: ['GET', '/wordpress/publishes/check'],
+        query: {
+          articleId: z.number().int().positive(),
+          keyword: z.string().optional(),
+        },
+      },
+      {
+        id: 'wordpress_sites_create',
+        title: 'Thêm một website WordPress vào danh sách quản lý',
+        risk: 'write',
+        route: ['POST', '/wordpress/sites'],
+        body: CreateWpSiteSchema,
+      },
+      {
+        id: 'wordpress_sites_update',
+        title: 'Sửa thông tin website WordPress',
+        risk: 'write',
+        route: ['PATCH', '/wordpress/sites/{id:text}'],
+        body: UpdateWpSiteSchema,
+      },
+      {
+        id: 'wordpress_sites_delete',
+        title: 'Xóa một website WordPress khỏi danh sách quản lý',
+        risk: 'danger',
+        route: ['DELETE', '/wordpress/sites/{id:text}'],
+      },
+      {
+        id: 'wordpress_publishes_delete',
+        title: 'Xóa một bản ghi lịch sử đẩy bài WordPress',
+        risk: 'danger',
+        route: ['DELETE', '/wordpress/publishes/{id:text}'],
+      },
+    ],
+  },
+  {
     id: 'skills',
     title: 'Skill của Claude',
     actions: [
@@ -1545,4 +1609,8 @@ export const NOT_OFFERED: Record<string, string> = {
   'GET /images/generated/{}': 'File ảnh, Claude ở đây chỉ đọc chữ',
   'POST /writing/assistant/ask': 'Trò chuyện với AI khác, Claude tự làm được',
   'GET /writing/health': 'Kiểm tra máy chủ, không phải chức năng',
+  'POST /wordpress/publishes':
+    'Trình duyệt của người dùng ghi nhận sau khi đẩy bài trực tiếp bằng Mật khẩu ứng dụng',
+  'POST /wordpress/publishes/sync':
+    'Trình duyệt của người dùng gửi kết quả kiểm tra trạng thái trực tiếp từ WordPress',
 };

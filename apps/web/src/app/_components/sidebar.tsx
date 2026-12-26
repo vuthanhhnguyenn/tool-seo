@@ -106,6 +106,7 @@ const WORKSPACES: ToolWorkspace[] = [
           { href: "/writing", label: "Bài viết", icon: "M6 4h12M6 8h12M6 12h8M6 16h12M4 4h.01M4 8h.01M4 12h.01M4 16h.01" },
           { href: "/templates", label: "Khung bài & Phiếu", icon: "M4 4h16v5H4zM4 13h7v7H4zM15 13h5M15 17h5" },
           { href: "/writing/batches", label: "Viết theo lô", icon: "M4 6h16M4 12h16M4 18h16" },
+          { href: "/wordpress", label: "Quản lý WordPress", icon: "M12 3a9 9 0 100 18 9 9 0 000-18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18" },
           { href: "/my-assistant", label: "Trợ lý riêng", icon: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5" },
         ],
       },
