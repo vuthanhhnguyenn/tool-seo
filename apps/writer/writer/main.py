@@ -45,7 +45,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
         app.state.store, app.state.group_repository, settings, app.state.be, app.state.llm,
     )
     app.state.writing_jobs.ensure_indexes()
-    app.state.assistant = AssistantService(app.state.store, settings)
+    app.state.assistant = AssistantService(app.state.store, settings, llm=app.state.llm)
     app.state.topic_prepare = TopicPrepareService(app.state.store, app.state.be, app.state.llm, settings)
 
     @app.exception_handler(ApiError)

@@ -61,6 +61,27 @@ def test_assistant_timeout_returns_error(settings, store):
     assert events[-1].startswith("event: error")
 
 
+def test_assistant_uses_shared_llm_when_provided(settings, store):
+    class FakeLlm:
+        def __init__(self):
+            self.calls = []
+
+        def stream_text(self, task, prompt, cached, user, max_tokens):
+            self.calls.append((task, user, max_tokens))
+            yield "Màng PE co giãn, "
+            yield "màng bóng khí chống sốc."
+
+    fake = FakeLlm()
+    service = AssistantService(store, settings, llm=fake)
+    events = list(service.ask("u", "Màng PE khác màng bóng khí chỗ nào?", "/writing/1", [{"role": "user", "text": "Hỏi trước"}]))
+    assert fake.calls[0][0] == "assistant"
+    assert "Lịch sử hội thoại gần nhất:" in fake.calls[0][1]
+    assert "Màng PE khác màng bóng khí chỗ nào?" in fake.calls[0][1]
+    assert 'event: delta\ndata: {"text": "Màng PE co giãn, "}' in events[0]
+    assert 'event: delta\ndata: {"text": "màng bóng khí chống sốc."}' in events[1]
+    assert events[-1].startswith("event: done")
+
+
 def test_assistant_rate_limit_is_per_user(settings, store):
     service = AssistantService(store, settings)
     for _ in range(20):
