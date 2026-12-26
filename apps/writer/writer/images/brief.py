@@ -15,6 +15,7 @@ from writer.context import tagged
 from writer.llm import Llm, LlmError
 from writer.models import Camel
 from writer.prompts import load_prompt
+from writer.templates import plain
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +38,36 @@ def structures() -> dict[str, dict]:
     return {item["id"]: item for item in listed}
 
 
+_ABOUT_BUILD = ("quai", "khoen", "mắt cáo", "nắp", "đáy", "hông", "cánh", "vách", "mép", "nếp", "sóng", "tai", "cấu tạo", "kết cấu", "cấu trúc")
+
+
+def _named(text: str) -> list[str]:
+    """Kinds of product a Vietnamese scene names, in the order they appear; needs no AI.
+
+    `words`: "a+b" needs both. `usual` counts only when nothing more exact of the same group is named.
+    """
+    typed = f" {plain(text)} "
+
+    def at(rule: str) -> int:
+        places = [typed.find(f" {plain(part)} ") for part in rule.split("+")]
+        return -1 if -1 in places else max(places)
+
+    def first(rules: list[str]) -> int:
+        return min((place for place in map(at, rules) if place >= 0), default=-1)
+
+    exact = {id: first(item["words"]) for id, item in structures().items()
+             if first(item["words"]) >= 0 and first(item.get("not", [])) < 0}
+    groups = {structures()[id]["group"] for id in exact}
+    usual = {id: first(item["usual"]) for id, item in structures().items()
+             if item["group"] not in groups and first(item["usual"]) >= 0}
+    # Within one group the usual kinds exclude each other: the first named one counts.
+    for id in sorted(usual, key=usual.get):
+        if structures()[id]["group"] not in groups:
+            groups.add(structures()[id]["group"])
+            exact[id] = usual[id]
+    return sorted(exact, key=exact.get)
+
+
 def _choices() -> str:
     return tagged("kieu_san_pham", "\n".join(f"{item['id']}: {item['name']}" for item in structures().values()))
 
@@ -46,7 +77,8 @@ def _built(ids: list[str]) -> str:
     if not known:
         return ""
     facts = "\n".join(f"- {item['build']} {item['avoid']}" for item in known)
-    return f"\n\nHow the products are built. Follow every fact that this view can show:\n{facts}"
+    return ("\n\nHow the products are built. Follow every fact that this view can show; "
+            f"where the scene says otherwise, these facts win:\n{facts}")
 
 
 class PictureBrief(Camel):
@@ -70,9 +102,10 @@ def new_picture(llm: Llm, shot: str, about: str = "") -> str:
     except LlmError:
         # The scene alone still makes a picture; that is better than none.
         log.warning("Không viết được yêu cầu chụp, dùng thẳng cảnh đã ghi", exc_info=True)
-        scene = shot
+        scene, built = shot, _built(_named(shot))
     return ("Create a photorealistic commercial photograph for a Vietnamese packaging company's website. "
-            f"{_LOOK} Leave the upper right corner as plain background.\n\nScene: {scene}{built}")
+            f"{_LOOK} Leave the upper right corner as plain background. "
+            f"If the scene asks for two details far apart on one product, step back and show the whole product.\n\nScene: {scene}{built}")
 
 
 def edited_picture(llm: Llm, shot: str, change: str, branded: bool) -> str:
@@ -85,6 +118,8 @@ def edited_picture(llm: Llm, shot: str, change: str, branded: bool) -> str:
     except LlmError:
         log.warning("Không viết lại được yêu cầu sửa, dùng thẳng lời người dùng", exc_info=True)
         keep = ""
+        if any(f" {word} " in f" {plain(change)} " for word in _ABOUT_BUILD):
+            built = _built(_named(f"{shot} {change}"))
     logo = (" The blue Hupuna mark in the upper right corner is an overlay, not part of the scene: "
             "remove it and continue the plain background there.") if branded else ""
     return (f"Edit the attached photograph. Make only this change: {change}{built}\n\n"

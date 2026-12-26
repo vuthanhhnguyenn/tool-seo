@@ -324,5 +324,30 @@ def test_every_product_kind_says_how_it_is_built_and_what_is_wrong():
     listed = image_module.brief.structures()
     assert len(listed) >= 25
     for item in listed.values():
-        assert item.keys() == {"id", "name", "build", "avoid"} and item["avoid"].startswith(("No", "The lid"))
+        assert item.keys() - {"not"} == {"id", "name", "build", "avoid", "group", "words", "usual"} and item["avoid"].startswith(("No", "The lid"))
         assert 100 < len(item["build"]) < 1200
+
+
+@pytest.mark.parametrize(("scene", "kinds"), [
+    ("Cận cảnh góc đáy và chỗ gắn quai của túi Ivory quai dây có mắt cáo kim loại", ["bag-rope"]),
+    ("Một túi giấy đáy vuông Kraft nâu trên bàn gỗ", ["bag-twisted"]),
+    ("Ba túi giấy: túi quai giấy xoắn, túi không quai, túi có cửa sổ", ["bag-twisted", "bag-plain"]),
+    ("Hộp carton nắp gài mở nắp trên bàn gỗ", ["carton-mailer"]),
+    ("Hộp carton âm dương màu nâu", ["carton-telescope"]),
+    ("Hộp cứng âm dương màu đỏ", ["rigid-lid"]),
+    ("Thùng carton có vách ngăn chia 12 ô", ["carton-partition"]),
+    ("Công nhân quấn màng PE quanh pallet xếp thùng carton", ["stretch-pallet", "carton-rsc"]),
+    ("Khay giấy trong hộp giấy giữ ba lọ kem", ["tray-paper", "box-tuck"]),
+    ("Máy ảnh trên bàn", []),
+])
+def test_the_scene_itself_names_the_product_when_the_ai_is_down(scene, kinds):
+    assert image_module.brief._named(scene) == kinds
+    prompt = image_module.brief.new_picture(NoLlm(), scene)
+    assert scene in prompt
+    assert all(image_module.brief.structures()[kind]["build"] in prompt for kind in kinds)
+
+
+def test_only_a_change_to_the_product_brings_its_construction():
+    build = image_module.brief.structures()["bag-twisted"]["build"]
+    asked = lambda change: image_module.brief.edited_picture(NoLlm(), "Túi giấy Kraft trên bàn", change, False)
+    assert build in asked("Quai dán ở trong") and build not in asked("Nền sáng hơn")
